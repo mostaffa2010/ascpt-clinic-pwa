@@ -3,3 +3,7 @@ node_modules/
 *.zip
 .DS_Store
 .env
+.vercel/
+coverage/
+*.log
+.eslintcache
