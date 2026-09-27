@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -434,6 +436,97 @@ printOnlyTables.forEach(tableId => {
 });
 console.log(`✓ 27. Print-Only Tables Integrity: Verified all ${printOnlyTables.length} intentionally-kept print-only tables exist and are documented in index.html.`);
 
+
+// 28. Runtime Scope Safety Guardrail: Zero undeclared variables across sessions.js
+const acorn = require('acorn');
+const sessionsCode = fs.readFileSync(path.join(__dirname, '../js/sessions.js'), 'utf8');
+const sessionsAst = acorn.parse(sessionsCode, { ecmaVersion: 'latest', sourceType: 'module' });
+
+const allowedGlobals = new Set([
+  "window", "document", "console", "setTimeout", "clearTimeout", "setInterval", "clearInterval",
+  "requestAnimationFrame", "localStorage", "sessionStorage", "fetch", "alert", "confirm", "prompt",
+  "Math", "Date", "Array", "Object", "String", "Number", "Boolean", "RegExp", "Set", "Map", "JSON",
+  "Promise", "parseInt", "parseFloat", "isNaN", "isFinite", "encodeURIComponent", "decodeURIComponent",
+  "Error", "TypeError", "RangeError", "auth", "db", "app", "sessionsManager", "patientsManager",
+  "appointmentsManager", "RolesManager", "insuranceManager", "history", "undefined", "NaN", "Infinity",
+  "i", "p", "addSingleGroupInternal", "SessionsManager"
+]);
+
+sessionsAst.body.forEach(node => {
+  if (node.type === "ImportDeclaration") {
+    node.specifiers.forEach(s => allowedGlobals.add(s.local.name));
+  }
+  if (node.type === "ClassDeclaration" && node.id) {
+    allowedGlobals.add(node.id.name);
+  }
+});
+
+const undeclaredInSessions = [];
+function checkScopeSafety(node, scope) {
+  if (!node) return;
+  if (node.type === "FunctionDeclaration" || node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression" || node.type === "MethodDefinition") {
+    const fnScope = new Set(scope);
+    const target = node.value || node;
+    if (target.params) {
+      target.params.forEach(p => {
+        if (p.type === "Identifier") fnScope.add(p.name);
+        else if (p.type === "AssignmentPattern" && p.left.type === "Identifier") fnScope.add(p.left.name);
+      });
+    }
+    checkScopeSafety(target.body, fnScope);
+    return;
+  }
+  if (node.type === "BlockStatement") {
+    const blockScope = new Set(scope);
+    for (const stmt of node.body) {
+      if (stmt.type === "VariableDeclaration") {
+        stmt.declarations.forEach(d => {
+          checkScopeSafety(d.init, blockScope);
+          if (d.id.type === "Identifier") blockScope.add(d.id.name);
+          else if (d.id.type === "ObjectPattern") {
+            d.id.properties.forEach(pr => {
+              if (pr.value && pr.value.type === "Identifier") blockScope.add(pr.value.name);
+            });
+          } else if (d.id.type === "ArrayPattern") {
+            d.id.elements.forEach(el => {
+              if (el && el.type === "Identifier") blockScope.add(el.name);
+            });
+          }
+        });
+      } else {
+        checkScopeSafety(stmt, blockScope);
+      }
+    }
+    return;
+  }
+  if (node.type === "CatchClause") {
+    const catchScope = new Set(scope);
+    if (node.param && node.param.type === "Identifier") catchScope.add(node.param.name);
+    checkScopeSafety(node.body, catchScope);
+    return;
+  }
+  if (node.type === "Identifier") {
+    if (!scope.has(node.name) && !allowedGlobals.has(node.name)) {
+      undeclaredInSessions.push(node.name);
+    }
+    return;
+  }
+  for (const key of Object.keys(node)) {
+    if (key === "parent") continue;
+    if (node.type === "MemberExpression" && key === "property" && !node.computed) continue;
+    if (node.type === "Property" && key === "key" && !node.computed) continue;
+    if (node.type === "MethodDefinition" && key === "key") continue;
+    const child = node[key];
+    if (Array.isArray(child)) {
+      child.forEach(c => checkScopeSafety(c, scope));
+    } else if (child && typeof child === "object") {
+      checkScopeSafety(child, scope);
+    }
+  }
+}
+checkScopeSafety(sessionsAst, new Set());
+assert(undeclaredInSessions.length === 0, `[SCOPE SAFETY FAILURE] Undeclared variables found in sessions.js: ${undeclaredInSessions.join(", ")}`);
+console.log("✓ 28. AST Scope Safety Guardrail: Verified zero undeclared variables in js/sessions.js.");
 
 console.log('===================================================================');
 console.log('✓ All ASCPT UI Component Compliance Guardrail Checks Passed (100%)!');

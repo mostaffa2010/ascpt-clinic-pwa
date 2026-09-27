@@ -1868,6 +1868,7 @@ export class SessionsManager {
       return;
     }
 
+    const currentUser = auth.getCurrentUser();
     const canDelete = RolesManager.canDelete(currentUser);
     const patientsList = await db.getPatients();
     const patientsMap = new Map(patientsList.map(p => [p.id, p]));
@@ -2011,6 +2012,7 @@ export class SessionsManager {
   applyViewModeUI() {
     this.viewMode = 'cards';
     const cardsContainer = document.getElementById('sessions-today-mobile-cards');
+    const tableContainer = document.getElementById('sessions-today-table-container');
     const toggleGroup = document.getElementById('sessions-view-mode-toggle');
 
     if (tableContainer) {
