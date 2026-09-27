@@ -1274,8 +1274,7 @@ export class PatientsManager {
     const safeName = escapeHTML(p.name);
     const safeAge = escapeHTML(p.age);
     const safeAddress = escapeHTML(p.address || '');
-    const defaultCity = (typeof CLINIC_CONFIG !== 'undefined' && CLINIC_CONFIG?.contact?.city) ? CLINIC_CONFIG.contact.city : 'الإسكندرية';
-    const safeCity = escapeHTML(safeAddress && safeAddress !== '-' ? safeAddress : defaultCity);
+    const safeCity = escapeHTML(safeAddress && safeAddress !== '-' ? safeAddress : 'غير محدد');
     const mobileAreaInfo = this.getPatientTreatedAreaDisplay(p);
     const safeDoctor = escapeHTML(p.doctor || '');
 
