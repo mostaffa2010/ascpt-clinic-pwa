@@ -205,10 +205,8 @@
 
 @media screen and (max-width: 767.98px) {
   .appt-hero-header {
-    padding: 8px 8px;
-    gap: 8px;
-    border-radius: var(--radius-md);
-    margin-bottom: 8px;
+    padding: 12px 14px;
+    gap: 12px;
   }
   .appt-hero-top-row {
     flex-direction: row;
@@ -217,47 +215,36 @@
     gap: 6px;
   }
   .appt-main-title {
-    font-size: 0.92rem;
+    font-size: 0.98rem;
   }
   .appt-capacity-pill {
     display: none;
   }
   .appt-utility-tools {
-    gap: 4px;
+    gap: 6px;
   }
   .appt-tool-btn {
-    padding: 4px 6px;
-    font-size: 0.7rem;
-    gap: 3px;
+    padding: 5px 8px;
+    font-size: 0.72rem;
+    gap: 4px;
   }
   .appt-hero-actions-row {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
   }
   .appt-primary-cta-btn {
-    flex: 0 0 auto;
-    width: auto;
-    height: 34px;
-    padding: 0 10px;
-    font-size: 0.78rem;
-    white-space: nowrap;
-    border-radius: var(--radius-sm);
+    width: 100%;
+    height: 44px;
+    font-size: 0.92rem;
   }
   .appt-view-tabs-track {
-    flex: 1;
+    width: 100%;
     min-width: 0;
-    height: 34px;
-    padding: 2px;
   }
   .appt-tab-btn {
-    height: 28px;
-    padding: 0 6px;
-    font-size: 0.76rem;
-    white-space: nowrap;
-    gap: 4px;
+    height: 38px;
+    font-size: 0.82rem;
   }
 }
 
@@ -935,7 +922,7 @@
 }
 
 /* ----------------------------------------------------------------------------
-   8. Mobile Unwrap & Responsive Overrides (Full Width Edge-to-Edge)
+   8. Mobile Unwrap & Responsive Overrides (Full Width Edge-to-Edge with Dividers)
    ---------------------------------------------------------------------------- */
 @media screen and (max-width: 767.98px) {
   .appt-page-title-wrap {
@@ -960,35 +947,124 @@
     padding: 0;
   }
 
+  /* Connected 7-day strip with vertical dividers (شريط الأيام المتصل بفواصل طولية) */
+  .appt-weekday-strip {
+    display: flex;
+    gap: 0;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    overflow-x: auto;
+    padding: 0;
+    margin: 4px 0 10px 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .appt-weekday-pill {
+    flex: 1 0 auto;
+    min-width: 62px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: 6px 4px;
+    border-left: 1px solid var(--border-color);
+    box-shadow: none;
+    gap: 1px;
+  }
+
+  .appt-weekday-pill:last-child {
+    border-left: none;
+  }
+
+  .appt-weekday-pill.active {
+    background: var(--primary);
+    color: #ffffff;
+    box-shadow: none;
+    border-color: var(--primary);
+  }
+
+  /* Seamless Full-Width Appointment Slots with Horizontal Dividers */
   .appt-timeline-grid-container {
-    padding: 0 2px;
-    gap: 8px;
+    padding: 0;
+    gap: 0;
     width: 100%;
     box-sizing: border-box;
   }
 
   .appt-slot-card {
-    padding: 8px 8px;
-    border-radius: 10px;
-    margin-bottom: 8px;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 12px 2px 14px 2px;
+    border-bottom: 1.5px solid var(--border-color);
+    margin: 0;
+    width: 100%;
     box-sizing: border-box;
+  }
+
+  .appt-slot-card:last-child {
+    border-bottom: none;
+  }
+
+  .appt-slot-card:hover {
+    transform: none;
+    box-shadow: none;
+    border-color: var(--border-color);
+  }
+
+  [data-theme="dark"] .appt-slot-card {
+    background: transparent;
+    box-shadow: none;
+    border-bottom: 1.5px solid var(--border-color);
+  }
+
+  [data-theme="dark"] .appt-slot-card:hover {
+    box-shadow: none;
   }
 
   .appt-slot-header {
-    padding: 0 2px;
+    padding: 0 4px;
+    margin-bottom: 8px;
+  }
+
+  .appt-slot-card .hsc-divider {
+    display: none;
+  }
+
+  /* Patient Rows inside each slot */
+  .appt-slot-card .appt-chips-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
   }
 
   .appt-slot-card .appt-chips-wrap .appt-chip {
-    padding: 7px 8px;
-    gap: 6px;
-    border-radius: 8px;
+    padding: 9px 12px;
+    gap: 8px;
+    border-radius: 10px;
     box-sizing: border-box;
     width: 100%;
-    overflow: hidden;
+    margin-bottom: 0;
+    border: 1px solid var(--border-color);
+  }
+
+  :root:not([data-theme="dark"]) .appt-slot-card .appt-chips-wrap .appt-chip {
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+
+  [data-theme="dark"] .appt-slot-card .appt-chips-wrap .appt-chip {
+    background: #0f172a;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: none;
   }
 
   .appt-slot-card .appt-chip-patient {
-    font-size: 0.94rem;
+    font-size: 0.95rem;
     font-weight: 800;
     white-space: nowrap;
     overflow: hidden;
@@ -1000,15 +1076,24 @@
   .appt-slot-card .appt-chip .badge {
     white-space: nowrap;
     flex-shrink: 0;
-    font-size: 0.7rem;
-    padding: 3px 7px;
+    font-size: 0.72rem;
+    padding: 3px 8px;
+    border-radius: 6px;
   }
 
   .appt-chip-actions {
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
+  }
+
+  .appt-slot-card .btn.appt-single-book-btn,
+  .appt-slot-card .appt-single-book-btn {
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin: 8px 4px 0 4px;
+    width: calc(100% - 8px);
   }
 
   .appt-weekly-master-grid {
@@ -1040,77 +1125,4 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  #card-doctor-appointments-schedule,
-  #card-main-appointments-schedule,
-  .card:has(#my-appointments-grid),
-  .card:has(#appointments-grid) {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    padding: 0;
-    margin-top: 10px;
-    margin-bottom: 14px;
-  }
-
-  #card-doctor-appointments-schedule > .card-header,
-  #card-main-appointments-schedule > .card-header,
-  .card:has(#my-appointments-grid) > .card-header,
-  .card:has(#appointments-grid) > .card-header {
-    background: transparent;
-    border: none;
-    padding: 6px 4px 12px 4px;
-  }
-
-  #card-doctor-appointments-schedule .table-responsive,
-  #card-main-appointments-schedule .table-responsive,
-  .table-responsive:has(#my-appointments-grid),
-  .table-responsive:has(#appointments-grid) {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    overflow: visible;
-    padding: 0;
-  }
-
-}
-.appt-timeline-grid-container .appt-slot-card {
-  margin: 0;
-  height: 100%;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.appt-timeline-grid-container {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-@media screen and (max-width: 860px) {
-  .appt-timeline-grid-container {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-}
-
-/* ==========================================================================
-   Migrated from style.css
-   ========================================================================== */
-[data-theme="dark"] .btn-add-appt:hover {
-  background-color: rgba(56, 189, 248, 0.12);
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
-.appt-main-card-body {
-  padding: 14px 16px;
-  width: 100%;
-  box-sizing: border-box;
 }
