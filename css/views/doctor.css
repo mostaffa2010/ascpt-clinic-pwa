@@ -29,9 +29,6 @@
   box-shadow: 0 12px 28px -6px rgba(67, 56, 202, 0.35);
 }
 
-.hero-doctor-banner .btn-hero-action {
-  color: #4338ca;
-}
 
 [data-theme="dark"] .hero-doctor-banner {
   background: linear-gradient(135deg, #090d16 0%, #3730a3 100%);
