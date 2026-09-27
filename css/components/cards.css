@@ -372,7 +372,8 @@
 @media screen and (max-width: 767.98px) {
   #card-dashboard-recent,
   #card-sessions-today,
-  #card-patients-directory {
+  #card-patients-directory,
+  #card-main-appointments-schedule {
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
@@ -382,7 +383,8 @@
 
   #card-dashboard-recent .card-header,
   #card-sessions-today .card-header,
-  #card-patients-directory .card-header {
+  #card-patients-directory .card-header,
+  #card-main-appointments-schedule .card-header {
     padding: 4px 2px 10px 2px !important;
     border-bottom: none !important;
   }

@@ -922,9 +922,93 @@
 }
 
 /* ----------------------------------------------------------------------------
-   8. Mobile Unwrap & Responsive Overrides
+   8. Mobile Unwrap & Responsive Overrides (Full Width Edge-to-Edge)
    ---------------------------------------------------------------------------- */
 @media screen and (max-width: 767.98px) {
+  #view-appointments {
+    margin-left: -12px;
+    margin-right: -12px;
+    width: calc(100% + 24px);
+    max-width: calc(100% + 24px);
+  }
+
+  .appt-hero-header {
+    border-radius: var(--radius-lg);
+    margin-bottom: 12px;
+  }
+
+  .appt-main-card-body {
+    padding: 0;
+  }
+
+  .appt-timeline-grid-container {
+    padding: 0;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .appt-slot-card {
+    padding: 10px 8px;
+    border-radius: 12px;
+    margin-bottom: 8px;
+  }
+
+  .appt-slot-header {
+    padding: 0 2px;
+  }
+
+  .appt-slot-card .appt-chips-wrap .appt-chip {
+    padding: 8px 8px;
+    gap: 6px;
+    border-radius: 10px;
+  }
+
+  .appt-slot-card .appt-chip-patient {
+    font-size: 0.94rem;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .appt-slot-card .appt-chip .badge {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: 0.68rem;
+    padding: 2px 5px;
+  }
+
+  .appt-weekly-master-grid {
+    grid-template-columns: 72px repeat(6, minmax(130px, 1fr));
+    gap: 4px;
+    padding: 0 0 10px 0;
+    width: 100%;
+  }
+
+  .weekly-header-cell {
+    padding: 8px 4px;
+    font-size: 0.8rem;
+  }
+
+  .weekly-data-cell {
+    padding: 6px 3px;
+  }
+
+  .weekly-appt-chip {
+    padding: 4px 5px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .weekly-appt-chip span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   #card-doctor-appointments-schedule,
   #card-main-appointments-schedule,
   .card:has(#my-appointments-grid),
@@ -992,4 +1076,10 @@
   background-color: rgba(56, 189, 248, 0.12);
   border-color: var(--primary);
   color: var(--primary);
+}
+
+.appt-main-card-body {
+  padding: 14px 16px;
+  width: 100%;
+  box-sizing: border-box;
 }
