@@ -2254,7 +2254,7 @@
                 <div class="form-group">
                   <label>الاسم بالكامل *</label>
                   <div class="admin-input-wrap">
-                    <input type="text" id="newuser-name" class="form-control admin-input-field" placeholder="د. محمد / أ. منار" required>
+                    <input type="text" id="newuser-name" class="form-control admin-input-field" placeholder="مثال: مصطفى محمود (للأطباء بدون د.)" required>
                     <i class="fa-solid fa-user admin-input-icon"></i>
                   </div>
                 </div>
@@ -4658,9 +4658,14 @@
         <button type="button" class="modal-close" data-close-modal="modal-change-doctor-shift">&times;</button>
       </div>
       <div class="modal-body" style="padding: 16px 20px;">
-        <div style="margin-bottom: 14px; padding: 10px 14px; background: var(--bg-subtle); border-radius: 8px; border: 1px solid var(--border-color);">
-          <div style="font-size: 0.8rem; color: var(--text-muted);">الطبيب المعالج:</div>
-          <div id="shift-modal-doctor-name" style="font-weight: 800; font-size: 1rem; color: var(--text-main); margin-top: 2px;"></div>
+        <div style="margin-bottom: 14px;">
+          <label for="shift-modal-doctor-name-input" style="display: block; font-size: 0.86rem; font-weight: 800; margin-bottom: 6px;">اسم الطبيب المعالج (بدون لقب د.):</label>
+          <div style="position: relative; display: flex; align-items: center;">
+            <span style="position: absolute; right: 12px; font-weight: 800; color: var(--text-muted); font-size: 0.95rem; pointer-events: none;">د.</span>
+            <input type="text" id="shift-modal-doctor-name-input" class="form-control" style="padding-right: 36px; font-weight: 800; font-size: 0.95rem; height: 40px;" placeholder="اكتب اسم الطبيب فقط (مثال: مصطفى محمود)">
+          </div>
+          <div id="shift-modal-doctor-name" style="display: none;"></div>
+          <small style="display: block; margin-top: 4px; font-size: 0.76rem; color: var(--text-muted);">سيقوم النظام بإضافة لقب (د.) تلقائياً عند العرض في كافة شاشات البرنامج.</small>
         </div>
         <input type="hidden" id="shift-modal-target-uid">
         <label style="display: block; font-size: 0.86rem; font-weight: 800; margin-bottom: 8px;">اختر جدول الشفت الأسبوعي:</label>

@@ -1475,3 +1475,29 @@ assert.equal(totalSessions, 4, 'Total sessions must equal 4 (non-zero!)');
 assert.equal(totalAmount, 450);
 
 console.log('✓ All 7 Insurance Claims & Home Visits Integration assertions passed successfully!');
+
+// --- Running Tests: Doctor Title Normalization & Safe Name Stripping ---
+console.log('--- Running Tests: Doctor Title Normalization & Safe Name Stripping ---');
+const { cleanDoctorName, formatDoctorName } = await import('../js/utils.js');
+
+assert.equal(cleanDoctorName('مصطفى'), 'مصطفى');
+assert.equal(cleanDoctorName('د. مصطفى'), 'مصطفى');
+assert.equal(cleanDoctorName('د. د. مصطفى'), 'مصطفى');
+assert.equal(cleanDoctorName('د/ مصطفى'), 'مصطفى');
+assert.equal(cleanDoctorName('دكتور مصطفى محمود'), 'مصطفى محمود');
+assert.equal(cleanDoctorName('دكتورة نغم'), 'نغم');
+assert.equal(cleanDoctorName('د حسني أحمد الجويلي'), 'حسني أحمد الجويلي');
+assert.equal(cleanDoctorName('طبيب المركز'), 'طبيب المركز');
+assert.equal(cleanDoctorName(''), '');
+
+assert.equal(formatDoctorName('مصطفى'), 'د. مصطفى');
+assert.equal(formatDoctorName('د. مصطفى'), 'د. مصطفى');
+assert.equal(formatDoctorName('د. د. مصطفى'), 'د. مصطفى');
+assert.equal(formatDoctorName('د/ مصطفى'), 'د. مصطفى');
+assert.equal(formatDoctorName('دكتور مصطفى محمود'), 'د. مصطفى محمود');
+assert.equal(formatDoctorName('دكتورة نغم'), 'د. نغم');
+assert.equal(formatDoctorName('د حسني أحمد الجويلي'), 'د. حسني أحمد الجويلي');
+assert.equal(formatDoctorName('طبيب المركز'), 'طبيب المركز');
+assert.equal(formatDoctorName(''), 'طبيب المركز');
+
+console.log('✓ All 18 Doctor Name Normalization & Single-Prefix assertions passed successfully!');

@@ -67,7 +67,7 @@ if (typeof window !== 'undefined' && !window.__print_lock_installed) {
   };
 }
 
-import { escapeHTML, getLocalDateStr, triggerHaptic } from './utils.js';
+import { escapeHTML, getLocalDateStr, triggerHaptic, cleanDoctorName, formatDoctorName } from './utils.js';
 import { ClaimsManager } from './claims.js';
 // ========================================================
 // ASCPT - Main Application Coordinator
@@ -2315,17 +2315,16 @@ class App {
     if (pDoc) {
       const prev = pDoc.value;
       pDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d =>
-        `<option value="${escapeHTML(d.name)}" data-uid="${escapeHTML(d.uid)}">${escapeHTML(d.name)}</option>`
+        `<option value="${escapeHTML(d.name)}" data-uid="${escapeHTML(d.uid)}">${escapeHTML(formatDoctorName(d.name))}</option>`
       ).join('');
       pDoc.value = (prev && doctorObjects.some(d => d.name === prev)) ? prev : '';
-  
     }
 
     const sessDoc = document.getElementById('session-doctor-select');
     if (sessDoc) {
       const prev = sessDoc.value;
       sessDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d =>
-        `<option value="${escapeHTML(d.name)}" data-uid="${escapeHTML(d.uid)}">${escapeHTML(d.name)}</option>`
+        `<option value="${escapeHTML(d.name)}" data-uid="${escapeHTML(d.uid)}">${escapeHTML(formatDoctorName(d.name))}</option>`
       ).join('');
       sessDoc.value = (prev && doctorObjects.some(d => d.name === prev)) ? prev : '';
     }
@@ -2334,7 +2333,7 @@ class App {
     if (apptDoc) {
       const prev = apptDoc.value;
       apptDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d =>
-        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(d.name)}">${escapeHTML(d.name)}</option>`
+        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(d.name)}">${escapeHTML(formatDoctorName(d.name))}</option>`
       ).join('');
       apptDoc.value = (prev && doctorObjects.some(d => d.uid === prev)) ? prev : '';
     }
@@ -2346,7 +2345,7 @@ class App {
     if (batchDoc) {
       const prev = batchDoc.value;
       batchDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d =>
-        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(d.name)}">${escapeHTML(d.name)}</option>`
+        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(d.name)}">${escapeHTML(formatDoctorName(d.name))}</option>`
       ).join('');
       batchDoc.value = (prev && doctorObjects.some(d => d.uid === prev)) ? prev : '';
     }
@@ -2355,7 +2354,7 @@ class App {
     if (walkinDoc) {
       const prev = walkinDoc.value;
       walkinDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d =>
-        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(d.name)}">${escapeHTML(d.name)}</option>`
+        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(d.name)}">${escapeHTML(formatDoctorName(d.name))}</option>`
       ).join('');
       walkinDoc.value = (prev && doctorObjects.some(d => d.uid === prev)) ? prev : '';
     }

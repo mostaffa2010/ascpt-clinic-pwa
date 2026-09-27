@@ -8,7 +8,7 @@ import { firebaseAuth } from './firebase-init.js';
 import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
-import { escapeHTML, initStackDeck, getShiftLabel } from './utils.js';
+import { escapeHTML, initStackDeck, getShiftLabel, cleanDoctorName, formatDoctorName } from './utils.js';
 
 export class AuditAndAdminManager {
   constructor(app) {
@@ -131,10 +131,11 @@ export class AuditAndAdminManager {
     const roleInput = document.getElementById('newuser-role');
     const btnSubmit = e.target.querySelector('button[type="submit"]') || document.querySelector('#form-add-user button[type="submit"]');
 
-    const name = nameInput?.value?.trim();
+    const rawName = nameInput?.value?.trim() || "";
+    const role = roleInput?.value || "doctor";
+    const name = (role === "doctor") ? cleanDoctorName(rawName) : rawName;
     const email = emailInput?.value?.trim().toLowerCase();
     const password = passwordInput?.value;
-    const role = roleInput?.value || 'doctor';
     const shiftInput = document.getElementById('newuser-shift');
     const shift = (role === 'doctor') ? (shiftInput?.value || 'sat_mon_wed') : null;
     const seniorityLevel = document.querySelector('input[name="newuser-seniority"]:checked')?.value || 'junior';
@@ -296,8 +297,9 @@ export class AuditAndAdminManager {
     }
   }
   openChangeShiftModal(userId, userName, currentShift, regularRate = 0, scoliosisRate = 0, hemiplegiaRate = 0, quadriplegiaRate = 0, seniorityLevel = 'junior', specialRate = 0) {
-    const modalNameEl = document.getElementById('shift-modal-doctor-name');
-    const modalUidInp = document.getElementById('shift-modal-target-uid');
+    const modalNameEl = document.getElementById("shift-modal-doctor-name");
+    const modalNameInput = document.getElementById("shift-modal-doctor-name-input");
+    const modalUidInp = document.getElementById("shift-modal-target-uid");
     const regInp = document.getElementById('shift-modal-regular-rate');
     const scolInp = document.getElementById('shift-modal-scoliosis-rate');
     const hemiInp = document.getElementById('shift-modal-hemiplegia-rate');
@@ -305,6 +307,7 @@ export class AuditAndAdminManager {
     const specInp = document.getElementById('shift-modal-special-rate');
 
     if (modalNameEl) modalNameEl.textContent = userName;
+    if (modalNameInput) modalNameInput.value = cleanDoctorName(userName);
     if (modalUidInp) modalUidInp.value = userId;
     if (regInp) regInp.value = regularRate > 0 ? regularRate : '';
     if (scolInp) scolInp.value = scoliosisRate > 0 ? scoliosisRate : '';
@@ -326,9 +329,17 @@ export class AuditAndAdminManager {
   }
 
   async handleSaveDoctorShift() {
-    const modalUidInp = document.getElementById('shift-modal-target-uid');
+    const modalUidInp = document.getElementById("shift-modal-target-uid");
     const targetUid = modalUidInp?.value;
     if (!targetUid) return;
+
+    const modalNameInput = document.getElementById("shift-modal-doctor-name-input");
+    const docName = modalNameInput ? cleanDoctorName(modalNameInput.value) : "";
+    if (!docName || docName.length < 2) {
+      await this.app.showAlert("يرجى كتابة اسم الطبيب بشكل صحيح (حرفين على الأقل بدون د.).", "بيانات ناقصة", "warning");
+      modalNameInput?.focus();
+      return;
+    }
 
     const selectedRadio = document.querySelector('input[name="doctor-shift-choice"]:checked');
     const shift = selectedRadio?.value || 'sat_mon_wed';
@@ -363,13 +374,13 @@ export class AuditAndAdminManager {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${idToken}`
         },
-        body: JSON.stringify({ targetUid, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate })
+        body: JSON.stringify({ targetUid, name: docName, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate })
       });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || 'فشل تحديث بيانات الطبيب.');
 
       this.app.closeModal('modal-change-doctor-shift');
-      this.app.showToast('تم تحديث شفت وأسعار جلسات الطبيب بنجاح');
+      this.app.showToast('تم تحديث بيانات وشفت وأسعار جلسات الطبيب بنجاح');
       if (typeof db.invalidateUsersCache === 'function') db.invalidateUsersCache();
       if (db.invalidateAllCaches) db.invalidateAllCaches();
       await this.loadUsers(true);
@@ -415,7 +426,9 @@ export class AuditAndAdminManager {
       } else {
         tbody.innerHTML = users.map(u => {
           const isSelf = currentUser && (currentUser.uid === u.id || currentUser.id === u.id || currentUser.email === u.email);
-          const safeName = escapeHTML(u.name || 'موظف');
+          const isDoc = (u.role === "doctor");
+          const displayName = isDoc ? formatDoctorName(u.name) : (u.name || "موظف");
+          const safeName = escapeHTML(displayName);
           const safeEmail = escapeHTML(u.email || '-');
           const safeRole = escapeHTML(u.role || 'doctor');
           const roleLabel = escapeHTML(RolesManager.getRoleLabel(u.role));
@@ -491,7 +504,9 @@ export class AuditAndAdminManager {
       } else {
         const cardsHTML = users.map((u, index) => {
           const isSelf = currentUser && (currentUser.uid === u.id || currentUser.id === u.id || currentUser.email === u.email);
-          const safeName = escapeHTML(u.name || 'موظف');
+          const isDoc = (u.role === "doctor");
+          const displayName = isDoc ? formatDoctorName(u.name) : (u.name || "موظف");
+          const safeName = escapeHTML(displayName);
           const safeEmail = escapeHTML(u.email || '-');
           const safeRole = escapeHTML(u.role || 'doctor');
           const roleLabel = escapeHTML(RolesManager.getRoleLabel(u.role));

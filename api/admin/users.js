@@ -43,6 +43,15 @@ function initAdmin() {
   };
 }
 
+function cleanDoctorName(name) {
+  if (!name || typeof name !== "string") return "";
+  let s = name.trim();
+  while (/^(دكتورة|دكتور|د\.|د\/|د\s)\s*/.test(s)) {
+    s = s.replace(/^(دكتورة|دكتور|د\.|د\/|د\s)\s*/, "").trim();
+  }
+  return s;
+}
+
 function mapAuthError(err) {
   const code = err?.code || '';
   const errorMap = {
@@ -131,8 +140,12 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     const { name, email, password, role, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate } = req.body;
 
-    if (!name || typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 100) {
-      return res.status(400).json({ error: 'اسم الموظف مطلوب ويجب أن يكون بين 2 و 100 حرف.' });
+    if (!name || typeof name !== "string" || name.trim().length < 2 || name.trim().length > 100) {
+      return res.status(400).json({ error: "اسم الموظف مطلوب ويجب أن يكون بين 2 و 100 حرف." });
+    }
+    const cleanName = role === "doctor" ? cleanDoctorName(name) : name.trim();
+    if (!cleanName || cleanName.length < 2) {
+      return res.status(400).json({ error: "يرجى كتابة اسم الموظف الفعلي بشكل صحيح." });
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -160,7 +173,7 @@ export default async function handler(req, res) {
       createdUserRecord = await adminAuth.createUser({
         email: email.trim().toLowerCase(),
         password,
-        displayName: name.trim()
+        displayName: cleanName
       });
 
       let doctorShift = null;
@@ -176,7 +189,7 @@ export default async function handler(req, res) {
       const userDocData = {
         uid: createdUserRecord.uid,
         id: createdUserRecord.uid,
-        name: name.trim(),
+        name: cleanName,
         email: email.trim().toLowerCase(),
         role,
         shift: doctorShift,
@@ -196,7 +209,7 @@ export default async function handler(req, res) {
       const shiftDesc = role === 'doctor' ? ` (شفت: ${doctorShift === 'sat_mon_wed' ? 'السبت/الاثنين/الأربعاء' : doctorShift === 'sun_tue_thu' ? 'الأحد/الثلاثاء/الخميس' : 'طوال الأسبوع'})` : '';
       const auditLogData = {
         actionType: 'إنشاء حساب موظف',
-        description: `تم إنشاء حساب جديد للموظف: ${name.trim()} بدور: ${role}${shiftDesc} (${email.trim().toLowerCase()})`,
+        description: `تم إنشاء حساب جديد للموظف: ${cleanName} بدور: ${role}${shiftDesc} (${email.trim().toLowerCase()})`,
         userId: callerUid,
         userName: callerName,
         userRole: 'admin',
@@ -229,7 +242,7 @@ export default async function handler(req, res) {
         user: {
           uid: createdUserRecord.uid,
           id: createdUserRecord.uid,
-          name: name.trim(),
+          name: cleanName,
           email: email.trim().toLowerCase(),
           role,
           shift: doctorShift,
@@ -248,7 +261,7 @@ export default async function handler(req, res) {
 
   // ================= PATCH: Update Status or Reset Password =================
   if (req.method === 'PATCH') {
-    const { targetUid, active, password, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate } = req.body;
+    const { targetUid, name, active, password, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate } = req.body;
 
     if ('role' in req.body) {
       return res.status(400).json({ error: 'تعديل الأدوار والصلاحيات غير مسموح به عبر هذه الواجهة.' });
@@ -292,8 +305,9 @@ export default async function handler(req, res) {
         return res.status(200).json({ success: true, targetUid, passwordReset: true });
       }
 
-      // 2. Doctor Settings Update (Shift, Seniority & All Session Rates)
+      // 2. Doctor Settings Update (Name, Shift, Seniority & All Session Rates)
       if (
+        name !== undefined ||
         shift !== undefined ||
         seniorityLevel !== undefined ||
         regularSessionRate !== undefined ||
@@ -312,6 +326,23 @@ export default async function handler(req, res) {
           updatedBy: callerUid
         };
         const auditParts = [];
+
+        if (name !== undefined) {
+          if (typeof name !== "string" || name.trim().length < 2 || name.trim().length > 100) {
+            return res.status(400).json({ error: "اسم الطبيب يجب أن يكون بين 2 و 100 حرف." });
+          }
+          const cleanDocName = cleanDoctorName(name);
+          if (!cleanDocName || cleanDocName.length < 2) {
+            return res.status(400).json({ error: "يرجى إدخال اسم الطبيب الفعلي بشكل صحيح." });
+          }
+          updates.name = cleanDocName;
+          auditParts.push(`الاسم: ${cleanDocName}`);
+          try {
+            await adminAuth.updateUser(targetUid, { displayName: cleanDocName });
+          } catch (authNameErr) {
+            console.warn("Could not update Auth displayName:", authNameErr.message);
+          }
+        }
 
         if (shift !== undefined) {
           const allowedShifts = ['sat_mon_wed', 'sun_tue_thu', 'all'];
@@ -381,6 +412,7 @@ export default async function handler(req, res) {
         return res.status(200).json({
           success: true,
           targetUid,
+          name: updates.name !== undefined ? updates.name : targetData.name,
           shift: updates.shift !== undefined ? updates.shift : targetData.shift,
           seniorityLevel: updates.seniorityLevel !== undefined ? updates.seniorityLevel : targetData.seniorityLevel,
           regularSessionRate: updates.regularSessionRate !== undefined ? updates.regularSessionRate : targetData.regularSessionRate,

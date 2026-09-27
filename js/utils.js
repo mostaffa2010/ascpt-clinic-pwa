@@ -689,3 +689,31 @@ export function sequencePatientSessionsChronologically(sessions = [], approvedTo
 
   return map;
 }
+
+/**
+ * Strips all common variations of the doctor title prefix (د., د/, دكتور, دكتورة, د)
+ * repeatedly to yield the pure physician name without title prefixes.
+ * @param {string} name
+ * @returns {string}
+ */
+export function cleanDoctorName(name) {
+  if (!name || typeof name !== "string") return "";
+  let s = name.trim();
+  while (/^(دكتورة|دكتور|د\.|د\/|د\s)\s*/.test(s)) {
+    s = s.replace(/^(دكتورة|دكتور|د\.|د\/|د\s)\s*/, "").trim();
+  }
+  return s;
+}
+
+/**
+ * Formats a physician name with a single, consistent "د." prefix.
+ * @param {string} name
+ * @returns {string}
+ */
+export function formatDoctorName(name) {
+  const cleaned = cleanDoctorName(name);
+  if (!cleaned || cleaned === "طبيب المركز" || cleaned === "طبيب" || cleaned === "طبيبة") {
+    return "طبيب المركز";
+  }
+  return `د. ${cleaned}`;
+}

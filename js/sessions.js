@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically } from './utils.js';
+import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, cleanDoctorName, formatDoctorName } from './utils.js';
 // ========================================================
 // ASCPT - Daily Sessions & Check-in Module
 // ========================================================
@@ -1887,7 +1887,7 @@ export class SessionsManager {
         const safeId = escapeHTML(s.id);
         const safePid = escapeHTML(s.patientId || "");
         const safePatient = escapeHTML(s.patientName);
-        const safeDoc = escapeHTML(s.doctor);
+        const safeDoc = escapeHTML(cleanDoctorName(s.doctor) || 'طبيب المركز');
         const safeIns = escapeHTML(s.insuranceName || "تعاقد");
         const safeAmount = escapeHTML(s.amountPaid);
         const safeRecAt = escapeHTML(s.recordedAt);
@@ -2362,7 +2362,7 @@ export class SessionsManager {
 
           const safePid = escapeHTML(group.patientId || "");
           const safeName = escapeHTML(group.patientName || "");
-          const safeDoc = escapeHTML(group.doctor || "طبيب المركز");
+          const safeDoc = escapeHTML(cleanDoctorName(group.doctor) || "طبيب المركز");
           const cTypeLabel = group.contractType === "indirect" ? "غير مباشر" : "مباشر";
 
           return `
