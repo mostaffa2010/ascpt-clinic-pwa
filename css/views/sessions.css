@@ -1147,3 +1147,52 @@ button.btn-settle-hv {
   background: var(--bg-subtle, #0f172a);
   border-color: var(--border-color, #334155);
 }
+
+/* ==========================================================================
+   Sessions & Home Visits Cards (Inspired by Patient Directory Cards)
+   ========================================================================== */
+.session-amount-pill {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #10b981;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  line-height: 1;
+}
+
+:root:not([data-theme="dark"]) .session-amount-pill {
+  color: #059669;
+}
+
+[data-theme="dark"] .session-amount-pill {
+  color: #34d399;
+}
+
+.session-amount-pill small {
+  font-size: 0.72rem;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.pc-billing-tag.pc-badge-exam {
+  background: rgba(14, 165, 233, 0.12);
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  color: #0284c7;
+}
+
+:root:not([data-theme="dark"]) .pc-billing-tag.pc-badge-exam {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+  color: #0284c7;
+}
+
+[data-theme="dark"] .pc-billing-tag.pc-badge-exam {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #38bdf8;
+}
+
+.home-visit-group-card {
+  border-right: 4px solid #059669;
+}
