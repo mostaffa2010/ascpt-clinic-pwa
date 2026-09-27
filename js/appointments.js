@@ -1311,7 +1311,6 @@ export class AppointmentsManager {
                             return `
                               <div class="appt-chip clickable" data-appt-action-id="${escapeHTML(a.id)}" title="اضغط لعرض خيارات وإجراءات الموعد">
                                 <span class="appt-chip-patient">${escapeHTML(a.patientName)}</span>
-                                ${daysStr ? `<span class="badge" style="font-size: 0.65rem; background: rgba(2, 132, 199, 0.08); color: #0284c7; padding: 1px 5px; border-radius: 4px;">${escapeHTML(daysStr)}</span>` : ''}
                                 ${statusBadge}
                                 ${!isDoctorReadOnly ? `
                                 <div class="appt-chip-actions">

@@ -926,10 +926,10 @@
    ---------------------------------------------------------------------------- */
 @media screen and (max-width: 767.98px) {
   #view-appointments {
-    margin-left: -12px;
-    margin-right: -12px;
-    width: calc(100% + 24px);
-    max-width: calc(100% + 24px);
+    margin-left: -8px;
+    margin-right: -8px;
+    width: calc(100% + 16px);
+    max-width: calc(100% + 16px);
   }
 
   .appt-hero-header {
@@ -942,15 +942,17 @@
   }
 
   .appt-timeline-grid-container {
-    padding: 0;
+    padding: 0 2px;
     gap: 8px;
     width: 100%;
+    box-sizing: border-box;
   }
 
   .appt-slot-card {
-    padding: 10px 8px;
+    padding: 10px 10px;
     border-radius: 12px;
     margin-bottom: 8px;
+    box-sizing: border-box;
   }
 
   .appt-slot-header {
@@ -958,9 +960,12 @@
   }
 
   .appt-slot-card .appt-chips-wrap .appt-chip {
-    padding: 8px 8px;
-    gap: 6px;
+    padding: 8px 10px;
+    gap: 8px;
     border-radius: 10px;
+    box-sizing: border-box;
+    width: 100%;
+    overflow: hidden;
   }
 
   .appt-slot-card .appt-chip-patient {
@@ -976,8 +981,15 @@
   .appt-slot-card .appt-chip .badge {
     white-space: nowrap;
     flex-shrink: 0;
-    font-size: 0.68rem;
-    padding: 2px 5px;
+    font-size: 0.7rem;
+    padding: 3px 7px;
+  }
+
+  .appt-chip-actions {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
   }
 
   .appt-weekly-master-grid {
