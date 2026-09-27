@@ -287,6 +287,15 @@ class App {
     // استعادة الشاشة النشطة قبل التحديث (View Persistence across Reloads)
     await this.restoreActiveView();
 
+    // تحميل مواعيد الاستقبال فورياً عند فتح الشاشة الرئيسية
+    const currentActiveView = this.currentView || 'dashboard';
+    if (currentActiveView === 'dashboard') {
+      const curUser = auth.getCurrentUser();
+      if (curUser && curUser.role !== 'doctor') {
+        this.appointmentsManager?.renderReceptionWaitingList?.().catch(e => console.warn('Initial reception render notice:', e));
+      }
+    }
+
     console.log('ASCPT Clinic Management System fully initialized.');
   }
 
@@ -2382,6 +2391,7 @@ class App {
         if (this.doctorDashboardManager) await this.doctorDashboardManager.render();
       } else {
         if (this.financeManager) await this.financeManager.loadDailyReport();
+        if (this.appointmentsManager) await this.appointmentsManager.renderReceptionWaitingList();
       }
     } else if (viewName === 'sessions') {
       if (this.sessionsManager) await this.sessionsManager.loadTodaySessions();

@@ -364,6 +364,12 @@ export class AppointmentsManager {
       this.app.closeModal('modal-appt-actions');
       if (a) this.deleteAppointment(a.id);
     });
+
+    this.subscribeToUpdates();
+    const curUser = auth.getCurrentUser();
+    if (curUser && curUser.role !== 'doctor') {
+      this.renderReceptionWaitingList().catch(e => console.warn('AppointmentsManager init reception render notice:', e));
+    }
   }
 
   setViewMode(mode) {
@@ -636,6 +642,7 @@ export class AppointmentsManager {
           if (docUid) await this.renderForDoctor(docUid);
         } else {
           await this.render();
+          await this.renderReceptionWaitingList();
         }
       });
     }
