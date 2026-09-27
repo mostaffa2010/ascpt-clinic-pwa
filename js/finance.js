@@ -1292,47 +1292,96 @@ export class FinanceManager {
       if (recent.length === 0) {
         dashMobileCards.innerHTML = `<div class="empty-state-card"><i class="fa-regular fa-calendar-xmark"></i> لا توجد جلسات مسجلة اليوم.</div>`;
       } else {
+        const patientsList = window.patientsManager?.patients || [];
+        const patientsMap = new Map(patientsList.map(p => [p.id, p]));
+
         dashMobileCards.innerHTML = recent.map(s => {
+          const safeId = escapeHTML(s.id);
+          const safePid = escapeHTML(s.patientId || '');
           const safePatient = escapeHTML(s.patientName);
-          const safeDoc = escapeHTML(s.doctor);
-          const safeIns = escapeHTML(s.insuranceName || 'تأمين');
+          const safeDoc = escapeHTML((s.doctor || '').replace(/^د\.\s*/, ''));
+          const safeIns = escapeHTML(s.insuranceName || 'تعاقد');
           const safeAmount = escapeHTML(s.amountPaid);
           const safeRecAt = escapeHTML(s.recordedAt || '');
           const isExam = (s.entryType === 'examination');
-          const safeCount = isExam
-            ? '<span class="badge badge-exam-entry"><i class="fa-solid fa-stethoscope"></i> كشف</span>'
-            : `${escapeHTML(s.bodyPartsCount || 1)} أعضاء`;
 
-          const payBadge = s.payType === 'cash' 
-            ? '<span class="badge badge-cash"><i class="fa-solid fa-money-bill"></i> نقدي</span>' 
-            : (s.contractType === 'direct' 
-              ? `<span class="badge badge-direct"><i class="fa-solid fa-file-contract"></i> ${safeIns}</span>` 
-              : `<span class="badge badge-indirect"><i class="fa-solid fa-handshake"></i> ${safeIns}</span>`);
+          const pObj = patientsMap.get(s.patientId);
+          const isFemale = pObj?.gender === 'female';
+          const genderIcon = isFemale ? 'fa-solid fa-venus' : (pObj?.gender === 'male' ? 'fa-solid fa-mars' : 'fa-solid fa-user-injured');
+          const avatarClass = isFemale ? 'female' : (pObj?.gender === 'male' ? 'male' : '');
+
+          let billingBadge = '';
+          if (isExam) {
+            const isCashExam = (s.examType === 'cash' || s.payType === 'cash');
+            billingBadge = isCashExam
+              ? `<span class="pc-billing-tag pc-badge-cash"><i class="fa-solid fa-money-bill-wave"></i> نقدي</span>`
+              : `<span class="pc-billing-tag pc-badge-direct" title="${safeIns}"><i class="fa-solid fa-file-contract"></i> كشف ${safeIns}</span>`;
+          } else {
+            if (s.payType === 'cash') {
+              billingBadge = `<span class="pc-billing-tag pc-badge-cash"><i class="fa-solid fa-money-bill-wave"></i> نقدي</span>`;
+            } else if (s.contractType === 'direct') {
+              billingBadge = `<span class="pc-billing-tag pc-badge-direct" title="${safeIns}"><i class="fa-solid fa-file-contract"></i> ${safeIns}</span>`;
+            } else {
+              billingBadge = `<span class="pc-billing-tag pc-badge-indirect" title="${safeIns}"><i class="fa-solid fa-handshake"></i> ${safeIns}</span>`;
+            }
+          }
+
+          const safeCount = isExam
+            ? '<span style="color: var(--primary); font-weight: 700;"><i class="fa-solid fa-stethoscope"></i> كشف</span>'
+            : `<span><i class="fa-solid fa-bone text-primary"></i> ${escapeHTML(s.bodyPartsCount || (Array.isArray(s.bodyParts) ? s.bodyParts.length : 1))} أعضاء</span>`;
+
+          const safeParts = Array.isArray(s.bodyParts)
+            ? s.bodyParts.map(b => escapeHTML(b)).join(' ▪ ')
+            : escapeHTML((s.bodyParts || '').replace(/ • /g, ' ▪ ').replace(/، /g, ' ▪ '));
 
           return `
-            <div class="hero-styled-card">
-              <div class="hsc-top">
-                <div class="hsc-patient-meta">
-                  <div class="hsc-avatar"><i class="fa-solid fa-user-injured"></i></div>
-                  <div class="hsc-name-box">
-                    <span class="hsc-patient-name">${safePatient}</span>
-                    <span class="hsc-doc-sub"><i class="fa-solid fa-user-doctor"></i> ${safeDoc}</span>
-                  </div>
+            <div class="hero-styled-card hero-patient-card session-card" data-session-id="${safeId}">
+              <!-- 1. Header: Patient Name & Avatar on Right, Amount & Billing Capsule on Left -->
+              <div class="pc-row-name-company">
+                <div class="pc-name-avatar-wrap">
+                  <span class="pc-avatar-icon ${avatarClass}">
+                    <i class="${genderIcon}"></i>
+                  </span>
+                  <span class="pc-name-title" onclick="app.openPatientClinicalSheet('${safePid}')" title="اضغط لفتح الشيت الطبي">${safePatient}</span>
                 </div>
-                <div class="hsc-amount-box">
-                  <span class="hsc-amount-val">${safeAmount} <small>ج.م</small></span>
+                <div class="pc-billing-wrap" style="display: flex; align-items: center; gap: 8px;">
+                  <span class="session-amount-pill">${safeAmount} <small>ج.م</small></span>
+                  ${billingBadge}
                 </div>
               </div>
-              <div class="hsc-badges-row">
-                ${payBadge}
-              </div>
-              <div class="hsc-divider"></div>
-              <div class="hsc-bottom">
-                <div class="hsc-tags">
-                  <span class="hsc-tag-pill"><i class="fa-solid fa-bone"></i> ${safeCount}</span>
-                  <span class="hsc-time-tag"><i class="fa-regular fa-clock"></i> ${safeRecAt}</span>
-                </div>
 
+              <!-- 2. Demographics Line: Doctor, Time, Session Count -->
+              <div class="pc-demographics-line">
+                <span class="pc-demo-item"><i class="fa-solid fa-user-doctor text-primary"></i> <span>د. ${safeDoc}</span></span>
+                <span class="pc-demo-sep">•</span>
+                <span class="pc-demo-item"><i class="fa-regular fa-clock"></i> <span>${safeRecAt}</span></span>
+                <span class="pc-demo-sep">•</span>
+                <span class="pc-demo-item">${safeCount}</span>
+              </div>
+
+              <!-- 3. Notes or Treated Area if present -->
+              ${(!isExam && safeParts) ? `
+                <div class="pc-condition-strip">
+                  <i class="fa-solid fa-bone" style="color: var(--primary);"></i>
+                  <span class="pc-condition-text">${safeParts}</span>
+                </div>
+              ` : ''}
+
+              ${s.notes ? `
+                <div class="pc-condition-strip" style="background: rgba(255, 255, 255, 0.02); font-size: 0.78rem;">
+                  <i class="fa-regular fa-comment-dots" style="color: var(--text-muted);"></i>
+                  <span class="pc-condition-text" style="color: var(--text-muted);">${escapeHTML(s.notes)}</span>
+                </div>
+              ` : ''}
+
+              <!-- 4. Footer Quick Action -->
+              <div class="pc-footer-row pc-utility-row" style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="app.openPatientClinicalSheet('${safePid}')" style="border-radius: 8px; font-size: 0.76rem; padding: 4px 10px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
+                  <i class="fa-solid fa-file-waveform"></i> <span>الشيت الطبي</span>
+                </button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="app.switchView('sessions')" style="border-radius: 8px; font-size: 0.76rem; padding: 4px 10px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
+                  <i class="fa-solid fa-arrow-left"></i> <span>شاشة الجلسات</span>
+                </button>
               </div>
             </div>
           `;
