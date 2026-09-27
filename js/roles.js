@@ -106,6 +106,19 @@ export class RolesManager {
       el.style.removeProperty('display');
     });
 
+    // عناصر خاصة بشاشة الاستقبال فقط (مخفية عن المدير والأطباء)
+    const receptionElements = document.querySelectorAll('.reception-only');
+    receptionElements.forEach(el => {
+      el.classList.toggle('d-none', role !== ROLES.RECEPTIONIST);
+      el.style.removeProperty('display');
+    });
+
+    const recentDashboardCard = document.getElementById('card-dashboard-recent');
+    if (recentDashboardCard) {
+      recentDashboardCard.classList.toggle('d-none', role !== ROLES.RECEPTIONIST);
+      recentDashboardCard.style.removeProperty('display');
+    }
+
     // 4. زر إضافة مريض جديد (متاح للاستقبال والمدير فقط، ومخفي تماماً عن الطبيب)
     const addPatientBtn = document.getElementById('btn-open-add-patient');
     if (addPatientBtn) {

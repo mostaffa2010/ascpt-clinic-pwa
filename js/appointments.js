@@ -204,6 +204,10 @@ export class AppointmentsManager {
     document.getElementById('btn-reception-walkin')?.addEventListener('click', () => {
       this.openWalkInModal();
     });
+    document.getElementById('reception-doc-filter-select')?.addEventListener('change', (e) => {
+      this.receptionDocFilter = e.target.value;
+      this.renderReceptionWaitingList();
+    });
     document.getElementById('modal-walkin-form')?.addEventListener('submit', (e) => {
       this.handleWalkInSubmit(e);
     });
@@ -2526,36 +2530,24 @@ export class AppointmentsManager {
 
       const allTodayAppts = this.getAppointmentsForDate(today).filter(a => a.effectiveStatus !== 'cancelled');
 
-      // Populate doctor filter pills
-      if (filterBar) {
-        const activeDoctors = (this.doctors || []).filter(d =>
-          allTodayAppts.some(a => a.doctorUid === d.uid || (a.doctorName && a.doctorName.includes(d.name)))
-        );
-        const currentFilter = this.receptionDocFilter || 'all';
+      // Populate doctor filter dropdown
+      const filterSelect = document.getElementById('reception-doc-filter-select');
+      const activeDoctors = (this.doctors || []).filter(d =>
+        allTodayAppts.some(a => a.doctorUid === d.uid || (a.doctorName && a.doctorName.includes(d.name)))
+      );
+      const currentFilter = this.receptionDocFilter || 'all';
 
-        let pillsHtml = `
-          <button type="button" class="doc-filter-pill ${currentFilter === 'all' ? 'active' : ''}" data-filter-doctor="all" style="font-size: 0.8rem; font-weight: 800; padding: 5px 12px; border-radius: 999px; border: 1.5px solid ${currentFilter === 'all' ? 'var(--primary)' : 'var(--border-color)'}; background: ${currentFilter === 'all' ? 'var(--primary)' : 'transparent'}; color: ${currentFilter === 'all' ? '#fff' : 'var(--text-main)'}; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
-            <i class="fa-solid fa-user-doctor"></i> <span>كل الأطباء (${allTodayAppts.length})</span>
-          </button>
-        `;
-
+      if (filterSelect) {
+        let optionsHtml = `<option value="all" ${currentFilter === 'all' ? 'selected' : ''}>كل الأطباء (${allTodayAppts.length})</option>`;
         activeDoctors.forEach(d => {
           const docCount = allTodayAppts.filter(a => a.doctorUid === d.uid || (a.doctorName && a.doctorName.includes(d.name))).length;
           const isSel = currentFilter === d.uid;
-          pillsHtml += `
-            <button type="button" class="doc-filter-pill ${isSel ? 'active' : ''}" data-filter-doctor="${escapeHTML(d.uid)}" style="font-size: 0.8rem; font-weight: 800; padding: 5px 12px; border-radius: 999px; border: 1.5px solid ${isSel ? 'var(--primary)' : 'var(--border-color)'}; background: ${isSel ? 'var(--primary)' : 'transparent'}; color: ${isSel ? '#fff' : 'var(--text-main)'}; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
-              <span>د. ${escapeHTML(d.name.replace(/^د\.\s*/, ''))} (${docCount})</span>
-            </button>
-          `;
+          optionsHtml += `<option value="${escapeHTML(d.uid)}" ${isSel ? 'selected' : ''}>د. ${escapeHTML(d.name.replace(/^د\.\s*/, ''))} (${docCount})</option>`;
         });
-        filterBar.innerHTML = pillsHtml;
-
-        filterBar.querySelectorAll('.doc-filter-pill').forEach(btn => {
-          btn.addEventListener('click', () => {
-            this.receptionDocFilter = btn.getAttribute('data-filter-doctor');
-            this.renderReceptionWaitingList();
-          });
-        });
+        filterSelect.innerHTML = optionsHtml;
+        if (this.app?.updateCustomSelectDisplay) {
+          this.app.updateCustomSelectDisplay('reception-doc-filter-select');
+        }
       }
 
       // Filter by doctor if selected
@@ -2627,52 +2619,53 @@ export class AppointmentsManager {
           let actionBtn = '';
 
           if (a.effectiveStatus === 'completed_clinically') {
-            statusBadge = `<span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 6px; border-radius: 6px; font-size: 0.72rem; font-weight: 900;"><i class="fa-solid fa-circle-check"></i> أنهى الجلسة</span>`;
+            statusBadge = `<span class="badge-status-completed"><i class="fa-solid fa-circle-check"></i> أنهى الجلسة</span>`;
             actionBtn = `
-              <button type="button" class="btn btn-success btn-sm btn-record-session-now" data-appt-id="${escapeHTML(a.id)}" data-patient-id="${escapeHTML(a.patientId || '')}" data-patient-name="${escapeHTML(a.patientName)}" data-doc-uid="${escapeHTML(a.doctorUid || '')}" data-doc-name="${escapeHTML(docName)}" style="font-weight: 800; border-radius: 8px; padding: 6px 11px; font-size: 0.78rem; box-shadow: 0 2px 6px rgba(16, 185, 129, 0.35); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
+              <button type="button" class="btn btn-success btn-sm btn-record-session-now btn-compact-record" data-appt-id="${escapeHTML(a.id)}" data-patient-id="${escapeHTML(a.patientId || '')}" data-patient-name="${escapeHTML(a.patientName)}" data-doc-uid="${escapeHTML(a.doctorUid || '')}" data-doc-name="${escapeHTML(docName)}">
                 <i class="fa-solid fa-file-invoice-dollar"></i> <span>تسجيل</span>
               </button>
             `;
           } else if (a.effectiveStatus === 'waiting') {
-            statusBadge = `<span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.35); padding: 2px 6px; border-radius: 6px; font-size: 0.72rem; font-weight: 800;"><i class="fa-solid fa-hourglass-half"></i> بالانتظار</span>`;
+            statusBadge = `<span class="badge-status-waiting"><i class="fa-solid fa-hourglass-half"></i> بالانتظار</span>`;
             actionBtn = `
-              <span class="badge" style="background: rgba(245, 158, 11, 0.1); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; font-size: 0.74rem; font-weight: 800; padding: 5px 8px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">
+              <span class="badge-compact-notified">
                 <i class="fa-solid fa-bell"></i> أُخطر الطبيب
               </span>
             `;
           } else if (a.effectiveStatus === 'attended' || a.effectiveStatus === 'completed') {
-            statusBadge = `<span class="badge" style="background: rgba(2, 132, 199, 0.12); color: #0284c7; padding: 2px 6px; border-radius: 6px; font-size: 0.72rem; font-weight: 700;"><i class="fa-solid fa-check-double"></i> سُجلت</span>`;
+            statusBadge = `<span class="badge-status-attended"><i class="fa-solid fa-check-double"></i> سُجلت</span>`;
             actionBtn = `
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.app?.patientsManager?.openPatientSheet('${escapeHTML(a.patientId || '')}')" style="border-radius: 8px; font-size: 0.76rem; padding: 5px 9px; white-space: nowrap; font-weight: 700;">
+              <button type="button" class="btn btn-outline btn-sm btn-compact-sheet" onclick="window.app?.patientsManager?.openPatientSheet('${escapeHTML(a.patientId || '')}')">
                 <i class="fa-solid fa-file-waveform"></i> الشيت
               </button>
             `;
           } else {
-            statusBadge = `<span class="badge" style="background: rgba(100, 116, 139, 0.1); color: #64748b; padding: 2px 6px; border-radius: 6px; font-size: 0.72rem; font-weight: 700;"><i class="fa-regular fa-clock"></i> مجدول</span>`;
+            statusBadge = `<span class="badge-status-scheduled"><i class="fa-regular fa-clock"></i> مجدول</span>`;
             actionBtn = `
-              <button type="button" class="btn btn-primary btn-sm btn-mark-arrived" data-appt-id="${escapeHTML(a.id)}" data-patient-name="${escapeHTML(a.patientName)}" data-doc-uid="${escapeHTML(a.doctorUid || '')}" data-doc-name="${escapeHTML(docName)}" style="font-weight: 800; border-radius: 8px; padding: 6px 12px; font-size: 0.8rem; box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
+              <button type="button" class="btn btn-primary btn-sm btn-mark-arrived btn-compact-arrived" data-appt-id="${escapeHTML(a.id)}" data-patient-name="${escapeHTML(a.patientName)}" data-doc-uid="${escapeHTML(a.doctorUid || '')}" data-doc-name="${escapeHTML(docName)}">
                 <i class="fa-solid fa-user-check"></i> <span>حضر</span>
               </button>
             `;
           }
 
+          const isCompletedClinically = a.effectiveStatus === 'completed_clinically';
+
           return `
-            <div class="hero-styled-card compact-waiting-card" style="margin-bottom: 8px; padding: 10px 12px; border-radius: 12px; border: ${a.effectiveStatus === 'completed_clinically' ? '1.5px solid rgba(16, 185, 129, 0.45)' : '1px solid var(--border-color)'}; background: ${a.effectiveStatus === 'completed_clinically' ? 'rgba(16, 185, 129, 0.05)' : 'var(--bg-surface)'}; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-              <div style="flex: 1; min-width: 0;">
-                <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px;">
-                  <i class="fa-solid fa-user text-primary" style="font-size: 0.82rem; flex-shrink: 0;"></i>
-                  <span style="font-weight: 800; font-size: 0.92rem; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHTML(a.patientName)}</span>
-                  ${a.isWalkIn ? '<span class="badge" style="background: rgba(139, 92, 246, 0.12); color: #8b5cf6; font-size: 0.65rem; border-radius: 4px; padding: 1px 5px; flex-shrink: 0;">مباشر</span>' : ''}
+            <div class="hero-styled-card compact-waiting-card ${isCompletedClinically ? 'is-completed-clinically' : ''}">
+              <div class="waiting-card-main">
+                <div class="waiting-card-row1">
+                  <span class="waiting-card-name">${escapeHTML(a.patientName)}</span>
+                  ${a.isWalkIn ? '<span class="waiting-card-badge-walkin">مباشر</span>' : ''}
+                  ${statusBadge}
                 </div>
-                <div style="display: flex; align-items: center; gap: 7px; font-size: 0.78rem; color: var(--text-muted); flex-wrap: wrap;">
-                  <span><i class="fa-solid fa-user-doctor text-primary" style="margin-left: 3px;"></i>د. ${escapeHTML(docName.replace(/^د\.\s*/, ''))}</span>
-                  <span>•</span>
-                  <span><i class="fa-regular fa-clock" style="margin-left: 3px;"></i>${escapeHTML(timeDisplay)}</span>
-                  ${statusBadge ? `<span>•</span> ${statusBadge}` : ''}
+                <div class="waiting-card-row2">
+                  <span><i class="fa-solid fa-user-doctor"></i> د. ${escapeHTML(docName.replace(/^د\.\s*/, ''))}</span>
+                  <span class="waiting-card-dot">•</span>
+                  <span><i class="fa-regular fa-clock"></i> ${escapeHTML(timeDisplay)}</span>
+                  ${a.notes ? `<span class="waiting-card-dot">•</span> <span class="waiting-card-notes"><i class="fa-regular fa-comment-dots"></i> ${escapeHTML(a.notes)}</span>` : ''}
                 </div>
-                ${a.notes ? `<div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><i class="fa-regular fa-comment-dots" style="margin-left: 3px;"></i>${escapeHTML(a.notes)}</div>` : ''}
               </div>
-              <div style="flex-shrink: 0; display: flex; align-items: center;">
+              <div class="waiting-card-action">
                 ${actionBtn}
               </div>
             </div>

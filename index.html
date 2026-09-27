@@ -423,7 +423,7 @@
             </div>
           </div>
 
-          <div class="card" id="card-dashboard-recent">
+          <div class="card reception-only" id="card-dashboard-recent">
             <div class="card-header reception-card-header">
               <!-- Segmented Control Bar -->
               <div class="dashboard-tabs-segmented" role="tablist">
@@ -439,13 +439,19 @@
 
             <!-- TAB 1 CONTENT: Waiting Patients Today (Default) -->
             <div id="dashboard-tab-content-waiting">
-              <!-- Reception Toolbar: Doctor Filter Pills + Walk-in Button -->
+              <!-- Reception Toolbar: Doctor Filter Dropdown + Walk-in Button -->
               <div class="reception-action-filter-bar no-print">
-                <!-- Doctor Filter Pills Bar -->
+                <!-- Doctor Filter Dropdown Menu -->
                 <div class="reception-doc-filter-bar" id="reception-doc-filter-bar">
-                  <button type="button" class="doc-filter-pill active" data-filter-doctor="all">
-                    <i class="fa-solid fa-user-doctor"></i> <span>كل الأطباء</span>
-                  </button>
+                  <div class="custom-select-wrapper reception-doc-select-wrapper">
+                    <select id="reception-doc-filter-select" class="form-control d-none">
+                      <option value="all">كل الأطباء</option>
+                    </select>
+                    <button type="button" class="custom-select-btn reception-doc-select-btn" id="btn-select-reception-doc-filter-select" data-open-picker="reception-doc-filter-select" data-picker-title="تصفية حسب الطبيب">
+                      <span class="btn-text">كل الأطباء</span>
+                      <i class="fa-solid fa-chevron-down custom-select-arrow"></i>
+                    </button>
+                  </div>
                 </div>
 
                 <!-- Quick Walk-in Action -->

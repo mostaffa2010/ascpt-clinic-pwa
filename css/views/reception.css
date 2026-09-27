@@ -36,63 +36,57 @@
 }
 
 /* ----------------------------------------------------------------------------
-   2. Reception Actions Toolbar & Doctor Filter Pills
+   2. Reception Actions Toolbar & Doctor Filter Dropdown
    ---------------------------------------------------------------------------- */
+body.role-admin #card-dashboard-recent,
+body.role-admin .reception-only {
+  display: none;
+}
+
+body.role-receptionist #card-dashboard-recent,
+body.role-receptionist .reception-only {
+  display: block;
+}
+
 .reception-action-filter-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 14px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--border-color);
-  flex-wrap: wrap;
 }
 
 .reception-doc-filter-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
   flex: 1;
-  scrollbar-width: none;
+  min-width: 0;
 }
 
-.reception-doc-filter-bar::-webkit-scrollbar {
-  display: none;
+.reception-doc-select-wrapper {
+  flex: 1;
+  max-width: 210px;
 }
 
-.doc-filter-pill {
-  font-family: var(--font-family);
-  font-size: 0.8rem;
+.reception-doc-select-btn {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 0.78rem;
   font-weight: var(--fw-extrabold);
-  padding: 5px 12px;
   border-radius: var(--radius-full);
-  border: 1.5px solid var(--border-color);
   background: var(--bg-surface);
-  color: var(--text-muted);
-  cursor: pointer;
-  display: inline-flex;
+  border: 1.5px solid var(--border-color);
+  display: flex;
   align-items: center;
-  gap: 5px;
-  white-space: nowrap;
-  flex-shrink: 0;
+  gap: 6px;
+  justify-content: space-between;
+  box-shadow: var(--shadow-sm);
   transition: all var(--transition-fast);
 }
 
-.doc-filter-pill:hover {
+.reception-doc-select-btn:hover {
   border-color: var(--primary);
-  color: var(--primary);
-}
-
-.doc-filter-pill.active {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: #ffffff;
-}
-
-[data-theme="dark"] .doc-filter-pill {
-  background: var(--bg-subtle);
 }
 
 #waiting-tab-actions {
@@ -102,8 +96,9 @@
 #btn-reception-walkin {
   font-weight: var(--fw-extrabold);
   border-radius: var(--radius-full);
-  padding: 5px 12px;
-  font-size: 0.8rem;
+  padding: 0 12px;
+  height: 34px;
+  font-size: 0.78rem;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -112,18 +107,207 @@
 }
 
 /* ----------------------------------------------------------------------------
-   3. Waiting List Mobile Cards & Compact Cards
+   3. Waiting List Mobile Cards & Ultra-Compact Cards
    ---------------------------------------------------------------------------- */
 #dashboard-waiting-mobile-cards {
-  padding: 10px 14px;
-  gap: 8px;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-#dashboard-waiting-mobile-cards .compact-waiting-card,
 .compact-waiting-card {
-  padding: 10px 12px;
-  margin-bottom: 8px;
-  border-radius: var(--radius-md-sm);
+  padding: 6px 10px;
+  margin-bottom: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  transition: all var(--transition-fast);
+}
+
+.compact-waiting-card.is-completed-clinically {
+  border: 1.5px solid rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.04);
+}
+
+.waiting-card-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.waiting-card-row1 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.waiting-card-name {
+  font-weight: 800;
+  font-size: 0.86rem;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.waiting-card-badge-walkin {
+  background: rgba(139, 92, 246, 0.12);
+  color: #8b5cf6;
+  font-size: 0.65rem;
+  font-weight: 800;
+  border-radius: 4px;
+  padding: 1px 4px;
+  flex-shrink: 0;
+  line-height: 1.2;
+}
+
+.waiting-card-row2 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.waiting-card-row2 i {
+  color: var(--primary);
+  margin-left: 2px;
+}
+
+.waiting-card-dot {
+  opacity: 0.4;
+  font-size: 0.65rem;
+}
+
+.waiting-card-notes {
+  color: var(--text-muted);
+  max-width: 140px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.waiting-card-action {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* Status badges inside compact cards */
+.badge-status-completed {
+  background: rgba(16, 185, 129, 0.15);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.badge-status-waiting {
+  background: rgba(245, 158, 11, 0.15);
+  color: #d97706;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.badge-status-attended {
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.badge-status-scheduled {
+  background: rgba(100, 116, 139, 0.1);
+  color: #64748b;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Action buttons in ultra compact mode */
+.btn-compact-arrived {
+  font-weight: 800;
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 0.76rem;
+  height: 28px;
+  box-shadow: 0 2px 5px rgba(2, 132, 199, 0.25);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-compact-record {
+  font-weight: 800;
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 0.76rem;
+  height: 28px;
+  box-shadow: 0 2px 5px rgba(16, 185, 129, 0.35);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-compact-sheet {
+  border-radius: 6px;
+  font-size: 0.74rem;
+  padding: 3px 8px;
+  height: 26px;
+  white-space: nowrap;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.badge-compact-notified {
+  background: rgba(245, 158, 11, 0.1);
+  color: #d97706;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
 }
 
 /* ----------------------------------------------------------------------------
