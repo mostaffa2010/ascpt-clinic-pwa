@@ -1079,25 +1079,8 @@
               <input type="hidden" id="session-edit-id" value="">
               
               <div class="form-grid compact-session-grid">
-                <!-- 1. Inline Compact Date Strip -->
-                <div class="session-compact-date-row">
-                  <div class="scd-date-part">
-                    <label for="session-date" id="session-date-label" class="scd-label">
-                      <i class="fa-solid fa-calendar-day text-primary"></i> <span>تاريخ الجلسة *</span>
-                    </label>
-                    <div class="scd-input-wrap">
-                      <input type="text" id="session-date" readonly class="form-control date-picker-clickable scd-input" required data-open-calendar="session-date" placeholder="اختر التاريخ...">
-                      <i class="fa-solid fa-calendar-days scd-cal-icon"></i>
-                    </div>
-                  </div>
-                  <div class="horizontal-date-strip scd-pills">
-                    <button type="button" id="btn-quick-sess-today" class="date-strip-pill active">اليوم</button>
-                    <button type="button" id="btn-quick-sess-yesterday" class="date-strip-pill">أمس</button>
-                  </div>
-                </div>
-
-                <!-- 2. Patient Picker -->
-                <div class="form-group form-group-compact">
+                <!-- 1. Patient Picker (Primary Entry Point - Always Visible) -->
+                <div class="form-group form-group-compact" id="session-form-patient-group">
                   <label class="compact-label"><i class="fa-solid fa-user text-primary"></i> المريض <span class="required-star">*</span></label>
                   <input type="hidden" id="session-patient-id" required>
                   
@@ -1120,123 +1103,153 @@
                   </div>
                 </div>
 
-                <!-- 3. Doctor Selector -->
-                <div class="form-group form-group-compact">
-                  <label for="session-doctor-select" class="compact-label"><i class="fa-solid fa-user-doctor text-primary"></i> الطبيب المعالج <span class="required-star">*</span></label>
-                  <div class="custom-select-wrapper">
-                    <select id="session-doctor-select" class="form-control d-none" required></select>
-                    <button type="button" class="custom-select-btn compact-select-btn" id="btn-select-session-doctor-select" data-open-picker="session-doctor-select" data-picker-title="اختر الطبيب المعالج">
-                      <span class="btn-text">-- اختر الطبيب المعالج --</span>
+                <!-- 2. Inline Compact Date Strip (Directly Under Patient Picker - Always Visible) -->
+                <div class="session-compact-date-row" id="session-form-date-group">
+                  <div class="scd-date-part">
+                    <label for="session-date" id="session-date-label" class="scd-label">
+                      <i class="fa-solid fa-calendar-day text-primary"></i> <span>تاريخ الجلسة *</span>
+                    </label>
+                    <div class="scd-input-wrap">
+                      <input type="text" id="session-date" readonly class="form-control date-picker-clickable scd-input" required data-open-calendar="session-date" placeholder="اختر التاريخ...">
+                      <i class="fa-solid fa-calendar-days scd-cal-icon"></i>
+                    </div>
+                  </div>
+                  <div class="horizontal-date-strip scd-pills">
+                    <button type="button" id="btn-quick-sess-today" class="date-strip-pill active">اليوم</button>
+                    <button type="button" id="btn-quick-sess-yesterday" class="date-strip-pill">أمس</button>
+                  </div>
+                </div>
+
+                <!-- Form Toggle Button (Show/Hide Collapsed Fields) -->
+                <div class="session-form-toggle-wrap">
+                  <button type="button" id="btn-toggle-session-form" class="btn-toggle-session-form" aria-expanded="false" title="عرض أو طي بيانات الجلسة">
+                    <span id="label-toggle-session-form">
+                      <i class="fa-solid fa-chevron-down session-toggle-arrow"></i>
+                      <span>تفاصيل الجلسة والبيانات السريرية</span>
+                    </span>
+                  </button>
+                </div>
+
+                <!-- 3. Collapsible Fields Body (Collapsed by Default) -->
+                <div id="session-form-collapsible-body" class="session-form-collapsible-body d-none">
+                  <!-- Doctor Selector -->
+                  <div class="form-group form-group-compact">
+                    <label for="session-doctor-select" class="compact-label"><i class="fa-solid fa-user-doctor text-primary"></i> الطبيب المعالج <span class="required-star">*</span></label>
+                    <div class="custom-select-wrapper">
+                      <select id="session-doctor-select" class="form-control d-none" required></select>
+                      <button type="button" class="custom-select-btn compact-select-btn" id="btn-select-session-doctor-select" data-open-picker="session-doctor-select" data-picker-title="اختر الطبيب المعالج">
+                        <span class="btn-text">-- اختر الطبيب المعالج --</span>
+                        <i class="fa-solid fa-chevron-down custom-select-arrow"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- 4. Body Parts (Sessions Mode) -->
+                  <div class="form-group form-group-compact" id="form-group-body-parts">
+                    <div class="session-body-parts-header">
+                      <label class="compact-label">
+                        <i class="fa-solid fa-bone text-primary"></i> الأعضاء المعالجة في الجلسة <span class="required-star">*</span>
+                      </label>
+                      <span id="session-body-parts-badge" class="badge badge-primary session-parts-badge">0 أعضاء</span>
+                    </div>
+                    <button type="button" class="custom-select-btn compact-select-btn session-parts-preview-btn" id="btn-open-picker-body-parts">
+                      <div id="session-body-parts-preview" class="multi-select-preview session-parts-preview-list">
+                        <span class="session-parts-preview-placeholder">-- اضغط لاختيار وتحديد الأعضاء المعالجة --</span>
+                      </div>
                       <i class="fa-solid fa-chevron-down custom-select-arrow"></i>
                     </button>
-                  </div>
-                </div>
-
-                <!-- 4. Body Parts (Sessions Mode) -->
-                <div class="form-group form-group-compact" id="form-group-body-parts">
-                  <div class="session-body-parts-header">
-                    <label class="compact-label">
-                      <i class="fa-solid fa-bone text-primary"></i> الأعضاء المعالجة في الجلسة <span class="required-star">*</span>
-                    </label>
-                    <span id="session-body-parts-badge" class="badge badge-primary session-parts-badge">0 أعضاء</span>
-                  </div>
-                  <button type="button" class="custom-select-btn compact-select-btn session-parts-preview-btn" id="btn-open-picker-body-parts">
-                    <div id="session-body-parts-preview" class="multi-select-preview session-parts-preview-list">
-                      <span class="session-parts-preview-placeholder">-- اضغط لاختيار وتحديد الأعضاء المعالجة --</span>
+                    <div class="body-parts-chips d-none" id="body-parts-container"></div>
+                    <div class="session-parts-count-hint d-none">
+                      إجمالي الأعضاء المحددة: <span id="selected-parts-count">0</span>
                     </div>
-                    <i class="fa-solid fa-chevron-down custom-select-arrow"></i>
-                  </button>
-                  <div class="body-parts-chips d-none" id="body-parts-container"></div>
-                  <div class="session-parts-count-hint d-none">
-                    إجمالي الأعضاء المحددة: <span id="selected-parts-count">0</span>
+                    <small id="body-parts-cash-hint" class="session-amount-help-text d-none"></small>
                   </div>
-                  <small id="body-parts-cash-hint" class="session-amount-help-text d-none"></small>
-                </div>
 
-                <!-- Clinical Program Selection for Session (v2.0.5) -->
-                <div class="form-group form-group-compact session-program-group" id="form-group-special-session">
-                  <div class="session-program-header">
-                    <label class="session-program-title">
-                      <i class="fa-solid fa-notes-medical text-primary"></i>
-                      <span>البرنامج العلاجي للجلسة:</span>
-                    </label>
-                    <span id="session-program-badge-hint" class="badge session-program-hint">تأهيل عام</span>
+                  <!-- Clinical Program Selection for Session (v2.0.5) -->
+                  <div class="form-group form-group-compact session-program-group" id="form-group-special-session">
+                    <div class="session-program-header">
+                      <label class="session-program-title">
+                        <i class="fa-solid fa-notes-medical text-primary"></i>
+                        <span>البرنامج العلاجي للجلسة:</span>
+                      </label>
+                      <span id="session-program-badge-hint" class="badge session-program-hint">تأهيل عام</span>
+                    </div>
+                    <div class="program-type-segmented">
+                      <label class="program-pill-opt">
+                        <input type="radio" name="session-program-type" value="regular" checked>
+                        <span class="program-pill-btn"><i class="fa-solid fa-bone"></i> عام / عظام</span>
+                      </label>
+                      <label class="program-pill-opt">
+                        <input type="radio" name="session-program-type" value="scoliosis">
+                        <span class="program-pill-btn"><i class="fa-solid fa-arrows-split-up-and-left"></i> Scoliosis</span>
+                      </label>
+                      <label class="program-pill-opt">
+                        <input type="radio" name="session-program-type" value="hemiplegia">
+                        <span class="program-pill-btn"><i class="fa-solid fa-brain"></i> Hemiplegia</span>
+                      </label>
+                      <label class="program-pill-opt">
+                        <input type="radio" name="session-program-type" value="quadriplegia">
+                        <span class="program-pill-btn"><i class="fa-solid fa-wheelchair"></i> Quadriplegia</span>
+                      </label>
+                    </div>
                   </div>
-                  <div class="program-type-segmented">
-                    <label class="program-pill-opt">
-                      <input type="radio" name="session-program-type" value="regular" checked>
-                      <span class="program-pill-btn"><i class="fa-solid fa-bone"></i> عام / عظام</span>
+
+                  <!-- 5. Examination Type Selector (Examination Mode) -->
+                  <div class="form-group form-group-compact" id="form-group-exam-type" hidden>
+                    <label class="compact-label">
+                      <i class="fa-solid fa-stethoscope text-primary"></i> نوع الكشف المطلوب <span class="required-star">*</span>
                     </label>
-                    <label class="program-pill-opt">
-                      <input type="radio" name="session-program-type" value="scoliosis">
-                      <span class="program-pill-btn"><i class="fa-solid fa-arrows-split-up-and-left"></i> Scoliosis</span>
-                    </label>
-                    <label class="program-pill-opt">
-                      <input type="radio" name="session-program-type" value="hemiplegia">
-                      <span class="program-pill-btn"><i class="fa-solid fa-brain"></i> Hemiplegia</span>
-                    </label>
-                    <label class="program-pill-opt">
-                      <input type="radio" name="session-program-type" value="quadriplegia">
-                      <span class="program-pill-btn"><i class="fa-solid fa-wheelchair"></i> Quadriplegia</span>
-                    </label>
+                    <div class="exam-type-segmented-compact">
+                      <button type="button" class="btn exam-type-btn active" id="btn-exam-type-cash">
+                        <i class="fa-solid fa-money-bill-wave"></i> <span>كشف نقدي</span>
+                      </button>
+                      <button type="button" class="btn exam-type-btn" id="btn-exam-type-contract">
+                        <i class="fa-solid fa-file-contract"></i> <span>كشف تعاقد</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                <!-- 5. Examination Type Selector (Examination Mode) -->
-                <div class="form-group form-group-compact" id="form-group-exam-type" hidden>
-                  <label class="compact-label">
-                    <i class="fa-solid fa-stethoscope text-primary"></i> نوع الكشف المطلوب <span class="required-star">*</span>
-                  </label>
-                  <div class="exam-type-segmented-compact">
-                    <button type="button" class="btn exam-type-btn active" id="btn-exam-type-cash">
-                      <i class="fa-solid fa-money-bill-wave"></i> <span>كشف نقدي</span>
-                    </button>
-                    <button type="button" class="btn exam-type-btn" id="btn-exam-type-contract">
-                      <i class="fa-solid fa-file-contract"></i> <span>كشف تعاقد</span>
-                    </button>
-                  </div>
-                </div>
+                  <!-- 6. Payment Mode & Amount (Side-by-Side Compact Flow) -->
+                  <input type="hidden" name="session-pay-type" id="session-pay-type-hidden" value="cash">
+                  <input type="hidden" name="session-contract-type" id="session-contract-type-hidden" value="direct">
+                  <input type="hidden" id="session-insurance-name" value="">
 
-                <!-- 6. Payment Mode & Amount (Side-by-Side Compact Flow) -->
-                <input type="hidden" name="session-pay-type" id="session-pay-type-hidden" value="cash">
-                <input type="hidden" name="session-contract-type" id="session-contract-type-hidden" value="direct">
-                <input type="hidden" id="session-insurance-name" value="">
+                  <div class="session-compact-pay-row">
+                    <div class="form-group form-group-compact scp-method-col">
+                      <label id="session-payment-method-label" class="compact-label">
+                        <i class="fa-solid fa-credit-card text-primary"></i> نظام السداد <span class="required-star">*</span>
+                      </label>
+                      <div id="session-payment-method-container">
+                        <div class="payment-method-placeholder-compact">
+                          <i class="fa-solid fa-hand-pointer text-primary"></i> <span>يُحدد تلقائياً باختيار المريض</span>
+                        </div>
+                      </div>
+                    </div>
 
-                <div class="session-compact-pay-row">
-                  <div class="form-group form-group-compact scp-method-col">
-                    <label id="session-payment-method-label" class="compact-label">
-                      <i class="fa-solid fa-credit-card text-primary"></i> نظام السداد <span class="required-star">*</span>
-                    </label>
-                    <div id="session-payment-method-container">
-                      <div class="payment-method-placeholder-compact">
-                        <i class="fa-solid fa-hand-pointer text-primary"></i> <span>يُحدد تلقائياً باختيار المريض</span>
+                    <div class="form-group form-group-compact scp-amount-col">
+                      <label for="session-amount-paid" id="session-amount-label" class="compact-label">
+                        <i class="fa-solid fa-cash-register text-primary"></i> بالدرج (ج.م) <span class="required-star">*</span>
+                      </label>
+                      <div class="modern-input-wrapper">
+                        <input type="number" id="session-amount-paid" class="form-control modern-input scp-amount-input" min="0" required inputmode="numeric" placeholder="المبلغ بالجنيه...">
                       </div>
                     </div>
                   </div>
+                  <small id="session-amount-help" class="session-amount-help-text">في حالة التأمين، ضع مبلغ نسبة التحمل النقدي إن وُجد، أو 0.</small>
 
-                  <div class="form-group form-group-compact scp-amount-col">
-                    <label for="session-amount-paid" id="session-amount-label" class="compact-label">
-                      <i class="fa-solid fa-cash-register text-primary"></i> بالدرج (ج.م) <span class="required-star">*</span>
-                    </label>
+                  <!-- 7. Session Notes -->
+                  <div class="form-group form-group-compact session-notes-group">
                     <div class="modern-input-wrapper">
-                      <input type="number" id="session-amount-paid" class="form-control modern-input scp-amount-input" min="0" required inputmode="numeric" placeholder="المبلغ بالجنيه...">
+                      <i class="fa-regular fa-comment-dots modern-input-icon"></i>
+                      <input type="text" id="session-notes" class="form-control modern-input session-notes-input" placeholder="ملاحظات الجلسة (اختياري)...">
                     </div>
                   </div>
-                </div>
-                <small id="session-amount-help" class="session-amount-help-text">في حالة التأمين، ضع مبلغ نسبة التحمل النقدي إن وُجد، أو 0.</small>
 
-                <!-- 7. Session Notes -->
-                <div class="form-group form-group-compact session-notes-group">
-                  <div class="modern-input-wrapper">
-                    <i class="fa-regular fa-comment-dots modern-input-icon"></i>
-                    <input type="text" id="session-notes" class="form-control modern-input session-notes-input" placeholder="ملاحظات الجلسة (اختياري)...">
-                  </div>
+                  <!-- 8. Submit Button (Normal Document Flow, No Overlapping) -->
+                  <button type="submit" class="btn btn-primary btn-submit-session-prominent" id="btn-submit-session">
+                    <i class="fa-solid fa-check" id="icon-submit-session"></i> <span id="btn-submit-session-text">حفظ الجلسة</span>
+                  </button>
                 </div>
-
-                <!-- 8. Submit Button (Normal Document Flow, No Overlapping) -->
-                <button type="submit" class="btn btn-primary btn-submit-session-prominent" id="btn-submit-session">
-                  <i class="fa-solid fa-check" id="icon-submit-session"></i> <span id="btn-submit-session-text">حفظ الجلسة</span>
-                </button>
               </div>
             </form>
           </div>
@@ -1259,25 +1272,46 @@
                 </div>
 
                 <!-- Clinic Mode Meta: Date & Sessions Count Badge -->
-                <div id="clinic-sessions-header-meta" class="session-header-meta-row">
-                  <div class="card-title session-date-card-title">
-                    <i class="fa-solid fa-calendar-day text-primary"></i>
-                    <span>تاريخ:</span>
-                    <span id="sessions-table-date-label" class="badge badge-date-label">اليوم</span>
+                <div id="clinic-sessions-header-meta" class="session-header-meta-row session-clinic-header-meta">
+                  <div class="session-clinic-meta-top">
+                    <div class="card-title session-date-card-title">
+                      <i class="fa-solid fa-calendar-day text-primary"></i>
+                      <span>تاريخ:</span>
+                      <span id="sessions-table-date-label" class="badge badge-date-label">اليوم</span>
+                    </div>
+                    <span class="badge badge-cash" id="sessions-today-count-badge">0 جلسة</span>
                   </div>
-                  <span class="badge badge-cash" id="sessions-today-count-badge">0 جلسة</span>
+                  <!-- Search input for Clinic Sessions of Selected Date -->
+                  <div class="session-clinic-search-wrap" id="wrap-search-clinic-sessions">
+                    <input type="text" id="input-search-clinic-sessions" class="form-control session-clinic-search-input" placeholder="بحث في جلسات اليوم (اسم المريض أو الطبيب)...">
+                    <i class="fa-solid fa-magnifying-glass session-clinic-search-icon"></i>
+                    <button type="button" class="btn-clear-search-pill d-none" id="btn-clear-search-clinic" title="مسح البحث">&times;</button>
+                  </div>
                 </div>
 
-                <!-- Home Visits Mode Meta: Search Box -->
-                <div id="home-visits-header-meta" class="session-header-meta-row">
+                <!-- Home Visits Mode Meta: Search Box + Settlement Status Tabs -->
+                <div id="home-visits-header-meta" class="session-header-meta-row session-hv-header-meta">
                   <div class="session-hv-search-wrap">
                     <input type="text" id="input-search-home-visits" class="form-control session-hv-search-input" placeholder="بحث مريض أو طبيب...">
                     <i class="fa-solid fa-magnifying-glass session-hv-search-icon"></i>
                   </div>
+
+                  <!-- Two Sub-Tabs for Settlement Status: [ قيد التسوية ] [ تمت التسوية ] -->
+                  <div class="session-hv-status-segmented" id="wrap-hv-status-tabs">
+                    <button type="button" class="btn hv-status-tab-btn active" id="btn-hv-tab-pending" data-status="pending">
+                      <i class="fa-solid fa-clock"></i>
+                      <span>قيد التسوية</span>
+                      <span class="badge hv-tab-count-badge" id="badge-hv-pending-count">0</span>
+                    </button>
+                    <button type="button" class="btn hv-status-tab-btn" id="btn-hv-tab-settled" data-status="settled">
+                      <i class="fa-solid fa-box-archive"></i>
+                      <span>تمت التسوية</span>
+                      <span class="badge hv-tab-count-badge" id="badge-hv-settled-count">0</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
-            <!-- Dedicated Modern Cards Grid for Sessions (v1.4.80) -->
             <div id="sessions-today-mobile-cards" class="sessions-grid-container">
               <div class="hero-styled-card skeleton-card sk-card-hero">
                 <div class="doc-skeleton-card-top">

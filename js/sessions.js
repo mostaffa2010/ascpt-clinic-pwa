@@ -36,7 +36,9 @@ export class SessionsManager {
     this._subscribedDate = null;
     this.activeSessionsTab = 'clinic'; // 'clinic' | 'home_visits'
     this.allHomeVisits = [];
-    this.homeVisitsSearchQuery = '';
+    this.homeVisitsSearchQuery = "";
+    this.clinicSessionsSearchQuery = "";
+    this.activeHomeVisitsStatus = "pending"; // "pending" | "settled" 
     window.sessionsManager = this;
   }
 
@@ -74,6 +76,42 @@ export class SessionsManager {
     document.getElementById('btn-tab-home-visits')?.addEventListener('click', () => {
       this.switchSessionsTab('home_visits');
     });
+    // Clinic Sessions Live Search Input
+    const clinicSearchInput = document.getElementById("input-search-clinic-sessions");
+    const btnClearClinic = document.getElementById("btn-clear-search-clinic");
+    if (clinicSearchInput) {
+      clinicSearchInput.addEventListener("input", (e) => {
+        this.clinicSessionsSearchQuery = e.target.value.trim().toLowerCase();
+        if (btnClearClinic) {
+          if (this.clinicSessionsSearchQuery) {
+            btnClearClinic.classList.remove("d-none");
+          } else {
+            btnClearClinic.classList.add("d-none");
+          }
+        }
+        this.currentPage = 1;
+        this.renderFilteredTodaySessions();
+      });
+    }
+    if (btnClearClinic) {
+      btnClearClinic.addEventListener("click", () => {
+        this.clearClinicSearch();
+      });
+    }
+
+    // Home Visits Settlement Status Tabs (قيد التسوية / تمت التسوية)
+    document.getElementById("btn-hv-tab-pending")?.addEventListener("click", () => {
+      this.switchHomeVisitsStatusTab("pending");
+    });
+    document.getElementById("btn-hv-tab-settled")?.addEventListener("click", () => {
+      this.switchHomeVisitsStatusTab("settled");
+    });
+
+    // Session Form Manual Expand / Collapse Toggle
+    document.getElementById("btn-toggle-session-form")?.addEventListener("click", () => {
+      this.toggleSessionForm();
+    });
+
     document.getElementById('input-search-home-visits')?.addEventListener('input', (e) => {
       this.homeVisitsSearchQuery = e.target.value.trim();
       this.renderHomeVisitsList();
@@ -684,6 +722,67 @@ export class SessionsManager {
     }
   }
 
+  // ================= Session Form Collapse & Expand Controls =================
+  expandSessionForm() {
+    const collEl = document.getElementById("session-form-collapsible-body");
+    const toggleBtn = document.getElementById("btn-toggle-session-form");
+    const toggleLabel = document.getElementById("label-toggle-session-form");
+    if (collEl) {
+      collEl.classList.remove("d-none");
+    }
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-expanded", "true");
+      toggleBtn.classList.add("active");
+    }
+    if (toggleLabel) {
+      toggleLabel.innerHTML = '<i class="fa-solid fa-chevron-up session-toggle-arrow"></i> <span>طي تفاصيل الجلسة</span>';
+    }
+  }
+
+  collapseSessionForm() {
+    const collEl = document.getElementById("session-form-collapsible-body");
+    const toggleBtn = document.getElementById("btn-toggle-session-form");
+    const toggleLabel = document.getElementById("label-toggle-session-form");
+    if (collEl) {
+      collEl.classList.add("d-none");
+    }
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-expanded", "false");
+      toggleBtn.classList.remove("active");
+    }
+    if (toggleLabel) {
+      toggleLabel.innerHTML = '<i class="fa-solid fa-chevron-down session-toggle-arrow"></i> <span>تفاصيل الجلسة والبيانات السريرية</span>';
+    }
+  }
+
+  toggleSessionForm() {
+    const collEl = document.getElementById("session-form-collapsible-body");
+    if (collEl && collEl.classList.contains("d-none")) {
+      this.expandSessionForm();
+    } else {
+      this.collapseSessionForm();
+    }
+  }
+
+  clearClinicSearch() {
+    const input = document.getElementById("input-search-clinic-sessions");
+    const btnClear = document.getElementById("btn-clear-search-clinic");
+    if (input) input.value = "";
+    if (btnClear) btnClear.classList.add("d-none");
+    this.clinicSessionsSearchQuery = "";
+    this.currentPage = 1;
+    this.renderFilteredTodaySessions();
+  }
+
+  switchHomeVisitsStatusTab(status) {
+    this.activeHomeVisitsStatus = status;
+    const btnPending = document.getElementById("btn-hv-tab-pending");
+    const btnSettled = document.getElementById("btn-hv-tab-settled");
+    if (btnPending) btnPending.classList.toggle("active", status === "pending");
+    if (btnSettled) btnSettled.classList.toggle("active", status === "settled");
+    this.renderHomeVisitsList();
+  }
+
   async selectPatient(patientId) {
     // 1. Dismiss picker modal immediately and blur active focus
     this.app.closeModal('modal-patient-picker');
@@ -726,6 +825,7 @@ export class SessionsManager {
     }
 
     this.selectedPatient = patient;
+    this.expandSessionForm();
 
     // Automatically synchronize session program type to patient's clinical program
     const pProgType = patient.programType || patient.clinicalSheet?.programType || 'regular';
@@ -1535,6 +1635,7 @@ export class SessionsManager {
 
     // 2. Set state
     this.editingSessionId = s.id;
+    this.expandSessionForm();
     this.currentSessionDate = s.date || this.todayDateStr;
     const dateInput = document.getElementById('session-date');
     if (dateInput) dateInput.value = this.currentSessionDate;
@@ -1616,6 +1717,7 @@ export class SessionsManager {
     if (insF) insF.style.display = 'none';
     this.resetPatientSelection();
     this.setEntryMode(this.entryMode);
+    this.collapseSessionForm();
   }
 
   async loadTodaySessions() {
@@ -1701,10 +1803,8 @@ export class SessionsManager {
 
     this._lastSeenSessionIds = currentIds;
     this._lastSeenSessionsMap = new Map(sessions.map(s => [s.id, s]));
-    const mobileCardsContainer = document.getElementById('sessions-today-mobile-cards');
-    const badge = document.getElementById('sessions-today-count-badge');
-    
-    const examsCount = sessions.filter(s => s.entryType === 'examination').length;
+    const badge = document.getElementById("sessions-today-count-badge");
+    const examsCount = sessions.filter(s => s.entryType === "examination").length;
     const sessCount = sessions.length - examsCount;
     if (badge) {
       if (examsCount > 0 && sessCount > 0) {
@@ -1716,41 +1816,69 @@ export class SessionsManager {
       }
     }
 
+    await this.renderFilteredTodaySessions();
+  }
+
+  async renderFilteredTodaySessions() {
+    const mobileCardsContainer = document.getElementById("sessions-today-mobile-cards");
     if (!mobileCardsContainer) return;
+    const sessions = this.sessions || [];
+    const q = (this.clinicSessionsSearchQuery || "").trim().toLowerCase();
+
+    const filtered = q ? sessions.filter(s => {
+      const safeP = (s.patientName || "").toLowerCase();
+      const safeD = (s.doctor || "").toLowerCase();
+      const safeI = (s.insuranceName || "").toLowerCase();
+      const safeN = (s.notes || "").toLowerCase();
+      const safeB = Array.isArray(s.bodyParts) ? s.bodyParts.join(" ").toLowerCase() : (s.bodyParts || "").toLowerCase();
+      return safeP.includes(q) || safeD.includes(q) || safeI.includes(q) || safeN.includes(q) || safeB.includes(q);
+    }) : sessions;
 
     if (sessions.length === 0) {
-      if (mobileCardsContainer) {
-        mobileCardsContainer.innerHTML = `
-          <div class="hero-styled-card" style="text-align: center; padding: 36px 20px;">
-            <div style="width: 56px; height: 56px; border-radius: 50%; background: var(--primary-light); color: var(--primary); display: inline-flex; align-items: center; justify-content: center; font-size: 1.4rem; margin-bottom: 12px;">
-              <i class="fa-solid fa-calendar-check"></i>
-            </div>
-            <div style="font-weight: 800; font-size: 1.05rem; color: var(--text-main);">لا توجد جلسات مسجلة اليوم</div>
-            <div style="font-size: 0.84rem; color: var(--text-muted); margin-top: 5px; margin-bottom: 16px;">لم يتم تسجيل أي حضور لجلسات أو كشوفات في هذا التاريخ حتى الآن.</div>
-            <button type="button" class="btn btn-primary btn-sm" onclick="app.switchView('patients')" style="display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 8px 20px; font-weight: 700;">
-              <i class="fa-solid fa-user-check"></i> <span>تسجيل جلسة من قائمة المرضى</span>
-            </button>
+      mobileCardsContainer.innerHTML = `
+        <div class="hero-styled-card" style="text-align: center; padding: 36px 20px; grid-column: 1 / -1;">
+          <div style="width: 56px; height: 56px; border-radius: 50%; background: var(--primary-light); color: var(--primary); display: inline-flex; align-items: center; justify-content: center; font-size: 1.4rem; margin-bottom: 12px;">
+            <i class="fa-solid fa-calendar-check"></i>
           </div>
-        `;
-      }
+          <div style="font-weight: 800; font-size: 1.05rem; color: var(--text-main);">لا توجد جلسات مسجلة اليوم</div>
+          <div style="font-size: 0.84rem; color: var(--text-muted); margin-top: 5px; margin-bottom: 16px;">لم يتم تسجيل أي حضور لجلسات أو كشوفات في هذا التاريخ حتى الآن.</div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="app.switchView('patients')" style="display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 8px 20px; font-weight: 700;">
+            <i class="fa-solid fa-user-check"></i> <span>تسجيل جلسة من قائمة المرضى</span>
+          </button>
+        </div>
+      `;
+      this.applyViewModeUI();
+      return;
+    }
+
+    if (filtered.length === 0 && q) {
+      mobileCardsContainer.innerHTML = `
+        <div class="hero-styled-card" style="text-align: center; padding: 32px 20px; grid-column: 1 / -1;">
+          <div style="width: 48px; height: 48px; border-radius: 50%; background: rgba(239, 68, 68, 0.1); color: var(--danger); display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; margin-bottom: 10px;">
+            <i class="fa-solid fa-magnifying-glass"></i>
+          </div>
+          <div style="font-weight: 800; font-size: 0.98rem; color: var(--text-main); margin-bottom: 4px;">لا توجد حركات مطابقة لبحثك في جلسات اليوم</div>
+          <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 12px;">لم يتم العثور على أي جلسة مطابقة لكلمة: "<strong>${escapeHTML(q)}</strong>"</div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="sessionsManager.clearClinicSearch()" style="border-radius: 999px; padding: 6px 16px; font-weight: 700;">
+            <i class="fa-solid fa-xmark"></i> مسح كلمة البحث
+          </button>
+        </div>
+      `;
+      this.applyViewModeUI();
       return;
     }
 
     const canDelete = RolesManager.canDelete(currentUser);
-
-    // Preload patients from local cache (Zero Firestore reads & Zero N+1 queries)
     const patientsList = await db.getPatients();
     const patientsMap = new Map(patientsList.map(p => [p.id, p]));
 
-    // Render Handcrafted Cards (10 per page pagination)
-    if (mobileCardsContainer) {
-      const pageLimit = this.pageSize || 10;
-      const totalPages = Math.ceil(sessions.length / pageLimit) || 1;
-      if (this.currentPage > totalPages) this.currentPage = totalPages;
-      if (this.currentPage < 1) this.currentPage = 1;
+    const pageLimit = this.pageSize || 10;
+    const totalPages = Math.ceil(filtered.length / pageLimit) || 1;
+    if (this.currentPage > totalPages) this.currentPage = totalPages;
+    if (this.currentPage < 1) this.currentPage = 1;
 
-      const startIdx = (this.currentPage - 1) * pageLimit;
-      const visibleSessions = sessions.slice(startIdx, startIdx + pageLimit);
+    const startIdx = (this.currentPage - 1) * pageLimit;
+    const visibleSessions = filtered.slice(startIdx, startIdx + pageLimit);
 
       mobileCardsContainer.innerHTML = visibleSessions.map(s => {
         const isNewlyAdded = Boolean(s.id && s.id === this.newlyAddedSessionId);
@@ -1847,7 +1975,7 @@ export class SessionsManager {
           </button>
           <div class="page-indicator">
             <span class="page-num-pill">صفحة ${this.currentPage} من ${totalPages}</span>
-            <small class="page-range-sub">(${startIdx + 1} - ${Math.min(startIdx + pageLimit, sessions.length)} من ${sessions.length})</small>
+            <small class="page-range-sub">(${startIdx + 1} - ${Math.min(startIdx + pageLimit, filtered.length)} من ${filtered.length})</small>
           </div>
           <button type="button" class="btn btn-outline btn-sm btn-page-nav" id="btn-sessions-next-page" ${this.currentPage >= totalPages ? 'disabled style="opacity: 0.4; pointer-events: none;"' : ''}>
             <span>التالي</span> <i class="fa-solid fa-chevron-left"></i>
@@ -1859,19 +1987,18 @@ export class SessionsManager {
         mobileCardsContainer.querySelector('#btn-sessions-prev-page')?.addEventListener('click', () => {
           if (this.currentPage > 1) {
             this.currentPage--;
-            this.loadTodaySessions();
+            this.renderFilteredTodaySessions();
             document.getElementById('card-sessions-today')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }
         });
         mobileCardsContainer.querySelector('#btn-sessions-next-page')?.addEventListener('click', () => {
           if (this.currentPage < totalPages) {
             this.currentPage++;
-            this.loadTodaySessions();
+            this.renderFilteredTodaySessions();
             document.getElementById('card-sessions-today')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }
         });
       }
-    }
     this.applyViewModeUI();
   }
 
@@ -2149,9 +2276,47 @@ export class SessionsManager {
         }
       });
 
+      // Separate into pending vs settled groups
+      const pendingGroups = groupsList.filter(g => !g.sessions.every(s => Boolean(s.isPreSettled)));
+      const settledGroups = groupsList.filter(g => g.sessions.every(s => Boolean(s.isPreSettled)));
+
+      // Update badge counts on both tabs
+      const badgePending = document.getElementById("badge-hv-pending-count");
+      const badgeSettled = document.getElementById("badge-hv-settled-count");
+      if (badgePending) badgePending.textContent = pendingGroups.length;
+      if (badgeSettled) badgeSettled.textContent = settledGroups.length;
+
+      // Filter groups by active sub-tab (default: pending)
+      const activeStatus = this.activeHomeVisitsStatus || "pending";
+      const btnPending = document.getElementById("btn-hv-tab-pending");
+      const btnSettled = document.getElementById("btn-hv-tab-settled");
+      if (btnPending) btnPending.classList.toggle("active", activeStatus === "pending");
+      if (btnSettled) btnSettled.classList.toggle("active", activeStatus === "settled");
+
+      const displayedGroups = (activeStatus === "settled") ? settledGroups : pendingGroups;
+
+      if (displayedGroups.length === 0) {
+        const emptyMsg = q
+          ? (activeStatus === "settled" ? "لا توجد زيارات منزلية تمت تسويتها مطابقة للبحث." : "لا توجد زيارات منزلية قيد التسوية مطابقة للبحث.")
+          : (activeStatus === "settled" ? "لا توجد جوابات زيارات منزلية تمت تسويتها حتى الآن." : "لا توجد جوابات زيارات منزلية قيد التسوية حالياً.");
+        const emptySub = activeStatus === "settled"
+          ? "الجوابات التي تم تسويتها مع الأطباء ستظهر هنا بأرشيف الحسابات."
+          : "يتم تسجيل جوابات الزيارات المنزلية من شاشة المرضى > المستندات > تسجيل جواب زيارات منزلية";
+        if (mobileCards) {
+          mobileCards.innerHTML = `
+            <div class="hero-styled-card" style="text-align: center; padding: 32px 20px; grid-column: 1 / -1;">
+              <i class="fa-solid ${activeStatus === "settled" ? "fa-box-archive" : "fa-clock"}" style="font-size: 2rem; color: #cbd5e1; margin-bottom: 10px; display: block;"></i>
+              <div style="font-weight: 800; font-size: 1rem; color: var(--text-main); margin-bottom: 4px;">${emptyMsg}</div>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">${emptySub}</div>
+            </div>
+          `;
+        }
+        return;
+      }
+
       // Render Mobile / Responsive Cards
       if (mobileCards) {
-        mobileCards.innerHTML = groupsList.map((group) => {
+        mobileCards.innerHTML = displayedGroups.map((group) => {
           const sList = group.sessions.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
           const firstDate = sList[0]?.date || '-';
           const lastDate = sList[sList.length - 1]?.date || '-';

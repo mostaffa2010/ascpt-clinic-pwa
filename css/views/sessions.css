@@ -944,3 +944,206 @@ button.btn-settle-hv {
   }
 }
 
+
+
+/* ----------------------------------------------------------------------------
+   13. Form Collapse & Toggle Styling
+   ---------------------------------------------------------------------------- */
+.session-form-toggle-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 2px 0;
+}
+
+.btn-toggle-session-form {
+  background: var(--bg-surface, #ffffff);
+  border: 1px dashed var(--border-color, #cbd5e1);
+  color: var(--primary, #0284c7);
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 6px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all var(--transition-fast, 0.15s ease);
+}
+
+.btn-toggle-session-form:hover {
+  background: var(--primary-light, #f0f9ff);
+  border-style: solid;
+  border-color: var(--primary, #0284c7);
+}
+
+[data-theme="dark"] .btn-toggle-session-form {
+  background: var(--bg-surface, #1e293b);
+  border-color: var(--border-color, #334155);
+}
+
+[data-theme="dark"] .btn-toggle-session-form:hover {
+  background: rgba(56, 189, 248, 0.1);
+  border-color: var(--primary, #38bdf8);
+}
+
+.btn-toggle-session-form .session-toggle-arrow {
+  transition: transform var(--transition-fast, 0.15s ease);
+}
+
+.btn-toggle-session-form.active .session-toggle-arrow {
+  transform: rotate(180deg);
+}
+
+.session-form-collapsible-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.session-form-collapsible-body.d-none {
+  display: none;
+}
+
+/* ----------------------------------------------------------------------------
+   14. Clinic Daily Sessions Live Search
+   ---------------------------------------------------------------------------- */
+.session-clinic-header-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.session-clinic-meta-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.session-clinic-search-wrap {
+  position: relative;
+  width: 100%;
+  margin-top: 2px;
+}
+
+.session-clinic-search-input {
+  height: 36px;
+  font-size: 0.82rem;
+  padding: 4px 32px 4px 28px;
+  border-radius: 9px;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+:root:not([data-theme="dark"]) .session-clinic-search-input {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1.5px solid #cbd5e1;
+}
+
+[data-theme="dark"] .session-clinic-search-input {
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1.5px solid #334155;
+}
+
+.session-clinic-search-icon {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.8rem;
+  color: var(--text-muted, #64748b);
+  pointer-events: none;
+}
+
+.btn-clear-search-pill {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: var(--text-muted, #64748b);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+/* ----------------------------------------------------------------------------
+   15. Home Visits Settlement Status Tabs (قيد التسوية / تمت التسوية)
+   ---------------------------------------------------------------------------- */
+.session-hv-header-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.session-hv-status-segmented {
+  display: flex;
+  gap: 6px;
+  background: var(--bg-surface, #ffffff);
+  padding: 3px;
+  border-radius: var(--radius-md, 10px);
+  border: 1.5px solid var(--border-color, #e2e8f0);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+[data-theme="dark"] .session-hv-status-segmented {
+  background: var(--bg-surface, #1e293b);
+  border-color: var(--border-color, #334155);
+}
+
+.hv-status-tab-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  cursor: pointer;
+  transition: all var(--transition-fast, 0.15s ease);
+}
+
+.hv-status-tab-btn:hover {
+  color: var(--text-main, #0f172a);
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.hv-status-tab-btn.active {
+  background: #059669;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+}
+
+.hv-tab-count-badge {
+  font-size: 0.74rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  color: inherit;
+  font-weight: 800;
+}
+
+.hv-status-tab-btn:not(.active) .hv-tab-count-badge {
+  background: var(--bg-subtle, #f8fafc);
+  color: var(--text-muted, #64748b);
+  border: 1px solid var(--border-color, #cbd5e1);
+}
+
+[data-theme="dark"] .hv-status-tab-btn:not(.active) .hv-tab-count-badge {
+  background: var(--bg-subtle, #0f172a);
+  border-color: var(--border-color, #334155);
+}
