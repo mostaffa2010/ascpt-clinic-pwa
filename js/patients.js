@@ -687,7 +687,7 @@ export class PatientsManager {
 
 
     // Body Parts Picker in Clinical Sheet (v2.8.9)
-    document.getElementById('btn-sheet-picker-body-parts')?.addEventListener('click', () => {
+    const openSheetBodyPartsPicker = () => {
       this.app.openMultiPicker({
         category: 'body_parts',
         title: 'اختر العضو / المنطقة المصابة',
@@ -697,7 +697,9 @@ export class PatientsManager {
           if (areaInput) areaInput.value = selected.join('، ');
         }
       });
-    });
+    };
+    document.getElementById('btn-sheet-picker-body-parts')?.addEventListener('click', openSheetBodyPartsPicker);
+    document.getElementById('sheet-affected-area')?.addEventListener('click', openSheetBodyPartsPicker);
 
     // Program Radios in Sheet: update hint
     document.querySelectorAll('input[name="sheet-program-type"]').forEach(r => {

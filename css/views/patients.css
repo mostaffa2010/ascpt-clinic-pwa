@@ -1486,6 +1486,10 @@
   border-radius: 6px;
 }
 
+#sheet-affected-area {
+  cursor: pointer;
+}
+
 /* Clinical Program Selection Segmented Radio */
 .sheet-program-group {
   margin-top: 12px;
