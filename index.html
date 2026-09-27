@@ -4046,8 +4046,8 @@
       <form id="form-insurance-letter" novalidate>
         <div class="modal-body">
           <div class="form-group mb-12">
-            <label>شركة التأمين</label>
-            <input type="text" id="ins-letter-company" class="form-control bg-subtle" readonly>
+            <label for="ins-letter-company">عنوان الخطاب / جهة التوجيه (قابل للتعديل) *</label>
+            <input type="text" id="ins-letter-company" class="form-control" required placeholder="مثال: السادة شركة / العامرية للبترول">
           </div>
           <div class="form-group mb-12">
             <label for="ins-letter-diagnosis">التشخيص (قابل للتعديل قبل الطباعة) *</label>
@@ -5333,7 +5333,7 @@
 
       <div class="ins-letter-body" style="flex: 1; display: flex; flex-direction: column; justify-content: flex-start; font-size: 10.5pt; line-height: 1.8;">
         <div class="ins-letter-recipient" style="margin-bottom: 6px;">
-          <span>السادة شركة / <span id="ins-print-company" class="fw-800">-</span></span>
+          <span id="ins-print-company" class="fw-800" style="font-size: 11pt; color: #000000;">السادة شركة / -</span>
         </div>
 
         <div class="ins-letter-salutation mb-8">
@@ -5344,7 +5344,7 @@
           يرجى التكرم بالعلم بأن <span id="ins-print-honorific">السيد/ة</span> <strong id="ins-print-patient-name" style="font-size: 11pt; color: #0369a1;">-</strong> <span id="ins-print-verb-suffer">يعاني/تعاني</span> من:
         </p>
 
-        <div id="ins-print-diagnosis" dir="auto" style="border: 1.2px solid #64748b; background-color: #f8fafc; font-weight: 700; color: #000000; padding: 6px 10px; border-radius: 6px; margin: 4px 0;">-</div>
+        <div id="ins-print-diagnosis" dir="auto" style="border: 1.2px solid #64748b; background-color: #f8fafc; font-weight: 700; color: #000000; padding: 6px 10px; border-radius: 6px; margin: 4px 0; white-space: pre-line; line-height: 1.6;">-</div>
 
         <p style="font-size: 10.5pt; line-height: 1.8; margin: 8px 0;">
           وبناءً عليه، <span id="ins-print-verb-need">يحتاج/تحتاج</span> الحالة إلى <strong id="ins-print-sessions" style="font-size: 12pt; text-decoration: underline; color: #0f172a;">-</strong> جلسات علاج طبيعي وتأهيل حركي.

@@ -1239,6 +1239,8 @@
     background-color: #f8fafc !important;
     font-weight: 700 !important;
     color: #000000 !important;
+    white-space: pre-line !important;
+    line-height: 1.6 !important;
   }
 
   body.printing-insurance-letter .ins-letter-footer-wrap {

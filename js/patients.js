@@ -3177,8 +3177,20 @@ export class PatientsManager {
     const p = this.currentSheetPatient;
     const sheet = p.clinicalSheet || {};
 
-    document.getElementById('ins-letter-company').value = p.insuranceCompany || '';
-    document.getElementById('ins-letter-diagnosis').value = sheet.diagnosis || '';
+    const rawComp = (p.insuranceCompany || p.insuranceName || '').trim();
+    let defaultRecipient = '';
+    if (rawComp) {
+      if (/^السادة\s+/i.test(rawComp)) {
+        defaultRecipient = rawComp;
+      } else {
+        defaultRecipient = `السادة شركة / ${rawComp}`;
+      }
+    } else {
+      defaultRecipient = 'السادة شركة / ';
+    }
+    const companyInp = document.getElementById('ins-letter-company');
+    if (companyInp) companyInp.value = defaultRecipient;
+    document.getElementById('ins-letter-diagnosis').value = sheet.diagnosis || p.diagnosis || '';
     document.getElementById('ins-letter-sessions').value = '';
     const notesInp = document.getElementById('ins-letter-notes');
     if (notesInp) notesInp.value = '';
@@ -3192,11 +3204,16 @@ export class PatientsManager {
     const p = this.currentSheetPatient;
     if (!p) return;
 
+    const recipientTitle = document.getElementById('ins-letter-company')?.value.trim() || (p.insuranceCompany ? `السادة شركة / ${p.insuranceCompany}` : 'السادة شركة / -');
     const diagnosis = document.getElementById('ins-letter-diagnosis')?.value.trim();
     const sessionsRaw = document.getElementById('ins-letter-sessions')?.value.trim();
     const sessionCount = parseInt(sessionsRaw, 10);
     const notes = document.getElementById('ins-letter-notes')?.value.trim() || '';
 
+    if (!recipientTitle) {
+      this.app.showAlert('يرجى كتابة عنوان الخطاب / جهة التوجيه.', 'بيانات مطلوبة', 'warning');
+      return;
+    }
     if (!diagnosis) {
       this.app.showAlert('يرجى كتابة التشخيص.', 'بيانات مطلوبة', 'warning');
       return;
@@ -3226,7 +3243,7 @@ export class PatientsManager {
       });
 
       // 2. Fill the printable A5 template
-      document.getElementById('ins-print-company').textContent = p.insuranceCompany || p.insuranceName || '-';
+      document.getElementById('ins-print-company').textContent = recipientTitle;
       document.getElementById('ins-print-patient-name').textContent = p.name || '';
       document.getElementById('ins-print-diagnosis').textContent = diagnosis || '-';
       document.getElementById('ins-print-sessions').textContent = sessionCount || '1';
