@@ -2651,7 +2651,7 @@ export class AppointmentsManager {
           const isCompletedClinically = a.effectiveStatus === 'completed_clinically';
 
           return `
-            <div class="hero-styled-card compact-waiting-card ${isCompletedClinically ? 'is-completed-clinically' : ''}">
+            <div class="compact-waiting-card ${isCompletedClinically ? 'is-completed-clinically' : ''}">
               <div class="waiting-card-main">
                 <div class="waiting-card-row1">
                   <span class="waiting-card-name">${escapeHTML(a.patientName)}</span>

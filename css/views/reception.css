@@ -109,24 +109,29 @@ body.role-receptionist .reception-only {
 /* ----------------------------------------------------------------------------
    3. Waiting List Mobile Cards & Ultra-Compact Cards
    ---------------------------------------------------------------------------- */
-#dashboard-waiting-mobile-cards {
-  padding: 6px 10px;
+#dashboard-waiting-mobile-cards,
+.waiting-cards-list {
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
+  box-sizing: border-box;
 }
 
 .compact-waiting-card {
-  padding: 6px 10px;
-  margin-bottom: 4px;
-  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 0;
+  border-radius: 10px;
   border: 1px solid var(--border-color);
   background: var(--bg-surface);
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
   box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
   transition: all var(--transition-fast);
 }
 
@@ -140,19 +145,20 @@ body.role-receptionist .reception-only {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+  text-align: right;
 }
 
 .waiting-card-row1 {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
 }
 
 .waiting-card-name {
   font-weight: 800;
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   color: var(--text-main);
   white-space: nowrap;
   overflow: hidden;
@@ -165,7 +171,7 @@ body.role-receptionist .reception-only {
   font-size: 0.65rem;
   font-weight: 800;
   border-radius: 4px;
-  padding: 1px 4px;
+  padding: 1px 5px;
   flex-shrink: 0;
   line-height: 1.2;
 }
@@ -173,8 +179,8 @@ body.role-receptionist .reception-only {
 .waiting-card-row2 {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 0.73rem;
+  gap: 6px;
+  font-size: 0.74rem;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -203,6 +209,8 @@ body.role-receptionist .reception-only {
   flex-shrink: 0;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  margin-right: auto;
 }
 
 /* Status badges inside compact cards */
@@ -210,7 +218,7 @@ body.role-receptionist .reception-only {
   background: rgba(16, 185, 129, 0.15);
   color: #059669;
   border: 1px solid rgba(16, 185, 129, 0.4);
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 4px;
   font-size: 0.68rem;
   font-weight: 800;
@@ -223,7 +231,7 @@ body.role-receptionist .reception-only {
   background: rgba(245, 158, 11, 0.15);
   color: #d97706;
   border: 1px solid rgba(245, 158, 11, 0.35);
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 4px;
   font-size: 0.68rem;
   font-weight: 800;
@@ -235,7 +243,7 @@ body.role-receptionist .reception-only {
 .badge-status-attended {
   background: rgba(2, 132, 199, 0.12);
   color: #0284c7;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 4px;
   font-size: 0.68rem;
   font-weight: 800;
@@ -247,7 +255,7 @@ body.role-receptionist .reception-only {
 .badge-status-scheduled {
   background: rgba(100, 116, 139, 0.1);
   color: #64748b;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 4px;
   font-size: 0.68rem;
   font-weight: 700;
@@ -259,10 +267,10 @@ body.role-receptionist .reception-only {
 /* Action buttons in ultra compact mode */
 .btn-compact-arrived {
   font-weight: 800;
-  border-radius: 6px;
-  padding: 3px 9px;
-  font-size: 0.76rem;
-  height: 28px;
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 0.78rem;
+  height: 30px;
   box-shadow: 0 2px 5px rgba(2, 132, 199, 0.25);
   white-space: nowrap;
   display: inline-flex;
@@ -272,10 +280,10 @@ body.role-receptionist .reception-only {
 
 .btn-compact-record {
   font-weight: 800;
-  border-radius: 6px;
-  padding: 3px 9px;
-  font-size: 0.76rem;
-  height: 28px;
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 0.78rem;
+  height: 30px;
   box-shadow: 0 2px 5px rgba(16, 185, 129, 0.35);
   white-space: nowrap;
   display: inline-flex;
@@ -284,15 +292,15 @@ body.role-receptionist .reception-only {
 }
 
 .btn-compact-sheet {
-  border-radius: 6px;
-  font-size: 0.74rem;
-  padding: 3px 8px;
-  height: 26px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  padding: 0 10px;
+  height: 28px;
   white-space: nowrap;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
 }
 
 .badge-compact-notified {
@@ -302,8 +310,8 @@ body.role-receptionist .reception-only {
   border-radius: 6px;
   font-size: 0.72rem;
   font-weight: 800;
-  padding: 2px 6px;
-  height: 24px;
+  padding: 0 8px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   gap: 3px;
