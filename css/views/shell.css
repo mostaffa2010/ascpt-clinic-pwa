@@ -488,7 +488,8 @@
    ---------------------------------------------------------------------------- */
 .view-section {
   display: none;
-  animation: fadeIn 0.2s ease-in-out;
+  animation: fadeIn 0.18s ease-out;
+  will-change: opacity;
 }
 
 .view-section.active {

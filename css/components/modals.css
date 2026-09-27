@@ -48,17 +48,21 @@
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   position: relative;
-  animation: modalScale 0.2s ease;
+  animation: modalScale 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+  transform: translateZ(0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 
 @keyframes modalScale {
-  from { transform: scale(0.96); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+  from { transform: scale3d(0.96, 0.96, 1); opacity: 0; }
+  to { transform: scale3d(1, 1, 1); opacity: 1; }
 }
 
 @keyframes modalSlideUp {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+  from { transform: translate3d(0, 100%, 0); }
+  to { transform: translate3d(0, 0, 0); }
 }
 
 /* ----------------------------------------------------------------------------
@@ -190,10 +194,13 @@
     border-radius: 26px 26px 0 0;
     max-height: 90vh;
     margin-bottom: 0;
-    transform: translateY(100%);
-    animation: modalSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+    transform: translate3d(0, 100%, 0);
+    animation: modalSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+    will-change: transform;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
     padding-bottom: 0;
-    box-shadow: 0 -12px 40px -8px rgba(15, 23, 42, 0.3);
+    box-shadow: 0 -10px 30px -6px rgba(15, 23, 42, 0.25);
     position: relative;
     border-bottom: none;
     border-left: none;
