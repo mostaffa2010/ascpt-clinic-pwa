@@ -2047,28 +2047,7 @@ export class AppointmentsManager {
   renderSlotQuickChips() {
     const container = document.getElementById('slot-quick-chips');
     if (!container) return;
-    const chips = [
-      { h: '1', m: '00', p: 'PM', label: '١:٠٠ م' },
-      { h: '1', m: '30', p: 'PM', label: '١:٣٠ م' },
-      { h: '2', m: '00', p: 'PM', label: '٢:٠٠ م' },
-      { h: '2', m: '30', p: 'PM', label: '٢:٣٠ م' },
-      { h: '3', m: '00', p: 'PM', label: '٣:٠٠ م' },
-      { h: '3', m: '30', p: 'PM', label: '٣:٣٠ م' },
-      { h: '4', m: '00', p: 'PM', label: '٤:٠٠ م' },
-      { h: '4', m: '30', p: 'PM', label: '٤:٣٠ م' },
-      { h: '5', m: '00', p: 'PM', label: '٥:٠٠ م' },
-      { h: '5', m: '30', p: 'PM', label: '٥:٣٠ م' },
-      { h: '6', m: '00', p: 'PM', label: '٦:٠٠ م' },
-      { h: '6', m: '30', p: 'PM', label: '٦:٣٠ م' },
-      { h: '7', m: '00', p: 'PM', label: '٧:٠٠ م' },
-      { h: '7', m: '30', p: 'PM', label: '٧:٣٠ م' },
-      { h: '8', m: '00', p: 'PM', label: '٨:٠٠ م' }
-    ];
-    container.innerHTML = chips.map(c => `
-      <button type="button" class="btn btn-outline btn-sm slot-quick-btn" data-h="${c.h}" data-m="${c.m}" data-p="${c.p}">
-        ${c.label}
-      </button>
-    `).join('');
+    container.innerHTML = '';
   }
 
   updateSlotPreview() {

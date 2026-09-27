@@ -3689,22 +3689,12 @@
         <input type="hidden" id="slot-edit-mode" value="edit">
 
         <div class="modal-body">
-          <p class="modal-note-xs">
-            يمكنك اختيار الوقت المناسب من المواعيد السريعة أو تحديده يدوياً:
-          </p>
-
-          <!-- Quick Common Times Grid -->
-          <label class="modal-label-semi-color">
-            <i class="fa-solid fa-bolt" style="color: #f59e0b;"></i> مواعيد سريعة شائعة:
-          </label>
-          <div id="slot-quick-chips" class="modal-flex-presets mb-14">
-            <!-- Rendered by JS -->
-          </div>
+          <div id="slot-quick-chips" class="d-none"></div>
 
           <!-- Time Input Row: Hour, Minute, Period (Custom Pickers & Segmented Switcher) -->
           <div class="slot-time-box">
             <label class="slot-time-label-primary">
-              <i class="fa-regular fa-clock"></i> تحديد الموعد بدقة:
+              <i class="fa-regular fa-clock"></i> تحديد وقت الموعد:
             </label>
             <div class="slot-time-grid">
               <!-- Hour Custom Dropdown Trigger -->
