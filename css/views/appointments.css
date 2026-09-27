@@ -992,6 +992,11 @@
     box-sizing: border-box;
   }
 
+  :root:not([data-theme="dark"]) .hero-styled-card.appt-slot-card,
+  :root:not([data-theme="dark"]) .appt-slot-card,
+  [data-theme="dark"] .hero-styled-card.appt-slot-card,
+  [data-theme="dark"] .appt-slot-card,
+  .hero-styled-card.appt-slot-card,
   .appt-slot-card {
     background: transparent;
     border: none;
@@ -1004,24 +1009,21 @@
     box-sizing: border-box;
   }
 
-  .appt-slot-card:last-child {
+  .appt-slot-card:last-child,
+  .hero-styled-card.appt-slot-card:last-child {
     border-bottom: none;
   }
 
+  :root:not([data-theme="dark"]) .hero-styled-card.appt-slot-card:hover,
+  :root:not([data-theme="dark"]) .appt-slot-card:hover,
+  [data-theme="dark"] .hero-styled-card.appt-slot-card:hover,
+  [data-theme="dark"] .appt-slot-card:hover,
+  .hero-styled-card.appt-slot-card:hover,
   .appt-slot-card:hover {
     transform: none;
     box-shadow: none;
-    border-color: var(--border-color);
-  }
-
-  [data-theme="dark"] .appt-slot-card {
-    background: transparent;
-    box-shadow: none;
+    border: none;
     border-bottom: 1.5px solid var(--border-color);
-  }
-
-  [data-theme="dark"] .appt-slot-card:hover {
-    box-shadow: none;
   }
 
   .appt-slot-header {
