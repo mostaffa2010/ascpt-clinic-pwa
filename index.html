@@ -3725,7 +3725,7 @@
                     <option value="11">11</option>
                     <option value="12">12</option>
                   </select>
-                  <button type="button" class="custom-select-btn" id="btn-select-slot-input-hour" data-open-picker="slot-input-hour" data-picker-title="اختر الساعة" class="slot-picker-btn">
+                  <button type="button" class="custom-select-btn slot-picker-btn" id="btn-select-slot-input-hour" data-open-picker="slot-input-hour" data-picker-title="اختر الساعة">
                     <span class="btn-text">3</span>
                     <i class="fa-solid fa-chevron-down" style="font-size: 0.75rem; opacity: 0.6;"></i>
                   </button>
@@ -3744,7 +3744,7 @@
                     <option value="30" selected>30</option>
                     <option value="45">45</option>
                   </select>
-                  <button type="button" class="custom-select-btn" id="btn-select-slot-input-minute" data-open-picker="slot-input-minute" data-picker-title="اختر الدقيقة" class="slot-picker-btn">
+                  <button type="button" class="custom-select-btn slot-picker-btn" id="btn-select-slot-input-minute" data-open-picker="slot-input-minute" data-picker-title="اختر الدقيقة">
                     <span class="btn-text">30</span>
                     <i class="fa-solid fa-chevron-down" style="font-size: 0.75rem; opacity: 0.6;"></i>
                   </button>
@@ -3759,10 +3759,10 @@
                   <option value="AM">صباحاً (ص)</option>
                 </select>
                 <div class="period-segmented-wrap">
-                  <button type="button" class="btn-slot-period active" data-period="PM" id="btn-period-pm" class="btn-slot-period-active">
+                  <button type="button" class="btn-slot-period btn-slot-period-active active" data-period="PM" id="btn-period-pm">
                     مساءً
                   </button>
-                  <button type="button" class="btn-slot-period" data-period="AM" id="btn-period-am" class="btn-slot-period-inactive">
+                  <button type="button" class="btn-slot-period btn-slot-period-inactive" data-period="AM" id="btn-period-am">
                     صباحاً
                   </button>
                 </div>
@@ -3777,7 +3777,7 @@
         </div>
 
         <div class="modal-footer modal-footer-between-wrap">
-          <button type="button" class="btn btn-outline btn-sm" id="btn-delete-slot-row" class="text-danger">
+          <button type="button" class="btn btn-outline btn-sm text-danger" id="btn-delete-slot-row">
             <i class="fa-solid fa-trash"></i> حذف هذا الصف
           </button>
           <div class="modal-flex-gap8">
@@ -3824,23 +3824,23 @@
         <!-- Action Buttons Section -->
         <div class="flex-col-gap10">
           <!-- 1. Primary Action: Instant Session Check-in -->
-          <button type="button" class="btn btn-primary btn-appt-sheet-action" id="btn-appt-sheet-checkin" class="btn-appt-checkin">
+          <button type="button" class="btn btn-primary btn-appt-sheet-action btn-appt-checkin" id="btn-appt-sheet-checkin">
             <i class="fa-solid fa-bolt"></i> <span>تسجيل حضور وبدء الجلسة الآن</span>
           </button>
 
           <!-- 2. Status Row: Mark Complete / No-Show -->
           <div class="grid-2col-gap8">
-            <button type="button" class="btn btn-outline btn-appt-sheet-action" id="btn-appt-sheet-complete" class="btn-appt-success">
+            <button type="button" class="btn btn-outline btn-appt-sheet-action btn-appt-success" id="btn-appt-sheet-complete">
               <i class="fa-solid fa-circle-check"></i> <span>تم إنهاء الجلسة</span>
             </button>
-            <button type="button" class="btn btn-outline btn-appt-sheet-action" id="btn-appt-sheet-noshow" class="btn-appt-danger">
+            <button type="button" class="btn btn-outline btn-appt-sheet-action btn-appt-danger" id="btn-appt-sheet-noshow">
               <i class="fa-solid fa-user-xmark"></i> <span>لم يحضر (No-Show)</span>
             </button>
           </div>
 
           <!-- 3. Move & Contact Row -->
           <div class="modal-grid-3-1-1">
-            <button type="button" class="btn btn-outline btn-appt-sheet-action" id="btn-appt-sheet-move" class="btn-appt-neutral">
+            <button type="button" class="btn btn-outline btn-appt-sheet-action btn-appt-neutral" id="btn-appt-sheet-move">
               <i class="fa-solid fa-arrow-right-arrow-left text-primary"></i> <span>نقل الموعد</span>
             </button>
             <a id="btn-appt-sheet-call" href="#" class="btn btn-outline btn-appt-sheet-action btn-appt-link">
@@ -3852,21 +3852,21 @@
           </div>
 
           <!-- 2.5 Apologize for Today Only (Exception) -->
-          <button type="button" class="btn btn-outline btn-appt-sheet-action" id="btn-appt-sheet-apologize-today" class="btn-appt-warning">
+          <button type="button" class="btn btn-outline btn-appt-sheet-action btn-appt-warning" id="btn-appt-sheet-apologize-today">
             <i class="fa-solid fa-user-slash"></i> <span id="text-appt-sheet-apologize">اعتذار عن جلسة اليوم فقط</span>
           </button>
 
           <!-- 3.5 Finish Course / Discharge (Frees Slot Forever) -->
-          <button type="button" class="btn btn-outline btn-appt-sheet-action" id="btn-appt-sheet-finish-course" class="btn-appt-primary-tonal">
+          <button type="button" class="btn btn-outline btn-appt-sheet-action btn-appt-primary-tonal" id="btn-appt-sheet-finish-course">
             <i class="fa-solid fa-flag-checkered"></i> <span>إنهاء الكورس العلاجي (تفريغ المكان في كافة الأسابيع)</span>
           </button>
 
           <!-- 4. Reset & Delete Row -->
           <div class="appt-sheet-danger-row">
-            <button type="button" class="btn btn-sm btn-outline" id="btn-appt-sheet-reset-scheduled" class="btn-appt-reset">
+            <button type="button" class="btn btn-sm btn-outline btn-appt-reset" id="btn-appt-sheet-reset-scheduled">
               <i class="fa-solid fa-rotate-left"></i> إعادة للحالة محجوز
             </button>
-            <button type="button" class="btn btn-sm btn-outline" id="btn-appt-sheet-delete" class="btn-appt-delete">
+            <button type="button" class="btn btn-sm btn-outline btn-appt-delete" id="btn-appt-sheet-delete">
               <i class="fa-solid fa-trash"></i> حذف الموعد
             </button>
           </div>

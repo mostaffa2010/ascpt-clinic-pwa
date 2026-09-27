@@ -1457,110 +1457,143 @@
 /* ----------------------------------------------------------------------------
    B4-10. Appointment Action Sheet Buttons
    ---------------------------------------------------------------------------- */
+/* ----------------------------------------------------------------------------
+   B4-10. Appointment Action Sheet Buttons (Polished Architecture)
+   ---------------------------------------------------------------------------- */
 .appt-sheet-info-box {
-  background: var(--bg-subtle);
+  background: var(--bg-surface);
   border: 1.5px solid var(--border-color);
-  border-radius: 12px;
-  padding: 12px 14px;
-  margin-bottom: 16px;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  box-sizing: border-box;
 }
 
 .appt-sheet-info-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 8px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+#appt-sheet-status-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  border-radius: var(--radius-pill);
+  line-height: 1.2;
 }
 
 .appt-sheet-info-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  font-size: 0.8rem;
+  gap: 8px 14px;
+  font-size: 0.84rem;
+  font-weight: 600;
   border-top: 1px dashed var(--border-color);
-  padding-top: 8px;
-  margin-top: 8px;
+  padding-top: 10px;
+  margin-top: 10px;
+  color: var(--text-secondary);
+}
+
+.appt-sheet-info-grid > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Primary checkin button */
 .btn-appt-checkin {
   height: 44px;
   font-weight: 800;
-  font-size: 0.92rem;
+  font-size: 0.94rem;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   border-radius: 12px;
   cursor: pointer;
+  width: 100%;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
 }
 
 /* Tonal status buttons */
 .btn-appt-success {
   height: 40px;
-  font-weight: 700;
-  font-size: 0.82rem;
+  font-weight: 800;
+  font-size: 0.84rem;
   border-radius: 10px;
-  color: var(--success);
-  border-color: rgba(16, 185, 129, 0.4);
-  background: rgba(16, 185, 129, 0.05);
+  color: #059669;
+  border: 1.5px solid rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   cursor: pointer;
+  width: 100%;
+}
+[data-theme="dark"] .btn-appt-success {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.12);
 }
 
 .btn-appt-danger {
   height: 40px;
-  font-weight: 700;
-  font-size: 0.82rem;
+  font-weight: 800;
+  font-size: 0.84rem;
   border-radius: 10px;
-  color: var(--danger);
-  border-color: rgba(239, 68, 68, 0.4);
-  background: rgba(239, 68, 68, 0.05);
+  color: #dc2626;
+  border: 1.5px solid rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   cursor: pointer;
+  width: 100%;
+}
+[data-theme="dark"] .btn-appt-danger {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(248, 113, 113, 0.12);
 }
 
-.btn-appt-warning {
+.modal-grid-3-1-1 {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+
+.btn-appt-neutral {
   height: 40px;
   font-weight: 700;
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   border-radius: 10px;
-  color: #d97706;
-  border-color: rgba(217, 119, 6, 0.4);
-  background: rgba(217, 119, 6, 0.06);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   cursor: pointer;
-}
-
-.btn-appt-primary-tonal {
-  height: 42px;
-  font-weight: 800;
-  font-size: 0.86rem;
-  border-radius: 10px;
-  color: var(--primary);
-  border-color: rgba(2, 132, 199, 0.35);
-  background: rgba(2, 132, 199, 0.07);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  cursor: pointer;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  width: 100%;
 }
 
 .btn-appt-link {
   height: 40px;
   font-weight: 700;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   border-radius: 10px;
   display: flex;
   align-items: center;
@@ -1568,42 +1601,83 @@
   gap: 6px;
   text-decoration: none;
   cursor: pointer;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  width: 100%;
 }
 
-.btn-appt-neutral {
+.btn-appt-warning {
   height: 40px;
-  font-weight: 700;
-  font-size: 0.8rem;
+  font-weight: 800;
+  font-size: 0.84rem;
   border-radius: 10px;
+  color: #d97706;
+  border: 1.5px solid rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
+  width: 100%;
+}
+[data-theme="dark"] .btn-appt-warning {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.12);
 }
 
-.btn-appt-reset {
-  font-size: 0.75rem;
-  border-radius: 8px;
-  color: var(--text-muted);
+.btn-appt-primary-tonal {
+  height: 40px;
+  font-weight: 800;
+  font-size: 0.84rem;
+  border-radius: 10px;
+  color: var(--primary);
+  border: 1.5px solid rgba(2, 132, 199, 0.35);
+  background: rgba(2, 132, 199, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   cursor: pointer;
+  width: 100%;
 }
-
-.btn-appt-delete {
-  font-size: 0.75rem;
-  border-radius: 8px;
-  color: var(--danger);
-  border-color: rgba(239, 68, 68, 0.3);
-  cursor: pointer;
+[data-theme="dark"] .btn-appt-primary-tonal {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.12);
 }
 
 .appt-sheet-danger-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 4px;
-  padding-top: 10px;
+  margin-top: 6px;
+  padding-top: 12px;
   border-top: 1px dashed var(--border-color);
+}
+
+.btn-appt-reset {
+  font-size: 0.78rem;
+  font-weight: 700;
+  border-radius: 8px;
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+  padding: 6px 12px;
+  cursor: pointer;
+  background: transparent;
+}
+
+.btn-appt-delete {
+  font-size: 0.78rem;
+  font-weight: 700;
+  border-radius: 8px;
+  color: var(--danger);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.06);
+  padding: 6px 12px;
+  cursor: pointer;
 }
 
 /* ----------------------------------------------------------------------------
@@ -1650,39 +1724,36 @@
   display: flex;
   background: var(--bg-surface);
   border: 1.5px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: 10px;
   padding: 3px;
   gap: 3px;
-  height: 44px;
+  height: 42px;
   box-sizing: border-box;
+  width: 100%;
 }
 
-.btn-slot-period-active {
+.btn-slot-period {
   flex: 1;
   border: none;
-  border-radius: 9px;
+  border-radius: 7px;
   font-weight: 800;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.18s ease;
+  background: transparent;
+  color: var(--text-muted);
+  transition: all 0.15s ease;
+}
+
+.btn-slot-period.active,
+.btn-slot-period-active {
   background: var(--primary);
   color: #ffffff;
 }
 
 .btn-slot-period-inactive {
-  flex: 1;
-  border: none;
-  border-radius: 9px;
-  font-weight: 800;
-  font-size: 0.85rem;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.18s ease;
   background: transparent;
   color: var(--text-muted);
 }
@@ -2438,4 +2509,33 @@
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+#slot-quick-chips {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin-bottom: 14px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.slot-quick-btn {
+  width: 100%;
+  padding: 8px 2px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-align: center;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.slot-quick-btn:hover {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
 }

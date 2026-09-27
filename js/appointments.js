@@ -1379,8 +1379,7 @@ export class AppointmentsManager {
       timeEl.textContent = slotObj?.label || a.timeSlot || '-';
     }
     if (dateEl) {
-      const daysStr = formatRecurringDays(a.daysOfWeek);
-      dateEl.textContent = daysStr ? `${daysStr} (${this.selectedDate})` : (a.date || this.selectedDate || '-');
+      dateEl.textContent = this.selectedDate || a.date || getLocalDateStr();
     }
     if (areaEl) {
       let areaText = (a.bodyPart && a.bodyPart !== 'علاج طبيعي عام') ? a.bodyPart : '';
