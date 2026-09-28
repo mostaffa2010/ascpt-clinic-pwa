@@ -1500,7 +1500,33 @@ assert.equal(formatDoctorName('د حسني أحمد الجويلي'), 'د. حس�
 assert.equal(formatDoctorName('طبيب المركز'), 'طبيب المركز');
 assert.equal(formatDoctorName(''), 'طبيب المركز');
 
-console.log('✓ All 18 Doctor Name Normalization & Single-Prefix assertions passed successfully!');
+// Doctor auto-restore normalization test in session dropdown
+function matchDoctorOption(options, targetName, targetUid = '') {
+  const cleanTarget = cleanDoctorName(targetName).toLowerCase();
+  let match = targetUid ? options.find(o => o.uid === targetUid || o.value === targetUid) : null;
+  if (!match && targetName) match = options.find(o => o.value && o.value.trim() === targetName);
+  if (!match && cleanTarget) match = options.find(o => o.value && cleanDoctorName(o.value).toLowerCase() === cleanTarget);
+  if (!match && cleanTarget) match = options.find(o => o.text && cleanDoctorName(o.text).toLowerCase() === cleanTarget);
+  if (!match && cleanTarget.length >= 3) {
+    match = options.find(o => {
+      const v = cleanDoctorName(o.value).toLowerCase();
+      const t = cleanDoctorName(o.text).toLowerCase();
+      return (v && (v.includes(cleanTarget) || cleanTarget.includes(v))) || (t && (t.includes(cleanTarget) || cleanTarget.includes(t)));
+    });
+  }
+  return match;
+}
+
+const mockDocOptions = [
+  { value: 'مصطفى', text: 'د. مصطفى', uid: 'uid_1' },
+  { value: 'حسني أحمد الجويلي', text: 'د. حسني أحمد الجويلي', uid: 'uid_2' }
+];
+
+assert.equal(matchDoctorOption(mockDocOptions, 'د. مصطفى')?.value, 'مصطفى', 'Should match د. مصطفى to option value مصطفى');
+assert.equal(matchDoctorOption(mockDocOptions, 'مصطفى')?.value, 'مصطفى', 'Should match مصطفى to option value مصطفى');
+assert.equal(matchDoctorOption(mockDocOptions, '', 'uid_2')?.value, 'حسني أحمد الجويلي', 'Should match by UID');
+assert.equal(matchDoctorOption(mockDocOptions, 'د. حسني')?.value, 'حسني أحمد الجويلي', 'Should match partial name');
+console.log('✓ All 22 Doctor Name Normalization & Dropdown Matching assertions passed successfully!');
 
 // --- Running Tests: Eastern Arabic Digits & Number Normalization Engine ---
 console.log('--- Running Tests: Eastern Arabic Digits & Number Normalization Engine ---');
