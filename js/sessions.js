@@ -2184,10 +2184,7 @@ export class SessionsManager {
 
   async updateHomeVisitsBadge() {
     try {
-      const activeMonth = (this.currentSessionDate && this.currentSessionDate.length >= 7)
-        ? this.currentSessionDate.slice(0, 7)
-        : new Date().toISOString().slice(0, 7);
-      const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits(activeMonth) : [];
+      const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits() : [];
       this.allHomeVisits = allHV;
       const hvBadge = document.getElementById('sessions-home-visits-count-badge');
       if (hvBadge) hvBadge.textContent = toArabicDigits(allHV.length);
@@ -2204,10 +2201,7 @@ export class SessionsManager {
     const canDelete = RolesManager.canDelete(currentUser);
 
     try {
-      const activeMonth = (this.currentSessionDate && this.currentSessionDate.length >= 7)
-        ? this.currentSessionDate.slice(0, 7)
-        : new Date().toISOString().slice(0, 7);
-      const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits(activeMonth) : [];
+      const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits() : [];
       this.allHomeVisits = allHV;
 
       if (countBadge) {

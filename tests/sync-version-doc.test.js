@@ -519,29 +519,9 @@ class MockFirestoreSyncService {
     return [...all];
   }
 
-  // Phase 2.1: Scoped Home Visits Query & Month Caching Mock
-  async getHomeVisits(monthStr = null, forceRefresh = false) {
-    if (typeof monthStr === 'boolean') {
-      forceRefresh = monthStr;
-      monthStr = null;
-    }
+  // Phase 2.1: Local-First Persistent Query for Home Visits Mock
+  async getHomeVisits(forceRefresh = false) {
     const now = Date.now();
-    const targetMonth = monthStr || '2026-09';
-
-    if (targetMonth !== 'all') {
-      if (!this._homeVisitsByMonthCache) this._homeVisitsByMonthCache = new Map();
-      const cached = this._homeVisitsByMonthCache.get(targetMonth);
-      if (!forceRefresh && cached && (now - cached.time < 300000)) {
-        return [...cached.data];
-      }
-      this.stats.homeVisitsScopedGetDocsCount++;
-      const all = Array.from(this.remoteStore.homeVisits.values());
-      const list = all.filter(s => (s.isHomeVisit || s.visitType === 'home') && s.date && s.date.startsWith(targetMonth));
-      list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-      this._homeVisitsByMonthCache.set(targetMonth, { data: list, time: now });
-      return [...list];
-    }
-
     if (!forceRefresh && this._homeVisitsCache && (now - this._homeVisitsLastFetch < 300000)) {
       return [...this._homeVisitsCache];
     }
@@ -551,6 +531,21 @@ class MockFirestoreSyncService {
     this._homeVisitsCache = all;
     this._homeVisitsLastFetch = now;
     return [...all];
+  }
+
+  async saveHomeVisit(hvData) {
+    const id = hvData.id || `hv_${Date.now()}`;
+    const payload = { ...hvData, id, isHomeVisit: true };
+    this.remoteStore.homeVisits.set(id, payload);
+    if (!this._homeVisitsCache) this._homeVisitsCache = [];
+    const idx = this._homeVisitsCache.findIndex(h => h.id === id);
+    if (idx !== -1) {
+      this._homeVisitsCache[idx] = payload;
+    } else {
+      this._homeVisitsCache.unshift(payload);
+    }
+    this._homeVisitsLastFetch = Date.now();
+    return payload;
   }
 
   // Phase 2.1: Scoped Shift Overrides Targeted Query Mock
@@ -882,34 +877,34 @@ async function runTests() {
   console.log('\n===================================================================');
 
   // -----------------------------------------------------------------------
-  // Scenario 11: Phase 2.1 Home Visits Scoped Query & Month Caching
+  // Scenario 11: Local-First Home Visits Persistent Query & In-Place Caching
   // -----------------------------------------------------------------------
   const initialHV = [
-    { id: 'hv1', date: '2026-09-02', isHomeVisit: true, patientName: 'أحمد' },
-    { id: 'hv2', date: '2026-09-15', isHomeVisit: true, patientName: 'سارة' },
-    { id: 'hv3', date: '2026-09-20', isHomeVisit: true, patientName: 'محمد' },
-    { id: 'hv4', date: '2026-08-10', isHomeVisit: true, patientName: 'خالد' },
-    { id: 'hv5', date: '2026-08-25', isHomeVisit: true, patientName: 'منى' }
+    { id: 'hv1', date: '2026-09-02', isHomeVisit: true, patientName: 'أحمد', isPreSettled: false },
+    { id: 'hv2', date: '2026-09-15', isHomeVisit: true, patientName: 'سارة', isPreSettled: false },
+    { id: 'hv3', date: '2026-09-20', isHomeVisit: true, patientName: 'محمد', isPreSettled: true },
+    { id: 'hv4', date: '2026-08-10', isHomeVisit: true, patientName: 'خالد', isPreSettled: false },
+    { id: 'hv5', date: '2026-07-25', isHomeVisit: true, patientName: 'منى', isPreSettled: false }
   ];
   initialHV.forEach(h => service.remoteStore.homeVisits.set(h.id, h));
 
-  // 1. Fetch home visits for 2026-09
-  const sepVisits = await service.getHomeVisits('2026-09');
-  assert.equal(service.stats.homeVisitsScopedGetDocsCount, 1, 'First fetch for month must execute 1 scoped query');
-  assert.equal(service.stats.homeVisitsFullGetDocsCount, 0, 'Must NOT query full collection for month view');
-  assert.equal(sepVisits.length, 3, 'Must return exactly 3 home visits for September');
+  // 1. First fetch loads all historical home visits (spanning all months) into persistent local cache
+  const allVisits = await service.getHomeVisits();
+  assert.equal(service.stats.homeVisitsFullGetDocsCount, 1, 'First fetch reads from store once');
+  assert.equal(allVisits.length, 5, 'Must return all 5 home visits across July, August, September');
 
-  // 2. Repeat fetch for 2026-09 (Cache hit)
-  const sepVisitsRepeat = await service.getHomeVisits('2026-09');
-  assert.equal(service.stats.homeVisitsScopedGetDocsCount, 1, 'Repeat fetch for month must cost 0 reads (cache hit)');
-  assert.equal(sepVisitsRepeat.length, 3);
+  // 2. Repeat fetch returns all 5 from local cache with 0 Firestore reads!
+  const allVisitsRepeat = await service.getHomeVisits();
+  assert.equal(service.stats.homeVisitsFullGetDocsCount, 1, 'Repeat fetch costs 0 Firestore reads (local cache hit)');
+  assert.equal(allVisitsRepeat.length, 5);
 
-  // 3. Fetch home visits for 2026-08
-  const augVisits = await service.getHomeVisits('2026-08');
-  assert.equal(service.stats.homeVisitsScopedGetDocsCount, 2, 'August fetch executes 1 scoped query for August');
-  assert.equal(augVisits.length, 2, 'Must return exactly 2 home visits for August');
+  // 3. Adding a new home visit patches local cache in-place with 0 additional collection reads
+  await service.saveHomeVisit({ id: 'hv6', date: '2026-09-29', patientName: 'علي', isPreSettled: false });
+  const allVisitsAfterAdd = await service.getHomeVisits();
+  assert.equal(service.stats.homeVisitsFullGetDocsCount, 1, 'Fetch after save costs 0 reads (in-place cache)');
+  assert.equal(allVisitsAfterAdd.length, 6, 'Must contain all 6 home visits');
 
-  console.log('✓ Scenario 11 passed: Home visits month-scoped queries and per-month caching verified.');
+  console.log('✓ Scenario 11 passed: Local-First home visits persistent caching & multi-month integrity verified.');
 
   console.log('\n===================================================================');
 

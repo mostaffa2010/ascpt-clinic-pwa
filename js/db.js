@@ -277,6 +277,8 @@ class FirestoreDatabaseService {
     if (this._homeVisitsByMonthCache) this._homeVisitsByMonthCache.clear();
     if (this._shiftOverridesByDateCache) this._shiftOverridesByDateCache.clear();
     try {
+      idbCache.remove('ascpt_cached_home_visits');
+      idbCache.remove('ascpt_home_visits_last_sync');
       idbCache.remove('ascpt_cached_users');
       idbCache.remove('ascpt_cached_patients');
       idbCache.remove('ascpt_patients_last_sync');
@@ -964,70 +966,30 @@ class FirestoreDatabaseService {
     }
   }
 
-  // Dedicated Scoped Query for Home Visits (Zero-Cost Scoped & Cached per Month)
-  async getHomeVisits(monthStr = null, forceRefresh = false) {
-    if (typeof monthStr === 'boolean') {
-      forceRefresh = monthStr;
-      monthStr = null;
-    }
+  // Dedicated Local-First Persistent Query for Home Visits (IndexedDB + In-Memory Cache, Zero-Cost)
+  async getHomeVisits(forceRefresh = false) {
     this.ensureConnected();
     const now = Date.now();
 
-    // Default to current calendar month if null, unless 'all' is explicitly requested
-    const targetMonth = monthStr || new Date().toISOString().slice(0, 7);
-
-    // 1. Scoped Month Query & Cache
-    if (targetMonth !== 'all') {
-      if (!this._homeVisitsByMonthCache) this._homeVisitsByMonthCache = new Map();
-      const cached = this._homeVisitsByMonthCache.get(targetMonth);
-      if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
-        return [...cached.data];
-      }
-
-      // If month sessions are already cached, extract home visits with 0 additional reads!
-      if (!forceRefresh && this._sessionsByDateCache && this._sessionsByDateCache.has(targetMonth)) {
-        const monthCached = this._sessionsByDateCache.get(targetMonth);
-        if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
-          const list = (monthCached.data || []).filter(s => s.isHomeVisit || s.visitType === 'home');
-          const sorted = this._filterAndSortSessions(list, null);
-          this._homeVisitsByMonthCache.set(targetMonth, { data: sorted, time: now });
-          return [...sorted];
-        }
-      }
-
-      try {
-        const q = query(
-          collection(firestoreDb, 'sessions'),
-          where('isHomeVisit', '==', true),
-          where('date', '>=', targetMonth + '-01'),
-          where('date', '<=', targetMonth + '-31')
-        );
-        const snap = await getDocs(q);
-        const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-        const sorted = this._filterAndSortSessions(list, null);
-        this._homeVisitsByMonthCache.set(targetMonth, { data: sorted, time: now });
-        list.forEach(s => this._sessionDocCache.set(s.id, s));
-        return [...sorted];
-      } catch (err) {
-        // Fallback: If composite index is missing or query fails, scope via getSessions(targetMonth)
-        try {
-          const monthSessions = await this.getSessions(targetMonth, forceRefresh);
-          const list = (monthSessions || []).filter(s => s.isHomeVisit || s.visitType === 'home');
-          const sorted = this._filterAndSortSessions(list, null);
-          this._homeVisitsByMonthCache.set(targetMonth, { data: sorted, time: now });
-          return [...sorted];
-        } catch (fbErr) {
-          if (cached) return [...cached.data];
-          console.error('Firestore getHomeVisits error:', fbErr);
-          return [];
-        }
-      }
-    }
-
-    // 2. Unbounded All-Time Query (Explicit 'all' request for archive/backup)
+    // 1. Fast in-memory cache hit (Zero Firestore reads)
     if (!forceRefresh && this._homeVisitsCache && (now - this._homeVisitsLastFetch < this.CACHE_TTL)) {
       return [...this._homeVisitsCache];
     }
+
+    // 2. Try IndexedDB persistent local cache (Zero Firestore reads)
+    let cachedList = null;
+    try {
+      cachedList = await idbCache.get('ascpt_cached_home_visits');
+    } catch (_) {}
+
+    if (!forceRefresh && Array.isArray(cachedList) && cachedList.length > 0) {
+      this._homeVisitsCache = cachedList;
+      this._homeVisitsLastFetch = now;
+      cachedList.forEach(s => this._sessionDocCache.set(s.id, s));
+      return [...cachedList];
+    }
+
+    // 3. Fetch from Firestore if cache is empty or forceRefresh explicitly requested
     try {
       const q = query(
         collection(firestoreDb, 'sessions'),
@@ -1039,10 +1001,14 @@ class FirestoreDatabaseService {
       this._homeVisitsCache = sorted;
       this._homeVisitsLastFetch = now;
       list.forEach(s => this._sessionDocCache.set(s.id, s));
+      try {
+        await idbCache.set('ascpt_cached_home_visits', sorted);
+        await idbCache.set('ascpt_home_visits_last_sync', new Date().toISOString());
+      } catch (_) {}
       return [...sorted];
     } catch (err) {
       if (this._homeVisitsCache) return [...this._homeVisitsCache];
-      console.error('Firestore getHomeVisits all error:', err);
+      console.error('Firestore getHomeVisits error:', err);
       return [];
     }
   }
@@ -1234,6 +1200,10 @@ class FirestoreDatabaseService {
           this._homeVisitsCache.unshift(dataToSave);
         }
         this._homeVisitsLastFetch = Date.now();
+        try {
+          idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache);
+          idbCache.set('ascpt_home_visits_last_sync', new Date().toISOString());
+        } catch (_) {}
       }
       if (this._sessionsCache) {
         const idx = this._sessionsCache.findIndex(s => s.id === sessionId);
@@ -1296,6 +1266,10 @@ class FirestoreDatabaseService {
           this._homeVisitsCache.unshift(dataToSave);
         }
         this._homeVisitsLastFetch = Date.now();
+        try {
+          idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache);
+          idbCache.set('ascpt_home_visits_last_sync', new Date().toISOString());
+        } catch (_) {}
       }
       if (this._sessionsCache) {
         const idx = this._sessionsCache.findIndex((s) => s.id === sessionId);
@@ -1310,6 +1284,12 @@ class FirestoreDatabaseService {
     try {
       await batch.commit();
       this._sessionsLastFetch = Date.now();
+      if (this._homeVisitsCache) {
+        try {
+          idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache);
+          idbCache.set('ascpt_home_visits_last_sync', new Date().toISOString());
+        } catch (_) {}
+      }
 
       // Patch date and month caches in-place (0 reads)
       const affectedDates = new Set(preparedSessions.map(s => s.date).filter(Boolean));
@@ -1409,6 +1389,10 @@ class FirestoreDatabaseService {
         const idSet = new Set(sessionIds);
         this._homeVisitsCache = this._homeVisitsCache.filter(s => !idSet.has(s.id));
         this._homeVisitsLastFetch = Date.now();
+        try {
+          idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache);
+          idbCache.set('ascpt_home_visits_last_sync', new Date().toISOString());
+        } catch (_) {}
       }
       return true;
     } catch (err) {
@@ -1452,6 +1436,10 @@ class FirestoreDatabaseService {
             s.settledBy = settledBy;
           }
         });
+        try {
+          idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache);
+          idbCache.set('ascpt_home_visits_last_sync', new Date().toISOString());
+        } catch (_) {}
       }
       if (this._sessionsCache) {
         const idSet = new Set(sessionIds);
