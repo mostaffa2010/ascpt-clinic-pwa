@@ -45,7 +45,7 @@ export class SessionsManager {
   async init() {
     this.bindEvents();
     const dateInput = document.getElementById('session-date');
-    if (dateInput) dateInput.value = this.currentSessionDate;
+    if (dateInput) dateInput.value = toArabicDigits(this.currentSessionDate);
     this.updateDateLabel();
     this.renderAllInsuranceChips();
     this.renderBodyPartsChips();
@@ -57,7 +57,7 @@ export class SessionsManager {
     const dateInput = document.getElementById('session-date');
     if (dateInput) {
       dateInput.addEventListener('change', (e) => {
-        this.currentSessionDate = e.target.value;
+        this.currentSessionDate = toEnglishDigits(e.target.value);
         this.currentPage = 1;
         this.syncQuickDateButtons(this.currentSessionDate);
         this.updateDateLabel();
@@ -683,7 +683,7 @@ export class SessionsManager {
               </div>
               <div>
                 <div class="pay-title">
-                  ${safeCompName} • رصيد ${approvedVisits} زيارة معتمدة (${approvedParts} أعضاء)
+                  ${safeCompName} • رصيد ${toArabicDigits(approvedVisits)} زيارة معتمدة (${toArabicDigits(approvedParts)} أعضاء)
                 </div>
                 <div class="pay-sub">
                   تأمين المريض التلقائي • <span class="badge badge-direct" style="font-size: 0.7rem; padding: 1px 6px;">${cTypeLabel}</span> • حضور اليوم يُحتسب زيارة واحدة للمريض
@@ -696,7 +696,7 @@ export class SessionsManager {
           </div>
         `;
         if (amountLabel) amountLabel.textContent = 'نسبة التحمل المدفوعة بالدرج (ج.م) *';
-        if (amountInput && !this.editingSessionId) { amountInput.value = ''; amountInput.placeholder = '0'; }
+        if (amountInput && !this.editingSessionId) { amountInput.value = ''; amountInput.placeholder = '٠'; }
       } else {
         paymentContainer.innerHTML = `
           <div class="payment-info-box-cash">
@@ -846,7 +846,7 @@ export class SessionsManager {
         await this.autoRestoreLastSessionSettings(patient);
         // Duplicate Warning: Check if patient already had a session today
         try {
-          const checkDate = document.getElementById('session-date')?.value || this.currentSessionDate || getLocalDateStr();
+          const checkDate = toEnglishDigits(document.getElementById('session-date')?.value) || this.currentSessionDate || getLocalDateStr();
           const existing = (await db.getSessions(checkDate) || []).filter(s =>
             s.patientId === patient.id &&
             !s.isHomeVisit && s.visitType !== 'home' &&
@@ -919,7 +919,7 @@ export class SessionsManager {
         // 4. Amount Paid: restore last session's amount paid
         const amountInput = document.getElementById('session-amount-paid');
         if (amountInput && lastSession.amountPaid !== undefined && lastSession.amountPaid !== null && lastSession.amountPaid !== '') {
-          amountInput.value = lastSession.amountPaid;
+          amountInput.value = toArabicDigits(lastSession.amountPaid);
         }
 
         // 5. Notes: restore last session's notes
@@ -955,7 +955,7 @@ export class SessionsManager {
         if (amountInput) {
           if (patient.billing === 'insurance') {
             amountInput.value = '';
-            amountInput.placeholder = '0';
+            amountInput.placeholder = '٠';
           } else {
             amountInput.value = '';
           }
@@ -1095,10 +1095,10 @@ export class SessionsManager {
       }
     }
 
-    const amountPaid = parseFloat(document.getElementById('session-amount-paid').value) || 0;
+    const amountPaid = parseFloat(toEnglishDigits(document.getElementById('session-amount-paid').value)) || 0;
     const notes = document.getElementById('session-notes').value.trim();
 
-    const sessionDateVal = document.getElementById('session-date')?.value || this.currentSessionDate;
+    const sessionDateVal = toEnglishDigits(document.getElementById('session-date')?.value) || this.currentSessionDate;
     const isEdit = Boolean(this.editingSessionId);
 
     // Duplicate Prevention: Block saving a second session for the same patient on the same date
@@ -1537,7 +1537,7 @@ export class SessionsManager {
       this.currentSessionDate = getLocalDateStr(d);
     }
     const dateInput = document.getElementById('session-date');
-    if (dateInput) dateInput.value = this.currentSessionDate;
+    if (dateInput) dateInput.value = toArabicDigits(this.currentSessionDate);
 
     this.syncQuickDateButtons(this.currentSessionDate);
     this.updateDateLabel();
@@ -1639,7 +1639,7 @@ export class SessionsManager {
     this.expandSessionForm();
     this.currentSessionDate = s.date || this.todayDateStr;
     const dateInput = document.getElementById('session-date');
-    if (dateInput) dateInput.value = this.currentSessionDate;
+    if (dateInput) dateInput.value = toArabicDigits(this.currentSessionDate);
     this.updateDateLabel();
 
     // 3. Select patient
@@ -1676,7 +1676,7 @@ export class SessionsManager {
       insFields.style.display = 'none';
     }
 
-    document.getElementById('session-amount-paid').value = s.amountPaid || 0;
+    document.getElementById('session-amount-paid').value = toArabicDigits(s.amountPaid || 0);
     document.getElementById('session-notes').value = s.notes || '';
 
     // 7. Update submit button
@@ -1706,7 +1706,7 @@ export class SessionsManager {
       this.app.updateCustomSelectDisplay('session-doctor-select');
     }
     const dateInput = document.getElementById('session-date');
-    if (dateInput) dateInput.value = this.currentSessionDate;
+    if (dateInput) dateInput.value = toArabicDigits(this.currentSessionDate);
     this.renderBodyPartsChips([]);
     const chkSpecial = document.getElementById('session-is-special');
     if (chkSpecial) chkSpecial.checked = false;

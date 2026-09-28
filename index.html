@@ -1237,7 +1237,7 @@
                         <i class="fa-solid fa-cash-register text-primary"></i> بالدرج (ج.م) <span class="required-star">*</span>
                       </label>
                       <div class="modern-input-wrapper">
-                        <input type="number" id="session-amount-paid" class="form-control modern-input scp-amount-input" min="0" required inputmode="numeric" placeholder="المبلغ بالجنيه...">
+                        <input type="text" id="session-amount-paid" class="form-control modern-input scp-amount-input" required inputmode="decimal" placeholder="المبلغ بالجنيه...">
                       </div>
                     </div>
                   </div>
@@ -1273,7 +1273,7 @@
                   <button type="button" id="btn-tab-home-visits" class="session-view-tab-btn">
                     <i class="fa-solid fa-house-chimney-medical"></i>
                     <span>الزيارات المنزلية</span>
-                    <span class="session-hv-count-pill" id="sessions-home-visits-count-badge">0</span>
+                    <span class="session-hv-count-pill" id="sessions-home-visits-count-badge">٠</span>
                   </button>
                 </div>
 
@@ -1488,7 +1488,7 @@
               <div class="c-icon"><i class="fa-solid fa-users"></i></div>
               <div class="c-info">
                 <span class="c-label" id="rep-total-patients-label">مرضى اليوم (زيارات)</span>
-                <span class="c-val" id="rep-total-patients">0</span>
+                <span class="c-val" id="rep-total-patients">٠</span>
               </div>
             </div>
           </div>
@@ -2215,7 +2215,7 @@
               <i class="fa-solid fa-users-gear"></i>
             </div>
             <div class="stat-info">
-              <div class="stat-value" id="stat-admin-total-users">0</div>
+              <div class="stat-value" id="stat-admin-total-users">٠</div>
               <div class="stat-label">إجمالي فريق العمل</div>
             </div>
           </div>
@@ -2225,7 +2225,7 @@
               <i class="fa-solid fa-user-doctor"></i>
             </div>
             <div class="stat-info">
-              <div class="stat-value" id="stat-admin-doctors-count">0</div>
+              <div class="stat-value" id="stat-admin-doctors-count">٠</div>
               <div class="stat-label">الأطباء المعالجون</div>
             </div>
           </div>
@@ -2235,7 +2235,7 @@
               <i class="fa-solid fa-user-tie"></i>
             </div>
             <div class="stat-info">
-              <div class="stat-value" id="stat-admin-staff-count">0</div>
+              <div class="stat-value" id="stat-admin-staff-count">٠</div>
               <div class="stat-label">الاستقبال والإدارة</div>
             </div>
           </div>
@@ -2245,7 +2245,7 @@
               <i class="fa-solid fa-shield-halved"></i>
             </div>
             <div class="stat-info">
-              <div class="stat-value" id="stat-admin-audit-count">0</div>
+              <div class="stat-value" id="stat-admin-audit-count">٠</div>
               <div class="stat-label">حركات الرقابة المسجلة</div>
             </div>
           </div>
@@ -2328,22 +2328,22 @@
                   <div class="admin-rates-row">
                     <div>
                       <label class="admin-rate-label">جلسة عادية (ج.م):</label>
-                      <input type="number" id="newuser-regular-rate" class="form-control admin-rate-input" placeholder="0" min="0">
+                      <input type="text" id="newuser-regular-rate" class="form-control admin-rate-input" placeholder="٠" inputmode="decimal">
                     </div>
                     <div>
                       <label class="admin-rate-label">Scoliosis (ج.م):</label>
-                      <input type="number" id="newuser-scoliosis-rate" class="form-control admin-rate-input" placeholder="0" min="0">
+                      <input type="text" id="newuser-scoliosis-rate" class="form-control admin-rate-input" placeholder="٠" inputmode="decimal">
                     </div>
                   </div>
 
                   <div class="admin-rates-row-last">
                     <div>
                       <label class="admin-rate-label">Hemiplegia (ج.م):</label>
-                      <input type="number" id="newuser-hemiplegia-rate" class="form-control admin-rate-input" placeholder="0" min="0">
+                      <input type="text" id="newuser-hemiplegia-rate" class="form-control admin-rate-input" placeholder="٠" inputmode="decimal">
                     </div>
                     <div>
                       <label class="admin-rate-label">Quadriplegia (ج.م):</label>
-                      <input type="number" id="newuser-quadriplegia-rate" class="form-control admin-rate-input" placeholder="0" min="0">
+                      <input type="text" id="newuser-quadriplegia-rate" class="form-control admin-rate-input" placeholder="٠" inputmode="decimal">
                     </div>
                   </div>
                   <input type="hidden" id="newuser-special-rate" value="80">
@@ -2685,7 +2685,7 @@
               </label>
               <div class="modern-input-wrapper">
                 <i class="fa-solid fa-hashtag modern-input-icon"></i>
-                <input type="number" id="p-age" class="form-control modern-input" required min="1" max="120" inputmode="numeric" placeholder="مثال: ٣٥">
+                <input type="text" id="p-age" class="form-control modern-input" required inputmode="numeric" placeholder="مثال: ٣٥">
               </div>
             </div>
 
@@ -3291,7 +3291,7 @@
             <label for="exp-amount" class="modal-label-semi-color">
               <i class="fa-solid fa-money-bill-wave text-danger"></i> المبلغ المنصرف (ج.م) *
             </label>
-            <input type="number" id="exp-amount" class="form-control h-42 fw-800" min="1" inputmode="numeric" step="any" required placeholder="0">
+            <input type="text" id="exp-amount" class="form-control h-42 fw-800" inputmode="decimal" required placeholder="٠">
           </div>
         </div>
         <div class="modal-footer modal-footer-expense">
@@ -3420,7 +3420,7 @@
                 </label>
                 <div class="modern-input-wrapper">
                   <i class="fa-solid fa-coins modern-input-icon"></i>
-                  <input type="number" id="settle-gross-amount" class="form-control modern-input" min="1" step="any" required placeholder="المبلغ الأصلي..." inputmode="numeric">
+                  <input type="text" id="settle-gross-amount" class="form-control modern-input" required placeholder="المبلغ الأصلي..." inputmode="decimal">
                 </div>
               </div>
               <div class="form-group form-group-modern">
@@ -3429,7 +3429,7 @@
                 </label>
                 <div class="modern-input-wrapper">
                   <i class="fa-solid fa-percent modern-input-icon text-danger"></i>
-                  <input type="number" id="settle-deductions" class="form-control modern-input text-danger" min="0" step="any" placeholder="الاستقطاعات إن وجدت..." inputmode="numeric">
+                  <input type="text" id="settle-deductions" class="form-control modern-input text-danger" placeholder="الاستقطاعات إن وجدت..." inputmode="decimal">
                 </div>
               </div>
             </div>
@@ -4055,7 +4055,7 @@
           </div>
           <div class="form-group mb-12">
             <label for="ins-letter-sessions">عدد الجلسات المطلوبة *</label>
-            <input type="number" id="ins-letter-sessions" class="form-control" min="1" step="1" required placeholder="مثال: ١٢">
+            <input type="text" id="ins-letter-sessions" class="form-control" required placeholder="مثال: ١٢" inputmode="numeric">
           </div>
           <div class="form-group">
             <label for="ins-letter-notes">ملاحظات إضافية (اختياري)</label>
@@ -4712,22 +4712,22 @@
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px;">
             <div>
               <label class="label-sub-bold">عادية / عظام (ج.م):</label>
-              <input type="number" id="shift-modal-regular-rate" class="form-control btn-h38-700" placeholder="0" min="0">
+              <input type="text" id="shift-modal-regular-rate" class="form-control btn-h38-700" placeholder="٠" inputmode="decimal">
             </div>
             <div>
               <label class="label-sub-bold">اعوجاج عمود فقري Scoliosis:</label>
-              <input type="number" id="shift-modal-scoliosis-rate" class="form-control btn-h38-700" placeholder="0" min="0">
+              <input type="text" id="shift-modal-scoliosis-rate" class="form-control btn-h38-700" placeholder="٠" inputmode="decimal">
             </div>
           </div>
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
             <div>
               <label class="label-sub-bold">تأهيل أعصاب Hemiplegia:</label>
-              <input type="number" id="shift-modal-hemiplegia-rate" class="form-control btn-h38-700" placeholder="0" min="0">
+              <input type="text" id="shift-modal-hemiplegia-rate" class="form-control btn-h38-700" placeholder="٠" inputmode="decimal">
             </div>
             <div>
               <label class="label-sub-bold">تأهيل Quadriplegia (ج.م):</label>
-              <input type="number" id="shift-modal-quadriplegia-rate" class="form-control btn-h38-700" placeholder="0" min="0">
+              <input type="text" id="shift-modal-quadriplegia-rate" class="form-control btn-h38-700" placeholder="٠" inputmode="decimal">
             </div>
           </div>
           <input type="hidden" id="shift-modal-special-rate" value="80">

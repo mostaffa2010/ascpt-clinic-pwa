@@ -1824,7 +1824,7 @@ export class PatientsManager {
 
     document.getElementById('p-id').value = p.id;
     document.getElementById('p-name').value = p.name;
-    document.getElementById('p-age').value = p.age;
+    document.getElementById('p-age').value = toArabicDigits(p.age);
     this.setGender(p.gender === 'female' ? 'female' : 'male');
     document.getElementById('p-phone').value = p.phone;
     document.getElementById('p-address').value = p.address || '';
@@ -1882,7 +1882,7 @@ export class PatientsManager {
     const currentUser = auth.getCurrentUser();
     const id = document.getElementById('p-id').value;
     const name = document.getElementById('p-name').value.trim();
-    const age = parseInt(document.getElementById('p-age').value);
+    const age = parseInt(toEnglishDigits(document.getElementById('p-age').value));
     const gender = document.getElementById('p-gender').value;
     const phone = document.getElementById('p-phone').value.trim();
     const address = document.getElementById('p-address').value.trim();
@@ -2128,7 +2128,7 @@ export class PatientsManager {
     if (renewPartsSelect) renewPartsSelect.value = String(patient.approvedBodyParts || 1);
     this.app.updateCustomSelectDisplay('renew-approved-body-parts');
     this.updateApprovalUnitsSummary('renew');
-    document.getElementById('renew-approval-date').value = getLocalDateStr();
+    document.getElementById('renew-approval-date').value = toArabicDigits(getLocalDateStr());
     document.getElementById('renew-approval-no').value = patient.insuranceApprovalNo || '';
 
     this.app.openModal('modal-renew-approval', { noSlide: true, alreadyInHistory: true });
@@ -2139,7 +2139,7 @@ export class PatientsManager {
     const pid = document.getElementById('renew-patient-id')?.value;
     const newSessions = parseInt(document.getElementById('renew-sessions-count')?.value) || 12;
     const newParts = parseInt(document.getElementById('renew-approved-body-parts')?.value) || 1;
-    const renewDate = document.getElementById('renew-approval-date')?.value || getLocalDateStr();
+    const renewDate = toEnglishDigits(document.getElementById('renew-approval-date')?.value) || getLocalDateStr();
     const newApprovalNo = document.getElementById('renew-approval-no')?.value?.trim() || '';
 
     const patient = this.patients.find(p => p.id === pid);
@@ -3406,7 +3406,7 @@ export class PatientsManager {
     document.getElementById('receipt-patient-name').value = p.name;
     document.getElementById('receipt-amount').value = '400';
     document.getElementById('receipt-item-desc').value = 'جلسة علاج طبيعي';
-    document.getElementById('receipt-date').value = getLocalDateStr();
+    document.getElementById('receipt-date').value = toArabicDigits(getLocalDateStr());
 
     this.app.openModal('modal-cash-receipt', { noSlide: true, alreadyInHistory: true });
   }
@@ -3421,7 +3421,7 @@ export class PatientsManager {
 
     const amount = document.getElementById('receipt-amount')?.value || '400';
     const itemDesc = document.getElementById('receipt-item-desc')?.value.trim() || 'جلسة علاج طبيعي';
-    const dateVal = document.getElementById('receipt-date')?.value || getLocalDateStr();
+    const dateVal = toEnglishDigits(document.getElementById('receipt-date')?.value) || getLocalDateStr();
 
     const isFemaleReceipt = (p.gender === 'female');
     const isMaleReceipt = (p.gender === 'male');
@@ -3482,7 +3482,7 @@ export class PatientsManager {
 
     // Clear body text so it relies cleanly on the placeholder without forcing the user to erase
     document.getElementById('statement-body-text').value = '';
-    document.getElementById('statement-date').value = getLocalDateStr();
+    document.getElementById('statement-date').value = toArabicDigits(getLocalDateStr());
 
     this.app.openModal('modal-medical-statement', { noSlide: true, alreadyInHistory: true });
   }
@@ -3497,7 +3497,7 @@ export class PatientsManager {
 
     const diag = document.getElementById('statement-diagnosis')?.value.trim() || '-';
     const bodyText = document.getElementById('statement-body-text')?.value.trim() || '';
-    const dateVal = document.getElementById('statement-date')?.value || getLocalDateStr();
+    const dateVal = toEnglishDigits(document.getElementById('statement-date')?.value) || getLocalDateStr();
 
     const isFemaleStmt = (p.gender === 'female');
     const isMaleStmt = (p.gender === 'male');
@@ -4529,7 +4529,7 @@ export class PatientsManager {
 
     // Default start date = today
     const startDateInput = document.getElementById('batch-hv-start-date');
-    if (startDateInput) startDateInput.value = getLocalDateStr();
+    if (startDateInput) startDateInput.value = toArabicDigits(getLocalDateStr());
 
     // Default count
     const countInput = document.getElementById('batch-hv-count');
@@ -4644,7 +4644,7 @@ export class PatientsManager {
 
   addBatchHvSingleDate() {
     const input = document.getElementById('batch-hv-manual-date');
-    const val = input?.value?.trim();
+    const val = toEnglishDigits(input?.value?.trim());
     if (!val) {
       this.app.showToast('من فضلك حدد تاريخاً لإضافته', 'warning');
       return;

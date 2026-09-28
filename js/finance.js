@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, initStackDeck, isDoctorOnDuty, getShiftLabel, toArabicDigits, formatArabicNumber, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, initStackDeck, isDoctorOnDuty, getShiftLabel, toArabicDigits, toEnglishDigits, formatArabicNumber, formatCurrencyArabic } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Daily & Monthly Financial & Statistical Reports
@@ -21,10 +21,10 @@ export class FinanceManager {
     this.bindEvents();
     
     const datePicker = document.getElementById('finance-date-picker');
-    if (datePicker) datePicker.value = this.currentDate;
+    if (datePicker) datePicker.value = toArabicDigits(this.currentDate);
 
     const monthPicker = document.getElementById('finance-month-picker');
-    if (monthPicker) monthPicker.value = this.currentMonth;
+    if (monthPicker) monthPicker.value = toArabicDigits(this.currentMonth);
 
     this.populateExpenseCategoriesDropdown();
   }
@@ -34,7 +34,7 @@ export class FinanceManager {
     const datePicker = document.getElementById('finance-date-picker');
     if (datePicker) {
       datePicker.addEventListener('change', (e) => {
-        this.currentDate = e.target.value;
+        this.currentDate = toEnglishDigits(e.target.value);
         this.syncQuickDateButtons(this.currentDate);
         this.loadDailyReport();
       });
@@ -49,7 +49,7 @@ export class FinanceManager {
         }
       });
       monthPicker.addEventListener('change', (e) => {
-        this.currentMonth = e.target.value;
+        this.currentMonth = toEnglishDigits(e.target.value);
         this.loadMonthlyReport();
       });
     }
@@ -207,7 +207,7 @@ export class FinanceManager {
       this.currentDate = getLocalDateStr(d);
     }
     const datePicker = document.getElementById('finance-date-picker');
-    if (datePicker) datePicker.value = this.currentDate;
+    if (datePicker) datePicker.value = toArabicDigits(this.currentDate);
 
     this.syncQuickDateButtons(this.currentDate);
     this.loadDailyReport();
@@ -393,8 +393,8 @@ export class FinanceManager {
   }
 
   updateNetSettlementDisplay() {
-    const gross = parseFloat(document.getElementById('settle-gross-amount')?.value) || 0;
-    const ded = parseFloat(document.getElementById('settle-deductions')?.value) || 0;
+    const gross = parseFloat(toEnglishDigits(document.getElementById('settle-gross-amount')?.value)) || 0;
+    const ded = parseFloat(toEnglishDigits(document.getElementById('settle-deductions')?.value)) || 0;
     const net = Math.max(0, gross - ded);
     const disp = document.getElementById('settle-net-display');
     if (disp) {
@@ -406,11 +406,11 @@ export class FinanceManager {
     const compSelect = document.getElementById('settle-company-select');
     const company = compSelect?.value?.trim();
     const period = document.getElementById('settle-claim-period')?.value?.trim();
-    const date = document.getElementById('settle-date')?.value?.trim() || getLocalDateStr();
+    const date = toEnglishDigits(document.getElementById('settle-date')?.value?.trim()) || getLocalDateStr();
     const payMethodRadio = document.querySelector('input[name="settle-pay-method"]:checked');
     const paymentMethod = payMethodRadio?.value || 'bank';
 
-    const gross = parseFloat(document.getElementById('settle-gross-amount')?.value) || 0;
+    const gross = parseFloat(toEnglishDigits(document.getElementById('settle-gross-amount')?.value)) || 0;
     const deductions = parseFloat(document.getElementById('settle-deductions')?.value) || 0;
     const reason = document.getElementById('settle-deduction-reason')?.value || 'لا توجد خصومات';
     const refNum = document.getElementById('settle-ref-number')?.value?.trim() || '';
@@ -552,7 +552,7 @@ export class FinanceManager {
     const category = categorySelect?.value?.trim();
     const notes = notesInput?.value?.trim() || '';
     const amountStr = amountInput?.value?.trim();
-    const amount = parseFloat(amountStr);
+    const amount = parseFloat(toEnglishDigits(amountStr));
 
     if (!category) {
       await this.app.showAlert('يرجى اختيار بند المصروف من القائمة.', 'بيانات مطلوبة', 'warning');
@@ -773,7 +773,7 @@ export class FinanceManager {
     allSessions.forEach(s => { docCounts[s.doctor] = (docCounts[s.doctor] || 0) + 1; });
 
     // Update KPI UI
-    document.getElementById('rep-total-patients').textContent = totalPatients;
+    document.getElementById('rep-total-patients').textContent = toArabicDigits(totalPatients);
     document.getElementById('rep-total-cash').textContent = `${formatCurrencyArabic(totalDrawerCash)}`;
     document.getElementById('rep-total-expenses').textContent = `${formatCurrencyArabic(totalExpenses)}`;
 

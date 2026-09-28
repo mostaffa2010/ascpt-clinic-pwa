@@ -8,7 +8,7 @@ import { firebaseAuth } from './firebase-init.js';
 import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
-import { escapeHTML, initStackDeck, getShiftLabel, cleanDoctorName, formatDoctorName, toArabicDigits, formatArabicNumber } from './utils.js';
+import { escapeHTML, initStackDeck, getShiftLabel, cleanDoctorName, formatDoctorName, toArabicDigits, toEnglishDigits, formatArabicNumber } from './utils.js';
 
 export class AuditAndAdminManager {
   constructor(app) {
@@ -144,12 +144,12 @@ export class AuditAndAdminManager {
     const hemiRateInput = document.getElementById('newuser-hemiplegia-rate');
     const quadRateInput = document.getElementById('newuser-quadriplegia-rate') || document.getElementById('newuser-pediatric-rate');
     const specRateInput = document.getElementById('newuser-special-rate');
-    const regularSessionRate = (role === 'doctor') ? (parseFloat(regRateInput?.value) || 0) : null;
-    const scoliosisRate = (role === 'doctor') ? (parseFloat(scolRateInput?.value) || 0) : null;
-    const hemiplegiaRate = (role === 'doctor') ? (parseFloat(hemiRateInput?.value) || 0) : null;
-    const quadriplegiaRate = (role === 'doctor') ? (parseFloat(quadRateInput?.value) || 0) : null;
+    const regularSessionRate = (role === 'doctor') ? (parseFloat(toEnglishDigits(regRateInput?.value)) || 0) : null;
+    const scoliosisRate = (role === 'doctor') ? (parseFloat(toEnglishDigits(scolRateInput?.value)) || 0) : null;
+    const hemiplegiaRate = (role === 'doctor') ? (parseFloat(toEnglishDigits(hemiRateInput?.value)) || 0) : null;
+    const quadriplegiaRate = (role === 'doctor') ? (parseFloat(toEnglishDigits(quadRateInput?.value)) || 0) : null;
     const pediatricRate = quadriplegiaRate;
-    const specialSessionRate = (role === 'doctor') ? (parseFloat(specRateInput?.value) || 0) : null;
+    const specialSessionRate = (role === 'doctor') ? (parseFloat(toEnglishDigits(specRateInput?.value)) || 0) : null;
 
     if (!name || name.length < 2) {
       await this.app.showAlert('يرجى إدخال اسم صحيح للموظف (حرفين على الأقل).', 'بيانات غير مكتملة', 'warning');
@@ -309,11 +309,11 @@ export class AuditAndAdminManager {
     if (modalNameEl) modalNameEl.textContent = userName;
     if (modalNameInput) modalNameInput.value = cleanDoctorName(userName);
     if (modalUidInp) modalUidInp.value = userId;
-    if (regInp) regInp.value = regularRate > 0 ? regularRate : '';
-    if (scolInp) scolInp.value = scoliosisRate > 0 ? scoliosisRate : '';
-    if (hemiInp) hemiInp.value = hemiplegiaRate > 0 ? hemiplegiaRate : '';
-    if (quadInp) quadInp.value = quadriplegiaRate > 0 ? quadriplegiaRate : '';
-    if (specInp) specInp.value = specialRate > 0 ? specialRate : '';
+    if (regInp) regInp.value = regularRate > 0 ? toArabicDigits(regularRate) : '';
+    if (scolInp) scolInp.value = scoliosisRate > 0 ? toArabicDigits(scoliosisRate) : '';
+    if (hemiInp) hemiInp.value = hemiplegiaRate > 0 ? toArabicDigits(hemiplegiaRate) : '';
+    if (quadInp) quadInp.value = quadriplegiaRate > 0 ? toArabicDigits(quadriplegiaRate) : '';
+    if (specInp) specInp.value = specialRate > 0 ? toArabicDigits(specialRate) : '';
 
     const radios = document.querySelectorAll('input[name="doctor-shift-choice"]');
     radios.forEach(r => {
@@ -349,12 +349,12 @@ export class AuditAndAdminManager {
     const hemiInp = document.getElementById('shift-modal-hemiplegia-rate');
     const quadInp = document.getElementById('shift-modal-quadriplegia-rate') || document.getElementById('shift-modal-pediatric-rate');
     const specInp = document.getElementById('shift-modal-special-rate');
-    const regularSessionRate = Math.max(0, parseFloat(regInp?.value) || 0);
-    const scoliosisRate = Math.max(0, parseFloat(scolInp?.value) || 0);
-    const hemiplegiaRate = Math.max(0, parseFloat(hemiInp?.value) || 0);
-    const quadriplegiaRate = Math.max(0, parseFloat(quadInp?.value) || 0);
+    const regularSessionRate = Math.max(0, parseFloat(toEnglishDigits(regInp?.value)) || 0);
+    const scoliosisRate = Math.max(0, parseFloat(toEnglishDigits(scolInp?.value)) || 0);
+    const hemiplegiaRate = Math.max(0, parseFloat(toEnglishDigits(hemiInp?.value)) || 0);
+    const quadriplegiaRate = Math.max(0, parseFloat(toEnglishDigits(quadInp?.value)) || 0);
     const pediatricRate = quadriplegiaRate;
-    const specialSessionRate = Math.max(0, parseFloat(specInp?.value) || 0);
+    const specialSessionRate = Math.max(0, parseFloat(toEnglishDigits(specInp?.value)) || 0);
 
     const btnSave = document.getElementById('btn-save-doctor-shift');
     const origHtml = btnSave ? btnSave.innerHTML : '';
@@ -415,9 +415,9 @@ export class AuditAndAdminManager {
     const totalUsersEl = document.getElementById('stat-admin-total-users');
     const doctorsCountEl = document.getElementById('stat-admin-doctors-count');
     const staffCountEl = document.getElementById('stat-admin-staff-count');
-    if (totalUsersEl) totalUsersEl.textContent = users.length;
-    if (doctorsCountEl) doctorsCountEl.textContent = users.filter(u => u.role === 'doctor').length;
-    if (staffCountEl) staffCountEl.textContent = users.filter(u => u.role === 'receptionist' || u.role === 'admin').length;
+    if (totalUsersEl) totalUsersEl.textContent = toArabicDigits(users.length);
+    if (doctorsCountEl) doctorsCountEl.textContent = toArabicDigits(users.filter(u => u.role === 'doctor').length);
+    if (staffCountEl) staffCountEl.textContent = toArabicDigits(users.filter(u => u.role === 'receptionist' || u.role === 'admin').length);
 
     // Desktop Table
     if (tbody) {
@@ -666,7 +666,7 @@ export class AuditAndAdminManager {
 
     // Update KPI Stat
     const auditCountEl = document.getElementById('stat-admin-audit-count');
-    if (auditCountEl) auditCountEl.textContent = logs.length;
+    if (auditCountEl) auditCountEl.textContent = toArabicDigits(logs.length);
 
 
 

@@ -575,7 +575,7 @@ export class AppointmentsManager {
     if (!newDate) return;
     this.selectedDate = newDate;
     const calPicker = document.getElementById('appt-calendar-picker');
-    if (calPicker) calPicker.value = newDate;
+    if (calPicker) calPicker.value = toArabicDigits(newDate);
     await this.loadAll(newDate);
     await this.render();
     const currentUser = auth.getCurrentUser();
@@ -687,7 +687,7 @@ export class AppointmentsManager {
         this.renderWeekdayStrip();
         const calPicker = document.getElementById('appt-calendar-picker');
         if (calPicker && this.selectedDate) {
-          calPicker.value = this.selectedDate;
+          calPicker.value = toArabicDigits(this.selectedDate);
         }
         grid.innerHTML = this.buildGridHTML(this.doctors, isDoctor);
       }
@@ -2210,7 +2210,7 @@ export class AppointmentsManager {
   async openShiftCoverageModal() {
     const today = getLocalDateStr();
     const dateInput = document.getElementById('coverage-date-input');
-    if (dateInput) dateInput.value = today;
+    if (dateInput) dateInput.value = toArabicDigits(today);
 
     // Populate Doctor Select
     const docSelect = document.getElementById('coverage-doc-select');
@@ -2279,7 +2279,7 @@ export class AppointmentsManager {
     if (e) e.preventDefault();
     const docSelect = document.getElementById('coverage-doc-select');
     const docUid = docSelect?.value;
-    const dateVal = document.getElementById('coverage-date-input')?.value || getLocalDateStr();
+    const dateVal = toEnglishDigits(document.getElementById('coverage-date-input')?.value) || getLocalDateStr();
     const notesVal = document.getElementById('coverage-notes-input')?.value.trim() || '';
 
     if (!docUid) {

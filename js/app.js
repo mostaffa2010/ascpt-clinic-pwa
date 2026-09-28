@@ -1500,7 +1500,8 @@ class App {
     let initDate = new Date();
 
     if (input && input.value) {
-      const parts = input.value.split('-');
+      const raw = toEnglishDigits(input.value);
+      const parts = raw.split('-');
       if (parts.length === 3) {
         initDate = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
       }
@@ -1508,7 +1509,7 @@ class App {
 
     this.calendarViewingYear = initDate.getFullYear();
     this.calendarViewingMonth = initDate.getMonth();
-    this.calendarSelectedDate = input?.value || getLocalDateStr(initDate);
+    this.calendarSelectedDate = toEnglishDigits(input?.value) || getLocalDateStr(initDate);
 
     this.renderCalendar();
     this.openModal('modal-custom-calendar');
@@ -1552,7 +1553,8 @@ class App {
     if (this.calendarTargetInputId && this.calendarSelectedDate) {
       const input = document.getElementById(this.calendarTargetInputId);
       if (input) {
-        input.value = this.calendarSelectedDate;
+        input.value = toArabicDigits(this.calendarSelectedDate);
+        input.dataset.isoDate = this.calendarSelectedDate;
         input.dispatchEvent(new Event('change', { bubbles: true }));
       }
     }
@@ -1643,7 +1645,8 @@ class App {
     let initDate = new Date();
 
     if (input && input.value) {
-      const parts = input.value.split('-');
+      const raw = toEnglishDigits(input.value);
+      const parts = raw.split('-');
       if (parts.length >= 2) {
         initDate = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, 1);
       }
@@ -1688,7 +1691,8 @@ class App {
       const val = `${this.monthPickerSelectedYear}-${mm}`;
       const input = document.getElementById(this.monthPickerTargetInputId);
       if (input) {
-        input.value = val;
+        input.value = toArabicDigits(val);
+        input.dataset.isoDate = val;
         input.dispatchEvent(new Event('change', { bubbles: true }));
       }
     }

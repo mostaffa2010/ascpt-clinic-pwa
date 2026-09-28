@@ -1771,3 +1771,42 @@ assert.equal(
 );
 
 console.log('✓ All 17 System-Wide Exhaustive Audit Eastern Arabic Digits assertions passed successfully!');
+
+// --- Running Tests: Screenshot Findings & Input Fields Eastern Arabic Digits ---
+console.log('--- Running Tests: Screenshot Findings & Input Fields Eastern Arabic Digits ---');
+
+// 1. Date Inputs & Month Pickers Two-Way Conversion
+const testIsoDate = '2026-09-28';
+const testIsoMonth = '2026-09';
+const testArabicDate = toAr(testIsoDate);
+const testArabicMonth = toAr(testIsoMonth);
+assert.equal(testArabicDate, '٢٠٢٦-٠٩-٢٨', 'Date picker input must display in Eastern Arabic digits');
+assert.equal(testArabicMonth, '٢٠٢٦-٠٩', 'Month picker input must display in Eastern Arabic digits');
+assert.equal(toEnglishDigits(testArabicDate), testIsoDate, 'Reading date input must safely restore standard ISO date');
+assert.equal(toEnglishDigits(testArabicMonth), testIsoMonth, 'Reading month input must safely restore standard ISO month');
+
+// 2. Doctor Rate Inputs & Session Amount Paid Two-Way Conversion
+const testRegularRate = 22;
+const testScoliosisRate = 55;
+const testArabicRegularRate = toAr(testRegularRate);
+const testArabicScoliosisRate = toAr(testScoliosisRate);
+assert.equal(testArabicRegularRate, '٢٢', 'Regular doctor rate must display in Arabic digits');
+assert.equal(testArabicScoliosisRate, '٥٥', 'Scoliosis doctor rate must display in Arabic digits');
+assert.equal(parseFloat(toEnglishDigits(testArabicRegularRate)), testRegularRate, 'Parsing regular rate must restore standard number');
+assert.equal(parseFloat(toEnglishDigits(testArabicScoliosisRate)), testScoliosisRate, 'Parsing scoliosis rate must restore standard number');
+
+// 3. Admin KPI Top Stat Boxes
+const testAdminTotalUsers = 8;
+const testAdminDoctorsCount = 6;
+const testAdminStaffCount = 2;
+const testAdminAuditCount = 50;
+assert.equal(toAr(testAdminTotalUsers), '٨', 'Admin total users stat box must format in Arabic digits');
+assert.equal(toAr(testAdminDoctorsCount), '٦', 'Admin doctors count stat box must format in Arabic digits');
+assert.equal(toAr(testAdminStaffCount), '٢', 'Admin staff count stat box must format in Arabic digits');
+assert.equal(toAr(testAdminAuditCount), '٥٠', 'Admin audit logs stat box must format in Arabic digits');
+
+// 4. Daily Report Patients Metric
+const testDailyPatientsCount = 0;
+assert.equal(toAr(testDailyPatientsCount), '٠', 'Daily report patients count metric must format in Arabic digits');
+
+console.log('✓ All 11 Screenshot Findings & Input Fields Eastern Arabic Digits assertions passed successfully!');

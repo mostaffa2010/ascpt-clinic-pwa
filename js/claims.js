@@ -1,5 +1,5 @@
 import { CLINIC_CONFIG } from './clinic-config.js';
-import { escapeHTML, getLocalDateStr, normalizeArabic, toArabicDigits, formatArabicNumber, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, normalizeArabic, toArabicDigits, toEnglishDigits, formatArabicNumber, formatCurrencyArabic } from './utils.js';
 // ========================================================
 // ASCPT - Insurance Claims & Attendance Cards Module
 // نظام مطالبات شركات التأمين وبطاقات التردد
@@ -957,7 +957,7 @@ export class ClaimsManager {
 
     const companyName = this.currentCompany || 'شركة التأمين';
     const taxNumber = document.getElementById('claim-tax-number')?.value.trim() || '';
-    const claimDate = document.getElementById('claim-doc-date')?.value || getLocalDateStr();
+    const claimDate = toEnglishDigits(document.getElementById('claim-doc-date')?.value) || getLocalDateStr();
 
     document.getElementById('claim-print-company-name').textContent = companyName;
     document.getElementById('claim-print-tax-no').textContent = taxNumber ? `رقم البطاقة الضريبية: ${toArabicDigits(taxNumber)}` : '';
@@ -1108,7 +1108,7 @@ export class ClaimsManager {
 
     const companyName = this.currentCompany || 'شركة التأمين';
     const taxNumber = document.getElementById('claim-tax-number')?.value.trim() || '';
-    const claimDate = document.getElementById('claim-doc-date')?.value || getLocalDateStr();
+    const claimDate = toEnglishDigits(document.getElementById('claim-doc-date')?.value) || getLocalDateStr();
 
     const wsData = [
       [`${CLINIC_CONFIG.brandName} (${CLINIC_CONFIG.abbreviation})`],
@@ -1359,7 +1359,7 @@ export class ClaimsManager {
     const totalPatients = checkedItems.length;
     const totalSessions = checkedItems.reduce((acc, curr) => acc + (parseInt(curr.sessionCount, 10) || (curr.attendedSessions ? curr.attendedSessions.length : 0)), 0);
     const totalAmount = checkedItems.reduce((acc, curr) => acc + (parseFloat(curr.total) || 0), 0);
-    const claimDate = document.getElementById('claim-doc-date')?.value || new Date().toISOString().slice(0, 10);
+    const claimDate = toEnglishDigits(document.getElementById('claim-doc-date')?.value) || new Date().toISOString().slice(0, 10);
     const taxNumber = document.getElementById('claim-tax-number')?.value.trim() || '';
     const sessionRate = parseFloat(document.getElementById('claim-default-session-rate')?.value) || 0;
     const evalFee = parseFloat(document.getElementById('claim-default-eval-fee')?.value) || 0;
