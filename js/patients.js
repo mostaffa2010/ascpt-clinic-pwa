@@ -92,7 +92,7 @@ export class PatientsManager {
     const filterType = document.getElementById('patient-filter-type')?.value || 'all';
 
     if (!rawSearch && filterType === 'all') {
-      totalCountBadge.textContent = `${this.patients.length} مريض`;
+      totalCountBadge.textContent = `${toArabicDigits(this.patients.length)} مريض`;
     } else {
       let count = 0;
       for (const p of this.patients) {
@@ -121,7 +121,7 @@ export class PatientsManager {
         }
         count++;
       }
-      totalCountBadge.textContent = `${count} مريض`;
+      totalCountBadge.textContent = `${toArabicDigits(count)} مريض`;
     }
   }
 
@@ -137,12 +137,13 @@ export class PatientsManager {
     const totalPages = Math.ceil(this.patients.length / pageLimit) || 1;
     const pagePill = mobileContainer.querySelector('.page-num-pill');
     if (pagePill) {
-      pagePill.textContent = `صفحة ${this.currentPage} من ${totalPages}`;
+      pagePill.textContent = `صفحة ${toArabicDigits(this.currentPage)} من ${toArabicDigits(totalPages)}`;
+
     }
     const pageSub = mobileContainer.querySelector('.page-range-sub');
     if (pageSub) {
       const startIdx = (this.currentPage - 1) * pageLimit;
-      pageSub.textContent = `(${startIdx + 1} - ${Math.min(startIdx + pageLimit, this.patients.length)} من ${this.patients.length})`;
+      pageSub.textContent = `(${toArabicDigits(startIdx + 1)} - ${toArabicDigits(Math.min(startIdx + pageLimit, this.patients.length))} من ${toArabicDigits(this.patients.length)})`;
     }
   }
 
@@ -1036,7 +1037,7 @@ export class PatientsManager {
         const rightContainer = row.querySelector('div') || row;
         rightContainer.insertBefore(badge, rightContainer.firstChild);
       }
-      badge.textContent = `${count} مريض`;
+      badge.textContent = `${toArabicDigits(count)} مريض`;
     });
   }
 
@@ -1117,7 +1118,7 @@ export class PatientsManager {
     this.updateSortUI();
     const totalCountBadge = document.getElementById('patients-total-count-badge');
     if (totalCountBadge) {
-      totalCountBadge.textContent = `${filtered.length} مريض`;
+      totalCountBadge.textContent = `${toArabicDigits(filtered.length)} مريض`;
     }
     this.renderFilterPickerCounts();
 
@@ -1224,8 +1225,8 @@ export class PatientsManager {
             <i class="fa-solid fa-chevron-right"></i> <span>السابق</span>
           </button>
           <div class="page-indicator">
-            <span class="page-num-pill">صفحة ${this.currentPage} من ${totalPages}</span>
-            <small class="page-range-sub">(${startIdx + 1} - ${Math.min(startIdx + pageLimit, filtered.length)} من ${filtered.length})</small>
+            <span class="page-num-pill">صفحة ${toArabicDigits(this.currentPage)} من ${toArabicDigits(totalPages)}</span>
+            <small class="page-range-sub">(${toArabicDigits(startIdx + 1)} - ${toArabicDigits(Math.min(startIdx + pageLimit, filtered.length))} من ${toArabicDigits(filtered.length)})</small>
           </div>
           <button type="button" class="btn btn-outline btn-sm btn-page-nav" id="btn-patients-next-page" ${this.currentPage >= totalPages ? 'disabled style="opacity: 0.4; pointer-events: none;"' : ''}>
             <span>التالي</span> <i class="fa-solid fa-chevron-left"></i>
@@ -1264,7 +1265,7 @@ export class PatientsManager {
     const rowHighlightClass = isNewlyAdded ? 'patient-row-newly-added' : '';
     let billingBadge = '';
     const safeComp = escapeHTML(p.insuranceCompany || 'تأمين');
-    const approvedVisits = p.approvedSessions || 12;
+    const approvedVisits = toArabicDigits(p.approvedSessions || 12);
     if (p.billing === 'cash') {
       billingBadge = `<span class="pc-billing-tag pc-badge-cash"><i class="fa-solid fa-money-bill-wave"></i> <span>نقدي</span></span>`;
     } else if (p.contractType === 'direct') {
@@ -1275,7 +1276,7 @@ export class PatientsManager {
 
     const safeId = escapeHTML(p.id);
     const safeName = escapeHTML(p.name);
-    const safeAge = escapeHTML(p.age);
+    const safeAge = escapeHTML(toArabicDigits(p.age));
     const safeAddress = escapeHTML(p.address || '');
     const safeCity = escapeHTML(safeAddress && safeAddress !== '-' ? safeAddress : 'غير محدد');
     const mobileAreaInfo = this.getPatientTreatedAreaDisplay(p);
@@ -2332,11 +2333,11 @@ export class PatientsManager {
       const sessBadge = document.getElementById('sheet-sessions-badge-count');
       if (sessBadge) {
         if (examCount > 0 && actualSessions.length > 0) {
-          sessBadge.textContent = `${actualSessions.length} جلسة • ${examCount} كشف`;
+          sessBadge.textContent = `${toArabicDigits(actualSessions.length)} جلسة • ${toArabicDigits(examCount)} كشف`;
         } else if (examCount > 0) {
-          sessBadge.textContent = `${examCount} كشف طبي`;
+          sessBadge.textContent = `${toArabicDigits(examCount)} كشف طبي`;
         } else {
-          sessBadge.textContent = `${actualSessions.length} جلسة`;
+          sessBadge.textContent = `${toArabicDigits(actualSessions.length)} جلسة`;
         }
       }
     } catch (e) {
@@ -2363,7 +2364,7 @@ export class PatientsManager {
     if (nameEl) nameEl.textContent = p.name;
 
     const ageEl = document.getElementById('sheet-patient-age');
-    if (ageEl) ageEl.textContent = p.age || '-';
+    if (ageEl) ageEl.textContent = p.age ? toArabicDigits(p.age) : '-';
 
     const genderBadge = document.getElementById('sheet-patient-gender-badge');
     const genderIcon = document.getElementById('sheet-gender-icon');
@@ -2383,7 +2384,7 @@ export class PatientsManager {
     }
 
     const phoneEl = document.getElementById('sheet-patient-phone');
-    if (phoneEl) phoneEl.textContent = p.phone || '-';
+    if (phoneEl) phoneEl.textContent = p.phone ? toArabicDigits(p.phone) : '-';
 
     const addrEl = document.getElementById('sheet-patient-address');
     if (addrEl) addrEl.textContent = p.address || 'غير محدد';
@@ -2460,11 +2461,11 @@ export class PatientsManager {
         badgeEl.innerHTML = '<span class="pc-billing-tag pc-badge-cash"><i class="fa-solid fa-money-bill-wave"></i> <span>نقدي</span></span>';
         if (sessBtnText) {
           if (examCount > 0 && therapyCount > 0) {
-            sessBtnText.innerHTML = `سجل الجلسات (<strong>${therapyCount}</strong> جلسة • <strong>${examCount}</strong> كشف)`;
+            sessBtnText.innerHTML = `سجل الجلسات (<strong>${toArabicDigits(therapyCount)}</strong> جلسة • <strong>${toArabicDigits(examCount)}</strong> كشف)`;
           } else if (examCount > 0) {
-            sessBtnText.innerHTML = `سجل الحركات (<strong>${examCount}</strong> كشف)`;
+            sessBtnText.innerHTML = `سجل الحركات (<strong>${toArabicDigits(examCount)}</strong> كشف)`;
           } else {
-            sessBtnText.innerHTML = `سجل الجلسات (<strong>${therapyCount}</strong>)`;
+            sessBtnText.innerHTML = `سجل الجلسات (<strong>${toArabicDigits(therapyCount)}</strong>)`;
           }
         }
         if (sessBtn) {
@@ -2490,14 +2491,14 @@ export class PatientsManager {
           const activeCycleNum = p.approvalCycles?.length || 2;
           const posInCycle = currentCount > 0 ? (((currentCount - 1) % approvedTotal) + 1) : 0;
           displayCount = posInCycle;
-          cycleText = ` (دورة ${activeCycleNum})`;
+          cycleText = ` (دورة ${toArabicDigits(activeCycleNum)})`;
           isCompleted = (displayCount === approvedTotal);
           isNearLimit = (displayCount >= approvedTotal - 2 && !isCompleted);
         } else if (currentCount > approvedTotal) {
           const calculatedCycle = Math.floor((currentCount - 1) / approvedTotal) + 1;
           const inCycleCount = ((currentCount - 1) % approvedTotal) + 1;
           displayCount = inCycleCount;
-          cycleText = ` (دورة ${calculatedCycle}) • إجمالي: ${currentCount}`;
+          cycleText = ` (دورة ${toArabicDigits(calculatedCycle)}) • إجمالي: ${toArabicDigits(currentCount)}`;
           isCompleted = (inCycleCount === approvedTotal);
           isNearLimit = (inCycleCount >= approvedTotal - 2 && !isCompleted);
         } else {
@@ -2512,8 +2513,8 @@ export class PatientsManager {
           let extraStatus = '';
           if (isCompleted) extraStatus = ' <i class="fa-solid fa-circle-check text-success" title="اكتمل الجواب"></i>';
           else if (isNearLimit) extraStatus = ' <i class="fa-solid fa-triangle-exclamation text-warning" title="اقتراب الانتهاء"></i>';
-          const examExtra = examCount > 0 ? ` • <strong>${examCount}</strong> كشف` : '';
-          sessBtnText.innerHTML = `سجل الجلسات: <strong>${displayCount} من ${approvedTotal}</strong>${cycleText}${examExtra}${extraStatus}`;
+          const examExtra = examCount > 0 ? ` • <strong>${toArabicDigits(examCount)}</strong> كشف` : '';
+          sessBtnText.innerHTML = `سجل الجلسات: <strong>${toArabicDigits(displayCount)} من ${toArabicDigits(approvedTotal)}</strong>${cycleText}${examExtra}${extraStatus}`;
         }
         if (sessBtn) {
           sessBtn.className = 'pcm-sessions-full-btn';
@@ -2967,11 +2968,11 @@ export class PatientsManager {
     const countEl = document.getElementById('modal-p-sess-total-badge');
     if (countEl) {
       if (examCount > 0 && therapySessions.length > 0) {
-        countEl.textContent = `${therapySessions.length} جلسة علاجية • ${examCount} كشف`;
+        countEl.textContent = `${toArabicDigits(therapySessions.length)} جلسة علاجية • ${toArabicDigits(examCount)} كشف`;
       } else if (examCount > 0) {
-        countEl.textContent = `${examCount} كشف طبي`;
+        countEl.textContent = `${toArabicDigits(examCount)} كشف طبي`;
       } else {
-        countEl.textContent = `${therapySessions.length} جلسة`;
+        countEl.textContent = `${toArabicDigits(therapySessions.length)} جلسة`;
       }
     }
 
@@ -3003,12 +3004,12 @@ export class PatientsManager {
           const seqInfo = seqMap.get(s.id);
           const sessNum = seqInfo?.sessionNumber || s.sessionNumber || 1;
           const cycleNum = seqInfo?.cycleNumber || s.cycleNumber || 1;
-          const cycleSuffix = cycleNum > 1 ? ` (دورة ${cycleNum})` : '';
+          const cycleSuffix = cycleNum > 1 ? ` (دورة ${toArabicDigits(cycleNum)})` : '';
 
           if (s.isHomeVisit || s.visitType === 'home') {
-            sessionBadgeHTML = `<span class="stc-num-badge" style="background: rgba(5, 150, 105, 0.12); color: #059669; border: 1px solid rgba(5, 150, 105, 0.3);"><i class="fa-solid fa-house-chimney-medical"></i> زيارة منزلية #${sessNum}${cycleSuffix}</span>`;
+            sessionBadgeHTML = `<span class="stc-num-badge" style="background: rgba(5, 150, 105, 0.12); color: #059669; border: 1px solid rgba(5, 150, 105, 0.3);"><i class="fa-solid fa-house-chimney-medical"></i> زيارة منزلية #${toArabicDigits(sessNum)}${cycleSuffix}</span>`;
           } else {
-            sessionBadgeHTML = `<span class="stc-num-badge">الجلسة #${sessNum}${cycleSuffix}</span>`;
+            sessionBadgeHTML = `<span class="stc-num-badge">الجلسة #${toArabicDigits(sessNum)}${cycleSuffix}</span>`;
           }
         }
 
@@ -3016,11 +3017,11 @@ export class PatientsManager {
 
         let payBadge = '';
         if (s.payType === 'cash') {
-          payBadge = `<span class="badge badge-cash" style="font-size: 0.74rem; padding: 3px 8px;"><i class="fa-solid fa-money-bill-wave"></i> نقدي (${s.amountPaid || 0} ج.م)</span>`;
+          payBadge = `<span class="badge badge-cash" style="font-size: 0.74rem; padding: 3px 8px;"><i class="fa-solid fa-money-bill-wave"></i> نقدي (${formatCurrencyArabic(s.amountPaid || 0)})</span>`;
         } else if (s.contractType === 'direct') {
-          payBadge = `<span class="badge badge-direct" style="font-size: 0.74rem; padding: 3px 8px;"><i class="fa-solid fa-file-contract"></i> ${escapeHTML(s.insuranceName || 'تأمين')} (مباشر) • ${s.amountPaid || 0} ج.م</span>`;
+          payBadge = `<span class="badge badge-direct" style="font-size: 0.74rem; padding: 3px 8px;"><i class="fa-solid fa-file-contract"></i> ${escapeHTML(s.insuranceName || 'تأمين')} (مباشر) • ${formatCurrencyArabic(s.amountPaid || 0)}</span>`;
         } else {
-          payBadge = `<span class="badge badge-indirect" style="font-size: 0.74rem; padding: 3px 8px;"><i class="fa-solid fa-handshake"></i> ${escapeHTML(s.insuranceName || 'تأمين')} (غير مباشر) • ${s.amountPaid || 0} ج.م</span>`;
+          payBadge = `<span class="badge badge-indirect" style="font-size: 0.74rem; padding: 3px 8px;"><i class="fa-solid fa-handshake"></i> ${escapeHTML(s.insuranceName || 'تأمين')} (غير مباشر) • ${formatCurrencyArabic(s.amountPaid || 0)}</span>`;
         }
 
         let dateLabel = s.date;
@@ -3048,8 +3049,8 @@ export class PatientsManager {
                 ${isLatest ? '<span class="badge badge-success" style="font-size: 0.68rem; padding: 2px 7px;"><i class="fa-solid fa-sparkles"></i> الأحدث</span>' : ''}
                 <div class="stc-datetime">
                   <i class="fa-regular fa-calendar text-primary"></i>
-                  <span>${dateLabel}</span>
-                  ${s.recordedAt ? `<span class="stc-time">• <i class="fa-regular fa-clock"></i> ${s.recordedAt}</span>` : ''}
+                  <span>${toArabicDigits(dateLabel)}</span>
+                  ${s.recordedAt ? `<span class="stc-time">• <i class="fa-regular fa-clock"></i> ${toArabicDigits(s.recordedAt)}</span>` : ''}
                 </div>
               </div>
               <div class="stc-pay">

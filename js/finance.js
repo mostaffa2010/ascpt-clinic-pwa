@@ -1213,8 +1213,8 @@ export class FinanceManager {
         expensesMob.innerHTML = `
           <div class="expenses-compact-list">
             <div class="expenses-header-summary">
-              <span><i class="fa-solid fa-receipt"></i> ${allExpenses.length} مصروفات</span>
-              <span class="expenses-total-amount">${totalExpenses.toLocaleString('en-US')} ج.م</span>
+              <span><i class="fa-solid fa-receipt"></i> ${toArabicDigits(allExpenses.length)} مصروفات</span>
+              <span class="expenses-total-amount">${formatCurrencyArabic(totalExpenses)}</span>
             </div>
             <div class="expenses-scroll-wrapper">
               ${allExpenses.map((e, idx) => `
@@ -1226,7 +1226,7 @@ export class FinanceManager {
                     <div class="expense-text-meta">
                       <div class="expense-title-text">${escapeHTML(e.title)}</div>
                       <div class="expense-sub-text">
-                        <span><i class="fa-regular fa-clock"></i> ${escapeHTML(e.time || '')}</span>
+                        <span><i class="fa-regular fa-clock"></i> ${escapeHTML(toArabicDigits(e.time || ''))}</span>
                         <span>•</span>
                         <span><i class="fa-regular fa-user"></i> ${escapeHTML(e.recordedBy || 'المسؤول')}</span>
                       </div>
@@ -1234,7 +1234,7 @@ export class FinanceManager {
                   </div>
                   <div class="expense-row-left">
                     <div class="expense-amount-badge">
-                      -${(parseFloat(e.amount) || 0).toLocaleString('en-US')} <small>ج.م</small>
+                      -${formatArabicNumber(parseFloat(e.amount) || 0)} <small>ج.م</small>
                     </div>
                     ${canDel ? `
                       <button type="button" class="btn-delete-expense-compact btn-delete-expense" data-expense-id="${e.id}" title="حذف المصروف">
@@ -1247,7 +1247,7 @@ export class FinanceManager {
             </div>
             ${hasMoreExp ? `
               <button type="button" class="btn-toggle-expenses-more" data-expanded="false">
-                <span>عرض باقي المصروفات (${allExpenses.length - 5}+)</span>
+                <span>عرض باقي المصروفات (${toArabicDigits(allExpenses.length - 5)}+)</span>
                 <i class="fa-solid fa-chevron-down"></i>
               </button>
             ` : ''}
@@ -1262,7 +1262,7 @@ export class FinanceManager {
             if (isExp) {
               hiddenRows.forEach(r => r.classList.add('d-none'));
               btn.setAttribute('data-expanded', 'false');
-              btn.innerHTML = `<span>عرض باقي المصروفات (${allExpenses.length - 5}+)</span> <i class="fa-solid fa-chevron-down"></i>`;
+              btn.innerHTML = `<span>عرض باقي المصروفات (${toArabicDigits(allExpenses.length - 5)}+)</span> <i class="fa-solid fa-chevron-down"></i>`;
             } else {
               hiddenRows.forEach(r => r.classList.remove('d-none'));
               btn.setAttribute('data-expanded', 'true');
@@ -1686,10 +1686,10 @@ export class FinanceManager {
         if (mSetMob) {
           mSetMob.innerHTML = monthSettlements.map(s => {
             const safeComp = escapeHTML(s.companyName);
-            const safePeriod = escapeHTML(s.claimPeriod || '-');
-            const gross = (parseFloat(s.grossAmount) || 0).toLocaleString('en-US');
+            const safePeriod = escapeHTML(toArabicDigits(s.claimPeriod || '-'));
+            const gross = formatCurrencyArabic(parseFloat(s.grossAmount) || 0);
             const ded = parseFloat(s.deductions) || 0;
-            const net = (parseFloat(s.netAmount) || 0).toLocaleString('en-US');
+            const net = formatCurrencyArabic(parseFloat(s.netAmount) || 0);
             const isCash = s.paymentMethod === 'cash';
             const payBadge = isCash
               ? `<span class="badge badge-cash"><i class="fa-solid fa-money-bill-wave"></i> نقداً بالدرج</span>`
@@ -1704,23 +1704,23 @@ export class FinanceManager {
                     </div>
                     <div class="hsc-name-box">
                       <span class="hsc-patient-name">${safeComp}</span>
-                      <span class="hsc-doc-sub"><i class="fa-solid fa-calendar-day"></i> ${escapeHTML(s.settlementDate || '')} • ${safePeriod}</span>
+                      <span class="hsc-doc-sub"><i class="fa-solid fa-calendar-day"></i> ${escapeHTML(toArabicDigits(s.settlementDate || ''))} • ${safePeriod}</span>
                     </div>
                   </div>
                   <div class="hsc-amount-box">
-                    <span class="hsc-amount-val fin-settlement-amount-val">${net} <small>ج.م</small></span>
+                    <span class="hsc-amount-val fin-settlement-amount-val">${net}</span>
                   </div>
                 </div>
 
                 <div class="hsc-badges-row">
                   ${payBadge}
-                  ${ded > 0 ? `<span class="badge badge-danger"><i class="fa-solid fa-tag"></i> خصم: ${ded.toLocaleString('en-US')} ج.م</span>` : ''}
+                  ${ded > 0 ? `<span class="badge badge-danger"><i class="fa-solid fa-tag"></i> خصم: ${formatCurrencyArabic(ded)}</span>` : ''}
                 </div>
 
                 <div class="hsc-divider"></div>
 
                 <div class="fin-settlement-meta-row">
-                  <div>الأصلي: <strong>${gross} ج.م</strong> • المسجل: ${escapeHTML(s.recordedBy || '-')}</div>
+                  <div>الأصلي: <strong>${gross}</strong> • المسجل: ${escapeHTML(s.recordedBy || '-')}</div>
                   ${canDel ? `
                     <button type="button" class="btn btn-outline btn-sm btn-delete-record btn-delete-settlement" data-settlement-id="${s.id}">
                       <i class="fa-solid fa-trash"></i> حذف
@@ -1842,7 +1842,7 @@ export class FinanceManager {
                   </div>
                 </div>
                 <span class="badge badge-success doc-stack-badge-pill">
-                  ${totalSalary.toLocaleString('en-US')}
+                  ${formatCurrencyArabic(totalSalary)}
                 </span>
               </div>
               <div class="hsc-divider"></div>
@@ -1861,7 +1861,7 @@ export class FinanceManager {
                 </div>
               </div>
               <div class="doc-special-details-pill">
-                <span class="fw-bold">تفاصيل الخاصة:</span> ${scolCount} Scoliosis • ${hemiCount} Hemiplegia • ${quadCount} Quadriplegia
+                <span class="fw-bold">تفاصيل الخاصة:</span> ${toArabicDigits(scolCount)} Scoliosis • ${toArabicDigits(hemiCount)} Hemiplegia • ${toArabicDigits(quadCount)} Quadriplegia
               </div>
             </div>
           `;
@@ -1873,11 +1873,11 @@ export class FinanceManager {
           <div class="doc-stack-wrapper">
             <div class="doc-stack-header-bar">
               <span class="doc-stack-header-title">
-                <i class="fa-solid fa-chart-pie text-primary ms-1"></i> ${doctors.length} أطباء بالمركز
+                <i class="fa-solid fa-chart-pie text-primary ms-1"></i> ${toArabicDigits(doctors.length)} أطباء بالمركز
               </span>
               <div class="doc-stack-header-actions">
                 ${doctors.length > 1 ? `
-                  <span id="monthly-doc-stack-counter" class="doc-stack-counter">1 من ${doctors.length}</span>
+                  <span id="monthly-doc-stack-counter" class="doc-stack-counter">${toArabicDigits(1)} من ${toArabicDigits(doctors.length)}</span>
                   <button type="button" class="btn btn-outline btn-sm btn-doc-stack-toggle" id="btn-toggle-monthly-doc-stack" title="تبديل بين التراكم والقائمة">
                     <i class="fa-solid fa-list" id="icon-monthly-doc-stack-toggle"></i>
                   </button>
@@ -1937,11 +1937,11 @@ export class FinanceManager {
         <div class="hero-styled-card fin-kpi-split-card">
           <div class="fin-kpi-sub-card cash">
             <div class="fin-kpi-sub-label"><i class="fa-solid fa-money-bill-wave text-success"></i> جلسات النقدي</div>
-            <div class="fin-kpi-sub-val cash">${totalCashSessions}</div>
+            <div class="fin-kpi-sub-val cash">${toArabicDigits(totalCashSessions)}</div>
           </div>
           <div class="fin-kpi-sub-card insurance">
             <div class="fin-kpi-sub-label"><i class="fa-solid fa-shield-halved text-primary"></i> جلسات التأمين</div>
-            <div class="fin-kpi-sub-val insurance">${totalInsSessions}</div>
+            <div class="fin-kpi-sub-val insurance">${toArabicDigits(totalInsSessions)}</div>
           </div>
         </div>
       `;
@@ -2018,13 +2018,13 @@ export class FinanceManager {
                   <div class="m-exp-cat-title">${escapeHTML(cat.name)}</div>
                 </div>
                 <span class="badge badge-m-exp-amount">
-                  ${cat.total.toLocaleString('en-US')} ج.م
+                  ${formatCurrencyArabic(cat.total)}
                 </span>
               </div>
               <div class="hsc-divider"></div>
               <div class="m-exp-cat-stats-row">
-                <span class="text-muted">${cat.count} حركات صرف مسجلة</span>
-                <span class="fw-bold">${pct}% من المصروفات</span>
+                <span class="text-muted">${toArabicDigits(cat.count)} حركات صرف مسجلة</span>
+                <span class="fw-bold">${toArabicDigits(pct)}% من المصروفات</span>
               </div>
               <div class="m-exp-cat-progress-track">
                 <div class="m-exp-cat-progress-bar" style="width: ${pct}%;"></div>
@@ -2090,10 +2090,10 @@ export class FinanceManager {
                 <i class="fa-solid fa-money-bill-wave text-success"></i> إيرادات الجلسات
               </div>
               <div class="fin-kpi-sub-val cash">
-                ${totalSessionsIncome.toLocaleString('en-US')} ج.م
+                ${formatCurrencyArabic(totalSessionsIncome)}
               </div>
               <div class="fin-doc-shift-sub">
-                <span class="badge badge-cash badge-sm">نقداً بالخزينة</span> • ${cashPct}%
+                <span class="badge badge-cash badge-sm">نقداً بالخزينة</span> • ${toArabicDigits(cashPct)}%
               </div>
             </div>
 
@@ -2103,10 +2103,10 @@ export class FinanceManager {
                 <i class="fa-solid fa-file-invoice-dollar text-primary"></i> تحصيلات التأمين
               </div>
               <div class="fin-kpi-sub-val insurance">
-                ${totalSettlementsNet.toLocaleString('en-US')} ج.م
+                ${formatCurrencyArabic(totalSettlementsNet)}
               </div>
               <div class="fin-doc-shift-sub">
-                <span class="badge badge-direct badge-sm">تحويلات/شيكات</span> • ${settlePct}%
+                <span class="badge badge-direct badge-sm">تحويلات/شيكات</span> • ${toArabicDigits(settlePct)}%
               </div>
             </div>
           </div>
@@ -2115,11 +2115,11 @@ export class FinanceManager {
           <div class="hero-styled-card fin-summary-cockpit-card">
             <div class="fin-cockpit-row">
               <span class="fin-doc-breakdown-title text-main">إجمالي دخل وتحصيلات المركز:</span>
-              <span class="fin-doc-breakdown-sub text-success">${totalIncome.toLocaleString('en-US')} ج.م</span>
+              <span class="fin-doc-breakdown-sub text-success">${formatCurrencyArabic(totalIncome)}</span>
             </div>
             <div class="fin-cockpit-row">
               <span class="fin-doc-breakdown-title text-danger">إجمالي المصروفات التشغيلية:</span>
-              <span class="fin-doc-breakdown-sub text-danger">-${totalExpenses.toLocaleString('en-US')} ج.م</span>
+              <span class="fin-doc-breakdown-sub text-danger">-${formatCurrencyArabic(totalExpenses)}</span>
             </div>
 
             <div class="hsc-divider"></div>
@@ -2130,11 +2130,11 @@ export class FinanceManager {
                   <i class="fa-solid fa-chart-line"></i> صافي الدخل التشغيلي (الأرباح)
                 </div>
                 <div class="fin-cockpit-profit-sub">
-                  هامش الربح التشغيلي: <strong>${marginPct}%</strong>
+                  هامش الربح التشغيلي: <strong>${toArabicDigits(marginPct)}%</strong>
                 </div>
               </div>
               <div class="fin-cockpit-profit-val">
-                ${netProfit.toLocaleString('en-US')} ج.م
+                ${formatCurrencyArabic(netProfit)}
               </div>
             </div>
           </div>
@@ -2171,8 +2171,8 @@ export class FinanceManager {
         mExpMob.innerHTML = `
           <div class="expenses-compact-list">
             <div class="expenses-header-summary">
-              <span><i class="fa-solid fa-receipt"></i> ${allExpenses.length} مصروفات مسجلة</span>
-              <span class="expenses-total-amount">إجمالي: ${totalMExp.toLocaleString('en-US')} ج.م</span>
+              <span><i class="fa-solid fa-receipt"></i> ${toArabicDigits(allExpenses.length)} مصروفات مسجلة</span>
+              <span class="expenses-total-amount">إجمالي: ${formatCurrencyArabic(totalMExp)}</span>
             </div>
             <div class="expenses-scroll-wrapper">
               ${allExpenses.map((e, idx) => `
@@ -2184,7 +2184,7 @@ export class FinanceManager {
                     <div class="expense-text-meta">
                       <div class="expense-title-text">${escapeHTML(e.title)}</div>
                       <div class="expense-sub-text">
-                        <span><i class="fa-regular fa-calendar"></i> ${escapeHTML(e.date || '')}</span>
+                        <span><i class="fa-regular fa-calendar"></i> ${escapeHTML(toArabicDigits(e.date || ''))}</span>
                         <span>•</span>
                         <span><i class="fa-regular fa-user"></i> ${escapeHTML(e.recordedBy || 'المسؤول')}</span>
                       </div>
@@ -2192,7 +2192,7 @@ export class FinanceManager {
                   </div>
                   <div class="expense-row-left">
                     <div class="expense-amount-badge">
-                      -${(parseFloat(e.amount) || 0).toLocaleString('en-US')} <small>ج.م</small>
+                      -${formatArabicNumber(parseFloat(e.amount) || 0)} <small>ج.م</small>
                     </div>
                     ${canDelFinance ? `
                       <button type="button" class="btn-delete-expense-compact btn-delete-expense" data-expense-id="${e.id}" title="حذف المصروف">
@@ -2205,7 +2205,7 @@ export class FinanceManager {
             </div>
             ${hasMoreMExp ? `
               <button type="button" class="btn-toggle-monthly-expenses-more" data-expanded="false">
-                <span>عرض باقي المصروفات (${allExpenses.length - 5}+)</span>
+                <span>عرض باقي المصروفات (${toArabicDigits(allExpenses.length - 5)}+)</span>
                 <i class="fa-solid fa-chevron-down"></i>
               </button>
             ` : ''}
@@ -2220,7 +2220,7 @@ export class FinanceManager {
             if (isExp) {
               hiddenRows.forEach(r => r.classList.add('d-none'));
               btn.setAttribute('data-expanded', 'false');
-              btn.innerHTML = `<span>عرض باقي المصروفات (${allExpenses.length - 5}+)</span> <i class="fa-solid fa-chevron-down"></i>`;
+              btn.innerHTML = `<span>عرض باقي المصروفات (${toArabicDigits(allExpenses.length - 5)}+)</span> <i class="fa-solid fa-chevron-down"></i>`;
             } else {
               hiddenRows.forEach(r => r.classList.remove('d-none'));
               btn.setAttribute('data-expanded', 'true');

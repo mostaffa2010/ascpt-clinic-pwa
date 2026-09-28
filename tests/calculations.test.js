@@ -1648,3 +1648,68 @@ const sampleTotalSlots = 7;
 assert.equal(`${toAr(sampleCurrentIndex + 1)} من ${toAr(sampleTotalSlots)}`, '٣ من ٧', 'Stack deck counter must format in Arabic digits');
 
 console.log('✓ All 18 Dashboard & KPI Cards Eastern Arabic Digits assertions passed successfully!');
+
+// --- Running Tests: Main Tables & Data Registers Eastern Arabic Digits Engine ---
+console.log('--- Running Tests: Main Tables & Data Registers Eastern Arabic Digits Engine ---');
+
+// 1. Patient Directory, Pagination & Card Demographics
+const testPatientAge = 42;
+const testApprovedVisits = 12;
+const testCurPage = 3;
+const testTotalPages = 15;
+const testTotalPatients = 148;
+assert.equal(toAr(testPatientAge), '٤٢', 'Patient age must format in Arabic digits');
+assert.equal(toAr(testApprovedVisits), '١٢', 'Approved visits must format in Arabic digits');
+assert.equal(`صفحة ${toAr(testCurPage)} من ${toAr(testTotalPages)}`, 'صفحة ٣ من ١٥', 'Directory pagination must format in Arabic digits');
+assert.equal(`${toAr(testTotalPatients)} مريض`, '١٤٨ مريض', 'Total patient count badge must format in Arabic digits');
+
+// 2. Clinical Sheet History & Cycle Badges
+const testTherapyCount = 8;
+const testExamCount = 1;
+const testCycleNum = 2;
+assert.equal(`${toAr(testTherapyCount)} جلسة • ${toAr(testExamCount)} كشف`, '٨ جلسة • ١ كشف', 'Sheet session count badge must format in Arabic digits');
+assert.equal(`زيارة ${toAr(testTherapyCount)} من ${toAr(testApprovedVisits)} (دورة ${toAr(testCycleNum)})`, 'زيارة ٨ من ١٢ (دورة ٢)', 'Insurance cycle and session numbers must format in Arabic digits');
+
+// 3. Appointments Register: Weekly & Daily Grid
+const testSlotKey = '01:00';
+const testSlotLabel = '01:00 م';
+const testSlotOccupancy = 4;
+const testMaxBeds = 4;
+assert.equal(toAr(testSlotLabel), '٠١:٠٠ م', 'Appointment slot label must format in Arabic digits');
+assert.equal(`${toAr(testSlotOccupancy)}/${toAr(testMaxBeds)}`, '٤/٤', 'Bed occupancy ratio must format in Arabic digits');
+assert.equal(`${toAr(3)} من ${toAr(testMaxBeds)} أسرة`, '٣ من ٤ أسرة', 'Active beds count must format in Arabic digits');
+
+// 4. Financial Transactions Tables & Mobile Cards
+const testExpenseAmount = 250;
+const testExpenseTime = '13:45';
+const testGrossSettlement = 15000;
+const testNetSettlement = 13500;
+const testSettlementPeriod = '2026-08';
+const testExpCatTotal = 1200;
+const testExpCatCount = 6;
+const testExpCatPct = 24.5;
+assert.equal(fmtArNum(testExpenseAmount), '٢٥٠', 'Expense table amount must format in Arabic digits');
+assert.equal(toAr(testExpenseTime), '١٣:٤٥', 'Expense table time must format in Arabic digits');
+assert.equal(fmtArCurr(testGrossSettlement), '١٥,٠٠٠ ج.م', 'Settlement gross must format in Arabic currency');
+assert.equal(fmtArCurr(testNetSettlement), '١٣,٥٠٠ ج.م', 'Settlement net must format in Arabic currency');
+assert.equal(toAr(testSettlementPeriod), '٢٠٢٦-٠٨', 'Settlement period must format in Arabic digits');
+assert.equal(fmtArCurr(testExpCatTotal), '١,٢٠٠ ج.م', 'Expense category total must format in Arabic currency');
+assert.equal(`${toAr(testExpCatCount)} حركات`, '٦ حركات', 'Expense category count must format in Arabic digits');
+assert.equal(`${toAr(testExpCatPct)}%`, '٢٤.٥%', 'Expense category percentage must format in Arabic digits');
+
+// 5. Sessions Screen & Home Visits Register
+const testSessionPaid = 120;
+const testSessionTime = '11:15';
+const testTotalHV = 28;
+const testPendingHV = 19;
+const testSettledHV = 9;
+const testHvFirstDate = '2026-09-01';
+const testHvLastDate = '2026-09-24';
+assert.equal(fmtArNum(testSessionPaid), '١٢٠', 'Session amount paid must format in Arabic digits');
+assert.equal(toAr(testSessionTime), '١١:١٥', 'Session time must format in Arabic digits');
+assert.equal(toAr(testTotalHV), '٢٨', 'Total home visits badge must format in Arabic digits');
+assert.equal(toAr(testPendingHV), '١٩', 'Pending home visits badge must format in Arabic digits');
+assert.equal(toAr(testSettledHV), '٩', 'Settled home visits badge must format in Arabic digits');
+assert.equal(`من ${toAr(testHvFirstDate)} إلى ${toAr(testHvLastDate)}`, 'من ٢٠٢٦-٠٩-٠١ إلى ٢٠٢٦-٠٩-٢٤', 'Home visits date range must format in Arabic digits');
+
+console.log('✓ All 22 Main Tables & Data Registers Eastern Arabic Digits assertions passed successfully!');

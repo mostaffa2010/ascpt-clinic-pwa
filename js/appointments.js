@@ -618,15 +618,15 @@ export class AppointmentsManager {
     container.innerHTML = days.map(d => `
       <div class="appt-weekday-pill ${d.isSelected ? 'active' : ''} ${d.isToday ? 'is-today' : ''}" data-date="${d.date}">
         <span class="awp-name">${d.name}</span>
-        <span class="awp-date">${d.date.split('-').slice(1).join('/')}</span>
-        <span class="awp-badge">${d.count} حالات</span>
+        <span class="awp-date">${toArabicDigits(d.date.split('-').slice(1).join('/'))}</span>
+        <span class="awp-badge">${toArabicDigits(d.count)} حالات</span>
       </div>
     `).join('');
 
     const statsPill = document.getElementById('appt-day-stats-pill');
     if (statsPill) {
       const totalToday = this.getAppointmentsForDate(this.selectedDate).filter(a => a.effectiveStatus !== 'cancelled').length;
-      statsPill.innerHTML = `<i class="fa-solid fa-users text-primary"></i> إجمالي مواعيد اليوم: <strong style="color: var(--primary);">${totalToday}</strong> مريض`;
+      statsPill.innerHTML = `<i class="fa-solid fa-users text-primary"></i> إجمالي مواعيد اليوم: <strong style="color: var(--primary);">${toArabicDigits(totalToday)}</strong> مريض`;
     }
   }
 
@@ -1159,8 +1159,8 @@ export class AppointmentsManager {
 
         ${slotsToRender.map(slot => `
           <div class="weekly-slot-time-cell">
-            <span style="font-weight: 800; color: var(--primary); font-size: 0.95rem;">${escapeHTML(slot.label)}</span>
-            <span style="font-size: 0.7rem; color: var(--text-muted);">${escapeHTML(slot.key)}</span>
+            <span style="font-weight: 800; color: var(--primary); font-size: 0.95rem;">${escapeHTML(toArabicDigits(slot.label))}</span>
+            <span style="font-size: 0.7rem; color: var(--text-muted);">${escapeHTML(toArabicDigits(slot.key))}</span>
           </div>
 
           ${workingDays.map(day => {
@@ -1180,7 +1180,7 @@ export class AppointmentsManager {
                 <div class="weekly-cell-header">
                   <span>${day.short}</span>
                   <span class="badge ${isFull ? 'badge-cash' : 'badge-subtle'}" style="font-size: 0.68rem; padding: 1px 5px;">
-                    ${total}/${MAX_BEDS_PER_SLOT}
+                    ${toArabicDigits(total)}/${toArabicDigits(MAX_BEDS_PER_SLOT)}
                   </span>
                 </div>
                 <div class="weekly-cell-appts" style="display: flex; flex-direction: column; gap: 4px; flex: 1;">
@@ -1253,10 +1253,10 @@ export class AppointmentsManager {
           const overCapacity = totalActiveInSlot > MAX_BEDS_PER_SLOT;
 
           const occupancyBadge = overCapacity
-            ? `<span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); font-weight: 800;"><i class="fa-solid fa-triangle-exclamation"></i> ممتلئ (${totalActiveInSlot}/${MAX_BEDS_PER_SLOT})</span>`
+            ? `<span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); font-weight: 800;"><i class="fa-solid fa-triangle-exclamation"></i> ممتلئ (${toArabicDigits(totalActiveInSlot)}/${toArabicDigits(MAX_BEDS_PER_SLOT)})</span>`
             : (isFull
-              ? `<span class="badge badge-cash" style="font-weight: 800;"><i class="fa-solid fa-bed"></i> مكتمل (${totalActiveInSlot}/${MAX_BEDS_PER_SLOT})</span>`
-              : `<span class="badge badge-direct" style="font-weight: 800;"><i class="fa-solid fa-bed"></i> ${totalActiveInSlot} من ${MAX_BEDS_PER_SLOT} أسرة</span>`);
+              ? `<span class="badge badge-cash" style="font-weight: 800;"><i class="fa-solid fa-bed"></i> مكتمل (${toArabicDigits(totalActiveInSlot)}/${toArabicDigits(MAX_BEDS_PER_SLOT)})</span>`
+              : `<span class="badge badge-direct" style="font-weight: 800;"><i class="fa-solid fa-bed"></i> ${toArabicDigits(totalActiveInSlot)} من ${toArabicDigits(MAX_BEDS_PER_SLOT)} أسرة</span>`);
 
           const docGroupsMap = new Map();
           slotAppts.forEach(a => {
@@ -1285,7 +1285,7 @@ export class AppointmentsManager {
               <div class="appt-slot-header">
                 <div class="appt-slot-time-pill" ${!isDoctorReadOnly ? `data-edit-slot="${escapeHTML(slot.key)}" data-slot-label="${escapeHTML(slot.label)}"` : 'style="cursor: default;"'} title="${!isDoctorReadOnly ? 'اضغط لتعديل وقت الموعد' : ''}">
                   <i class="fa-regular fa-clock" style="color: var(--primary);"></i>
-                  <span style="font-weight: 800; font-size: 0.95rem;">${escapeHTML(slot.label)}</span>
+                  <span style="font-weight: 800; font-size: 0.95rem;">${escapeHTML(toArabicDigits(slot.label))}</span>
                   ${!isDoctorReadOnly ? '<i class="fa-solid fa-pen-to-square" style="font-size: 0.72rem; color: var(--text-muted); margin-right: 4px;"></i>' : ''}
                 </div>
                 ${occupancyBadge}
@@ -1340,7 +1340,7 @@ export class AppointmentsManager {
                 ` : `
                   <div class="appt-slot-empty-clean">
                     <i class="fa-regular fa-calendar-check" style="opacity: 0.4;"></i>
-                    <span>${isDoctorReadOnly ? 'لا توجد مواعيد محجوزة لك' : `لا توجد حجوزات مسجلة (الأسرة الـ ${MAX_BEDS_PER_SLOT} شاغرة)`}</span>
+                    <span>${isDoctorReadOnly ? 'لا توجد مواعيد محجوزة لك' : `لا توجد حجوزات مسجلة (الأسرة الـ ${toArabicDigits(MAX_BEDS_PER_SLOT)} شاغرة)`}</span>
                   </div>
                 `}
 
@@ -1381,16 +1381,16 @@ export class AppointmentsManager {
       const pPhone = patientObj?.phone || '';
       const pBilling = patientObj?.billing === 'insurance' ? `تأمين (${patientObj.insuranceCompany || ''})` : 'نقدي';
       const daysStr = formatRecurringDays(a.daysOfWeek);
-      subEl.textContent = `${pBilling}${daysStr ? ` • أيام: ${daysStr}` : ''}${pPhone ? ` • هاتف: ${pPhone}` : ''}`;
+      subEl.textContent = `${pBilling}${daysStr ? ` • أيام: ${daysStr}` : ''}${pPhone ? ` • هاتف: ${toArabicDigits(pPhone)}` : ''}`;
     }
 
     if (docEl) docEl.textContent = a.doctorName || docObj?.name || '-';
     if (timeEl) {
       const slotObj = (this.slots || []).find(s => s.key === a.timeSlot);
-      timeEl.textContent = slotObj?.label || a.timeSlot || '-';
+      timeEl.textContent = toArabicDigits(slotObj?.label || a.timeSlot || '-');
     }
     if (dateEl) {
-      dateEl.textContent = this.selectedDate || a.date || getLocalDateStr();
+      dateEl.textContent = toArabicDigits(this.selectedDate || a.date || getLocalDateStr());
     }
     if (areaEl) {
       let areaText = (a.bodyPart && a.bodyPart !== 'علاج طبيعي عام') ? a.bodyPart : '';

@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, cleanDoctorName, toEnglishDigits } from './utils.js';
+import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, cleanDoctorName, toEnglishDigits, toArabicDigits, formatArabicNumber } from './utils.js';
 // ========================================================
 // ASCPT - Daily Sessions & Check-in Module
 // ========================================================
@@ -1809,11 +1809,11 @@ export class SessionsManager {
     const sessCount = sessions.length - examsCount;
     if (badge) {
       if (examsCount > 0 && sessCount > 0) {
-        badge.textContent = `${sessions.length} حركات (${sessCount} جلسة • ${examsCount} كشف)`;
+        badge.textContent = `${toArabicDigits(sessions.length)} حركات (${toArabicDigits(sessCount)} جلسة • ${toArabicDigits(examsCount)} كشف)`;
       } else if (examsCount > 0) {
-        badge.textContent = `${examsCount} كشف`;
+        badge.textContent = `${toArabicDigits(examsCount)} كشف`;
       } else {
-        badge.textContent = `${sessions.length} جلسة`;
+        badge.textContent = `${toArabicDigits(sessions.length)} جلسة`;
       }
     }
 
@@ -1890,8 +1890,8 @@ export class SessionsManager {
         const safePatient = escapeHTML(s.patientName);
         const safeDoc = escapeHTML(cleanDoctorName(s.doctor) || 'طبيب المركز');
         const safeIns = escapeHTML(s.insuranceName || "تعاقد");
-        const safeAmount = escapeHTML(s.amountPaid);
-        const safeRecAt = escapeHTML(s.recordedAt);
+        const safeAmount = formatArabicNumber(s.amountPaid);
+        const safeRecAt = escapeHTML(toArabicDigits(s.recordedAt));
         const isExam = (s.entryType === "examination");
 
         const pObj = patientsMap.get(s.patientId);
@@ -1922,12 +1922,12 @@ export class SessionsManager {
           const approvedTotal = parseInt(s.approvedSessionsTotal) || parseInt(pObj?.approvedSessions) || 12;
           const sessNum = s.sessionNumber || 1;
           const cycleNum = s.cycleNumber || Math.floor(((s.sessionNumber || 1) - 1) / approvedTotal) + 1;
-          const cycleSuffix = cycleNum > 1 ? ` (دورة ${cycleNum})` : "";
+          const cycleSuffix = cycleNum > 1 ? ` (دورة ${toArabicDigits(cycleNum)})` : "";
 
           if (s.payType === "insurance") {
-            sessionNumText = `<span><i class="fa-solid fa-calendar-check text-primary"></i> زيارة ${sessNum} من ${approvedTotal}${cycleSuffix}</span>`;
+            sessionNumText = `<span><i class="fa-solid fa-calendar-check text-primary"></i> زيارة ${toArabicDigits(sessNum)} من ${toArabicDigits(approvedTotal)}${cycleSuffix}</span>`;
           } else {
-            sessionNumText = `<span><i class="fa-solid fa-calendar-check text-primary"></i> الجلسة ${sessNum}${cycleSuffix}</span>`;
+            sessionNumText = `<span><i class="fa-solid fa-calendar-check text-primary"></i> الجلسة ${toArabicDigits(sessNum)}${cycleSuffix}</span>`;
           }
         }
 
@@ -2008,8 +2008,8 @@ export class SessionsManager {
             <i class="fa-solid fa-chevron-right"></i> <span>السابق</span>
           </button>
           <div class="page-indicator">
-            <span class="page-num-pill">صفحة ${this.currentPage} من ${totalPages}</span>
-            <small class="page-range-sub">(${startIdx + 1} - ${Math.min(startIdx + pageLimit, filtered.length)} من ${filtered.length})</small>
+            <span class="page-num-pill">صفحة ${toArabicDigits(this.currentPage)} من ${toArabicDigits(totalPages)}</span>
+            <small class="page-range-sub">(${toArabicDigits(startIdx + 1)} - ${toArabicDigits(Math.min(startIdx + pageLimit, filtered.length))} من ${toArabicDigits(filtered.length)})</small>
           </div>
           <button type="button" class="btn btn-outline btn-sm btn-page-nav" id="btn-sessions-next-page" ${this.currentPage >= totalPages ? 'disabled style="opacity: 0.4; pointer-events: none;"' : ''}>
             <span>التالي</span> <i class="fa-solid fa-chevron-left"></i>
@@ -2150,7 +2150,7 @@ export class SessionsManager {
       const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits() : [];
       this.allHomeVisits = allHV;
       const hvBadge = document.getElementById('sessions-home-visits-count-badge');
-      if (hvBadge) hvBadge.textContent = allHV.length;
+      if (hvBadge) hvBadge.textContent = toArabicDigits(allHV.length);
       if (this.activeSessionsTab === 'home_visits') {
         await this.renderHomeVisitsList();
       }
@@ -2168,7 +2168,7 @@ export class SessionsManager {
       this.allHomeVisits = allHV;
 
       if (countBadge) {
-        countBadge.textContent = allHV.length;
+        countBadge.textContent = toArabicDigits(allHV.length);
       }
 
       let filteredHV = allHV;
@@ -2318,8 +2318,8 @@ export class SessionsManager {
       // Update badge counts on both tabs
       const badgePending = document.getElementById("badge-hv-pending-count");
       const badgeSettled = document.getElementById("badge-hv-settled-count");
-      if (badgePending) badgePending.textContent = pendingGroups.length;
-      if (badgeSettled) badgeSettled.textContent = settledGroups.length;
+      if (badgePending) badgePending.textContent = toArabicDigits(pendingGroups.length);
+      if (badgeSettled) badgeSettled.textContent = toArabicDigits(settledGroups.length);
 
       // Filter groups by active sub-tab (default: pending)
       const activeStatus = this.activeHomeVisitsStatus || "pending";
@@ -2355,7 +2355,7 @@ export class SessionsManager {
           const sList = group.sessions.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
           const firstDate = sList[0]?.date || "-";
           const lastDate = sList[sList.length - 1]?.date || "-";
-          const dateRange = (firstDate === lastDate) ? firstDate : `من ${firstDate} إلى ${lastDate}`;
+          const dateRange = (firstDate === lastDate) ? toArabicDigits(firstDate) : `من ${toArabicDigits(firstDate)} إلى ${toArabicDigits(lastDate)}`;
           const isPre = sList.every((s) => Boolean(s.isPreSettled));
           const statusBadge = isPre
             ? '<span class="badge" style="background: rgba(100, 116, 139, 0.15); color: #475569; border: 1px solid #cbd5e1; font-weight: 800; font-size: 0.72rem; padding: 2px 7px;"><i class="fa-solid fa-box-archive"></i> مسواة</span>'
@@ -2377,7 +2377,7 @@ export class SessionsManager {
                   <span class="pc-name-title" onclick="app.openPatientClinicalSheet('${safePid}')" title="اضغط لفتح الشيت الطبي">${safeName}</span>
                 </div>
                 <div class="pc-billing-wrap" style="display: flex; align-items: center; gap: 6px;">
-                  <span class="badge" style="background: rgba(5, 150, 105, 0.12); color: #059669; border: 1px solid rgba(5, 150, 105, 0.3); font-weight: 800; font-size: 0.78rem;">${group.sessions.length} زيارات</span>
+                  <span class="badge" style="background: rgba(5, 150, 105, 0.12); color: #059669; border: 1px solid rgba(5, 150, 105, 0.3); font-weight: 800; font-size: 0.78rem;">${toArabicDigits(group.sessions.length)} زيارات</span>
                   <span class="pc-billing-tag pc-badge-direct" title="${escapeHTML(group.insuranceName)}"><i class="fa-solid fa-file-contract"></i> ${escapeHTML(group.insuranceName)} (${cTypeLabel})</span>
                 </div>
               </div>
