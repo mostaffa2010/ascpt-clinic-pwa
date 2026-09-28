@@ -54,6 +54,17 @@ service cloud.firestore {
         request.resource.data.active == resource.data.active &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.createdBy == resource.data.createdBy;
+
+      // ================= 1.أ. User In-App Notifications =================
+      match /notifications/{notificationId} {
+        allow read, update: if isAuthenticated() && request.auth.uid == userId;
+        allow create, delete: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+      }
+
+      // ================= 1.ب. User Web Push FCM Tokens =================
+      match /fcm_tokens/{tokenId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
     }
 
     // ================= 2. Patients & Clinical Sheets =================
@@ -121,6 +132,12 @@ service cloud.firestore {
       allow read, write: if isUserActive();
     }
 
+    // ================= 4.ج. Daily Cash Drawer Custody Handoffs =================
+    match /cash_handoffs/{dateStr} {
+      allow read, create, update: if isAdmin() || isReceptionist();
+      allow delete: if isAdmin();
+    }
+
     // ================= 5. Clinical Options & Insurance Companies =================
     match /clinical_options/{category} {
       allow read: if isUserActive();
@@ -165,6 +182,11 @@ service cloud.firestore {
     match /insurance_claims/{claimId} {
       allow read: if isUserActive();
       allow create, update, delete: if isAdmin() || isReceptionist();
+    }
+
+    // ================= 9. Metadata & Synchronization Triggers =================
+    match /meta/{metaId} {
+      allow read, write: if isUserActive();
     }
   }
 }
