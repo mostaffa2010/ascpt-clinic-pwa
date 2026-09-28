@@ -1398,17 +1398,25 @@
 
 /* Approval units summary row */
 .modal-units-summary {
-  background: var(--bg-subtle);
-  border-radius: 8px;
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  font-size: 0.8rem;
-  font-weight: 700;
+  background: var(--primary-tint);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-top: 12px;
+  margin-bottom: 0;
+  font-size: 0.82rem;
+  font-weight: 800;
   color: var(--primary);
-  border: 1px solid var(--border-color);
+  border: 1.5px solid rgba(2, 132, 199, 0.25);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  line-height: 1.4;
+}
+
+[data-theme="dark"] .modal-units-summary {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.3);
+  color: #38bdf8;
 }
 
 /* ----------------------------------------------------------------------------

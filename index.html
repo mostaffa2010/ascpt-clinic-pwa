@@ -2661,229 +2661,259 @@
         <input type="hidden" id="p-gender" value="male">
 
         <div class="modal-body modal-patient-body">
-          <!-- 1. Patient Full Name -->
-          <div class="form-group form-group-modern">
-            <label for="p-name" class="modern-field-label">
-              <i class="fa-solid fa-user text-primary"></i> اسم المريض بالكامل <span class="required-star">*</span>
-            </label>
-            <div class="modern-input-wrapper">
-              <i class="fa-regular fa-id-card modern-input-icon"></i>
-              <input type="text" id="p-name" class="form-control modern-input" required placeholder="الاسم الثلاثي أو الرباعي للمريض">
-            </div>
-          </div>
-
-          <!-- 2. Age & Gender (Side-by-Side 50% / 50%) -->
-          <div class="modern-two-cols-row">
-            <!-- Age Column -->
-            <div class="form-group form-group-modern">
-              <label for="p-age" class="modern-field-label">
-                <i class="fa-solid fa-cake-candles text-primary"></i> السن <span class="required-star">*</span>
-              </label>
-              <div class="modern-input-wrapper">
-                <i class="fa-solid fa-hashtag modern-input-icon"></i>
-                <input type="text" id="p-age" class="form-control modern-input" required inputmode="numeric" placeholder="مثال: ٣٥">
+          <!-- Card 1: Personal & Contact Information -->
+          <div class="patient-form-card">
+            <div class="patient-form-card-header">
+              <div class="pf-card-title">
+                <div class="pf-card-icon"><i class="fa-solid fa-user"></i></div>
+                <span class="pf-card-text">البيانات الشخصية والاتصال</span>
               </div>
             </div>
-
-            <!-- Gender Segmented Toggle Column -->
-            <div class="form-group form-group-modern">
-              <label class="modern-field-label">
-                <i class="fa-solid fa-venus-mars text-primary"></i> النوع <span class="required-star">*</span>
-              </label>
-              <div class="gender-segmented-deck" role="group" aria-label="نوع المريض">
-                <button type="button" class="gender-btn-pill male active" id="btn-gender-male">
-                  <i class="fa-solid fa-mars"></i> <span>ذكر</span>
-                </button>
-                <button type="button" class="gender-btn-pill female" id="btn-gender-female">
-                  <i class="fa-solid fa-venus"></i> <span>أنثى</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 3. Phone & Address Side-by-Side -->
-          <div class="modern-two-cols-row">
-            <div class="form-group form-group-modern">
-              <label for="p-phone" class="modern-field-label">
-                <i class="fa-solid fa-phone text-primary"></i> رقم الموبايل <span class="required-star">*</span>
-              </label>
-              <div class="modern-input-wrapper">
-                <i class="fa-solid fa-phone-flip modern-input-icon"></i>
-                <input type="tel" id="p-phone" class="form-control modern-input" required placeholder="01xxxxxxxxx" maxlength="11" inputmode="numeric">
-              </div>
-              <div id="p-phone-feedback" class="form-feedback-msg d-none"></div>
-            </div>
-
-            <div class="form-group form-group-modern">
-              <label for="p-address" class="modern-field-label">
-                <i class="fa-solid fa-location-dot text-primary"></i> العنوان
-              </label>
-              <div class="modern-input-wrapper">
-                <i class="fa-solid fa-map-pin modern-input-icon"></i>
-                <input type="text" id="p-address" class="form-control modern-input" placeholder="المنطقة أو الشارع">
-              </div>
-            </div>
-          </div>
-
-          <!-- 4. Patient Body Parts Multi-Picker -->
-          <div class="form-group form-group-modern mt-4">
-            <div class="d-flex justify-between align-center mb-4">
-              <label class="modern-field-label m-0">
-                <i class="fa-solid fa-bone text-primary"></i> المنطقة أو الأعضاء المعالجة <span class="required-star">*</span>
-              </label>
-              <span id="patient-body-parts-badge" class="badge badge-primary">٠ أعضاء</span>
-            </div>
-            <button type="button" class="custom-select-btn modern-select-btn" id="btn-open-patient-body-parts" style="min-height: 44px; padding: 6px 12px; display: flex; align-items: center; justify-content: space-between; width: 100%;">
-              <div id="patient-body-parts-preview" class="multi-select-preview">
-                <span class="text-muted">-- اضغط لاختيار وتحديد الأعضاء المعالجة --</span>
-              </div>
-              <i class="fa-solid fa-chevron-down custom-select-arrow"></i>
-            </button>
-            <input type="hidden" id="p-body-parts" value="">
-          </div>
-
-          <!-- 4.5 Patient Clinical Program (v2.0.5) -->
-          <div class="form-group form-group-modern mt-6">
-            <label class="modern-field-label">
-              <i class="fa-solid fa-notes-medical text-primary"></i> البرنامج العلاجي / فئة الحالة
-            </label>
-            <div class="program-type-segmented modal-grid-2col-gap8">
-              <label class="program-pill-opt">
-                <input type="radio" name="p-program-type" value="regular" checked>
-                <span class="program-pill-btn"><i class="fa-solid fa-bone"></i> عام / عظام</span>
-              </label>
-              <label class="program-pill-opt">
-                <input type="radio" name="p-program-type" value="scoliosis">
-                <span class="program-pill-btn"><i class="fa-solid fa-arrows-split-up-and-left"></i> Scoliosis</span>
-              </label>
-              <label class="program-pill-opt">
-                <input type="radio" name="p-program-type" value="hemiplegia">
-                <span class="program-pill-btn"><i class="fa-solid fa-brain"></i> Hemiplegia</span>
-              </label>
-              <label class="program-pill-opt">
-                <input type="radio" name="p-program-type" value="quadriplegia">
-                <span class="program-pill-btn"><i class="fa-solid fa-wheelchair"></i> Quadriplegia</span>
-              </label>
-            </div>
-            <div class="modal-hint-sm">
-              يتم تعيين نوع الجلسة وسعر محاسبة الطبيب تلقائياً في شاشة الحضور بناءً على البرنامج المختار.
-            </div>
-          </div>
-
-          <!-- 5. Payment / Billing Interactive Selection Cards -->
-          <div class="form-group form-group-modern mt-6">
-            <label class="modern-field-label">
-              <i class="fa-solid fa-credit-card text-primary"></i> نظام الدفع والمحاسبة <span class="required-star">*</span>
-            </label>
-            <div class="billing-cards-grid">
-              <label class="billing-type-card" id="card-billing-cash">
-                <input type="radio" name="p-billing" value="cash" checked>
-                <div class="btc-box">
-                  <div class="btc-icon-wrap cash"><i class="fa-solid fa-money-bill-wave"></i></div>
-                  <div class="btc-info">
-                    <strong class="btc-title">سداد نقدي</strong>
-                    <span class="btc-desc">دفع مباشر لكل جلسة</span>
-                  </div>
-                  <div class="btc-badge-check"><i class="fa-solid fa-circle-check"></i></div>
+            <div class="patient-form-card-body">
+              <!-- 1. Patient Full Name -->
+              <div class="form-group form-group-modern">
+                <label for="p-name" class="modern-field-label">
+                  <i class="fa-solid fa-signature text-primary"></i> اسم المريض بالكامل <span class="required-star">*</span>
+                </label>
+                <div class="modern-input-wrapper">
+                  <i class="fa-regular fa-id-card modern-input-icon"></i>
+                  <input type="text" id="p-name" class="form-control modern-input" required placeholder="الاسم الثلاثي أو الرباعي للمريض">
                 </div>
-              </label>
+              </div>
 
-              <label class="billing-type-card" id="card-billing-insurance">
-                <input type="radio" name="p-billing" value="insurance">
-                <div class="btc-box">
-                  <div class="btc-icon-wrap insurance"><i class="fa-solid fa-file-shield"></i></div>
-                  <div class="btc-info">
-                    <strong class="btc-title">شركة تأمين</strong>
-                    <span class="btc-desc">تعاقد مباشر / غير مباشر</span>
-                  </div>
-                  <div class="btc-badge-check"><i class="fa-solid fa-circle-check"></i></div>
+              <!-- 2. Phone Number -->
+              <div class="form-group form-group-modern">
+                <label for="p-phone" class="modern-field-label">
+                  <i class="fa-solid fa-phone text-primary"></i> رقم الموبايل <span class="required-star">*</span>
+                </label>
+                <div class="modern-input-wrapper">
+                  <i class="fa-solid fa-phone-flip modern-input-icon"></i>
+                  <input type="tel" id="p-phone" class="form-control modern-input" required placeholder="01xxxxxxxxx" maxlength="11" inputmode="numeric">
                 </div>
-              </label>
+                <div id="p-phone-feedback" class="form-feedback-msg d-none"></div>
+              </div>
+
+              <!-- 3. Age & Gender Side-by-Side (50% / 50%) -->
+              <div class="modern-two-cols-row">
+                <!-- Age Column -->
+                <div class="form-group form-group-modern">
+                  <label for="p-age" class="modern-field-label">
+                    <i class="fa-solid fa-cake-candles text-primary"></i> السن <span class="required-star">*</span>
+                  </label>
+                  <div class="modern-input-wrapper">
+                    <i class="fa-solid fa-hashtag modern-input-icon"></i>
+                    <input type="text" id="p-age" class="form-control modern-input" required inputmode="numeric" placeholder="مثال: ٣٥">
+                  </div>
+                </div>
+
+                <!-- Gender Segmented Toggle Column -->
+                <div class="form-group form-group-modern">
+                  <label class="modern-field-label">
+                    <i class="fa-solid fa-venus-mars text-primary"></i> النوع <span class="required-star">*</span>
+                  </label>
+                  <div class="gender-segmented-deck" role="group" aria-label="نوع المريض">
+                    <button type="button" class="gender-btn-pill male active" id="btn-gender-male">
+                      <i class="fa-solid fa-mars"></i> <span>ذكر</span>
+                    </button>
+                    <button type="button" class="gender-btn-pill female" id="btn-gender-female">
+                      <i class="fa-solid fa-venus"></i> <span>أنثى</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 4. Address -->
+              <div class="form-group form-group-modern">
+                <label for="p-address" class="modern-field-label">
+                  <i class="fa-solid fa-location-dot text-primary"></i> العنوان
+                </label>
+                <div class="modern-input-wrapper">
+                  <i class="fa-solid fa-map-pin modern-input-icon"></i>
+                  <input type="text" id="p-address" class="form-control modern-input" placeholder="المنطقة أو الشارع">
+                </div>
+              </div>
             </div>
           </div>
 
-          <!-- Insurance Details Box in Patient Modal -->
-          <div id="p-insurance-details" class="p-insurance-details-box" style="display: none;">
-            <!-- نوع التعاقد Switcher -->
-            <div class="form-group mb-12">
-              <div class="flex-between-mb6">
-                <label class="modal-label-bold">نوع التعاقد مع الشركة *</label>
-              </div>
-              <div class="insurance-contract-segmented">
-                <label class="segmented-option">
-                  <input type="radio" name="p-contract-type" value="direct" checked>
-                  <span class="segmented-btn"><i class="fa-solid fa-file-contract"></i> تعاقد مباشر</span>
-                </label>
-                <label class="segmented-option">
-                  <input type="radio" name="p-contract-type" value="indirect">
-                  <span class="segmented-btn"><i class="fa-solid fa-handshake"></i> تعاقد غير مباشر</span>
-                </label>
+          <!-- Card 2: Clinical Plan & Program -->
+          <div class="patient-form-card">
+            <div class="patient-form-card-header">
+              <div class="pf-card-title">
+                <div class="pf-card-icon"><i class="fa-solid fa-stethoscope"></i></div>
+                <span class="pf-card-text">الخطة العلاجية وفئة الحالة</span>
               </div>
             </div>
-
-            <!-- اختيار شركة التأمين بنظام الكبسولات السريعة (Quick Chips) -->
-            <div class="form-group mb-12">
-              <div class="flex-between-mb6">
-                <label class="modal-label-bold m-0">
-                  <i class="fa-solid fa-building-shield text-primary"></i> اختر شركة التأمين <span class="required-star">*</span>
-                </label>
-                <span id="p-selected-ins-preview" class="fw-800 text-primary"></span>
-              </div>
-              <input type="hidden" id="p-insurance-company" value="">
-
-              <!-- Quick Chips Container (Instant 1-Tap Selection) -->
-              <div id="p-insurance-quick-chips" class="insurance-quick-chips-deck"></div>
-
-              <!-- Button for searching all companies or adding new -->
-              <div class="custom-select-wrapper mt-8">
-                <button type="button" class="custom-select-btn modern-select-btn" id="btn-open-picker-p-insurance" style="min-height: 40px; padding: 0 12px; font-weight: 700; font-size: 0.84rem; display: flex; align-items: center; justify-content: space-between; width: 100%;">
-                  <span class="select-btn-val">
-                    <i class="fa-solid fa-magnifying-glass text-primary"></i>
-                    <span id="p-insurance-btn-text" class="btn-text">بحث في كل الشركات أو إضافة شركة جديدة...</span>
-                  </span>
+            <div class="patient-form-card-body">
+              <!-- Patient Body Parts Multi-Picker -->
+              <div class="form-group form-group-modern">
+                <div class="patient-body-parts-label-wrap">
+                  <label class="modern-field-label m-0">
+                    <i class="fa-solid fa-bone text-primary"></i> المنطقة أو الأعضاء المعالجة <span class="required-star">*</span>
+                  </label>
+                  <span id="patient-body-parts-badge" class="badge badge-primary">٠ أعضاء</span>
+                </div>
+                <button type="button" class="custom-select-btn modern-select-btn patient-body-parts-trigger" id="btn-open-patient-body-parts">
+                  <div id="patient-body-parts-preview" class="multi-select-preview">
+                    <span class="text-muted">-- اضغط لاختيار وتحديد الأعضاء المعالجة --</span>
+                  </div>
                   <i class="fa-solid fa-chevron-down custom-select-arrow"></i>
                 </button>
+                <input type="hidden" id="p-body-parts" value="">
               </div>
-              <div id="p-ins-direct-container" class="d-none"></div>
-              <div id="p-ins-indirect-container" class="d-none"></div>
-            </div>
 
-            <!-- Approved Visits & Body Parts for Insurance Approval -->
-            <div class="mt-12 pt-10 border-top-dashed">
-              <div class="modal-grid-2col">
-                <div class="form-group">
-                  <label for="p-approved-sessions" class="label-metric-bold">
-                    <i class="fa-solid fa-calendar-check text-primary"></i> زيارات الجواب المعتمدة *
+              <!-- Patient Clinical Program -->
+              <div class="form-group form-group-modern">
+                <label class="modern-field-label">
+                  <i class="fa-solid fa-notes-medical text-primary"></i> البرنامج العلاجي
+                </label>
+                <div class="program-type-segmented modal-grid-2col-gap8">
+                  <label class="program-pill-opt">
+                    <input type="radio" name="p-program-type" value="regular" checked>
+                    <span class="program-pill-btn"><i class="fa-solid fa-bone"></i> عام / عظام</span>
                   </label>
-                  <input type="number" id="p-approved-sessions" class="form-control h-42 fw-800" value="12" min="1" max="100" placeholder="12">
-                  <small class="modal-hint-sm">
-                    حضور المريض بالمركز
-                  </small>
+                  <label class="program-pill-opt">
+                    <input type="radio" name="p-program-type" value="scoliosis">
+                    <span class="program-pill-btn"><i class="fa-solid fa-arrows-split-up-and-left"></i> Scoliosis</span>
+                  </label>
+                  <label class="program-pill-opt">
+                    <input type="radio" name="p-program-type" value="hemiplegia">
+                    <span class="program-pill-btn"><i class="fa-solid fa-brain"></i> Hemiplegia</span>
+                  </label>
+                  <label class="program-pill-opt">
+                    <input type="radio" name="p-program-type" value="quadriplegia">
+                    <span class="program-pill-btn"><i class="fa-solid fa-wheelchair"></i> Quadriplegia</span>
+                  </label>
                 </div>
-                <div class="form-group">
-                  <label for="btn-select-p-approved-body-parts" class="label-metric-bold">
-                    <i class="fa-solid fa-person-dots-from-line text-primary"></i> الأعضاء بالزيارة *
+                <div class="clinical-program-hint">
+                  <i class="fa-solid fa-circle-info"></i>
+                  <span>يتم تعيين نوع الجلسة وسعر محاسبة الطبيب تلقائياً في شاشة الحضور بناءً على البرنامج المختار.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 3: Billing & Insurance -->
+          <div class="patient-form-card">
+            <div class="patient-form-card-header">
+              <div class="pf-card-title">
+                <div class="pf-card-icon"><i class="fa-solid fa-wallet"></i></div>
+                <span class="pf-card-text">نظام الدفع والمحاسبة</span>
+              </div>
+            </div>
+            <div class="patient-form-card-body">
+              <!-- Payment / Billing Interactive Selection Cards -->
+              <div class="form-group form-group-modern">
+                <div class="billing-cards-grid">
+                  <label class="billing-type-card" id="card-billing-cash">
+                    <input type="radio" name="p-billing" value="cash" checked>
+                    <div class="btc-box">
+                      <div class="btc-icon-wrap cash"><i class="fa-solid fa-money-bill-wave"></i></div>
+                      <div class="btc-info">
+                        <strong class="btc-title">سداد نقدي</strong>
+                        <span class="btc-desc">دفع مباشر لكل جلسة</span>
+                      </div>
+                      <div class="btc-badge-check"><i class="fa-solid fa-circle-check"></i></div>
+                    </div>
                   </label>
-                  <div class="custom-select-wrapper">
-                    <select id="p-approved-body-parts" class="form-control d-none">
-                      <option value="1" selected>عضو واحد (١)</option>
-                      <option value="2">عضوين (٢)</option>
-                      <option value="3">٣ أعضاء (٣)</option>
-                      <option value="4">٤ أعضاء (٤)</option>
-                    </select>
-                    <button type="button" class="custom-select-btn" id="btn-select-p-approved-body-parts" data-open-picker="p-approved-body-parts" data-picker-title="اختر عدد الأعضاء المصرح بها" style="height: 42px; padding: 0 12px; font-weight: 800; font-size: 0.9rem; line-height: 1.4;">
-                      <span class="btn-text">عضو واحد (١)</span>
+
+                  <label class="billing-type-card" id="card-billing-insurance">
+                    <input type="radio" name="p-billing" value="insurance">
+                    <div class="btc-box">
+                      <div class="btc-icon-wrap insurance"><i class="fa-solid fa-file-shield"></i></div>
+                      <div class="btc-info">
+                        <strong class="btc-title">شركة تأمين</strong>
+                        <span class="btc-desc">تعاقد مباشر / غير مباشر</span>
+                      </div>
+                      <div class="btc-badge-check"><i class="fa-solid fa-circle-check"></i></div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Insurance Details Box in Patient Modal -->
+              <div id="p-insurance-details" class="p-insurance-details-box" style="display: none;">
+                <!-- نوع التعاقد Switcher -->
+                <div class="form-group mb-12">
+                  <div class="flex-between-mb6">
+                    <label class="modal-label-bold">نوع التعاقد مع الشركة *</label>
+                  </div>
+                  <div class="insurance-contract-segmented">
+                    <label class="segmented-option">
+                      <input type="radio" name="p-contract-type" value="direct" checked>
+                      <span class="segmented-btn"><i class="fa-solid fa-file-contract"></i> تعاقد مباشر</span>
+                    </label>
+                    <label class="segmented-option">
+                      <input type="radio" name="p-contract-type" value="indirect">
+                      <span class="segmented-btn"><i class="fa-solid fa-handshake"></i> تعاقد غير مباشر</span>
+                    </label>
+                  </div>
+                </div>
+
+                <!-- اختيار شركة التأمين بنظام الكبسولات السريعة (Quick Chips) -->
+                <div class="form-group mb-12">
+                  <div class="flex-between-mb6">
+                    <label class="modal-label-bold m-0">
+                      <i class="fa-solid fa-building-shield text-primary"></i> اختر شركة التأمين <span class="required-star">*</span>
+                    </label>
+                    <span id="p-selected-ins-preview" class="fw-800 text-primary"></span>
+                  </div>
+                  <input type="hidden" id="p-insurance-company" value="">
+
+                  <!-- Quick Chips Container (Instant 1-Tap Selection with Horizontal Scroll) -->
+                  <div id="p-insurance-quick-chips" class="insurance-quick-chips-deck"></div>
+
+                  <!-- Button for searching all companies or adding new -->
+                  <div class="custom-select-wrapper mt-8">
+                    <button type="button" class="custom-select-btn modern-select-btn patient-insurance-picker-btn" id="btn-open-picker-p-insurance">
+                      <span class="select-btn-val">
+                        <i class="fa-solid fa-magnifying-glass text-primary"></i>
+                        <span id="p-insurance-btn-text" class="btn-text">بحث في كل الشركات أو إضافة شركة جديدة...</span>
+                      </span>
                       <i class="fa-solid fa-chevron-down custom-select-arrow"></i>
                     </button>
                   </div>
-                  <small style="color: var(--text-muted); font-size: 0.72rem; display: block; margin-top: 3px;">
-                    الأعضاء المعالجة بكل زيارة
-                  </small>
+                  <div id="p-ins-direct-container" class="d-none"></div>
+                  <div id="p-ins-indirect-container" class="d-none"></div>
                 </div>
-              </div>
-              <div id="p-approval-units-summary" class="modal-units-summary">
-                <i class="fa-solid fa-circle-info"></i>
-                <span id="p-approval-units-text">الرصيد: ١٢ زيارة للمريض • يعادل ١٢ جلسة/وحدة عمل للطبيب (١٢ زيارة × ١ عضو)</span>
+
+                <!-- Approved Visits & Body Parts for Insurance Approval -->
+                <div class="mt-12 pt-10 border-top-dashed">
+                  <div class="modal-grid-2col">
+                    <div class="form-group">
+                      <label for="p-approved-sessions" class="label-metric-bold">
+                        <i class="fa-solid fa-calendar-check text-primary"></i> زيارات الجواب المعتمدة *
+                      </label>
+                      <input type="number" id="p-approved-sessions" class="form-control h-42 fw-800" value="12" min="1" max="100" placeholder="12">
+                      <small class="modal-hint-sm">
+                        حضور المريض بالمركز
+                      </small>
+                    </div>
+                    <div class="form-group">
+                      <label for="btn-select-p-approved-body-parts" class="label-metric-bold">
+                        <i class="fa-solid fa-person-dots-from-line text-primary"></i> الأعضاء بالزيارة *
+                      </label>
+                      <div class="custom-select-wrapper">
+                        <select id="p-approved-body-parts" class="form-control d-none">
+                          <option value="1" selected>عضو واحد (١)</option>
+                          <option value="2">عضوين (٢)</option>
+                          <option value="3">٣ أعضاء (٣)</option>
+                          <option value="4">٤ أعضاء (٤)</option>
+                        </select>
+                        <button type="button" class="custom-select-btn patient-approved-parts-btn" id="btn-select-p-approved-body-parts" data-open-picker="p-approved-body-parts" data-picker-title="اختر عدد الأعضاء المصرح بها">
+                          <span class="btn-text">عضو واحد (١)</span>
+                          <i class="fa-solid fa-chevron-down custom-select-arrow"></i>
+                        </button>
+                      </div>
+                      <small class="modal-hint-sm">
+                        الأعضاء المعالجة بكل زيارة
+                      </small>
+                    </div>
+                  </div>
+                  <div id="p-approval-units-summary" class="modal-units-summary">
+                    <i class="fa-solid fa-circle-info"></i>
+                    <span id="p-approval-units-text">الرصيد: ١٢ زيارة للمريض • يعادل ١٢ جلسة/وحدة عمل للطبيب (١٢ زيارة × ١ عضو)</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

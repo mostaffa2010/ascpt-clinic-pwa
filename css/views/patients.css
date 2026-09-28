@@ -2109,3 +2109,143 @@ body.view-is-patient-sheet .bottom-nav {
   unicode-bidi: plaintext;
   text-align: start;
 }
+
+
+/* ==========================================================================
+   PATIENT MODAL GROUPED SECTIONS (REFORMAT v3.1.0)
+   ========================================================================== */
+
+.patient-form-card {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 14px 14px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  transition: border-color var(--transition-fast);
+}
+
+[data-theme="dark"] .patient-form-card {
+  background: var(--bg-surface);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.patient-form-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+[data-theme="dark"] .patient-form-card-header {
+  border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+
+.pf-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pf-card-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-tint);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .pf-card-icon {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+}
+
+.pf-card-text {
+  font-size: 0.88rem;
+  font-weight: var(--fw-extrabold);
+  color: var(--text-main);
+  line-height: 1.2;
+}
+
+.patient-form-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.patient-body-parts-trigger {
+  min-height: 44px;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.patient-body-parts-label-wrap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  width: 100%;
+}
+
+#patient-body-parts-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.patient-insurance-picker-btn {
+  min-height: 40px;
+  padding: 0 12px;
+  font-weight: 700;
+  font-size: 0.84rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.patient-approved-parts-btn {
+  height: 42px;
+  padding: 0 12px;
+  font-weight: 800;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  width: 100%;
+}
+
+.clinical-program-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  background: var(--primary-tint);
+  border: 1px solid var(--primary-alpha-20);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--primary);
+  font-weight: var(--fw-medium);
+  margin-top: 4px;
+}
+
+.clinical-program-hint i {
+  margin-top: 2px;
+  flex-shrink: 0;
+  font-size: 0.8rem;
+}
+
+[data-theme="dark"] .clinical-program-hint {
+  background: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.25);
+  color: #38bdf8;
+}
