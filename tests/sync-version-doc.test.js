@@ -61,9 +61,16 @@ class MockFirestoreSyncService {
     this._todaySubscribers = [];
     this.remoteStore.sessions = new Map();
     this.remoteStore.insuranceLetters = new Map();
+    this.remoteStore.expenses = new Map();
+    this._expensesByDateCache = new Map();
     this.stats.sessionsMonthGetDocsCount = 0;
+    this.stats.sessionsDayGetDocsCount = 0;
+    this.stats.sessionsInRangeGetDocsCount = 0;
+    this.stats.sessionsFullGetDocsCount = 0;
     this.stats.lettersScopedGetDocsCount = 0;
     this.stats.lettersFullGetDocsCount = 0;
+    this.stats.expensesScopedGetDocsCount = 0;
+    this.stats.expensesFullGetDocsCount = 0;
   }
 
   // --- Firestore mock primitives ---
@@ -425,8 +432,30 @@ class MockFirestoreSyncService {
     return res.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   }
 
-  async getSessions(filterDate, forceRefresh = false) {
+  async getSessions(filterDate = null, forceRefresh = false) {
     const now = Date.now();
+    if (filterDate && filterDate.length === 10) {
+      const cached = this._sessionsByDateCache.get(filterDate);
+      if (!forceRefresh && cached && (now - cached.time < 300000)) {
+        return [...cached.data];
+      }
+      const monthKey = filterDate.substring(0, 7);
+      if (!forceRefresh && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey)) {
+        const monthCached = this._sessionsByDateCache.get(monthKey);
+        if (monthCached && (now - monthCached.time < 300000)) {
+          const list = (monthCached.data || []).filter(s => s.date === filterDate);
+          const sorted = this._filterAndSortSessions(list, filterDate);
+          this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
+          return [...sorted];
+        }
+      }
+      this.stats.sessionsDayGetDocsCount++;
+      const all = Array.from(this.remoteStore.sessions.values());
+      const filtered = this._filterAndSortSessions(all, filterDate);
+      this._sessionsByDateCache.set(filterDate, { data: filtered, time: now });
+      return [...filtered];
+    }
+
     if (filterDate && filterDate.length === 7) {
       const cached = this._sessionsByDateCache.get(filterDate);
       if (!forceRefresh && cached && (now - cached.time < 300000)) {
@@ -438,7 +467,126 @@ class MockFirestoreSyncService {
       this._sessionsByDateCache.set(filterDate, { data: filtered, time: now });
       return [...filtered];
     }
-    return [];
+
+    this.stats.sessionsFullGetDocsCount++;
+    const all = Array.from(this.remoteStore.sessions.values());
+    return this._filterAndSortSessions(all, null);
+  }
+
+  async getSessionsInRange(startDate, endDate, forceRefresh = false) {
+    const now = Date.now();
+    const sTrim = (startDate || '').trim();
+    const eTrim = (endDate || '').trim();
+    const cacheKey = `range_${sTrim}_${eTrim}`;
+    const cached = this._sessionsByDateCache.get(cacheKey);
+    if (!forceRefresh && cached && (now - cached.time < 300000)) {
+      return [...cached.data];
+    }
+
+    if (sTrim && eTrim && sTrim.length >= 7 && eTrim.length >= 7 && sTrim.slice(0, 7) === eTrim.slice(0, 7)) {
+      const monthKey = sTrim.slice(0, 7);
+      const monthCached = this._sessionsByDateCache.get(monthKey);
+      if (!forceRefresh && monthCached && (now - monthCached.time < 300000)) {
+        const list = (monthCached.data || []).filter(s => s.date >= sTrim && s.date <= eTrim);
+        const sorted = this._filterAndSortSessions(list, null);
+        this._sessionsByDateCache.set(cacheKey, { data: sorted, time: now });
+        return [...sorted];
+      }
+    }
+
+    if (sTrim || eTrim) {
+      this.stats.sessionsInRangeGetDocsCount++;
+      const all = Array.from(this.remoteStore.sessions.values());
+      let list = all;
+      if (sTrim && eTrim) list = list.filter(s => s.date >= sTrim && s.date <= eTrim);
+      else if (sTrim) list = list.filter(s => s.date >= sTrim);
+      else if (eTrim) list = list.filter(s => s.date <= eTrim);
+      const sorted = this._filterAndSortSessions(list, null);
+      this._sessionsByDateCache.set(cacheKey, { data: sorted, time: now });
+      return [...sorted];
+    }
+
+    const currentMonth = '2026-09';
+    return this.getSessions(currentMonth, forceRefresh);
+  }
+
+  // Phase 2.2: Expenses Mock
+  async getExpenses(filterDate = null, forceRefresh = false) {
+    const now = Date.now();
+    if (filterDate && filterDate.length === 10) {
+      const cached = this._expensesByDateCache.get(filterDate);
+      if (!forceRefresh && cached && (now - cached.time < 300000)) {
+        return [...cached.data];
+      }
+      const monthKey = filterDate.substring(0, 7);
+      if (!forceRefresh && this._expensesByDateCache && this._expensesByDateCache.has(monthKey)) {
+        const monthCached = this._expensesByDateCache.get(monthKey);
+        if (monthCached && (now - monthCached.time < 300000)) {
+          const list = (monthCached.data || []).filter(e => e.date === filterDate);
+          this._expensesByDateCache.set(filterDate, { data: list, time: now });
+          return [...list];
+        }
+      }
+      this.stats.expensesScopedGetDocsCount++;
+      const all = Array.from(this.remoteStore.expenses.values());
+      const filtered = all.filter(e => e.date === filterDate);
+      this._expensesByDateCache.set(filterDate, { data: filtered, time: now });
+      return [...filtered];
+    }
+    if (filterDate && filterDate.length === 7) {
+      const cached = this._expensesByDateCache.get(filterDate);
+      if (!forceRefresh && cached && (now - cached.time < 300000)) {
+        return [...cached.data];
+      }
+      this.stats.expensesScopedGetDocsCount++;
+      const all = Array.from(this.remoteStore.expenses.values());
+      const filtered = all.filter(e => e.date && e.date.startsWith(filterDate));
+      this._expensesByDateCache.set(filterDate, { data: filtered, time: now });
+      return [...filtered];
+    }
+    this.stats.expensesFullGetDocsCount++;
+    return Array.from(this.remoteStore.expenses.values());
+  }
+
+  async saveExpense(expenseData) {
+    const id = expenseData.id || `exp_${Date.now()}`;
+    const payload = { ...expenseData, id };
+    this.remoteStore.expenses.set(id, payload);
+    const now = Date.now();
+    const expDate = payload.date;
+    const monthStr = expDate ? expDate.substring(0, 7) : null;
+
+    if (expDate && this._expensesByDateCache.has(expDate)) {
+      const dayEntry = this._expensesByDateCache.get(expDate);
+      const list = [payload, ...(dayEntry.data || []).filter(e => e.id !== id)];
+      this._expensesByDateCache.set(expDate, { data: list, time: now });
+    }
+    if (monthStr && this._expensesByDateCache.has(monthStr)) {
+      const monthEntry = this._expensesByDateCache.get(monthStr);
+      const list = [payload, ...(monthEntry.data || []).filter(e => e.id !== id)];
+      this._expensesByDateCache.set(monthStr, { data: list, time: now });
+    }
+    return payload;
+  }
+
+  async deleteExpense(expenseId) {
+    const expense = this.remoteStore.expenses.get(expenseId);
+    this.remoteStore.expenses.delete(expenseId);
+    const now = Date.now();
+    const expDate = expense?.date;
+    const monthStr = expDate ? expDate.substring(0, 7) : null;
+
+    if (expDate && this._expensesByDateCache.has(expDate)) {
+      const dayEntry = this._expensesByDateCache.get(expDate);
+      const list = (dayEntry.data || []).filter(e => e.id !== expenseId);
+      this._expensesByDateCache.set(expDate, { data: list, time: now });
+    }
+    if (monthStr && this._expensesByDateCache.has(monthStr)) {
+      const monthEntry = this._expensesByDateCache.get(monthStr);
+      const list = (monthEntry.data || []).filter(e => e.id !== expenseId);
+      this._expensesByDateCache.set(monthStr, { data: list, time: now });
+    }
+    return true;
   }
 
   subscribeToTodaySessions(targetDate, callback) {
@@ -938,7 +1086,77 @@ async function runTests() {
   console.log('✓ Scenario 12 passed: Doctor shift overrides targeted date queries and in-memory cache verified.');
 
   console.log('\n===================================================================');
-  console.log('✓ All 12 Sync Engine & Phase 2.1 Regression Test Scenarios Passed Successfully!');
+
+  // -----------------------------------------------------------------------
+  // Scenario 13: Phase 2.2 Insurance Claims Scoped Sessions Query & Range Caching
+  // -----------------------------------------------------------------------
+  const claimsSessions = [
+    { id: 's_sep1', date: '2026-09-02', patientId: 'p1', insuranceName: 'مصر للتأمين', amountPaid: 200 },
+    { id: 's_sep2', date: '2026-09-10', patientId: 'p2', insuranceName: 'مصر للتأمين', amountPaid: 200 },
+    { id: 's_sep3', date: '2026-09-20', patientId: 'p1', insuranceName: 'أكسا', amountPaid: 250 },
+    { id: 's_aug1', date: '2026-08-15', patientId: 'p1', insuranceName: 'مصر للتأمين', amountPaid: 200 }
+  ];
+  claimsSessions.forEach(s => service.remoteStore.sessions.set(s.id, s));
+
+  // 1. Claims generation without dates defaults to current month ('2026-09') scoped query:
+  const claimsCurMonth = await service.getSessionsInRange('', '', false);
+  assert.equal(service.stats.sessionsFullGetDocsCount, 0, 'Must NOT execute unbounded full getSessions() when dates omitted');
+  assert.equal(service.stats.sessionsMonthGetDocsCount, 1, 'Must execute 1 scoped month query for current month');
+  assert.equal(claimsCurMonth.length, 3, 'Must return 3 sessions from September only');
+
+  // 2. Repeat claim generation for current month uses cache (0 reads)
+  const claimsCurMonthRepeat = await service.getSessionsInRange('', '', false);
+  assert.equal(service.stats.sessionsMonthGetDocsCount, 1, 'Repeat claim generation costs 0 reads (cache hit)');
+  assert.equal(claimsCurMonthRepeat.length, 3);
+
+  // 3. Claims generation for range inside already-cached month ('2026-09-01' to '2026-09-15') extracts in 0 reads!
+  const claimsScopedRange = await service.getSessionsInRange('2026-09-01', '2026-09-15', false);
+  assert.equal(service.stats.sessionsInRangeGetDocsCount, 0, 'Range within cached month must extract in 0 Firestore reads');
+  assert.equal(claimsScopedRange.length, 2, 'Must return 2 sessions between Sept 1 and Sept 15');
+
+  console.log('✓ Scenario 13 passed: Insurance claims scoped sessions query & range extraction verified.');
+
+  console.log('\n===================================================================');
+
+  // -----------------------------------------------------------------------
+  // Scenario 14: Phase 2.2 Expenses Local-First In-Place Caching & Multi-Day Extraction
+  // -----------------------------------------------------------------------
+  const initialExpenses = [
+    { id: 'exp1', date: '2026-09-05', category: 'نظافة', amount: 100 },
+    { id: 'exp2', date: '2026-09-15', category: 'أدوات', amount: 250 },
+    { id: 'exp3', date: '2026-09-28', category: 'صيانة', amount: 400 },
+    { id: 'exp4', date: '2026-08-10', category: 'كهرباء', amount: 500 }
+  ];
+  initialExpenses.forEach(e => service.remoteStore.expenses.set(e.id, e));
+
+  // 1. Visit monthly report for '2026-09'
+  const sepExpenses = await service.getExpenses('2026-09');
+  assert.equal(service.stats.expensesScopedGetDocsCount, 1, 'First fetch for month executes 1 scoped query');
+  assert.equal(sepExpenses.length, 3, 'Must return 3 expenses for September');
+
+  // 2. Switch to daily report for '2026-09-28' (Parent month already cached -> 0 reads!)
+  const dayExpenses = await service.getExpenses('2026-09-28');
+  assert.equal(service.stats.expensesScopedGetDocsCount, 1, 'Day query within cached month costs 0 reads (extracted)');
+  assert.equal(dayExpenses.length, 1, 'Must return 1 expense for Sept 28');
+
+  // 3. Add new expense on '2026-09-28'
+  await service.saveExpense({ id: 'exp5', date: '2026-09-28', category: 'شاي وسكر', amount: 80 });
+  const dayExpensesAfterAdd = await service.getExpenses('2026-09-28');
+  assert.equal(service.stats.expensesScopedGetDocsCount, 1, 'Fetch after save costs 0 reads (in-place cache)');
+  assert.equal(dayExpensesAfterAdd.length, 2, 'Sept 28 now contains 2 expenses');
+
+  const monthExpensesAfterAdd = await service.getExpenses('2026-09');
+  assert.equal(monthExpensesAfterAdd.length, 4, 'Month now contains 4 expenses with 0 extra reads');
+
+  // 4. Delete expense 'exp5'
+  await service.deleteExpense('exp5');
+  const dayExpensesAfterDel = await service.getExpenses('2026-09-28');
+  assert.equal(dayExpensesAfterDel.length, 1, 'Sept 28 returns 1 expense after delete with 0 extra reads');
+
+  console.log('✓ Scenario 14 passed: Expenses scoped queries, parent-month extraction & in-place mutations verified.');
+
+  console.log('\n===================================================================');
+  console.log('✓ All 14 Sync Engine & Phase 2.1 / Phase 2.2 Regression Test Scenarios Passed Successfully!');
   console.log('===================================================================');
 }
 

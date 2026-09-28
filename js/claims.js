@@ -403,13 +403,14 @@ export class ClaimsManager {
 
     const allPatients = await db.getPatients();
 
-    // Targeted / Scoped Session Fetching with Cache Busting:
-    // If dates are specified, query within range; if empty, fetch all sessions to avoid silently dropping prior months
+    // Targeted / Scoped Session Fetching (Phase 2.2 Firestore Read Budget):
+    // If dates are specified, query within range; if empty, default to current month scoped query to prevent unbounded reads!
     let allSessions = [];
     if (this.startDate || this.endDate) {
-      allSessions = await db.getSessionsInRange(this.startDate, this.endDate, true);
+      allSessions = await db.getSessionsInRange(this.startDate, this.endDate, false);
     } else {
-      allSessions = await db.getSessions(null, true);
+      const currentMonth = new Date().toISOString().slice(0, 7);
+      allSessions = await db.getSessions(currentMonth, false);
     }
 
     // Match patients belonging to selected company (flexible matching with Arabic normalization)
