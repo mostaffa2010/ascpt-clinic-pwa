@@ -345,7 +345,7 @@ export class FinanceManager {
     const periodInput = document.getElementById('settle-claim-period');
     if (periodInput) {
       periodInput.value = prefill.period || '';
-      periodInput.placeholder = 'مثال: مطالبة شهر 09-2026 أو أغسطس 2026';
+      periodInput.placeholder = 'مثال: مطالبة شهر ٠٩-٢٠٢٦ أو أغسطس ٢٠٢٦';
     }
 
     const dateInput = document.getElementById('settle-date');
@@ -398,7 +398,7 @@ export class FinanceManager {
     const net = Math.max(0, gross - ded);
     const disp = document.getElementById('settle-net-display');
     if (disp) {
-      disp.textContent = `${net.toLocaleString('en-US')} ج.م`;
+      disp.textContent = `${formatCurrencyArabic(net)}`;
     }
   }
 
@@ -496,7 +496,7 @@ export class FinanceManager {
       } catch (_) {}
 
       this.app.closeModal('modal-settle-claim');
-      this.app.showToast(`تم تسجيل تحصيل مطالبة (${company}) بمبلغ صافي ${netAmount.toLocaleString('en-US')} ج.م`);
+      this.app.showToast(`تم تسجيل تحصيل مطالبة (${company}) بمبلغ صافي ${formatCurrencyArabic(netAmount)}`);
       await this.loadReport();
       if (this.app.claimsManager && typeof this.app.claimsManager.loadClaims === 'function') {
         await this.app.claimsManager.loadClaims();
@@ -578,7 +578,7 @@ export class FinanceManager {
     };
 
     await db.saveExpense(expenseData, currentUser);
-    try { await db.logAudit('تسجيل مصروف', `تسجيل مصروف: ${fullTitle} بمبلغ ${amount} ج.م`, currentUser); } catch (_) {}
+    try { await db.logAudit('تسجيل مصروف', `تسجيل مصروف: ${fullTitle} بمبلغ ${formatCurrencyArabic(amount)}`, currentUser); } catch (_) {}
 
     this.app.closeModal('modal-expense');
     this.app.showToast('تم تسجيل وحفظ المصروف بنجاح');
@@ -774,8 +774,8 @@ export class FinanceManager {
 
     // Update KPI UI
     document.getElementById('rep-total-patients').textContent = totalPatients;
-    document.getElementById('rep-total-cash').textContent = `${totalDrawerCash.toLocaleString('en-US')} ج.م`;
-    document.getElementById('rep-total-expenses').textContent = `${totalExpenses.toLocaleString('en-US')} ج.م`;
+    document.getElementById('rep-total-cash').textContent = `${formatCurrencyArabic(totalDrawerCash)}`;
+    document.getElementById('rep-total-expenses').textContent = `${formatCurrencyArabic(totalExpenses)}`;
 
     // Render Today Insurance Settlements
     const dailySetCard = document.getElementById('finance-daily-settlements-card');
@@ -786,7 +786,7 @@ export class FinanceManager {
         dailySetCard.style.display = 'block';
         const totalNet = todaySettlements.reduce((acc, s) => acc + (parseFloat(s.netAmount) || 0), 0);
         if (dailySetBadge) {
-          dailySetBadge.textContent = `صافي: ${totalNet.toLocaleString('en-US')} ج.م ${bankSettlements > 0 ? `(بنكي: ${bankSettlements.toLocaleString('en-US')})` : ''}`;
+          dailySetBadge.textContent = `صافي: ${formatCurrencyArabic(totalNet)} ${bankSettlements > 0 ? `(بنكي: ${formatCurrencyArabic(bankSettlements)})` : ''}`;
         }
         const canDel = RolesManager.canDeleteFinance(auth.getCurrentUser());
 
@@ -795,9 +795,9 @@ export class FinanceManager {
           dailySetMob.innerHTML = todaySettlements.map(s => {
             const safeComp = escapeHTML(s.companyName);
             const safePeriod = escapeHTML(s.claimPeriod || '-');
-            const gross = (parseFloat(s.grossAmount) || 0).toLocaleString('en-US');
+            const gross = formatArabicNumber(s.grossAmount || 0);
             const ded = parseFloat(s.deductions) || 0;
-            const net = (parseFloat(s.netAmount) || 0).toLocaleString('en-US');
+            const net = formatArabicNumber(s.netAmount || 0);
             const isCash = s.paymentMethod === 'cash';
             const payBadge = isCash
               ? `<span class="badge badge-cash"><i class="fa-solid fa-money-bill-wave"></i> نقداً بالدرج</span>`
@@ -822,7 +822,7 @@ export class FinanceManager {
 
                 <div class="hsc-badges-row">
                   ${payBadge}
-                  ${ded > 0 ? `<span class="badge badge-danger"><i class="fa-solid fa-tag"></i> خصم: ${ded.toLocaleString('en-US')} ج.م</span>` : ''}
+                  ${ded > 0 ? `<span class="badge badge-danger"><i class="fa-solid fa-tag"></i> خصم: ${formatArabicNumber(ded)} ج.م</span>` : ''}
                 </div>
 
                 <div class="hsc-divider"></div>
@@ -846,7 +846,7 @@ export class FinanceManager {
     
     const netCashEl = document.getElementById('rep-net-cash');
     if (netCashEl) {
-      netCashEl.textContent = `${netCash.toLocaleString('en-US')} ج.م`;
+      netCashEl.textContent = `${formatCurrencyArabic(netCash)}`;
       netCashEl.style.color = netCash >= 0 ? 'var(--success)' : 'var(--danger)';
     }
 
@@ -854,11 +854,11 @@ export class FinanceManager {
     const drawerCashEl = document.getElementById('drawer-net-cash-display');
     const drawerBreakdownEl = document.getElementById('drawer-calc-breakdown');
     if (drawerCashEl) {
-      drawerCashEl.textContent = `${netCash.toLocaleString('en-US')} ج.م`;
+      drawerCashEl.textContent = `${formatCurrencyArabic(netCash)}`;
       drawerCashEl.style.color = netCash >= 0 ? 'var(--success)' : 'var(--danger)';
     }
     if (drawerBreakdownEl) {
-      drawerBreakdownEl.textContent = `المقبوضات النقدية (${totalDrawerCash.toLocaleString('en-US')} ج.م) - المصروفات (${totalExpenses.toLocaleString('en-US')} ج.م)`;
+      drawerBreakdownEl.textContent = `المقبوضات النقدية (${formatCurrencyArabic(totalDrawerCash)}) − المصروفات (${formatCurrencyArabic(totalExpenses)})`;
     // Check & Render Cash Handoff Status
     try {
       const handoff = await db.getCashHandoff(this.currentDate);
@@ -1009,7 +1009,7 @@ export class FinanceManager {
                 <div class="doc-stack-stat-box">
                   <div class="doc-stack-stat-label">نوع الجلسات</div>
                   <div class="doc-stack-types-val">
-                    <span class="text-primary">عام: ${generalCount}</span> • <span class="text-warning">خاص: ${specialCount}</span>${examCount > 0 ? ` • <span class="text-muted">كشف: ${examCount}</span>` : ''}
+                    <span class="text-primary">عام: ${toArabicDigits(generalCount)}</span> • <span class="text-warning">خاص: ${toArabicDigits(specialCount)}</span>${examCount > 0 ? ` • <span class="text-muted">كشف: ${toArabicDigits(examCount)}</span>` : ''}
                   </div>
                 </div>
               </div>
@@ -1026,11 +1026,11 @@ export class FinanceManager {
           <div class="doc-stack-wrapper">
             <div class="doc-stack-header-bar">
               <span class="doc-stack-header-title">
-                <i class="fa-solid fa-user-doctor text-primary ms-1"></i> ${doctors.length} أطباء بالمركز
+                <i class="fa-solid fa-user-doctor text-primary ms-1"></i> ${toArabicDigits(doctors.length)} أطباء بالمركز
               </span>
               <div class="doc-stack-header-actions">
                 ${doctors.length > 1 ? `
-                  <span id="daily-doc-stack-counter" class="doc-stack-counter">1 من ${doctors.length}</span>
+                  <span id="daily-doc-stack-counter" class="doc-stack-counter">١ من ${toArabicDigits(doctors.length)}</span>
                   <button type="button" class="btn btn-outline btn-sm btn-doc-stack-toggle" id="btn-toggle-daily-doc-stack" title="تبديل بين التراكم والقائمة">
                     <i class="fa-solid fa-list" id="icon-daily-doc-stack-toggle"></i>
                   </button>

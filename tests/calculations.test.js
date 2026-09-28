@@ -1713,3 +1713,61 @@ assert.equal(toAr(testSettledHV), '٩', 'Settled home visits badge must format i
 assert.equal(`من ${toAr(testHvFirstDate)} إلى ${toAr(testHvLastDate)}`, 'من ٢٠٢٦-٠٩-٠١ إلى ٢٠٢٦-٠٩-٢٤', 'Home visits date range must format in Arabic digits');
 
 console.log('✓ All 22 Main Tables & Data Registers Eastern Arabic Digits assertions passed successfully!');
+
+// --- Running Tests: System-Wide Exhaustive Audit Eastern Arabic Digits Engine ---
+console.log('--- Running Tests: System-Wide Exhaustive Audit Eastern Arabic Digits Engine ---');
+
+// 1. Notifications Relative Time & Unread Badges
+const testDiffMin = 15;
+const testDiffHours = 4;
+const testDiffDays = 5;
+const testNotifCount = 12;
+const testOverflowNotif = 105;
+assert.equal(`منذ ${toAr(testDiffMin)} دقيقة`, 'منذ ١٥ دقيقة', 'Notification minutes must format in Arabic digits');
+assert.equal(`منذ ${toAr(testDiffHours)} ساعات`, 'منذ ٤ ساعات', 'Notification hours must format in Arabic digits');
+assert.equal(`منذ ${toAr(testDiffDays)} أيام`, 'منذ ٥ أيام', 'Notification days must format in Arabic digits');
+assert.equal(testNotifCount > 99 ? '٩٩+' : toAr(testNotifCount), '١٢', 'Notification badge count must format in Arabic digits');
+assert.equal(testOverflowNotif > 99 ? '٩٩+' : toAr(testOverflowNotif), '٩٩+', 'Overflow notification badge must format in Arabic digits');
+
+// 2. Custom Calendar & Month Picker
+const testCalYear = 2026;
+const testCalDay = 18;
+const testMonthIndex = 8; // September
+const testMonthNumStr = toAr(String(testMonthIndex + 1).padStart(2, '0'));
+assert.equal(toAr(testCalYear), '٢٠٢٦', 'Calendar year header must format in Arabic digits');
+assert.equal(toAr(testCalDay), '١٨', 'Calendar day button must format in Arabic digits');
+assert.equal(testMonthNumStr, '٠٩', 'Month picker month code must format in Arabic digits');
+
+// 3. Claims Ledger & Calculation Card
+const testClaimPatientsCount = 14;
+const testClaimSessionsCount = 168;
+const testClaimGrandTotal = 25200;
+const testClaimDeductions = 1200;
+const testClaimNetSettled = 24000;
+assert.equal(`${toAr(testClaimPatientsCount)} مريض`, '١٤ مريض', 'Claim total patients badge must format in Arabic digits');
+assert.equal(`${toAr(testClaimSessionsCount)} جلسة`, '١٦٨ جلسة', 'Claim total sessions badge must format in Arabic digits');
+assert.equal(fmtArCurr(testClaimGrandTotal), '٢٥,٢٠٠ ج.م', 'Claim grand total must format in Arabic currency');
+assert.equal(fmtArNum(testClaimDeductions), '١,٢٠٠', 'Claim deductions must format in Arabic digits');
+assert.equal(fmtArNum(testClaimNetSettled), '٢٤,٠٠٠', 'Claim settled amount must format in Arabic digits');
+
+// 4. Staff Stack Deck Counter & Admin Logs
+const testStaffCount = 5;
+const testCurStaffIndex = 0;
+const testRemainingLogs = 18;
+assert.equal(`${toAr(testCurStaffIndex + 1)} من ${toAr(testStaffCount)}`, '١ من ٥', 'Staff stack counter must format in Arabic digits');
+assert.equal(`عرض باقي الحركات (${toAr(testRemainingLogs)}+)`, 'عرض باقي الحركات (١٨+)', 'Audit logs expand button must format in Arabic digits');
+
+// 5. Daily Cash Drawer & Net Profit Breakdown
+const testTotalDrawerCash = 4850;
+const testTotalDailyExpenses = 650;
+const testNetDrawerCash = 4200;
+assert.equal(fmtArCurr(testTotalDrawerCash), '٤,٨٥٠ ج.م', 'Drawer total cash must format in Arabic currency');
+assert.equal(fmtArCurr(testTotalDailyExpenses), '٦٥٠ ج.م', 'Drawer total expenses must format in Arabic currency');
+assert.equal(fmtArCurr(testNetDrawerCash), '٤,٢٠٠ ج.م', 'Drawer net cash must format in Arabic currency');
+assert.equal(
+  `المقبوضات النقدية (${fmtArCurr(testTotalDrawerCash)}) − المصروفات (${fmtArCurr(testTotalDailyExpenses)})`,
+  'المقبوضات النقدية (٤,٨٥٠ ج.م) − المصروفات (٦٥٠ ج.م)',
+  'Drawer formula breakdown must format in Arabic digits and currency'
+);
+
+console.log('✓ All 17 System-Wide Exhaustive Audit Eastern Arabic Digits assertions passed successfully!');

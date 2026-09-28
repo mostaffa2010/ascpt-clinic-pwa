@@ -589,7 +589,7 @@ export class ClaimsManager {
     }
     this.toggleClaimSettings(false);
     if (this.app && this.app.showToast) {
-      this.app.showToast(`تم استخراج ${this.claimPatientsData.length} مريض لشركة ${this.currentCompany}`);
+      this.app.showToast(`تم استخراج ${toArabicDigits(this.claimPatientsData.length)} مريض لشركة ${this.currentCompany}`);
     }
   }
 
@@ -627,9 +627,9 @@ export class ClaimsManager {
     const statsEl = document.getElementById('claim-search-stats');
     if (statsEl) {
       if (this.searchQuery) {
-        statsEl.innerHTML = `<span class="badge claim-search-stats-badge">عرض ${filtered.length} من أصل ${this.claimPatientsData.length} مريض</span>`;
+        statsEl.innerHTML = `<span class="badge claim-search-stats-badge">عرض ${toArabicDigits(filtered.length)} من أصل ${toArabicDigits(this.claimPatientsData.length)} مريض</span>`;
       } else {
-        statsEl.innerHTML = `<span class="claim-search-stats-text">إجمالي مرضى الشركة: ${this.claimPatientsData.length} مريض</span>`;
+        statsEl.innerHTML = `<span class="claim-search-stats-text">إجمالي مرضى الشركة: ${toArabicDigits(this.claimPatientsData.length)} مريض</span>`;
       }
     }
 
@@ -675,7 +675,7 @@ export class ClaimsManager {
         const rowTotal = (item.sessionCount * item.sessionRate) + item.evalFee;
 
         const hvCountMob = (item.attendedSessions || []).filter(s => s.isHomeVisit || s.visitType === 'home').length;
-        const hvBadgeMob = hvCountMob > 0 ? `<span class="badge badge-hv-count"><i class="fa-solid fa-house-chimney-medical"></i> ${hvCountMob} منزلية</span>` : '';
+        const hvBadgeMob = hvCountMob > 0 ? `<span class="badge badge-hv-count"><i class="fa-solid fa-house-chimney-medical"></i> ${toArabicDigits(hvCountMob)} منزلية</span>` : '';
 
         return `
           <div class="hero-styled-card claim-patient-card-item ${!item.isChecked ? 'is-unchecked' : ''}">
@@ -715,7 +715,7 @@ export class ClaimsManager {
 
             <div class="claim-patient-card-total-row">
               <span class="claim-patient-card-total-label">إجمالي مستحقات المريض:</span>
-              <span id="claim-mob-total-${safeId}" class="claim-patient-card-total-val">${rowTotal.toLocaleString('en-US')} ج.م</span>
+              <span id="claim-mob-total-${safeId}" class="claim-patient-card-total-val">${formatCurrencyArabic(rowTotal)}</span>
             </div>
           </div>
         `;
@@ -740,9 +740,9 @@ export class ClaimsManager {
       item[field] = num;
       item.total = (item.sessionCount * item.sessionRate) + item.evalFee;
       const totalCell = document.getElementById(`claim-row-total-${patientId}`);
-      if (totalCell) totalCell.textContent = item.total.toLocaleString('en-US');
+      if (totalCell) totalCell.textContent = formatArabicNumber(item.total);
       const mobTotal = document.getElementById(`claim-mob-total-${patientId}`);
-      if (mobTotal) mobTotal.textContent = `${item.total.toLocaleString('en-US')} ج.م`;
+      if (mobTotal) mobTotal.textContent = formatCurrencyArabic(item.total);
       this.recalcGrandTotals();
     }
   }
@@ -764,9 +764,9 @@ export class ClaimsManager {
     const sessBadge = document.getElementById('claim-total-sessions-count');
     const grandBadge = document.getElementById('claim-grand-total-amount');
 
-    if (ptsBadge) ptsBadge.textContent = `${totalPatients} مريض`;
-    if (sessBadge) sessBadge.textContent = `${totalSessions} جلسة`;
-    if (grandBadge) grandBadge.textContent = `${grandTotalAmount.toLocaleString('en-US')} ج.م`;
+    if (ptsBadge) ptsBadge.textContent = `${toArabicDigits(totalPatients)} مريض`;
+    if (sessBadge) sessBadge.textContent = `${toArabicDigits(totalSessions)} جلسة`;
+    if (grandBadge) grandBadge.textContent = formatCurrencyArabic(grandTotalAmount);
   }
 
   // ================= Attendance Card Management =================
@@ -800,7 +800,7 @@ export class ClaimsManager {
     this.activeCardTreatments = Array.isArray(selectedTreatments) ? [...selectedTreatments] : [];
     const previewEl = document.getElementById('card-treatments-selected-preview');
     const badgeEl = document.getElementById('card-treatments-count-badge');
-    if (badgeEl) badgeEl.textContent = `${this.activeCardTreatments.length} محدد`;
+    if (badgeEl) badgeEl.textContent = `${toArabicDigits(this.activeCardTreatments.length)} محدد`;
 
     if (previewEl) {
       if (this.activeCardTreatments.length === 0) {
@@ -1226,7 +1226,7 @@ export class ClaimsManager {
     }
 
     if (countBadge) {
-      countBadge.textContent = `${filtered.length} مطالبة`;
+      countBadge.textContent = `${toArabicDigits(filtered.length)} مطالبة`;
     }
 
     const currentUser = auth.getCurrentUser();
@@ -1246,17 +1246,17 @@ export class ClaimsManager {
           const safeId = escapeHTML(c.id);
           const safeCode = escapeHTML(c.claimCode || 'CLM-SYS');
           const safeCompany = escapeHTML(c.companyName);
-          const safePeriod = `من ${escapeHTML(c.startDate || '')} إلى ${escapeHTML(c.endDate || '')}`;
-          const safePatientsCount = escapeHTML(c.totalPatients || 0);
-          const safeSessionsCount = escapeHTML(c.totalSessions || 0);
-          const safeAmount = (parseFloat(c.totalAmount) || 0).toLocaleString('en-US');
-          const safeDate = escapeHTML(c.claimDate || (c.createdAt ? c.createdAt.slice(0, 10) : ''));
+          const safePeriod = `من ${toArabicDigits(escapeHTML(c.startDate || ''))} إلى ${toArabicDigits(escapeHTML(c.endDate || ''))}`;
+          const safePatientsCount = toArabicDigits(c.totalPatients || 0);
+          const safeSessionsCount = toArabicDigits(c.totalSessions || 0);
+          const safeAmount = formatArabicNumber(c.totalAmount || 0);
+          const safeDate = toArabicDigits(escapeHTML(c.claimDate || (c.createdAt ? c.createdAt.slice(0, 10) : '')));
 
           let statusBadge = '';
           if (c.status === 'settled') {
             statusBadge = `<span class="badge badge-claim-status badge-claim-settled"><i class="fa-solid fa-circle-check"></i> تم التحصيل</span>`;
           } else if (c.status === 'partial') {
-            const ded = (parseFloat(c.deductions) || 0).toLocaleString('en-US');
+            const ded = formatArabicNumber(c.deductions || 0);
             statusBadge = `<span class="badge badge-claim-status badge-claim-partial"><i class="fa-solid fa-hand-holding-dollar"></i> تحصيل جزئي (${ded} ج.م استقطاع)</span>`;
           } else {
             statusBadge = `<span class="badge badge-claim-status badge-claim-pending"><i class="fa-solid fa-clock"></i> قيد التحصيل</span>`;
@@ -1264,8 +1264,8 @@ export class ClaimsManager {
 
           let settledDisplay = '';
           if (c.status === 'settled' || c.status === 'partial') {
-            const netSettled = (parseFloat(c.settledAmount) || 0).toLocaleString('en-US');
-            settledDisplay = `<div class="claims-ledger-settled-box">المحصل: ${netSettled} ج.م <span class="claims-ledger-settled-date">(${escapeHTML(c.settledDate || '')})</span></div>`;
+            const netSettled = formatArabicNumber(c.settledAmount || 0);
+            settledDisplay = `<div class="claims-ledger-settled-box">المحصل: ${netSettled} ج.م <span class="claims-ledger-settled-date">(${toArabicDigits(escapeHTML(c.settledDate || ''))})</span></div>`;
           }
 
           return `

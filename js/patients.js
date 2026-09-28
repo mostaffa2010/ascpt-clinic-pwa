@@ -365,7 +365,7 @@ export class PatientsManager {
           this.patients = refreshed;
           this.renderPatients();
           if (this.app?.showToast) {
-            this.app.showToast(`تمت المزامنة بنجاح: ${refreshed.length} مريض`, 'success');
+            this.app.showToast(`تمت المزامنة بنجاح: ${toArabicDigits(refreshed.length)} مريض`, 'success');
           }
         } catch (err) {
           totalCountBadge.textContent = originalText;
@@ -1447,7 +1447,7 @@ export class PatientsManager {
     const badgeEl = document.getElementById('patient-body-parts-badge');
     const hiddenInp = document.getElementById('p-body-parts');
 
-    if (badgeEl) badgeEl.textContent = `${this.selectedPatientBodyParts.length} أعضاء`;
+    if (badgeEl) badgeEl.textContent = `${toArabicDigits(this.selectedPatientBodyParts.length)} أعضاء`;
     if (hiddenInp) hiddenInp.value = JSON.stringify(this.selectedPatientBodyParts);
 
     if (previewEl) {
@@ -1674,23 +1674,23 @@ export class PatientsManager {
       if (feedback) {
         feedback.className = 'form-feedback-msg success';
         feedback.style.display = 'flex';
-        feedback.innerHTML = '<i class="fa-solid fa-circle-check" style="margin-top: 2px;"></i> <span>رقم موبايل مصري صحيح ومكتمل (11 رقماً).</span>';
+        feedback.innerHTML = '<i class="fa-solid fa-circle-check" style="margin-top: 2px;"></i> <span>رقم موبايل مصري صحيح ومكتمل (١١ رقماً).</span>';
       }
       return true;
     } else {
       phoneInput.classList.remove('input-success');
       phoneInput.classList.add('input-error');
       let whatIsWrong = '';
-      let whatToDo = 'اكتب 11 رقماً يبدأ بأحد شبكات المحمول المصرية (010، 011، 012، 015).';
+      let whatToDo = 'اكتب ١١ رقماً يبدأ بأحد شبكات المحمول المصرية (٠١٠، ٠١١، ٠١٢، ٠١٥).';
 
       if (!val.startsWith('01')) {
-        whatIsWrong = 'الرقم لا يبدأ بـ 01.';
+        whatIsWrong = 'الرقم لا يبدأ بـ ٠١.';
       } else if (val.length >= 3 && !/^01[0125]/.test(val)) {
-        whatIsWrong = `كود الشبكة (${val.slice(0, 3)}) غير معروف.`;
+        whatIsWrong = `كود الشبكة (${toArabicDigits(val.slice(0, 3))}) غير معروف.`;
       } else if (val.length < 11) {
-        whatIsWrong = `الرقم ناقص (${val.length} أرقام فقط من 11).`;
+        whatIsWrong = `الرقم ناقص (${toArabicDigits(val.length)} أرقام فقط من ١١).`;
       } else if (val.length > 11) {
-        whatIsWrong = `الرقم زائد عن 11 رقماً (${val.length} رقماً).`;
+        whatIsWrong = `الرقم زائد عن ١١ رقماً (${toArabicDigits(val.length)} رقماً).`;
       } else {
         whatIsWrong = 'صيغة الرقم غير صحيحة.';
       }
@@ -1907,7 +1907,7 @@ export class PatientsManager {
     // 2. Age Validation (must be between 1 and 120)
     if (isNaN(age) || age < 1 || age > 120) {
       if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = 'حفظ المريض'; }
-      await this.app.showAlert('يرجى إدخال سن صحيح للمريض (بين 1 و 120 سنة).', 'خطأ في السن', 'warning');
+      await this.app.showAlert('يرجى إدخال سن صحيح للمريض (بين ١ و ١٢٠ سنة).', 'خطأ في السن', 'warning');
       document.getElementById('p-age')?.focus();
       return;
     }
@@ -1933,11 +1933,11 @@ export class PatientsManager {
 
       let whatIsWrong = '';
       if (!cleanPhone.startsWith('01')) {
-        whatIsWrong = `الرقم المدخل (${cleanPhone}) لا يبدأ بـ 01.`;
+        whatIsWrong = `الرقم المدخل (${toArabicDigits(cleanPhone)}) لا يبدأ بـ ٠١.`;
       } else if (cleanPhone.length !== 11) {
-        whatIsWrong = `عدد أرقام الهاتف الحالي (${cleanPhone.length} أرقام) والمطلوب 11 رقماً.`;
+        whatIsWrong = `عدد أرقام الهاتف الحالي (${toArabicDigits(cleanPhone.length)} أرقام) والمطلوب ١١ رقماً.`;
       } else {
-        whatIsWrong = `كود الشبكة (${cleanPhone.slice(0, 3)}) غير معتمد في شبكات مصر.`;
+        whatIsWrong = `كود الشبكة (${toArabicDigits(cleanPhone.slice(0, 3))}) غير معتمد في شبكات مصر.`;
       }
 
       const alertMsg = `⚠️ خطأ في رقم الموبايل:\n${whatIsWrong}\n\n✅ كيف تملأ الحقل بشكل صحيح؟\nيجب كتابة 11 رقماً بالضبط، يبدأ بأحد أكواد شبكات المحمول:\n• 010 (فودافون)\n• 011 (إتصالات)\n• 012 (أورنج)\n• 015 (وي)\n\nمثال صحيح: 01012345678`;
@@ -2767,13 +2767,13 @@ export class PatientsManager {
     const badgeEl = document.getElementById(cfg.badge);
     const chipsWrapEl = document.getElementById(cfg.chipsWrap);
 
-    if (badgeEl) badgeEl.textContent = `${selectedList.length} محدد`;
+    if (badgeEl) badgeEl.textContent = `${toArabicDigits(selectedList.length)} محدد`;
 
     if (previewEl) {
       if (!selectedList || selectedList.length === 0) {
         previewEl.innerHTML = `<span style="color: var(--text-muted); font-size: 0.88rem;">${cfg.placeholder}</span>`;
       } else {
-        previewEl.innerHTML = `<span style="font-weight: 700; color: var(--primary); font-size: 0.88rem;"><i class="fa-solid fa-check-circle"></i> تم تحديد ${selectedList.length} عنصر (انظر الشارات بالأسفل)</span>`;
+        previewEl.innerHTML = `<span style="font-weight: 700; color: var(--primary); font-size: 0.88rem;"><i class="fa-solid fa-check-circle"></i> تم تحديد ${toArabicDigits(selectedList.length)} عنصر (انظر الشارات بالأسفل)</span>`;
       }
     }
 
@@ -3112,7 +3112,7 @@ export class PatientsManager {
 
     // 1. Fill Printable Template
     const now = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
-    const today = new Date().toLocaleDateString('ar-EG-u-nu-latn');
+    const today = toArabicDigits(new Date().toLocaleDateString('ar-EG-u-nu-latn'));
     document.getElementById('print-sheet-meta').textContent = `تاريخ ووقت الطباعة: ${toArabicDigits(today)} ${toArabicDigits(now)}`;
 
     document.getElementById('p-print-name').textContent = p.name || '';
@@ -3229,7 +3229,7 @@ export class PatientsManager {
     setTimeout(() => { this._isPrinting = false; }, 2500);
 
     const currentUser = auth.getCurrentUser();
-    const todayLabel = new Date().toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' });
+    const todayLabel = toArabicDigits(new Date().toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' }));
 
     try {
       // 1. Save a copy of the letter in the database first
@@ -3315,8 +3315,8 @@ export class PatientsManager {
     const isIns = p.billing === 'insurance';
     const cType = p.contractType === 'indirect' ? 'غير مباشر' : 'مباشر';
     document.getElementById('p-docs-modal-info').textContent = isIns
-      ? `${p.insuranceCompany || 'شركة التأمين'} (${cType}) • السن: ${p.age} سنة`
-      : `مريض نقدي • كود: ${p.id.slice(-5)} • السن: ${p.age} سنة`;
+      ? `${p.insuranceCompany || 'شركة التأمين'} (${cType}) • السن: ${toArabicDigits(p.age)} سنة`
+      : `مريض نقدي • كود: ${toArabicDigits(p.id.slice(-5))} • السن: ${toArabicDigits(p.age)} سنة`;
 
     const badge = document.getElementById('p-docs-modal-badge');
     if (badge) {
@@ -3544,7 +3544,7 @@ export class PatientsManager {
     try {
       this.currentPatientImages = await db.getPatientImages(patientId);
       if (badge) {
-        badge.textContent = `${this.currentPatientImages.length} صورة`;
+        badge.textContent = `${toArabicDigits(this.currentPatientImages.length)} صورة`;
       }
 
       if (this.currentPatientImages.length === 0) {
@@ -3572,7 +3572,7 @@ export class PatientsManager {
 
       grid.innerHTML = this.currentPatientImages.map((img, idx) => {
         const catInfo = CATEGORY_MAP[img.category] || CATEGORY_MAP.other;
-        const dateStr = img.createdAt ? new Date(img.createdAt).toLocaleDateString('ar-EG-u-nu-latn') : '';
+        const dateStr = img.createdAt ? toArabicDigits(new Date(img.createdAt).toLocaleDateString('ar-EG-u-nu-latn')) : '';
         const safeTitle = (img.title || catInfo.label).replace(/"/g, '&quot;');
         const safeId = img.id;
 
@@ -3679,7 +3679,7 @@ export class PatientsManager {
         // Update UI
         const badge = document.getElementById('polish-queue-badge');
         if (badge) {
-          badge.textContent = `صورة ${this.currentPolishIndex + 1} من ${this.polishQueue.length}`;
+          badge.textContent = `صورة ${toArabicDigits(this.currentPolishIndex + 1)} من ${toArabicDigits(this.polishQueue.length)}`;
         }
 
         const titleInp = document.getElementById('polish-title-input');
@@ -4245,14 +4245,14 @@ export class PatientsManager {
 
     const notesEl = document.getElementById('lightbox-notes-text');
     if (notesEl) {
-      const dateStr = img.createdAt ? new Date(img.createdAt).toLocaleDateString('ar-EG-u-nu-latn') : '';
+      const dateStr = img.createdAt ? toArabicDigits(new Date(img.createdAt).toLocaleDateString('ar-EG-u-nu-latn')) : '';
       const notes = img.title ? `${img.title} • ` : '';
       notesEl.textContent = `${notes}تاريخ الإضافة: ${dateStr}`;
     }
 
     const counter = document.getElementById('lightbox-counter-badge');
     if (counter) {
-      counter.textContent = `${this.lightboxIndex + 1} من ${this.currentPatientImages.length}`;
+      counter.textContent = `${toArabicDigits(this.lightboxIndex + 1)} من ${toArabicDigits(this.currentPatientImages.length)}`;
     }
 
     const mainImg = document.getElementById('lightbox-img');
@@ -4493,8 +4493,8 @@ export class PatientsManager {
     const cType = p.contractType === 'indirect' ? 'غير مباشر' : 'مباشر';
     if (infoEl) {
       infoEl.textContent = isIns
-        ? `${p.insuranceCompany || 'شركة التأمين'} (${cType}) • السن: ${p.age || '-'} سنة`
-        : `مريض نقدي • كود: ${p.id.slice(-5)} • السن: ${p.age || '-'} سنة`;
+        ? `${p.insuranceCompany || 'شركة التأمين'} (${cType}) • السن: ${toArabicDigits(p.age || '-')} سنة`
+        : `مريض نقدي • كود: ${toArabicDigits(p.id.slice(-5))} • السن: ${toArabicDigits(p.age || '-')} سنة`;
     }
 
     const badge = document.getElementById('batch-hv-patient-badge');
@@ -4790,8 +4790,8 @@ export class PatientsManager {
 
       this.app.closeModal('modal-batch-home-visits');
       this.app.showToast(isHome
-        ? `تم بنجاح تسجيل جواب الزيارات المنزلية (${sessionsToCreate.length} زيارة) للمريض ${p.name}`
-        : `تم بنجاح تسجيل الجلسات المجمعة بالمركز (${sessionsToCreate.length} جلسة) للمريض ${p.name}`
+        ? `تم بنجاح تسجيل جواب الزيارات المنزلية (${toArabicDigits(sessionsToCreate.length)} زيارة) للمريض ${p.name}`
+        : `تم بنجاح تسجيل الجلسات المجمعة بالمركز (${toArabicDigits(sessionsToCreate.length)} جلسة) للمريض ${p.name}`
       );
 
       if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.render === 'function') {

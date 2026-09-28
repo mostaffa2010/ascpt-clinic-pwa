@@ -289,7 +289,7 @@ export class SessionsManager {
       const isCashPatient = Boolean(this.selectedPatient && this.selectedPatient.billing === 'cash');
       const count = selected.length;
       if (this.entryMode === 'session' && isCashPatient && count >= 2) {
-        hintEl.textContent = `💡 تم تحديد ${count} عضو (يُحاسب المريض على ${count} جلسة نقدياً)`;
+        hintEl.textContent = `💡 تم تحديد ${toArabicDigits(count)} عضو (يُحاسب المريض على ${toArabicDigits(count)} جلسة نقدياً)`;
         hintEl.style.display = 'block';
       } else {
         hintEl.textContent = '';
@@ -555,7 +555,7 @@ export class SessionsManager {
       amountLabel.textContent = isContract ? 'مبلغ التحمل المسدد بالدرج (إن وجد) *' : 'سعر الكشف المسدد بالدرج (ج.م) *';
     }
     if (amountHelp) {
-      amountHelp.textContent = isContract ? 'في حالة كشف التعاقد، ضع مبلغ نسبة التحمل النقدي إن وُجد، أو 0.' : 'اكتب المبلغ المسدد بالدرج للكشف النقدي.';
+      amountHelp.textContent = isContract ? 'في حالة كشف التعاقد، ضع مبلغ نسبة التحمل النقدي إن وُجد، أو ٠.' : 'اكتب المبلغ المسدد بالدرج للكشف النقدي.';
     }
 
     if (!paymentContainer) return;
@@ -1301,7 +1301,7 @@ export class SessionsManager {
     const badgeEl = document.getElementById('session-body-parts-badge');
     const countEl = document.getElementById('selected-parts-count');
 
-    if (badgeEl) badgeEl.textContent = `${this.selectedBodyParts.length} أعضاء`;
+    if (badgeEl) badgeEl.textContent = `${toArabicDigits(this.selectedBodyParts.length)} أعضاء`;
     if (countEl) countEl.textContent = this.selectedBodyParts.length;
 
     if (previewEl) {
@@ -2395,14 +2395,14 @@ export class SessionsManager {
               <!-- 3. Date Range Strip: Clean Condition Box Style -->
               <div class="pc-condition-strip">
                 <i class="fa-regular fa-calendar-days" style="color: var(--primary);"></i>
-                <span class="pc-condition-text">${dateRange} (${group.sessions.length} زيارات مسجلة)</span>
+                <span class="pc-condition-text">${dateRange} (${toArabicDigits(group.sessions.length)} زيارات مسجلة)</span>
               </div>
 
               <!-- 4. Primary Actions (تسوية) if pending -->
               ${(!isPre && canDelete) ? `
                 <div class="pc-pill-actions pc-primary-actions" style="margin-top: 2px;">
                   <button type="button" class="btn-pc-pill btn-pc-session btn-settle-hv" style="background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.35); color: #10b981; font-weight: 800;" onclick="sessionsManager.settleHomeVisitsGroup('${escapeHTML(group.groupId || "")}', '${safePid}', '${escapeHTML(group.letterRef || "")}', '${safeName}')" title="اعتماد تسوية هذا الجواب مع الطبيب">
-                    <i class="fa-solid fa-handshake"></i> <span>اعتماد تسوية الجواب (${group.sessions.length} زيارات)</span>
+                    <i class="fa-solid fa-handshake"></i> <span>اعتماد تسوية الجواب (${toArabicDigits(group.sessions.length)} زيارات)</span>
                   </button>
                 </div>
               ` : ""}
@@ -2475,7 +2475,7 @@ export class SessionsManager {
 
     const count = matchingSessions.length;
     const confirmed = await this.app.showConfirm(
-      `هل أنت متأكد من حذف جواب الزيارات المنزلية بالكامل للمريض (${pName})${refTxt}؟\n\nتنبيه: سيتم حذف عدد ${count} زيارة مسجلة لهذا الجواب نهائياً من قاعدة البيانات وسجل الطبيب.`,
+      `هل أنت متأكد من حذف جواب الزيارات المنزلية بالكامل للمريض (${pName})${refTxt}؟\n\nتنبيه: سيتم حذف عدد ${toArabicDigits(count)} زيارة مسجلة لهذا الجواب نهائياً من قاعدة البيانات وسجل الطبيب.`,
       'تأكيد حذف الزيارات المنزلية'
     );
 
@@ -2485,8 +2485,8 @@ export class SessionsManager {
       const sessionIds = matchingSessions.map(s => s.id);
       await db.deleteBatchSessions(sessionIds);
 
-      await db.logAudit('حذف زيارات منزلية', `حذف جواب زيارات منزلية (${count} زيارة) للمريض ${pName}${refTxt}`, currentUser);
-      this.app.showToast(`تم بنجاح حذف جواب الزيارات المنزلية (${count} زيارة) للمريض ${pName}`, 'success');
+      await db.logAudit('حذف زيارات منزلية', `حذف جواب زيارات منزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}${refTxt}`, currentUser);
+      this.app.showToast(`تم بنجاح حذف جواب الزيارات المنزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}`, 'success');
 
       await this.updateHomeVisitsBadge();
       await this.renderHomeVisitsList();
@@ -2539,7 +2539,7 @@ export class SessionsManager {
 
     const count = matchingSessions.length;
     const confirmed = await this.app.showConfirm(
-      `هل أنت متأكد من اعتماد تسوية جواب الزيارات المنزلية للمريض (${pName})${refTxt}؟\n\nيشمل ذلك اعتماد تسوية عدد ${count} زيارة منزلية لهذا الجواب مع الطبيب المعالج وتحويل حالتها إلى مسواة.`,
+      `هل أنت متأكد من اعتماد تسوية جواب الزيارات المنزلية للمريض (${pName})${refTxt}؟\n\nيشمل ذلك اعتماد تسوية عدد ${toArabicDigits(count)} زيارة منزلية لهذا الجواب مع الطبيب المعالج وتحويل حالتها إلى مسواة.`,
       'تأكيد تسوية الزيارات المنزلية'
     );
 
@@ -2549,8 +2549,8 @@ export class SessionsManager {
       const sessionIds = matchingSessions.map(s => s.id);
       await db.settleBatchSessions(sessionIds, currentUser);
 
-      await db.logAudit('تسوية زيارات منزلية', `اعتماد تسوية جواب زيارات منزلية (${count} زيارة) للمريض ${pName}${refTxt}`, currentUser);
-      this.app.showToast(`تمت تسوية جواب الزيارات المنزلية (${count} زيارة) للمريض ${pName} بنجاح`, 'success');
+      await db.logAudit('تسوية زيارات منزلية', `اعتماد تسوية جواب زيارات منزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}${refTxt}`, currentUser);
+      this.app.showToast(`تمت تسوية جواب الزيارات المنزلية (${toArabicDigits(count)} زيارة) للمريض ${pName} بنجاح`, 'success');
 
       await this.updateHomeVisitsBadge();
       await this.renderHomeVisitsList();

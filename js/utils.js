@@ -744,14 +744,14 @@ export function sequencePatientSessionsChronologically(sessions = [], approvedTo
       const cycleNum = Math.floor(idx / total) + 1;
       const isHome = s.isHomeVisit || s.visitType === 'home';
       const label = isHome ? 'زيارة' : 'جلسة';
-      const cycleSuffix = cycleNum > 1 ? ` (دورة ${cycleNum})` : '';
+      const cycleSuffix = cycleNum > 1 ? ` (دورة ${toArabicDigits(cycleNum)})` : '';
 
       map.set(s.id, {
         sessionNumber: numInCycle,
         cycleNumber: cycleNum,
         overallNumber: idx + 1,
-        displayLabel: `${label} ${numInCycle} من ${total}${cycleSuffix}`,
-        shortLabel: `${label} ${numInCycle}${cycleSuffix}`
+        displayLabel: `${label} ${toArabicDigits(numInCycle)} من ${toArabicDigits(total)}${cycleSuffix}`,
+        shortLabel: `${label} ${toArabicDigits(numInCycle)}${cycleSuffix}`
       });
     });
   }

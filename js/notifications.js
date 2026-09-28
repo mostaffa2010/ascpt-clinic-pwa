@@ -19,7 +19,7 @@ import {
 import { firestoreDb, isConfigured } from './firebase-init.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 import { auth } from './auth.js';
-import { escapeHTML } from './utils.js';
+import { escapeHTML, toArabicDigits } from './utils.js';
 
 function urlB64ToUint8Array(base64String) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -43,21 +43,21 @@ function formatRelativeTimeArabic(dateIso) {
   const diffMin = Math.floor(diffSec / 60);
   if (diffMin < 60) {
     if (diffMin === 2) return 'منذ دقيقتين';
-    if (diffMin >= 3 && diffMin <= 10) return `منذ ${diffMin} دقائق`;
-    return `منذ ${diffMin} دقيقة`;
+    if (diffMin >= 3 && diffMin <= 10) return `منذ ${toArabicDigits(diffMin)} دقائق`;
+    return `منذ ${toArabicDigits(diffMin)} دقيقة`;
   }
   const diffHours = Math.floor(diffMin / 60);
   if (diffHours < 24) {
     if (diffHours === 1) return 'منذ ساعة';
     if (diffHours === 2) return 'منذ ساعتين';
-    if (diffHours >= 3 && diffHours <= 10) return `منذ ${diffHours} ساعات`;
-    return `منذ ${diffHours} ساعة`;
+    if (diffHours >= 3 && diffHours <= 10) return `منذ ${toArabicDigits(diffHours)} ساعات`;
+    return `منذ ${toArabicDigits(diffHours)} ساعة`;
   }
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays === 1) return 'أمس';
   if (diffDays === 2) return 'منذ يومين';
-  if (diffDays <= 7) return `منذ ${diffDays} أيام`;
-  return past.toLocaleDateString('ar-EG-u-nu-latn');
+  if (diffDays <= 7) return `منذ ${toArabicDigits(diffDays)} أيام`;
+  return toArabicDigits(past.toLocaleDateString('ar-EG-u-nu-latn'));
 }
 
 export class NotificationsManager {
@@ -317,7 +317,7 @@ export class NotificationsManager {
     if (!badge) return;
     const num = Number(count) || 0;
     if (num > 0) {
-      badge.textContent = num > 99 ? '99+' : String(num);
+      badge.textContent = num > 99 ? '٩٩+' : toArabicDigits(num);
       badge.classList.add('is-open');
       badge.hidden = false;
       badge.style.removeProperty('display');

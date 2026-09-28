@@ -8,7 +8,7 @@ import { firebaseAuth } from './firebase-init.js';
 import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
-import { escapeHTML, initStackDeck, getShiftLabel, cleanDoctorName, formatDoctorName } from './utils.js';
+import { escapeHTML, initStackDeck, getShiftLabel, cleanDoctorName, formatDoctorName, toArabicDigits, formatArabicNumber } from './utils.js';
 
 export class AuditAndAdminManager {
   constructor(app) {
@@ -165,7 +165,7 @@ export class AuditAndAdminManager {
     }
 
     if (!password || password.length < 6) {
-      await this.app.showAlert('كلمة المرور يجب ألا تقل عن 6 خانات/أحرف لضمان الأمان.', 'كلمة المرور قصيرة', 'warning');
+      await this.app.showAlert('كلمة المرور يجب ألا تقل عن ٦ خانات/أحرف لضمان الأمان.', 'كلمة المرور قصيرة', 'warning');
       passwordInput?.focus();
       return;
     }
@@ -224,14 +224,14 @@ export class AuditAndAdminManager {
 
   async resetUserPassword(userId, userName) {
     const newPass = await this.app.showPrompt(
-      `أدخل كلمة المرور الجديدة للموظف (${userName}):\n(يجب ألا تقل عن 6 خانات)`,
+      `أدخل كلمة المرور الجديدة للموظف (${userName}):\n(يجب ألا تقل عن ٦ خانات)`,
       'تعيين كلمة مرور جديدة',
-      '6 أحرف على الأقل',
+      '٦ أحرف على الأقل',
       true
     );
     if (!newPass) return;
     if (newPass.length < 6) {
-      await this.app.showAlert('كلمة المرور يجب ألا تقل عن 6 خانات/أحرف.', 'خطأ', 'warning');
+      await this.app.showAlert('كلمة المرور يجب ألا تقل عن ٦ خانات/أحرف.', 'خطأ', 'warning');
       return;
     }
 
@@ -465,7 +465,7 @@ export class AuditAndAdminManager {
                     <i class="fa-solid ${sIcon}"></i> <span>${escapeHTML(sLabel)}</span>
                   </div>
                   <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">
-                    عام: <strong style="color: var(--text-main);">${regRate} ج.م</strong>${scolRate > 0 || hemiRate > 0 ? ` • تخصصي: <strong style="color: #b45309;">${scolRate || hemiRate} ج.م</strong>` : ''}
+                    عام: <strong style="color: var(--text-main);">${formatArabicNumber(regRate)} ج.م</strong>${scolRate > 0 || hemiRate > 0 ? ` • تخصصي: <strong style="color: #b45309;">${formatArabicNumber(scolRate || hemiRate)} ج.م</strong>` : ''}
                   </div>
                 </div>
                 <i class="fa-solid fa-pencil" style="font-size: 0.68rem; opacity: 0.7; color: var(--primary);"></i>
@@ -613,11 +613,11 @@ export class AuditAndAdminManager {
           <div class="doc-stack-wrapper">
             <div class="doc-stack-header-bar">
               <span style="font-size: 0.86rem; font-weight: 800; color: var(--text-main);">
-                <i class="fa-solid fa-users" style="color: var(--primary); margin-left: 5px;"></i> ${users.length} موظفين بالفريق
+                <i class="fa-solid fa-users" style="color: var(--primary); margin-left: 5px;"></i> ${toArabicDigits(users.length)} موظفين بالفريق
               </span>
               <div style="display: flex; align-items: center; gap: 8px;">
                 ${users.length > 1 ? `
-                  <span id="admin-stack-counter" style="font-size: 0.78rem; font-weight: 800; color: var(--primary); background: rgba(2, 132, 199, 0.12); padding: 2px 10px; border-radius: 999px;">1 من ${users.length}</span>
+                  <span id="admin-stack-counter" style="font-size: 0.78rem; font-weight: 800; color: var(--primary); background: rgba(2, 132, 199, 0.12); padding: 2px 10px; border-radius: 999px;">١ من ${toArabicDigits(users.length)}</span>
                   <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-admin-stack" style="font-size: 0.75rem; padding: 3px 9px; border-radius: 8px; height: 28px;" title="تبديل بين التراكم والقائمة">
                     <i class="fa-solid fa-list" id="icon-admin-stack-toggle"></i>
                   </button>
@@ -710,7 +710,7 @@ export class AuditAndAdminManager {
             }).join('')}
             ${hasMoreAudit ? `
               <button type="button" class="btn-toggle-audit-more btn btn-outline btn-sm" data-expanded="false" style="width: 100%; border-radius: 12px; margin-top: 6px; padding: 8px; font-size: 0.82rem; font-weight: 700; color: var(--primary); border-color: var(--primary); display: flex; align-items: center; justify-content: center; gap: 6px;">
-                <span>عرض باقي الحركات (${logs.length - 6}+)</span>
+                <span>عرض باقي الحركات (${toArabicDigits(logs.length - 6)}+)</span>
                 <i class="fa-solid fa-chevron-down"></i>
               </button>
             ` : ''}
@@ -725,7 +725,7 @@ export class AuditAndAdminManager {
             if (isExp) {
               hiddenLogs.forEach(r => r.style.display = 'none');
               btn.setAttribute('data-expanded', 'false');
-              btn.innerHTML = `<span>عرض باقي الحركات (${logs.length - 6}+)</span> <i class="fa-solid fa-chevron-down"></i>`;
+              btn.innerHTML = `<span>عرض باقي الحركات (${toArabicDigits(logs.length - 6)}+)</span> <i class="fa-solid fa-chevron-down"></i>`;
             } else {
               hiddenLogs.forEach(r => r.style.display = 'block');
               btn.setAttribute('data-expanded', 'true');

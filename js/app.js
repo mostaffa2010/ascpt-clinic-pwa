@@ -1086,7 +1086,7 @@ class App {
         }
 
         if (!newPass || newPass.length < 6) {
-          showErr('كلمة المرور الجديدة يجب ألا تقل عن 6 أحرف أو أرقام.');
+          showErr('كلمة المرور الجديدة يجب ألا تقل عن ٦ أحرف أو أرقام.');
           document.getElementById('change-pwd-new')?.focus();
           return;
         }
@@ -1571,7 +1571,7 @@ class App {
     // Header Title
     const monthYearEl = document.getElementById('cal-month-year');
     if (monthYearEl) {
-      monthYearEl.textContent = `${monthNames[m]} ${y}`;
+      monthYearEl.textContent = `${monthNames[m]} ${toArabicDigits(y)}`;
     }
 
     // Selected Subtitle
@@ -1579,12 +1579,12 @@ class App {
     if (subEl && this.calendarSelectedDate) {
       const [sy, sm, sd] = this.calendarSelectedDate.split('-').map(Number);
       const selObj = new Date(sy, sm - 1, sd);
-      subEl.textContent = selObj.toLocaleDateString('ar-EG-u-nu-latn', {
+      subEl.textContent = toArabicDigits(selObj.toLocaleDateString('ar-EG-u-nu-latn', {
         weekday: 'long',
         day: 'numeric',
         month: 'long',
         year: 'numeric'
-      });
+      }));
     }
 
     const container = document.getElementById('cal-days-container');
@@ -1603,7 +1603,7 @@ class App {
     // أيام الشهر السابق للحشو
     for (let i = startDayIndex - 1; i >= 0; i--) {
       const pDate = prevMonthLastDate - i;
-      cellsHtml += `<div class="cal-day-cell other-month">${pDate}</div>`;
+      cellsHtml += `<div class="cal-day-cell other-month">${toArabicDigits(pDate)}</div>`;
     }
 
     // أيام الشهر الحالي
@@ -1621,7 +1621,7 @@ class App {
 
       cellsHtml += `
         <button type="button" class="${cls}" data-cal-y="${y}" data-cal-m="${m}" data-cal-d="${d}">
-          ${d}
+          ${toArabicDigits(d)}
         </button>
       `;
     }
@@ -1630,7 +1630,7 @@ class App {
     const totalCells = startDayIndex + lastDate;
     const remaining = (7 - (totalCells % 7)) % 7;
     for (let n = 1; n <= remaining; n++) {
-      cellsHtml += `<div class="cal-day-cell other-month">${n}</div>`;
+      cellsHtml += `<div class="cal-day-cell other-month">${toArabicDigits(n)}</div>`;
     }
 
     container.innerHTML = cellsHtml;
@@ -1702,11 +1702,11 @@ class App {
     ];
 
     const yearEl = document.getElementById('month-picker-year');
-    if (yearEl) yearEl.textContent = this.monthPickerViewingYear;
+    if (yearEl) yearEl.textContent = toArabicDigits(this.monthPickerViewingYear);
 
     const subEl = document.getElementById('month-picker-sub');
     if (subEl) {
-      subEl.textContent = `${monthNames[this.monthPickerSelectedMonth]} ${this.monthPickerSelectedYear}`;
+      subEl.textContent = `${monthNames[this.monthPickerSelectedMonth]} ${toArabicDigits(this.monthPickerSelectedYear)}`;
     }
 
     const container = document.getElementById('month-picker-months-container');
@@ -1724,7 +1724,7 @@ class App {
       if (isSelected) cls += ' selected';
       if (isCurrent) cls += ' current-month';
 
-      const numStr = String(idx + 1).padStart(2, '0');
+      const numStr = toArabicDigits(String(idx + 1).padStart(2, '0'));
       return `
         <button type="button" class="${cls}" data-month-index="${idx}">
           <div style="font-size: 0.95rem;">${name}</div>
@@ -1754,13 +1754,13 @@ class App {
     }
     const lastBackup = new Date(lastBackupRaw);
     const daysSince = Math.floor((Date.now() - lastBackup.getTime()) / 86400000);
-    const dateLabel = lastBackup.toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' });
+    const dateLabel = toArabicDigits(lastBackup.toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' }));
     if (daysSince >= 7) {
-      hintEl.textContent = `⚠️ آخر نسخة احتياطية كانت منذ ${daysSince} يوم (${dateLabel}) — يُنصح بعمل نسخة جديدة الآن.`;
+      hintEl.textContent = `⚠️ آخر نسخة احتياطية كانت منذ ${toArabicDigits(daysSince)} يوم (${dateLabel}) — يُنصح بعمل نسخة جديدة الآن.`;
       hintEl.className = 'text-danger';
       hintEl.style.removeProperty('color');
     } else {
-      hintEl.textContent = `آخر نسخة احتياطية: ${dateLabel} (منذ ${daysSince} يوم).`;
+      hintEl.textContent = `آخر نسخة احتياطية: ${dateLabel} (منذ ${toArabicDigits(daysSince)} يوم).`;
       hintEl.className = 'text-muted';
       hintEl.style.removeProperty('color');
     }
@@ -1781,7 +1781,7 @@ class App {
 
     this.showToast(
       lastBackupRaw
-        ? `تنبيه: آخر نسخة احتياطية كانت منذ ${daysSince} يوم. يُفضّل عمل نسخة جديدة من شاشة الإدارة.`
+        ? `تنبيه: آخر نسخة احتياطية كانت منذ ${toArabicDigits(daysSince)} يوم. يُفضّل عمل نسخة جديدة من شاشة الإدارة.`
         : 'تنبيه: لم يتم عمل أي نسخة احتياطية بعد. يُفضّل عمل نسخة من شاشة الإدارة للحفاظ على بيانات المركز.'
     );
   }
@@ -2038,7 +2038,7 @@ class App {
     const count = this.activeMultiPicker.selected.length;
     const txt = document.getElementById('multi-picker-confirm-text');
     if (txt) {
-      txt.textContent = `تأكيد الاختيار (${count})`;
+      txt.textContent = `تأكيد الاختيار (${toArabicDigits(count)})`;
     }
   }
 

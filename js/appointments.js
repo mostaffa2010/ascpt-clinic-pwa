@@ -1992,7 +1992,7 @@ export class AppointmentsManager {
         const count = this.getSlotTotalCount(s.key);
         return `
           <option value="${escapeHTML(s.key)}" ${s.key === appt.timeSlot ? 'selected' : ''}>
-            ${escapeHTML(s.label)} (${count}/${MAX_BEDS_PER_SLOT} حالات)
+            ${toArabicDigits(escapeHTML(s.label))} (${toArabicDigits(count)}/${toArabicDigits(MAX_BEDS_PER_SLOT)} حالات)
           </option>
         `;
       }).join('');
@@ -2188,7 +2188,7 @@ export class AppointmentsManager {
 
     let confirmMsg = 'هل أنت متأكد من حذف هذا الموعد وصفه بالكامل من الجدول؟';
     if (affected.length > 0) {
-      confirmMsg = `تنبيه: هذا الموعد يحتوي على (${affected.length}) حجوزات لمرضى مسجلين. حذفه سيؤدي لإلغاء هذه الحجوزات نهائياً. هل أنت متأكد من الحذف؟`;
+      confirmMsg = `تنبيه: هذا الموعد يحتوي على (${toArabicDigits(affected.length)}) حجوزات لمرضى مسجلين. حذفه سيؤدي لإلغاء هذه الحجوزات نهائياً. هل أنت متأكد من الحذف؟`;
     }
 
     const confirmed = await this.app.showConfirm(confirmMsg, 'تأكيد حذف الموعد');
@@ -2241,7 +2241,7 @@ export class AppointmentsManager {
     try {
       const overrides = await db.getShiftOverrides(today);
       this.shiftOverrides = overrides;
-      if (badgeEl) badgeEl.textContent = `${overrides.length} أطباء`;
+      if (badgeEl) badgeEl.textContent = `${toArabicDigits(overrides.length)} أطباء`;
 
       if (overrides.length === 0) {
         listEl.innerHTML = `<div class="empty-state-box-sm">لا توجد تغطيات استثنائية مسجلة لهذا اليوم حتى الآن.</div>`;
