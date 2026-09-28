@@ -303,7 +303,7 @@
   position: relative;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  padding: 4px 0 env(safe-area-inset-bottom, 0px) 0;
+  padding: 8px 1px;
 }
 
 .b-nav-item:active {

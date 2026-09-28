@@ -48,7 +48,7 @@
   transition: color var(--transition-fast), background-color var(--transition-fast);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  padding: 4px 1px env(safe-area-inset-bottom, 0px) 1px;
+  padding: 8px 1px;
 }
 
 .b-nav-item:active {
