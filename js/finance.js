@@ -1746,9 +1746,9 @@ export class FinanceManager {
           return `
             <tr>
               <td class="col-session-doctor"><i class="fa-solid fa-user-doctor text-primary ms-1"></i> ${safeDoc}</td>
-              <td class="col-center-bold" style="text-align: center;">${toArabicDigits(stat.examsCount)} / ${toArabicDigits(stat.sessionsCount)}</td>
-              <td class="col-center-bold" style="text-align: center;">${toArabicDigits(stat.insPatients)} / ${toArabicDigits(stat.cashPatients)}</td>
-              <td class="col-center-bold" style="text-align: center;">${toArabicDigits(stat.quadCount)} / ${toArabicDigits(stat.hemiCount)} / ${toArabicDigits(stat.scolCount)} / ${toArabicDigits(stat.regCount + stat.specCount)}</td>
+              <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${toArabicDigits(stat.sessionsCount)} / ${toArabicDigits(stat.examsCount)}</bdi></td>
+              <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${toArabicDigits(stat.cashPatients)} / ${toArabicDigits(stat.insPatients)}</bdi></td>
+              <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${toArabicDigits(stat.regCount + stat.specCount)} / ${toArabicDigits(stat.scolCount)} / ${toArabicDigits(stat.hemiCount)} / ${toArabicDigits(stat.quadCount)}</bdi></td>
               <td class="col-center-bold text-success" style="text-align: center; font-weight: 800; font-size: 10pt;">${formatArabicNumber(stat.totalSalary)}</td>
             </tr>
           `;
@@ -1849,13 +1849,13 @@ export class FinanceManager {
                 <div class="doc-stack-stat-box">
                   <div class="doc-stack-stat-label">جلسات / كشوفات</div>
                   <div class="doc-stack-stat-val">
-                    <span class="doc-stat-flex-val"><span>${sessionsCount}</span><span>/</span><span>${examsCount}</span></span>
+                    <span class="doc-stat-flex-val"><span>${toArabicDigits(sessionsCount)}</span><span>/</span><span>${toArabicDigits(examsCount)}</span></span>
                   </div>
                 </div>
                 <div class="doc-stack-stat-box">
                   <div class="doc-stack-stat-label">نوع الجلسات</div>
                   <div class="doc-stack-stat-val">
-                    <span class="doc-stat-flex-val"><span class="text-primary">عام: ${regCount}</span><span>•</span><span class="text-warning">خاص: ${scolCount + hemiCount + quadCount + specCount}</span></span>
+                    <span class="doc-stat-flex-val"><span class="text-primary">عام: ${toArabicDigits(regCount)}</span><span>•</span><span class="text-warning">خاص: ${toArabicDigits(scolCount + hemiCount + quadCount + specCount)}</span></span>
                   </div>
                 </div>
               </div>
