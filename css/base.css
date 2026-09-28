@@ -321,6 +321,7 @@ input, textarea, select, [contenteditable="true"] {
   max-width: var(--max-content-width);
   margin: 0 auto;
   padding: 16px;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px));
   padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 24px);
   box-sizing: border-box;
 }
@@ -610,6 +611,7 @@ body.role-receptionist #dashboard-admin-view {
 @media screen and (min-width: 768px) and (max-width: 991px) {
   .main-content {
     padding: 22px 28px;
+    padding-top: calc(22px + env(safe-area-inset-top, 0px));
     padding-bottom: calc(var(--bottom-nav-height) + 24px);
   }
 
