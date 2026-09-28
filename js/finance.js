@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, initStackDeck, isDoctorOnDuty, getShiftLabel, toArabicDigits, formatArabicNumber } from './utils.js';
+import { escapeHTML, getLocalDateStr, initStackDeck, isDoctorOnDuty, getShiftLabel, toArabicDigits, formatArabicNumber, formatCurrencyArabic } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Daily & Monthly Financial & Statistical Reports
@@ -1145,13 +1145,13 @@ export class FinanceManager {
 
           rowsHTML.push(
             '<tr>' +
-              '<td class="col-session-idx">' + toArabicDigits(rowIdx++) + '</td>' +
+              '<td class="col-session-idx" style="text-align: center;">' + toArabicDigits(rowIdx++) + '</td>' +
               '<td class="col-session-patient">' + escapeHTML(patientName) + '</td>' +
               '<td class="col-session-treated">' + escapeHTML(treatedBodyParts) + '</td>' +
               '<td class="col-session-doctor">' + escapeHTML(doctorText) + '</td>' +
-              '<td class="col-session-company">' + escapeHTML(companyName) + '</td>' +
-              '<td class="col-session-action">' + escapeHTML(actionType) + '</td>' +
-              '<td class="col-session-amount">' + amountDisplay + '</td>' +
+              '<td class="col-session-company" style="text-align: center;">' + escapeHTML(companyName) + '</td>' +
+              '<td class="col-session-action" style="text-align: center;">' + escapeHTML(actionType) + '</td>' +
+              '<td class="col-session-amount" style="text-align: center; font-weight: 900; font-size: 10.5pt;">' + amountDisplay + '</td>' +
             '</tr>'
           );
         });
@@ -1584,15 +1584,15 @@ export class FinanceManager {
 
     // Update KPI UI
     const repPatients = document.getElementById('rep-total-patients');
-    if (repPatients) repPatients.textContent = totalPatients;
+    if (repPatients) repPatients.textContent = toArabicDigits(totalPatients);
     const repCash = document.getElementById('rep-total-cash');
-    if (repCash) repCash.textContent = `${totalIncome.toLocaleString('en-US')} ج.م`;
+    if (repCash) repCash.textContent = formatCurrencyArabic(totalIncome);
     const repExp = document.getElementById('rep-total-expenses');
-    if (repExp) repExp.textContent = `${totalExpenses.toLocaleString('en-US')} ج.م`;
+    if (repExp) repExp.textContent = formatCurrencyArabic(totalExpenses);
     
     const netCashEl = document.getElementById('rep-net-cash');
     if (netCashEl) {
-      netCashEl.textContent = `${netProfit.toLocaleString('en-US')} ج.م`;
+      netCashEl.textContent = formatCurrencyArabic(netProfit);
       netCashEl.style.color = netProfit >= 0 ? 'var(--success)' : 'var(--danger)';
     }
 
@@ -1607,14 +1607,14 @@ export class FinanceManager {
     const mPill = document.getElementById('monthly-margin-status-pill');
 
     if (mProfitEl) {
-      mProfitEl.textContent = `${netProfit.toLocaleString('en-US')} ج.م`;
+      mProfitEl.textContent = formatCurrencyArabic(netProfit);
       mProfitEl.style.color = netProfit >= 0 ? 'var(--success)' : 'var(--danger)';
     }
     if (mCalcEl) {
-      mCalcEl.textContent = `المقبوضات والتحصيلات (${totalIncome.toLocaleString('en-US')} ج.م) − المصروفات (${totalExpenses.toLocaleString('en-US')} ج.م)`;
+      mCalcEl.textContent = `المقبوضات والتحصيلات (${formatCurrencyArabic(totalIncome)}) − المصروفات (${formatCurrencyArabic(totalExpenses)})`;
     }
     if (mMarginPct) {
-      mMarginPct.textContent = `هامش التشغيل: ${marginPct}%`;
+      mMarginPct.textContent = `هامش التشغيل: ${toArabicDigits(marginPct)}%`;
     }
     if (mPill) {
       if (netProfit >= 0) {
@@ -1627,9 +1627,9 @@ export class FinanceManager {
         mPill.style.borderColor = 'rgba(239, 68, 68, 0.25)';
       }
     }
-    if (mCashVal) mCashVal.textContent = `${totalSessionsIncome.toLocaleString('en-US')} ج.م`;
-    if (mSetVal) mSetVal.textContent = `${totalSettlementsNet.toLocaleString('en-US')} ج.م`;
-    if (mExpVal) mExpVal.textContent = `${totalExpenses.toLocaleString('en-US')} ج.م`;
+    if (mCashVal) mCashVal.textContent = formatCurrencyArabic(totalSessionsIncome);
+    if (mSetVal) mSetVal.textContent = formatCurrencyArabic(totalSettlementsNet);
+    if (mExpVal) mExpVal.textContent = formatCurrencyArabic(totalExpenses);
 
     // Render Monthly Settlements Table
     const mSetTbody = document.getElementById('monthly-settlements-tbody');
@@ -1645,7 +1645,7 @@ export class FinanceManager {
       }
     }
     if (mSetBadge) {
-      mSetBadge.textContent = `صافي: ${totalSettlementsNet.toLocaleString('en-US')} ج.م ${totalSettlementsDeductions > 0 ? `(استقطاعات: ${totalSettlementsDeductions.toLocaleString('en-US')} ج.م)` : ''}`;
+      mSetBadge.textContent = `صافي: ${formatCurrencyArabic(totalSettlementsNet)} ${totalSettlementsDeductions > 0 ? `(استقطاعات: ${formatCurrencyArabic(totalSettlementsDeductions)})` : ''}`;
     }
 
     const mSetMob = document.getElementById('monthly-settlements-mobile-cards');
@@ -1657,14 +1657,14 @@ export class FinanceManager {
         const canDel = RolesManager.canDeleteFinance(auth.getCurrentUser());
         mSetTbody.innerHTML = monthSettlements.map(s => `
           <tr>
-            <td class="col-center-bold">${escapeHTML(s.settlementDate || '-')}</td>
+            <td class="col-center-bold" style="text-align: center;">${escapeHTML(toArabicDigits(s.settlementDate || '-'))}</td>
             <td class="col-session-patient">${escapeHTML(s.companyName)}</td>
-            <td class="col-center-meta">${escapeHTML(s.claimPeriod || '-')}</td>
-            <td class="col-center-bold">${(parseFloat(s.grossAmount) || 0).toLocaleString('en-US')} ج.م</td>
-            <td class="col-center-meta">
-              ${(parseFloat(s.deductions) || 0) > 0 ? `${(parseFloat(s.deductions) || 0).toLocaleString('en-US')} ج.م (${escapeHTML(s.deductionReason || '')})` : '-'}
+            <td class="col-center-meta" style="text-align: center;">${escapeHTML(toArabicDigits(s.claimPeriod || '-'))}</td>
+            <td class="col-center-bold" style="text-align: center;">${formatCurrencyArabic(parseFloat(s.grossAmount) || 0)}</td>
+            <td class="col-center-meta" style="text-align: center;">
+              ${(parseFloat(s.deductions) || 0) > 0 ? `${formatCurrencyArabic(parseFloat(s.deductions) || 0)} (${escapeHTML(s.deductionReason || '')})` : '-'}
             </td>
-            <td class="col-center-bold">${(parseFloat(s.netAmount) || 0).toLocaleString('en-US')} ج.م</td>
+            <td class="col-center-bold" style="text-align: center;">${formatCurrencyArabic(parseFloat(s.netAmount) || 0)}</td>
             <td class="text-center">
               <span class="badge ${s.paymentMethod === 'cash' ? 'badge-cash' : 'badge-direct'}">
                 <i class="fa-solid ${s.paymentMethod === 'cash' ? 'fa-money-bill-wave' : 'fa-building-columns'}"></i>
@@ -1746,18 +1746,18 @@ export class FinanceManager {
           return `
             <tr>
               <td class="col-session-doctor"><i class="fa-solid fa-user-doctor text-primary ms-1"></i> ${safeDoc}</td>
-              <td class="col-center-bold dir-ltr">${stat.examsCount} / ${stat.sessionsCount}</td>
-              <td class="col-center-bold dir-ltr">${stat.insPatients} / ${stat.cashPatients}</td>
-              <td class="col-center-bold dir-ltr">${stat.quadCount} / ${stat.hemiCount} / ${stat.scolCount} / ${stat.regCount + stat.specCount}</td>
-              <td class="col-center-bold text-success">${stat.totalSalary.toLocaleString('en-US')}</td>
+              <td class="col-center-bold" style="text-align: center;">${toArabicDigits(stat.examsCount)} / ${toArabicDigits(stat.sessionsCount)}</td>
+              <td class="col-center-bold" style="text-align: center;">${toArabicDigits(stat.insPatients)} / ${toArabicDigits(stat.cashPatients)}</td>
+              <td class="col-center-bold" style="text-align: center;">${toArabicDigits(stat.quadCount)} / ${toArabicDigits(stat.hemiCount)} / ${toArabicDigits(stat.scolCount)} / ${toArabicDigits(stat.regCount + stat.specCount)}</td>
+              <td class="col-center-bold text-success" style="text-align: center; font-weight: 800; font-size: 10pt;">${formatArabicNumber(stat.totalSalary)}</td>
             </tr>
           `;
         }).join('');
 
         const totalRowHTML = `
           <tr class="total-row fin-doc-total-row">
-            <td colspan="4" class="fin-doc-total-label">مجموع رواتب الاطباء</td>
-            <td class="fin-doc-total-val text-success">${totalAllDoctorsSalaries.toLocaleString('en-US')}</td>
+            <td colspan="4" class="fin-doc-total-label" style="text-align: right; font-weight: 800;">مجموع رواتب الاطباء</td>
+            <td class="fin-doc-total-val text-success" style="text-align: center; font-weight: 900; font-size: 10.5pt;">${formatArabicNumber(totalAllDoctorsSalaries)}</td>
           </tr>
         `;
 
@@ -1925,8 +1925,8 @@ export class FinanceManager {
     if (insTbody) {
       insTbody.innerHTML = `
         <tr>
-          <td class="ins-summary-td-cash">${totalCashSessions}</td>
-          <td class="ins-summary-td-ins">${totalInsSessions}</td>
+          <td class="ins-summary-td-cash" style="text-align: center; font-weight: 900; font-size: 1.15rem;">${toArabicDigits(totalCashSessions)}</td>
+          <td class="ins-summary-td-ins" style="text-align: center; font-weight: 900; font-size: 1.15rem;">${toArabicDigits(totalInsSessions)}</td>
         </tr>
       `;
     }
@@ -1973,7 +1973,7 @@ export class FinanceManager {
     const sortedCats = Object.values(expCategories).sort((a, b) => b.total - a.total);
 
     if (mExpCatBadge) {
-      mExpCatBadge.textContent = `${sortedCats.length} بنود • ${totalExpenses.toLocaleString('en-US')} ج.م`;
+      mExpCatBadge.textContent = `${toArabicDigits(sortedCats.length)} بنود • ${formatCurrencyArabic(totalExpenses)}`;
     }
 
     if (mExpCatTbody) {
@@ -1985,11 +1985,11 @@ export class FinanceManager {
           const pct = totalExpenses > 0 ? ((cat.total / totalExpenses) * 100).toFixed(1) : 0;
           return `
             <tr>
-              <td class="col-center-bold">${expCatIdx++}</td>
+              <td class="col-center-bold" style="text-align: center;">${toArabicDigits(expCatIdx++)}</td>
               <td class="col-session-patient">${escapeHTML(cat.name)}</td>
-              <td class="col-center-bold">${cat.count} حركات</td>
-              <td class="col-center-bold text-danger">${cat.total.toLocaleString('en-US')} ج.م</td>
-              <td class="col-center-bold">${pct}%</td>
+              <td class="col-center-bold" style="text-align: center;">${toArabicDigits(cat.count)} حركات</td>
+              <td class="col-center-bold text-danger" style="text-align: center; font-weight: 800;">${formatCurrencyArabic(cat.total)}</td>
+              <td class="col-center-bold" style="text-align: center; font-weight: 800;">${toArabicDigits(pct)}%</td>
             </tr>
           `;
         }).join('');
@@ -2041,39 +2041,40 @@ export class FinanceManager {
       const cashPct = totalIncome > 0 ? ((totalSessionsIncome / totalIncome) * 100).toFixed(1) : 0;
       const settlePct = totalIncome > 0 ? ((totalSettlementsNet / totalIncome) * 100).toFixed(1) : 0;
 
+      const expPctVal = totalIncome > 0 ? ((totalExpenses / totalIncome) * 100).toFixed(1) : 0;
       finSummaryTbody.innerHTML = `
         <tr>
-          <td class="col-session-idx">1</td>
+          <td class="col-session-idx" style="text-align: center;">${toArabicDigits(1)}</td>
           <td class="col-session-patient">إيرادات الجلسات والكشوفات</td>
-          <td class="text-center"><span class="badge badge-cash">نقداً بالخزينة (الدرج)</span></td>
-          <td class="col-center-bold text-success">${totalSessionsIncome.toLocaleString('en-US')} ج.م</td>
-          <td class="col-center-bold">${cashPct}%</td>
+          <td class="text-center" style="text-align: center;"><span class="badge badge-cash">نقداً بالخزينة (الدرج)</span></td>
+          <td class="col-center-bold text-success" style="text-align: center; font-weight: 800;">${formatCurrencyArabic(totalSessionsIncome)}</td>
+          <td class="col-center-bold" style="text-align: center; font-weight: 800;">${toArabicDigits(cashPct)}%</td>
         </tr>
         <tr>
-          <td class="col-session-idx">2</td>
+          <td class="col-session-idx" style="text-align: center;">${toArabicDigits(2)}</td>
           <td class="col-session-patient">تحصيلات ومطالبات شركات التأمين</td>
-          <td class="text-center"><span class="badge badge-direct">تحويل بنكي / شيكات / درج</span></td>
-          <td class="col-center-bold text-primary">${totalSettlementsNet.toLocaleString('en-US')} ج.م</td>
-          <td class="col-center-bold">${settlePct}%</td>
+          <td class="text-center" style="text-align: center;"><span class="badge badge-direct">تحويل بنكي / شيكات / درج</span></td>
+          <td class="col-center-bold text-primary" style="text-align: center; font-weight: 800;">${formatCurrencyArabic(totalSettlementsNet)}</td>
+          <td class="col-center-bold" style="text-align: center; font-weight: 800;">${toArabicDigits(settlePct)}%</td>
         </tr>
       `;
 
       if (finSummaryTfoot) {
         finSummaryTfoot.innerHTML = `
           <tr class="fin-summary-row-income">
-            <td colspan="3" class="fin-summary-td-label">إجمالي مقبوضات وتحصيلات المركز (الدخل العام)</td>
-            <td class="fin-summary-td-amount text-success">${totalIncome.toLocaleString('en-US')} ج.م</td>
-            <td class="fin-summary-td-pct">100%</td>
+            <td colspan="3" class="fin-summary-td-label" style="text-align: right; font-weight: 800;">إجمالي مقبوضات وتحصيلات المركز (الدخل العام)</td>
+            <td class="fin-summary-td-amount text-success" style="text-align: center; font-weight: 900;">${formatCurrencyArabic(totalIncome)}</td>
+            <td class="fin-summary-td-pct" style="text-align: center; font-weight: 800;">١٠٠%</td>
           </tr>
           <tr class="fin-summary-row-expense">
-            <td colspan="3" class="fin-summary-td-label text-danger">إجمالي المصروفات التشغيلية للشهر</td>
-            <td class="fin-summary-td-amount text-danger">-${totalExpenses.toLocaleString('en-US')} ج.م</td>
-            <td class="fin-summary-td-pct text-danger">${totalIncome > 0 ? ((totalExpenses / totalIncome) * 100).toFixed(1) : 0}%</td>
+            <td colspan="3" class="fin-summary-td-label text-danger" style="text-align: right; font-weight: 800;">إجمالي المصروفات التشغيلية للشهر</td>
+            <td class="fin-summary-td-amount text-danger" style="text-align: center; font-weight: 900;">-${formatCurrencyArabic(totalExpenses)}</td>
+            <td class="fin-summary-td-pct text-danger" style="text-align: center; font-weight: 800;">${toArabicDigits(expPctVal)}%</td>
           </tr>
           <tr class="fin-summary-row-profit">
-            <td colspan="3" class="fin-summary-td-label text-profit">صافي الدخل التشغيلي للمركز (الأرباح)</td>
-            <td class="fin-summary-td-amount text-profit">${netProfit.toLocaleString('en-US')} ج.م</td>
-            <td class="fin-summary-td-pct text-profit">هامش: ${marginPct}%</td>
+            <td colspan="3" class="fin-summary-td-label text-profit" style="text-align: right; font-weight: 900;">صافي الدخل التشغيلي للمركز (الأرباح)</td>
+            <td class="fin-summary-td-amount text-profit" style="text-align: center; font-weight: 900;">${formatCurrencyArabic(netProfit)}</td>
+            <td class="fin-summary-td-pct text-profit" style="text-align: center; font-weight: 800;">هامش: ${toArabicDigits(marginPct)}%</td>
           </tr>
         `;
       }
@@ -2151,8 +2152,8 @@ export class FinanceManager {
     const mExpBadge = document.getElementById('monthly-expenses-count-badge');
     if (mExpBadge) {
       mExpBadge.textContent = allExpenses.length > 0
-        ? `${allExpenses.length} مصروفات • ${totalMExp.toLocaleString('en-US')} ج.م`
-        : '0 مصروفات';
+        ? `${toArabicDigits(allExpenses.length)} مصروفات • ${formatCurrencyArabic(totalMExp)}`
+        : '٠ مصروفات';
     }
 
     const mExpMob = document.getElementById('monthly-expenses-mobile-cards');

@@ -1008,13 +1008,17 @@
   width: 100%;
   max-width: var(--max-content-width, 1440px);
   margin: 0 auto;
-  padding-bottom: 0;
+  padding-bottom: 85px;
 }
 
 @media screen and (min-width: 992px) {
   #view-patient-sheet {
-    padding-bottom: 45px;
+    padding-bottom: 85px;
   }
+}
+
+body.view-is-patient-sheet .bottom-nav {
+  display: none;
 }
 
 /* Top Back / Navigation Bar */

@@ -605,6 +605,7 @@ class App {
 
     // تفعيل كلاس الصفحة الرئيسية للتحكم في إخفاء الهيدر على الموبايل
     document.body.classList.toggle('view-is-dashboard', viewName === 'dashboard');
+    document.body.classList.toggle('view-is-patient-sheet', viewName === 'patient-sheet');
 
     // Update active state on Desktop sidebar
     document.querySelectorAll('.sidebar-nav .nav-link').forEach(btn => {
