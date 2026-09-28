@@ -746,12 +746,23 @@
 /* Quick Chips Deck for Insurance Companies (v1.4.42) */
 .insurance-quick-chips-deck {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   gap: 8px;
   margin-top: 4px;
+  padding: 4px 2px 8px 2px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.insurance-quick-chips-deck::-webkit-scrollbar {
+  display: none;
 }
 
 .ins-quick-chip {
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 6px !important;
