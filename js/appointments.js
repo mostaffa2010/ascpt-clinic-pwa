@@ -108,6 +108,7 @@ export class AppointmentsManager {
     this.selectedDate = getLocalDateStr();
     this.selectedApptForAction = null;
     this._apptSubscribed = false;
+    this._unsubscribeAppointments = null;
   }
 
   async init() {
@@ -634,7 +635,7 @@ export class AppointmentsManager {
     if (this._apptSubscribed) return;
     if (db.subscribeToAppointments) {
       this._apptSubscribed = true;
-      db.subscribeToAppointments(async (list) => {
+      this._unsubscribeAppointments = db.subscribeToAppointments(async (list) => {
         this.appointments = list || [];
         const currentUser = auth.getCurrentUser();
         if (currentUser && currentUser.role === 'doctor') {
@@ -645,6 +646,18 @@ export class AppointmentsManager {
           await this.renderReceptionWaitingList();
         }
       });
+    }
+  }
+
+  unsubscribeUpdates() {
+    if (typeof this._unsubscribeAppointments === 'function') {
+      try {
+        this._unsubscribeAppointments();
+      } catch (err) {
+        console.warn('AppointmentsManager unsubscribe notice:', err);
+      }
+      this._unsubscribeAppointments = null;
+      this._apptSubscribed = false;
     }
   }
 

@@ -403,6 +403,17 @@ class AuthService {
     if (window.app) {
       window.app._openModalStack = [];
       window.app.currentView = 'dashboard';
+      if (window.app.patientsManager?.unsubscribeRealtimeSync) {
+        window.app.patientsManager.unsubscribeRealtimeSync();
+      }
+      if (window.app.appointmentsManager?.unsubscribeUpdates) {
+        window.app.appointmentsManager.unsubscribeUpdates();
+      }
+      if (window.app.sessionsManager?.unsubscribeSessions) {
+        try { window.app.sessionsManager.unsubscribeSessions(); } catch (_) {}
+        window.app.sessionsManager.unsubscribeSessions = null;
+        window.app.sessionsManager._subscribedDate = null;
+      }
     }
     const loginForm = document.getElementById('form-login');
     if (loginForm) loginForm.reset();

@@ -4,11 +4,6 @@ import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, to
 // ASCPT - Patients Management Module
 // ========================================================
 
-import {
-  collection,
-  onSnapshot
-} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
-import { firestoreDb } from './firebase-init.js';
 import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
@@ -147,206 +142,50 @@ export class PatientsManager {
     }
   }
 
-  handleRealtimePatientAdded(docData) {
-    // 4. Deduplication & Local Optimism: check if patient.id already exists
-    const existingIndex = this.patients.findIndex(p => p.id === docData.id);
-    if (existingIndex !== -1) {
-      this.patients[existingIndex] = { ...this.patients[existingIndex], ...docData };
-      this.updateTotalCountBadge();
-      this.renderFilterPickerCounts();
-      return;
-    }
-
-    // 3. a) Prepend/insert new patient into active in-memory array
-    if (this.sortBy === 'alphabetical') {
-      this.patients.push(docData);
-      this.sortPatientList(this.patients);
-    } else {
-      this.patients.unshift(docData);
-    }
-
-    // 3. c) Update patient count header and dynamic filter badges
-    this.updateTotalCountBadge();
-    this.renderFilterPickerCounts();
-
-    // 5. Handle View State: silently update state if on another view
-    if (this.app?.currentView !== 'patients') {
-      return;
-    }
-
-    const mobileContainer = document.getElementById('patients-mobile-cards');
-    if (!mobileContainer) return;
-
-    if (mobileContainer.querySelector('.empty-state-box')) {
-      this.renderPatients();
-      return;
-    }
-
-    const rawSearch = document.getElementById('patient-search-input')?.value.trim() || '';
-    if (rawSearch) {
-      this.renderPatients();
-      return;
-    }
-
-    const filterType = document.getElementById('patient-filter-type')?.value || 'all';
-    if (filterType !== 'all') {
-      let matchesFilter = false;
-      if (filterType === 'cash' && docData.billing === 'cash') matchesFilter = true;
-      if (filterType === 'insurance_direct' && docData.billing === 'insurance' && docData.contractType === 'direct') matchesFilter = true;
-      if (filterType === 'insurance_indirect' && docData.billing === 'insurance' && docData.contractType === 'indirect') matchesFilter = true;
-      if (!matchesFilter) return;
-    }
-
-    // Check if card element already exists in DOM
-    const existingCard = mobileContainer.querySelector(`.patient-card[data-patient-id="${docData.id}"]`);
-    if (existingCard) return;
-
-    if (this.sortBy === 'alphabetical') {
-      this.renderPatients();
-      return;
-    }
-
-    // 3. b) Prepend single card to DOM without re-rendering existing cards
-    const newCardEl = this.createPatientCardElement(docData);
-    if (newCardEl) {
-      newCardEl.classList.add('patient-row-newly-added');
-      mobileContainer.insertAdjacentElement('afterbegin', newCardEl);
-      this.updatePaginationBar(mobileContainer);
-    }
-  }
-
-  handleRealtimePatientModified(docData) {
-    const idx = this.patients.findIndex(p => p.id === docData.id);
-    if (idx !== -1) {
-      this.patients[idx] = { ...this.patients[idx], ...docData };
-    } else {
-      this.patients.unshift(docData);
-    }
-
-    this.updateTotalCountBadge();
-    this.renderFilterPickerCounts();
-
-    if (this.currentSheetPatient && this.currentSheetPatient.id === docData.id) {
-      this.currentSheetPatient = { ...this.currentSheetPatient, ...docData };
-      if (this.app?.currentView === 'patient-sheet' || this.app?.currentView === 'sheet') {
-        const nameEl = document.getElementById('sheet-patient-name');
-        if (nameEl) nameEl.textContent = docData.name || '';
-        const phoneEl = document.getElementById('sheet-patient-phone');
-        if (phoneEl) phoneEl.textContent = docData.phone || '-';
-        const ageEl = document.getElementById('sheet-patient-age');
-        if (ageEl) ageEl.textContent = docData.age || '-';
-      }
-    }
-
-    if (this.app?.currentView !== 'patients') return;
-
-    const mobileContainer = document.getElementById('patients-mobile-cards');
-    if (!mobileContainer) return;
-
-    const existingCard = mobileContainer.querySelector(`.patient-card[data-patient-id="${docData.id}"]`);
-    if (existingCard) {
-      const newCardEl = this.createPatientCardElement(docData);
-      if (newCardEl) {
-        existingCard.replaceWith(newCardEl);
-      }
-    }
-  }
-
-  handleRealtimePatientRemoved(docData) {
-    this.patients = this.patients.filter(p => p.id !== docData.id);
-    this.updateTotalCountBadge();
-    this.renderFilterPickerCounts();
-
-    if (this.app?.currentView !== 'patients') return;
-
-    const mobileContainer = document.getElementById('patients-mobile-cards');
-    if (!mobileContainer) return;
-
-    const existingCard = mobileContainer.querySelector(`.patient-card[data-patient-id="${docData.id}"]`);
-    if (existingCard) {
-      existingCard.remove();
-      if (mobileContainer.querySelectorAll('.patient-card').length === 0) {
-        this.renderPatients();
-      } else {
-        this.updatePaginationBar(mobileContainer);
-      }
-    }
-  }
-
   attachRealtimeSync() {
     if (this._patientsSubscribed) return;
 
-    if (!firestoreDb) {
-      if (db.subscribeToPatients) {
-        this._patientsSubscribed = true;
-        db.subscribeToPatients((updatedPatients) => {
-          this.patients = updatedPatients;
-          this._hasLoadedOnce = true;
-          if (this.app?.currentView === 'patients') {
-            this.renderPatients();
-          } else {
-            this.updateTotalCountBadge();
-            this.renderFilterPickerCounts();
-          }
-        });
-      }
-      return;
-    }
-
-    try {
+    if (db.subscribeToPatients) {
       this._patientsSubscribed = true;
-      let isInitialSnapshot = true;
-      const patientsCol = collection(firestoreDb, 'patients');
+      this._realtimeSyncUnsubscribe = db.subscribeToPatients((updatedPatients) => {
+        this.patients = updatedPatients || [];
+        this.sortPatientList(this.patients);
+        this._hasLoadedOnce = true;
 
-      this._realtimeSyncUnsubscribe = onSnapshot(patientsCol, (snapshot) => {
-        if (isInitialSnapshot) {
-          isInitialSnapshot = false;
-          const initialList = [];
-          snapshot.forEach(docSnap => {
-            initialList.push({ id: docSnap.id, ...docSnap.data() });
-          });
-
-          this.sortPatientList(initialList);
-          this.patients = initialList;
-          this._hasLoadedOnce = true;
-
-          if (db && db._patientsCache !== undefined) {
-            db._patientsCache = [...this.patients];
-            db._patientsLastFetch = Date.now();
+        if (this.currentSheetPatient) {
+          const fresh = this.patients.find(p => p.id === this.currentSheetPatient.id);
+          if (fresh) {
+            this.currentSheetPatient = { ...this.currentSheetPatient, ...fresh };
+            if (this.app?.currentView === 'patient-sheet' || this.app?.currentView === 'sheet') {
+              const nameEl = document.getElementById('sheet-patient-name');
+              if (nameEl) nameEl.textContent = fresh.name || '';
+              const phoneEl = document.getElementById('sheet-patient-phone');
+              if (phoneEl) phoneEl.textContent = fresh.phone || '-';
+              const ageEl = document.getElementById('sheet-patient-age');
+              if (ageEl) ageEl.textContent = fresh.age || '-';
+            }
           }
-
-          if (this.app?.currentView === 'patients') {
-            this.renderPatients();
-          } else {
-            this.updateTotalCountBadge();
-            this.renderFilterPickerCounts();
-          }
-          return;
         }
 
-        const changes = snapshot.docChanges();
-        if (!changes || changes.length === 0) return;
-
-        changes.forEach(change => {
-          const docData = { id: change.doc.id, ...change.doc.data() };
-          if (change.type === 'added') {
-            this.handleRealtimePatientAdded(docData);
-          } else if (change.type === 'modified') {
-            this.handleRealtimePatientModified(docData);
-          } else if (change.type === 'removed') {
-            this.handleRealtimePatientRemoved(docData);
-          }
-        });
-
-        if (db && db._patientsCache !== undefined) {
-          db._patientsCache = [...this.patients];
-          db._patientsLastFetch = Date.now();
+        if (this.app?.currentView === 'patients') {
+          this.renderPatients();
+        } else {
+          this.updateTotalCountBadge();
+          this.renderFilterPickerCounts();
         }
-      }, (err) => {
-        console.warn('PatientsManager realtime sync listener notice:', err);
       });
-    } catch (err) {
-      console.warn('attachRealtimeSync error:', err);
+    }
+  }
+
+  unsubscribeRealtimeSync() {
+    if (typeof this._realtimeSyncUnsubscribe === 'function') {
+      try {
+        this._realtimeSyncUnsubscribe();
+      } catch (err) {
+        console.warn('PatientsManager unsubscribe notice:', err);
+      }
+      this._realtimeSyncUnsubscribe = null;
+      this._patientsSubscribed = false;
     }
   }
 
