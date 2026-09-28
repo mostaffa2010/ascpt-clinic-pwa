@@ -6,7 +6,7 @@ import { CLINIC_CONFIG } from './clinic-config.js';
 // Master recurring bookings persist automatically across weeks until completed/discharged.
 // Single-day exceptions (e.g. patient apologies for today) are tracked without breaking future weeks.
 
-import { escapeHTML, initStackDeck, getDoctorColor, getLocalDateStr, isDoctorOnDuty, getShiftLabel, getDayShiftKey, toEnglishDigits } from './utils.js';
+import { escapeHTML, initStackDeck, getDoctorColor, getLocalDateStr, isDoctorOnDuty, getShiftLabel, getDayShiftKey, toEnglishDigits, toArabicDigits } from './utils.js';
 import { db } from './db.js';
 import { auth } from './auth.js';
 
@@ -989,10 +989,10 @@ export class AppointmentsManager {
                 <div class="doc-stack-card-header">
                   <div class="doc-stack-time-badge">
                     <i class="fa-regular fa-clock"></i>
-                    <span>${escapeHTML(slot.label)}</span>
+                    <span>${escapeHTML(toArabicDigits(slot.label))}</span>
                   </div>
                   <div class="doc-stack-patient-count ${isSlotFullyDone ? 'done' : ''}">
-                    ${isSlotFullyDone ? '<i class="fa-solid fa-check-double"></i> <span>مكتملة بالكامل</span>' : `<i class="fa-solid fa-users"></i> <span><strong>${uncompletedAppts.length}</strong> متبقي من ${cellAppts.length}</span>`}
+                    ${isSlotFullyDone ? '<i class="fa-solid fa-check-double"></i> <span>مكتملة بالكامل</span>' : `<i class="fa-solid fa-users"></i> <span><strong>${toArabicDigits(uncompletedAppts.length)}</strong> متبقي من ${toArabicDigits(cellAppts.length)}</span>`}
                   </div>
                 </div>
 
@@ -1088,12 +1088,12 @@ export class AppointmentsManager {
             <div class="filter-tab-pill ${!isShowingCompleted ? 'active' : ''}" id="btn-doc-appts-active">
               <i class="fa-solid fa-hourglass-half"></i>
               <span>الحالات المتبقية</span>
-              <span class="filter-count-badge">${totalUncompletedPatients}</span>
+              <span class="filter-count-badge">${toArabicDigits(totalUncompletedPatients)}</span>
             </div>
             <div class="filter-tab-pill ${isShowingCompleted ? 'active' : ''}" id="btn-doc-appts-completed">
               <i class="fa-solid fa-check-circle"></i>
               <span>الحالات المكتملة</span>
-              <span class="filter-count-badge">${totalCompletedPatients}</span>
+              <span class="filter-count-badge">${toArabicDigits(totalCompletedPatients)}</span>
             </div>
           </div>
           ${slotsToDisplay.length > 1 ? `
@@ -1102,7 +1102,7 @@ export class AppointmentsManager {
                 <i class="fa-solid fa-layer-group text-primary"></i> فترات المواعيد لليوم
               </span>
               <span id="doc-stack-counter" style="font-size: 0.78rem; font-weight: 800; color: var(--primary); background: rgba(2, 132, 199, 0.12); padding: 2px 10px; border-radius: 999px;">
-                ${initialIndex + 1} من ${slotsToDisplay.length}
+                ${toArabicDigits(initialIndex + 1)} من ${toArabicDigits(slotsToDisplay.length)}
               </span>
             </div>
           ` : ''}
@@ -2546,11 +2546,11 @@ export class AppointmentsManager {
       const currentFilter = this.receptionDocFilter || 'all';
 
       if (filterSelect) {
-        let optionsHtml = `<option value="all" ${currentFilter === 'all' ? 'selected' : ''}>كل الأطباء (${allTodayAppts.length})</option>`;
+        let optionsHtml = `<option value="all" ${currentFilter === 'all' ? 'selected' : ''}>كل الأطباء (${toArabicDigits(allTodayAppts.length)})</option>`;
         activeDoctors.forEach(d => {
           const docCount = allTodayAppts.filter(a => a.doctorUid === d.uid || (a.doctorName && a.doctorName.includes(d.name))).length;
           const isSel = currentFilter === d.uid;
-          optionsHtml += `<option value="${escapeHTML(d.uid)}" ${isSel ? 'selected' : ''}>د. ${escapeHTML(d.name.replace(/^د\.\s*/, ''))} (${docCount})</option>`;
+          optionsHtml += `<option value="${escapeHTML(d.uid)}" ${isSel ? 'selected' : ''}>د. ${escapeHTML(d.name.replace(/^د\.\s*/, ''))} (${toArabicDigits(docCount)})</option>`;
         });
         filterSelect.innerHTML = optionsHtml;
         if (this.app?.updateCustomSelectDisplay) {
@@ -2583,17 +2583,17 @@ export class AppointmentsManager {
       const completedClinicallyCount = allTodayAppts.filter(a => a.effectiveStatus === 'completed_clinically').length;
       if (badgeCounter) {
         if (completedClinicallyCount > 0) {
-          badgeCounter.textContent = `${completedClinicallyCount}`;
-          badgeCounter.title = `${completedClinicallyCount} أنهى الجلسة وبانتظار التسجيل`;
+          badgeCounter.textContent = `${toArabicDigits(completedClinicallyCount)}`;
+          badgeCounter.title = `${toArabicDigits(completedClinicallyCount)} أنهى الجلسة وبانتظار التسجيل`;
           badgeCounter.style.background = 'var(--success)';
           badgeCounter.style.color = '#fff';
         } else if (waitingCount > 0) {
-          badgeCounter.textContent = `${waitingCount}`;
-          badgeCounter.title = `${waitingCount} في الانتظار`;
+          badgeCounter.textContent = `${toArabicDigits(waitingCount)}`;
+          badgeCounter.title = `${toArabicDigits(waitingCount)} في الانتظار`;
           badgeCounter.style.background = '#d97706';
           badgeCounter.style.color = '#fff';
         } else {
-          badgeCounter.textContent = `${allTodayAppts.length}`;
+          badgeCounter.textContent = `${toArabicDigits(allTodayAppts.length)}`;
           badgeCounter.title = 'إجمالي مواعيد اليوم';
           badgeCounter.style.background = 'var(--primary)';
           badgeCounter.style.color = '#fff';
@@ -2669,7 +2669,7 @@ export class AppointmentsManager {
                 <div class="waiting-card-row2">
                   <span><i class="fa-solid fa-user-doctor"></i> د. ${escapeHTML(docName.replace(/^د\.\s*/, ''))}</span>
                   <span class="waiting-card-dot">•</span>
-                  <span><i class="fa-regular fa-clock"></i> ${escapeHTML(timeDisplay)}</span>
+                  <span><i class="fa-regular fa-clock"></i> ${escapeHTML(toArabicDigits(timeDisplay))}</span>
                   ${a.notes ? `<span class="waiting-card-dot">•</span> <span class="waiting-card-notes"><i class="fa-regular fa-comment-dots"></i> ${escapeHTML(a.notes)}</span>` : ''}
                 </div>
               </div>
@@ -2685,7 +2685,7 @@ export class AppointmentsManager {
             <div class="expand-appts-wrapper" style="text-align: center; margin-top: 6px;">
               <button type="button" class="btn btn-outline btn-sm w-100 btn-toggle-expand-appts" style="padding: 8px 12px; font-weight: 800; font-size: 0.82rem; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1.5px dashed var(--border-color); background: var(--bg-surface); color: ${isExpanded ? 'var(--text-muted)' : 'var(--primary)'}; cursor: pointer;">
                 <i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>
-                <span>${isExpanded ? 'عرض أقل (إظهار أول 5 مواعيد فقط)' : `عرض باقي مواعيد اليوم (متبقي ${totalCount - PREVIEW_LIMIT} مواعيد)`}</span>
+                <span>${isExpanded ? `عرض أقل (إظهار أول ${toArabicDigits(PREVIEW_LIMIT)} مواعيد فقط)` : `عرض باقي مواعيد اليوم (متبقي ${toArabicDigits(totalCount - PREVIEW_LIMIT)} مواعيد)`}</span>
               </button>
             </div>
           `;

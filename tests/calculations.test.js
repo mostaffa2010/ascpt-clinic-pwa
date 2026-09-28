@@ -1589,3 +1589,62 @@ assert.equal(fmtArNum(dailyExpenseAmount), '١٥٠.٥', 'Daily print expense amo
 assert.equal(toAr(dailyExpenseTime), '١٤:٣٠', 'Daily print expense time must format in Arabic digits');
 
 console.log('✓ All 14 Print Templates Eastern Arabic Digits assertions passed successfully!');
+
+// --- Running Tests: Dashboard & KPI Cards Eastern Arabic Digits Engine ---
+console.log('--- Running Tests: Dashboard & KPI Cards Eastern Arabic Digits Engine ---');
+
+// 1. Reception Operations Stats Grid
+const samplePatientsToday = 14;
+const sampleDrawerCash = 2850;
+const sampleInsuranceToday = 5;
+const sampleExpensesToday = 420;
+assert.equal(toAr(samplePatientsToday), '١٤', 'Reception patients today must format in Arabic digits');
+assert.equal(fmtArCurr(sampleDrawerCash), '٢,٨٥٠ ج.م', 'Reception drawer cash must format in Arabic currency');
+assert.equal(toAr(sampleInsuranceToday), '٥', 'Reception insurance count must format in Arabic digits');
+assert.equal(fmtArCurr(sampleExpensesToday), '٤٢٠ ج.م', 'Reception expenses today must format in Arabic currency');
+
+// 2. Reception Waiting List Badge & Select Filter
+const sampleWaitingBadge = 3;
+const sampleClinicallyDoneBadge = 2;
+const sampleTotalDocAppointments = 8;
+assert.equal(toAr(sampleWaitingBadge), '٣', 'Waiting badge counter must format in Arabic digits');
+assert.equal(toAr(sampleClinicallyDoneBadge), '٢', 'Clinically completed badge must format in Arabic digits');
+assert.equal(toAr(sampleTotalDocAppointments), '٨', 'Doctor filter options count must format in Arabic digits');
+
+// 3. Doctor Personal KPI Cards
+const sampleDocTodayCredited = 16;
+const sampleDocTodayVisits = 11;
+const sampleDocMonthCredited = 142;
+const sampleDocMonthVisits = 98;
+const sampleDocLifetimePatients = 64;
+const sampleDocActiveCases = 22;
+const sampleDocActiveGen = 14;
+const sampleDocActiveSpec = 8;
+assert.equal(toAr(sampleDocTodayCredited), '١٦', 'Doctor today sessions credited must format in Arabic digits');
+assert.equal(toAr(sampleDocTodayVisits), '١١', 'Doctor today visits count must format in Arabic digits');
+assert.equal(toAr(sampleDocMonthCredited), '١٤٢', 'Doctor month sessions credited must format in Arabic digits');
+assert.equal(toAr(sampleDocMonthVisits), '٩٨', 'Doctor month visits count must format in Arabic digits');
+assert.equal(toAr(sampleDocLifetimePatients), '٦٤', 'Doctor lifetime patients count must format in Arabic digits');
+assert.equal(toAr(sampleDocActiveCases), '٢٢', 'Doctor active cases must format in Arabic digits');
+assert.equal(`${toAr(sampleDocActiveGen)} عام • ${toAr(sampleDocActiveSpec)} تخصصي`, '١٤ عام • ٨ تخصصي', 'Doctor active breakdown must format in Arabic digits');
+
+// 4. Doctor Monthly Earnings & Programs Chips
+const sampleDocEarnings = 7450;
+const sampleDocMonthSessions = 115;
+const sampleRegularProgCount = 65;
+const sampleRegularProgDues = 3250;
+const sampleScoliosisProgCount = 30;
+const sampleScoliosisProgDues = 2700;
+assert.equal(fmtArCurr(sampleDocEarnings), '٧,٤٥٠ ج.م', 'Doctor total earnings must format in Arabic currency');
+assert.equal(toAr(sampleDocMonthSessions), '١١٥', 'Doctor total month sessions must format in Arabic digits');
+assert.equal(toAr(sampleRegularProgCount), '٦٥', 'Doctor regular program sessions must format in Arabic digits');
+assert.equal(fmtArCurr(sampleRegularProgDues), '٣,٢٥٠ ج.م', 'Doctor regular program dues must format in Arabic currency');
+assert.equal(toAr(sampleScoliosisProgCount), '٣٠', 'Doctor scoliosis program sessions must format in Arabic digits');
+assert.equal(fmtArCurr(sampleScoliosisProgDues), '٢,٧٠٠ ج.م', 'Doctor scoliosis program dues must format in Arabic currency');
+
+// 5. Doctor Schedule Stack Deck Navigation Counter
+const sampleCurrentIndex = 2; // 0-indexed -> 3rd card
+const sampleTotalSlots = 7;
+assert.equal(`${toAr(sampleCurrentIndex + 1)} من ${toAr(sampleTotalSlots)}`, '٣ من ٧', 'Stack deck counter must format in Arabic digits');
+
+console.log('✓ All 18 Dashboard & KPI Cards Eastern Arabic Digits assertions passed successfully!');

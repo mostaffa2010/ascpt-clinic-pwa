@@ -1279,10 +1279,10 @@ export class FinanceManager {
     const dashInsurance = document.getElementById('stat-insurance-count');
     const dashExpenses = document.getElementById('stat-expenses-today');
 
-    if (dashPatients) dashPatients.textContent = allSessions.length;
-    if (dashCash) dashCash.textContent = `${totalDrawerCash.toLocaleString('en-US')} ج.م`;
-    if (dashInsurance) dashInsurance.textContent = `${allSessions.filter(s => s.payType === 'insurance').length} حالات`;
-    if (dashExpenses) dashExpenses.textContent = `${totalExpenses.toLocaleString('en-US')} ج.م`;
+    if (dashPatients) dashPatients.textContent = toArabicDigits(allSessions.length);
+    if (dashCash) dashCash.textContent = formatCurrencyArabic(totalDrawerCash);
+    if (dashInsurance) dashInsurance.textContent = `${toArabicDigits(allSessions.filter(s => s.payType === 'insurance').length)} حالات`;
+    if (dashExpenses) dashExpenses.textContent = formatCurrencyArabic(totalExpenses);
 
     const dashMobileCards = document.getElementById('dashboard-recent-mobile-cards');
     if (dashMobileCards) {
@@ -1301,8 +1301,8 @@ export class FinanceManager {
           const safePatient = escapeHTML(s.patientName);
           const safeDoc = escapeHTML((s.doctor || '').replace(/^د\.\s*/, ''));
           const safeIns = escapeHTML(s.insuranceName || 'تعاقد');
-          const safeAmount = escapeHTML(s.amountPaid);
-          const safeRecAt = escapeHTML(s.recordedAt || '');
+          const safeAmount = formatArabicNumber(s.amountPaid);
+          const safeRecAt = escapeHTML(toArabicDigits(s.recordedAt || ''));
           const isExam = (s.entryType === 'examination');
 
           const pObj = patientsMap.get(s.patientId);
@@ -1326,9 +1326,10 @@ export class FinanceManager {
             }
           }
 
+          const partsCount = s.bodyPartsCount || (Array.isArray(s.bodyParts) ? s.bodyParts.length : 1);
           const safeCount = isExam
             ? '<span style="color: var(--primary); font-weight: 700;"><i class="fa-solid fa-stethoscope"></i> كشف</span>'
-            : `<span><i class="fa-solid fa-bone text-primary"></i> ${escapeHTML(s.bodyPartsCount || (Array.isArray(s.bodyParts) ? s.bodyParts.length : 1))} أعضاء</span>`;
+            : `<span><i class="fa-solid fa-bone text-primary"></i> ${toArabicDigits(partsCount)} أعضاء</span>`;
 
           const safeParts = Array.isArray(s.bodyParts)
             ? s.bodyParts.map(b => escapeHTML(b)).join(' ▪ ')

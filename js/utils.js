@@ -267,7 +267,8 @@ export function initStackDeck(config) {
 
     // Update counter
     if (counterEl) {
-      counterEl.textContent = `${currentIndex + 1} من ${cards.length}`;
+      counterEl.textContent = `${toArabicDigits(currentIndex + 1)} من ${toArabicDigits(cards.length)}`;
+
     }
   };
 

@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr } from './utils.js';
+import { escapeHTML, getLocalDateStr, toArabicDigits, formatCurrencyArabic } from './utils.js';
 // ========================================================
 // ASCPT - Doctor Personal Clinical Dashboard
 // ========================================================
@@ -159,12 +159,12 @@ export class DoctorDashboardManager {
 
     const todayNumEl = document.getElementById('stat-doc-today-num');
     const todaySubEl = document.getElementById('stat-doc-today-sub');
-    if (todayNumEl) todayNumEl.textContent = todayCredited;
+    if (todayNumEl) todayNumEl.textContent = toArabicDigits(todayCredited);
     if (todaySubEl) {
-      todaySubEl.textContent = todaySessions.length > 0 ? `من ${todaySessions.length} زيارة مريض` : 'لا توجد زيارات اليوم';
+      todaySubEl.textContent = todaySessions.length > 0 ? `من ${toArabicDigits(todaySessions.length)} زيارة مريض` : 'لا توجد زيارات اليوم';
     }
     const todayCountEl = document.getElementById('stat-doc-today-count');
-    if (todayCountEl) todayCountEl.textContent = `${todaySessions.length} زيارة • ${todayCredited} جلسة`;
+    if (todayCountEl) todayCountEl.textContent = `${toArabicDigits(todaySessions.length)} زيارة • ${toArabicDigits(todayCredited)} جلسة`;
 
     // 2. This month's sessions
     const monthSessions = this.docSessions.filter((s) => s.date && s.date.startsWith(currentMonth) && !s.isHomeVisit && s.visitType !== 'home');
@@ -175,12 +175,12 @@ export class DoctorDashboardManager {
 
     const monthNumEl = document.getElementById('stat-doc-month-num');
     const monthSubEl = document.getElementById('stat-doc-month-sub');
-    if (monthNumEl) monthNumEl.textContent = monthCredited;
+    if (monthNumEl) monthNumEl.textContent = toArabicDigits(monthCredited);
     if (monthSubEl) {
-      monthSubEl.textContent = monthSessions.length > 0 ? `من ${monthSessions.length} زيارة مريض` : 'لا توجد جلسات هذا الشهر';
+      monthSubEl.textContent = monthSessions.length > 0 ? `من ${toArabicDigits(monthSessions.length)} زيارة مريض` : 'لا توجد جلسات هذا الشهر';
     }
     const monthCountEl = document.getElementById('stat-doc-month-count');
-    if (monthCountEl) monthCountEl.textContent = `${monthSessions.length} زيارة • ${monthCredited} جلسة`;
+    if (monthCountEl) monthCountEl.textContent = `${toArabicDigits(monthSessions.length)} زيارة • ${toArabicDigits(monthCredited)} جلسة`;
 
     // 3. Lifetime patients treated by this doctor
     const treatedPatientIds = new Set(this.docSessions.map(s => s.patientId));
@@ -188,11 +188,11 @@ export class DoctorDashboardManager {
 
     const patientsNumEl = document.getElementById('stat-doc-patients-num');
     const patientsSubEl = document.getElementById('stat-doc-patients-sub');
-    if (patientsNumEl) patientsNumEl.textContent = treatedPatientIds.size;
+    if (patientsNumEl) patientsNumEl.textContent = toArabicDigits(treatedPatientIds.size);
     if (patientsSubEl) patientsSubEl.textContent = 'ملفات مسجلة باسمك';
 
     const lifetimeCountEl = document.getElementById('stat-doc-lifetime-count');
-    if (lifetimeCountEl) lifetimeCountEl.textContent = `${treatedPatientIds.size} مريض`;
+    if (lifetimeCountEl) lifetimeCountEl.textContent = `${toArabicDigits(treatedPatientIds.size)} مريض`;
 
     // 4. Active Patients under care for this doctor (Replaced Cash vs Insurance with Active Caseload in v2.2.3)
     const activePatients = (this.docPatients || []).filter(p => {
@@ -215,11 +215,11 @@ export class DoctorDashboardManager {
     const activeNumEl = document.getElementById('stat-doc-active-num');
     const activeBreakdownEl = document.getElementById('stat-doc-active-breakdown');
     if (activeNumEl) {
-      activeNumEl.textContent = activePatients.length;
+      activeNumEl.textContent = toArabicDigits(activePatients.length);
     }
     if (activeBreakdownEl) {
       if (activePatients.length > 0) {
-        activeBreakdownEl.innerHTML = `${activeGeneralCount} عام • ${activeSpecializedCount} تخصصي`;
+        activeBreakdownEl.innerHTML = `${toArabicDigits(activeGeneralCount)} عام • ${toArabicDigits(activeSpecializedCount)} تخصصي`;
       } else {
         activeBreakdownEl.textContent = 'لا توجد حالات نشطة حالياً';
       }
@@ -234,10 +234,10 @@ export class DoctorDashboardManager {
     });
     const cashValEl = document.getElementById('stat-doc-cash-val');
     const insValEl = document.getElementById('stat-doc-ins-val');
-    if (cashValEl) cashValEl.textContent = cashCount;
-    if (insValEl) insValEl.textContent = insCount;
+    if (cashValEl) cashValEl.textContent = toArabicDigits(cashCount);
+    if (insValEl) insValEl.textContent = toArabicDigits(insCount);
     const ratioEl = document.getElementById('stat-doc-types-ratio');
-    if (ratioEl) ratioEl.textContent = `${cashCount} نقدي • ${insCount} تأمين`;
+    if (ratioEl) ratioEl.textContent = `${toArabicDigits(cashCount)} نقدي • ${toArabicDigits(insCount)} تأمين`;
 
     // 5. Monthly Earnings Calculation (KPI Card 5 - Cumulative for this month)
     const docInfo = (Array.isArray(docList) ? docList : await db.getDoctorsList(false)).find(d => d.uid === docUid || (d.name && user.name && d.name.trim() === user.name.trim())) || user;
@@ -314,11 +314,11 @@ export class DoctorDashboardManager {
     const formulaHintEl = document.getElementById('stat-doc-earnings-formula-hint');
 
     if (earningsTotalEl) {
-      earningsTotalEl.textContent = `${totalMonthEarnings.toLocaleString('en-US')} ج.م`;
+      earningsTotalEl.textContent = formatCurrencyArabic(totalMonthEarnings);
     }
 
     if (monthTotalSessionsEl) {
-      monthTotalSessionsEl.innerHTML = `<i class="fa-solid fa-clipboard-check text-primary"></i> <span>إجمالي: <strong>${totalMonthSessions}</strong> جلسة منجزة هذا الشهر</span>`;
+      monthTotalSessionsEl.innerHTML = `<i class="fa-solid fa-clipboard-check text-primary"></i> <span>إجمالي: <strong>${toArabicDigits(totalMonthSessions)}</strong> جلسة منجزة هذا الشهر</span>`;
     }
 
     if (programsContainer) {
@@ -329,8 +329,8 @@ export class DoctorDashboardManager {
           <div class="doc-prog-chip chip-regular">
             <span class="doc-prog-icon"><i class="fa-solid fa-bone"></i></span>
             <span class="doc-prog-name">علاج طبيعي عام:</span>
-            <strong class="doc-prog-count">${monthRegularCount} جلسة</strong>
-            ${monthRegularDues > 0 ? `<span class="doc-prog-dues">(${monthRegularDues.toLocaleString('en-US')} ج.م)</span>` : ''}
+            <strong class="doc-prog-count">${toArabicDigits(monthRegularCount)} جلسة</strong>
+            ${monthRegularDues > 0 ? `<span class="doc-prog-dues">(${formatCurrencyArabic(monthRegularDues)})</span>` : ''}
           </div>
         `);
       }
@@ -340,8 +340,8 @@ export class DoctorDashboardManager {
           <div class="doc-prog-chip chip-scoliosis">
             <span class="doc-prog-icon"><i class="fa-solid fa-arrows-split-up-and-left"></i></span>
             <span class="doc-prog-name">Scoliosis:</span>
-            <strong class="doc-prog-count">${monthScoliosisCount} جلسة</strong>
-            ${monthScoliosisDues > 0 ? `<span class="doc-prog-dues">(${monthScoliosisDues.toLocaleString('en-US')} ج.م)</span>` : ''}
+            <strong class="doc-prog-count">${toArabicDigits(monthScoliosisCount)} جلسة</strong>
+            ${monthScoliosisDues > 0 ? `<span class="doc-prog-dues">(${formatCurrencyArabic(monthScoliosisDues)})</span>` : ''}
           </div>
         `);
       }
@@ -351,8 +351,8 @@ export class DoctorDashboardManager {
           <div class="doc-prog-chip chip-hemiplegia">
             <span class="doc-prog-icon"><i class="fa-solid fa-brain"></i></span>
             <span class="doc-prog-name">Hemiplegia:</span>
-            <strong class="doc-prog-count">${monthHemiplegiaCount} جلسة</strong>
-            ${monthHemiplegiaDues > 0 ? `<span class="doc-prog-dues">(${monthHemiplegiaDues.toLocaleString('en-US')} ج.م)</span>` : ''}
+            <strong class="doc-prog-count">${toArabicDigits(monthHemiplegiaCount)} جلسة</strong>
+            ${monthHemiplegiaDues > 0 ? `<span class="doc-prog-dues">(${formatCurrencyArabic(monthHemiplegiaDues)})</span>` : ''}
           </div>
         `);
       }
@@ -362,8 +362,8 @@ export class DoctorDashboardManager {
           <div class="doc-prog-chip chip-quadriplegia">
             <span class="doc-prog-icon"><i class="fa-solid fa-wheelchair"></i></span>
             <span class="doc-prog-name">Quadriplegia:</span>
-            <strong class="doc-prog-count">${monthQuadriplegiaCount} جلسة</strong>
-            ${monthQuadriplegiaDues > 0 ? `<span class="doc-prog-dues">(${monthQuadriplegiaDues.toLocaleString('en-US')} ج.م)</span>` : ''}
+            <strong class="doc-prog-count">${toArabicDigits(monthQuadriplegiaCount)} جلسة</strong>
+            ${monthQuadriplegiaDues > 0 ? `<span class="doc-prog-dues">(${formatCurrencyArabic(monthQuadriplegiaDues)})</span>` : ''}
           </div>
         `);
       }
@@ -373,8 +373,8 @@ export class DoctorDashboardManager {
           <div class="doc-prog-chip chip-other">
             <span class="doc-prog-icon"><i class="fa-solid fa-notes-medical"></i></span>
             <span class="doc-prog-name">برامج أخرى:</span>
-            <strong class="doc-prog-count">${monthOtherCount} جلسة</strong>
-            ${monthOtherDues > 0 ? `<span class="doc-prog-dues">(${monthOtherDues.toLocaleString('en-US')} ج.م)</span>` : ''}
+            <strong class="doc-prog-count">${toArabicDigits(monthOtherCount)} جلسة</strong>
+            ${monthOtherDues > 0 ? `<span class="doc-prog-dues">(${formatCurrencyArabic(monthOtherDues)})</span>` : ''}
           </div>
         `);
       }
@@ -392,10 +392,10 @@ export class DoctorDashboardManager {
 
     if (formulaHintEl) {
       const activeRates = [];
-      if (regRate > 0) activeRates.push(`عام: ${regRate} ج.م`);
-      if (scolRate > 0) activeRates.push(`Scoliosis: ${scolRate} ج.م`);
-      if (hemiRate > 0) activeRates.push(`Hemiplegia: ${hemiRate} ج.م`);
-      if (quadRate > 0) activeRates.push(`Quadriplegia: ${quadRate} ج.م`);
+      if (regRate > 0) activeRates.push(`عام: ${formatCurrencyArabic(regRate)}`);
+      if (scolRate > 0) activeRates.push(`Scoliosis: ${formatCurrencyArabic(scolRate)}`);
+      if (hemiRate > 0) activeRates.push(`Hemiplegia: ${formatCurrencyArabic(hemiRate)}`);
+      if (quadRate > 0) activeRates.push(`Quadriplegia: ${formatCurrencyArabic(quadRate)}`);
 
       if (activeRates.length > 0) {
         formulaHintEl.innerHTML = `<i class="fa-solid fa-tag text-primary"></i> تسعيرة الجلسات المعتمدة: ` + activeRates.join(' • ');
@@ -411,7 +411,7 @@ export class DoctorDashboardManager {
     if (hvBadge) {
       if (activeHomeVisits.length > 0) {
         hvBadge.style.display = 'inline-block';
-        hvBadge.textContent = activeHomeVisits.length;
+        hvBadge.textContent = toArabicDigits(activeHomeVisits.length);
       } else {
         hvBadge.style.display = 'none';
       }
@@ -473,7 +473,7 @@ export class DoctorDashboardManager {
           const sList = group.sessions.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
           const firstDate = sList[0]?.date || '-';
           const lastDate = sList[sList.length - 1]?.date || '-';
-          const dateRange = (firstDate === lastDate) ? firstDate : `من ${firstDate} إلى ${lastDate}`;
+          const dateRange = (firstDate === lastDate) ? toArabicDigits(firstDate) : `من ${toArabicDigits(firstDate)} إلى ${toArabicDigits(lastDate)}`;
           const isPre = sList.every((s) => Boolean(s.isPreSettled));
           const statusBadge = isPre
             ? '<span class="badge" style="background: rgba(100, 116, 139, 0.15); color: #475569; border: 1px solid #cbd5e1; font-weight: 800; font-size: 0.72rem; padding: 2px 7px;"><i class="fa-solid fa-box-archive"></i> مسواة مسبقاً</span>'
@@ -518,7 +518,7 @@ export class DoctorDashboardManager {
                 </div>
                 <div class="hsc-amount-box">
                   <span class="badge" style="background: rgba(2, 132, 199, 0.1); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.25); font-weight: 800; font-size: 0.82rem; padding: 4px 10px;">
-                    ${group.sessions.length} جلسات
+                    ${toArabicDigits(group.sessions.length)} جلسات
                   </span>
                 </div>
               </div>
@@ -576,7 +576,7 @@ export class DoctorDashboardManager {
       const uniquePatients = Array.from(patientMap.values()).sort((a, b) => (b.lastDate || '').localeCompare(a.lastDate || ''));
 
       const titleEl = document.getElementById('doc-table-title');
-      if (titleEl) titleEl.textContent = `سجل جميع مرضاك بالمركز (${uniquePatients.length} مريض)`;
+      if (titleEl) titleEl.textContent = `سجل جميع مرضاك بالمركز (${toArabicDigits(uniquePatients.length)} مريض)`;
 
       if (uniquePatients.length === 0) {
         const mobCont = document.getElementById('doctor-personal-mobile-cards');
@@ -633,7 +633,7 @@ export class DoctorDashboardManager {
                 </div>
                 <div class="hsc-amount-box">
                   <span class="badge" style="background: rgba(2, 132, 199, 0.1); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.25); font-weight: 800; font-size: 0.82rem; padding: 4px 10px;">
-                    ${p.sessionsCount} جلسات
+                    ${toArabicDigits(p.sessionsCount)} جلسات
                   </span>
                 </div>
               </div>
@@ -642,7 +642,7 @@ export class DoctorDashboardManager {
 
               <div class="hsc-bottom" style="display: flex; justify-content: space-between; align-items: center;">
                 <span class="hsc-time-tag" style="font-size: 0.78rem; color: var(--text-muted);">
-                  <i class="fa-regular fa-calendar-check"></i> أحدث جلسة: <bdi dir="ltr">${escapeHTML(p.lastDate || '-')}</bdi>
+                  <i class="fa-regular fa-calendar-check"></i> أحدث جلسة: <bdi dir="ltr">${escapeHTML(toArabicDigits(p.lastDate || '-'))}</bdi>
                 </span>
                 <button type="button" class="btn btn-outline btn-sm btn-icon-action" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" style="width: 32px; height: 32px; border-radius: 50%;" title="الشيت الطبي">
                   <i class="fa-solid fa-file-waveform text-primary"></i>
@@ -705,7 +705,7 @@ export class DoctorDashboardManager {
       const uniquePatients = Array.from(patientMap.values()).sort((a, b) => (b.lastDate || '').localeCompare(a.lastDate || ''));
 
       const titleEl = document.getElementById('doc-table-title');
-      if (titleEl) titleEl.textContent = `حالات هذا الشهر بالمركز (${uniquePatients.length} مريض)`;
+      if (titleEl) titleEl.textContent = `حالات هذا الشهر بالمركز (${toArabicDigits(uniquePatients.length)} مريض)`;
 
       if (uniquePatients.length === 0) {
         const mobCont = document.getElementById('doctor-personal-mobile-cards');
@@ -727,7 +727,7 @@ export class DoctorDashboardManager {
           const dateObj = new Date(d + 'T00:00:00');
           const dayName = !isNaN(dateObj) ? dateObj.toLocaleDateString('ar-EG', { weekday: 'short' }) : '';
           const cleanD = d.slice(5);
-          return `<span class="doc-date-chip" style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: 999px; font-size: 0.73rem; font-weight: 700; color: var(--text-main); margin: 1px;"><i class="fa-regular fa-calendar" style="font-size: 0.65rem; color: var(--primary);"></i> ${dayName} <bdi dir="ltr">${cleanD}</bdi></span>`;
+          return `<span class="doc-date-chip" style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: 999px; font-size: 0.73rem; font-weight: 700; color: var(--text-main); margin: 1px;"><i class="fa-regular fa-calendar" style="font-size: 0.65rem; color: var(--primary);"></i> ${dayName} <bdi dir="ltr">${toArabicDigits(cleanD)}</bdi></span>`;
         }).join(' ');
       };
 
@@ -773,7 +773,7 @@ export class DoctorDashboardManager {
 
           const isInsurance = p.payType === 'insurance' || p.contractType === 'direct' || p.contractType === 'indirect';
           const balanceBadge = isInsurance && p.sessionNumber && p.approvedSessions
-            ? `<span class="badge" style="background: rgba(16, 185, 129, 0.12); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.3); font-size: 0.72rem; font-weight: 800;"><i class="fa-solid fa-clipboard-check"></i> الجلسة ${p.sessionNumber} من ${p.approvedSessions}</span>`
+            ? `<span class="badge" style="background: rgba(16, 185, 129, 0.12); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.3); font-size: 0.72rem; font-weight: 800;"><i class="fa-solid fa-clipboard-check"></i> الجلسة ${toArabicDigits(p.sessionNumber)} من ${toArabicDigits(p.approvedSessions)}</span>`
             : '';
 
           return `
@@ -794,7 +794,7 @@ export class DoctorDashboardManager {
                 </div>
                 <div class="hsc-amount-box">
                   <span class="badge" style="background: rgba(2, 132, 199, 0.12); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.28); font-weight: 800; font-size: 0.82rem; padding: 4px 10px; border-radius: 999px;">
-                    <i class="fa-solid fa-calendar-check"></i> ${p.monthSessionsCount} جلسات
+                    <i class="fa-solid fa-calendar-check"></i> ${toArabicDigits(p.monthSessionsCount)} جلسات
                   </span>
                 </div>
               </div>
@@ -819,7 +819,7 @@ export class DoctorDashboardManager {
 
               <div class="hsc-bottom" style="display: flex; justify-content: space-between; align-items: center;">
                 <span class="hsc-time-tag" style="font-size: 0.78rem; color: var(--text-muted);">
-                  <i class="fa-regular fa-clock"></i> أحدث جلسة: <bdi dir="ltr">${escapeHTML(p.lastDate || '-')}</bdi>
+                  <i class="fa-regular fa-clock"></i> أحدث جلسة: <bdi dir="ltr">${escapeHTML(toArabicDigits(p.lastDate || '-'))}</bdi>
                 </span>
                 <button type="button" class="btn btn-outline btn-sm btn-icon-action" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" style="width: 32px; height: 32px; border-radius: 50%;" title="الشيت الطبي">
                   <i class="fa-solid fa-file-waveform text-primary"></i>
@@ -882,7 +882,7 @@ export class DoctorDashboardManager {
 
         const amountBadge = isExam
           ? `<span class="badge" style="background: rgba(245, 158, 11, 0.12); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.3); font-weight: 800; font-size: 0.82rem; padding: 4px 10px;"><i class="fa-solid fa-stethoscope"></i> كشف</span>`
-          : `<span class="badge" style="background: rgba(2, 132, 199, 0.1); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.25); font-weight: 800; font-size: 0.82rem; padding: 4px 10px;">${unitCount} ${unitWord}</span>`;
+          : `<span class="badge" style="background: rgba(2, 132, 199, 0.1); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.25); font-weight: 800; font-size: 0.82rem; padding: 4px 10px;">${toArabicDigits(unitCount)} ${unitWord}</span>`;
 
         return `
           <div class="hero-styled-card" style="padding: 12px 14px; margin-bottom: 10px; border-radius: 14px; border-right: 4px solid var(--primary);">
@@ -908,7 +908,7 @@ export class DoctorDashboardManager {
 
             <div class="hsc-bottom" style="display: flex; justify-content: space-between; align-items: center;">
               <span class="hsc-time-tag" style="font-size: 0.78rem; color: var(--text-muted);">
-                <i class="fa-regular fa-calendar-check"></i> <bdi dir="ltr">${escapeHTML(s.date || '-')}</bdi>${timeDisplay ? ` • ${escapeHTML(timeDisplay)}` : ''}
+                <i class="fa-regular fa-calendar-check"></i> <bdi dir="ltr">${escapeHTML(toArabicDigits(s.date || '-'))}</bdi>${timeDisplay ? ` • ${escapeHTML(toArabicDigits(timeDisplay))}` : ''}
               </span>
               <button type="button" class="btn btn-outline btn-sm btn-icon-action" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" style="width: 32px; height: 32px; border-radius: 50%;" title="الشيت الطبي">
                 <i class="fa-solid fa-file-waveform text-primary"></i>

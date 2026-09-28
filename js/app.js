@@ -67,7 +67,7 @@ if (typeof window !== 'undefined' && !window.__print_lock_installed) {
   };
 }
 
-import { escapeHTML, getLocalDateStr, triggerHaptic, formatDoctorName, toEnglishDigits } from './utils.js';
+import { escapeHTML, getLocalDateStr, triggerHaptic, formatDoctorName, toEnglishDigits, toArabicDigits } from './utils.js';
 import { ClaimsManager } from './claims.js';
 // ========================================================
 // ASCPT - Main Application Coordinator
@@ -143,12 +143,12 @@ class App {
 
     // 2. ضبط عرض التاريخ والترحيب الذكي الديناميكي
     const today = new Date();
-    const formattedDate = today.toLocaleDateString('ar-EG-u-nu-latn', {
+    const formattedDate = toArabicDigits(today.toLocaleDateString('ar-EG', {
       weekday: 'long',
       year: 'numeric',
       month: 'long',
       day: 'numeric'
-    });
+    }));
     const dateDisplay = document.getElementById('dashboard-date-display');
     if (dateDisplay) dateDisplay.textContent = formattedDate;
     const docDateDisplay = document.getElementById('doc-dashboard-date-display');
