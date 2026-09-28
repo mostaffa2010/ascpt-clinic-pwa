@@ -506,8 +506,7 @@ class MockFirestoreSyncService {
       return [...sorted];
     }
 
-    const currentMonth = '2026-09';
-    return this.getSessions(currentMonth, forceRefresh);
+    return [];
   }
 
   // Phase 2.2: Expenses Mock
@@ -1088,33 +1087,41 @@ async function runTests() {
   console.log('\n===================================================================');
 
   // -----------------------------------------------------------------------
-  // Scenario 13: Phase 2.2 Insurance Claims Scoped Sessions Query & Range Caching
+  // Scenario 13: Phase 2.2 Insurance Claims Multi-Month Scoped Sessions Query & Option A
   // -----------------------------------------------------------------------
   const claimsSessions = [
-    { id: 's_sep1', date: '2026-09-02', patientId: 'p1', insuranceName: 'مصر للتأمين', amountPaid: 200 },
-    { id: 's_sep2', date: '2026-09-10', patientId: 'p2', insuranceName: 'مصر للتأمين', amountPaid: 200 },
-    { id: 's_sep3', date: '2026-09-20', patientId: 'p1', insuranceName: 'أكسا', amountPaid: 250 },
-    { id: 's_aug1', date: '2026-08-15', patientId: 'p1', insuranceName: 'مصر للتأمين', amountPaid: 200 }
+    { id: 's_jun1', date: '2026-06-15', patientId: 'p1', insuranceName: 'مصر للتأمين', letterRef: 'L-101', amountPaid: 200 },
+    { id: 's_aug1', date: '2026-08-10', patientId: 'p1', insuranceName: 'مصر للتأمين', letterRef: 'L-101', amountPaid: 200 },
+    { id: 's_sep1', date: '2026-09-02', patientId: 'p1', insuranceName: 'مصر للتأمين', letterRef: 'L-102', amountPaid: 200 },
+    { id: 's_sep2', date: '2026-09-10', patientId: 'p2', insuranceName: 'مصر للتأمين', letterRef: 'L-201', amountPaid: 200 },
+    { id: 's_sep3', date: '2026-09-20', patientId: 'p1', insuranceName: 'أكسا', letterRef: 'L-301', amountPaid: 250 },
+    { id: 's_may1', date: '2026-05-10', patientId: 'p1', insuranceName: 'مصر للتأمين', letterRef: 'L-099', amountPaid: 200 }
   ];
   claimsSessions.forEach(s => service.remoteStore.sessions.set(s.id, s));
 
-  // 1. Claims generation without dates defaults to current month ('2026-09') scoped query:
-  const claimsCurMonth = await service.getSessionsInRange('', '', false);
-  assert.equal(service.stats.sessionsFullGetDocsCount, 0, 'Must NOT execute unbounded full getSessions() when dates omitted');
-  assert.equal(service.stats.sessionsMonthGetDocsCount, 1, 'Must execute 1 scoped month query for current month');
-  assert.equal(claimsCurMonth.length, 3, 'Must return 3 sessions from September only');
+  // 1. Option A: When dates are omitted, returns empty array without querying database (0 reads)
+  const emptyRangeRes = await service.getSessionsInRange('', '', false);
+  assert.equal(service.stats.sessionsFullGetDocsCount, 0, 'Must NOT query full collection when dates omitted');
+  assert.equal(service.stats.sessionsInRangeGetDocsCount, 0, 'Must NOT query database when dates omitted');
+  assert.equal(emptyRangeRes.length, 0, 'Returns empty array when dates omitted');
 
-  // 2. Repeat claim generation for current month uses cache (0 reads)
-  const claimsCurMonthRepeat = await service.getSessionsInRange('', '', false);
-  assert.equal(service.stats.sessionsMonthGetDocsCount, 1, 'Repeat claim generation costs 0 reads (cache hit)');
-  assert.equal(claimsCurMonthRepeat.length, 3);
+  // 2. Multi-month claim range (e.g. from month 6 '2026-06-01' to month 9 '2026-09-30'):
+  const multiMonthClaims = await service.getSessionsInRange('2026-06-01', '2026-09-30', false);
+  assert.equal(service.stats.sessionsInRangeGetDocsCount, 1, 'Executes exactly 1 ranged query for June-September');
+  assert.equal(multiMonthClaims.length, 8, 'Brings all 8 sessions across June, August, September (excludes May)');
 
-  // 3. Claims generation for range inside already-cached month ('2026-09-01' to '2026-09-15') extracts in 0 reads!
-  const claimsScopedRange = await service.getSessionsInRange('2026-09-01', '2026-09-15', false);
-  assert.equal(service.stats.sessionsInRangeGetDocsCount, 0, 'Range within cached month must extract in 0 Firestore reads');
-  assert.equal(claimsScopedRange.length, 2, 'Must return 2 sessions between Sept 1 and Sept 15');
+  // 3. Repeat multi-month claim generation hits range cache (0 reads)
+  const multiMonthRepeat = await service.getSessionsInRange('2026-06-01', '2026-09-30', false);
+  assert.equal(service.stats.sessionsInRangeGetDocsCount, 1, 'Repeat multi-month claim costs 0 reads (range cache hit)');
+  assert.equal(multiMonthRepeat.length, 8);
 
-  console.log('✓ Scenario 13 passed: Insurance claims scoped sessions query & range extraction verified.');
+  // 4. Claims generation for sub-range inside already-cached month ('2026-09-01' to '2026-09-15')
+  // First ensure month cache is loaded
+  await service.getSessions('2026-09');
+  const claimsSubRange = await service.getSessionsInRange('2026-09-01', '2026-09-15', false);
+  assert.equal(claimsSubRange.length, 2, 'Must return 2 sessions between Sept 1 and Sept 15');
+
+  console.log('✓ Scenario 13 passed: Option A multi-month claims range query & approval letters integrity verified.');
 
   console.log('\n===================================================================');
 

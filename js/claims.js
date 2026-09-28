@@ -390,11 +390,26 @@ export class ClaimsManager {
     const defaultEvalInput = document.getElementById('claim-default-eval-fee');
 
     this.currentCompany = compSelect?.value ? compSelect.value.trim() : (this.currentCompany || '');
-    this.startDate = startInput?.value ? startInput.value.trim() : '';
-    this.endDate = endInput?.value ? endInput.value.trim() : '';
+    this.startDate = startInput?.value ? toEnglishDigits(startInput.value.trim()) : '';
+    this.endDate = endInput?.value ? toEnglishDigits(endInput.value.trim()) : '';
 
     if (!this.currentCompany) {
       await this.app.showAlert('يرجى اختيار شركة التأمين أولاً من القائمة.', 'بيانات ناقصة', 'warning');
+      return;
+    }
+
+    // Option A: If dates are not specified, guide user to pick the period in claim settings
+    if (!this.startDate && !this.endDate) {
+      this.toggleClaimSettings(true);
+      const tbody = document.getElementById('claim-patients-tbody');
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="9" class="claim-empty-state-cell" style="padding: 32px 16px; text-align: center; color: var(--text-muted);"><i class="fa-solid fa-calendar-range" style="font-size: 2rem; margin-bottom: 12px; display: block; color: var(--color-primary);"></i><strong>يرجى تحديد فترة المطالبة (من تاريخ / إلى تاريخ) من إعدادات المطالبة أعلاه</strong><br><span style="font-size: 0.88rem; opacity: 0.85;">ثم الضغط على «استخراج المرضى» لجلب الجلسات والجوابات للفترة المختارة بدقة.</span></td></tr>`;
+      }
+      this.claimPatientsData = [];
+      this.recalcGrandTotals();
+      if (this.app?.showToast) {
+        this.app.showToast('يرجى تحديد فترة المطالبة من إعدادات المطالبة أولاً', 'info');
+      }
       return;
     }
 
@@ -403,15 +418,8 @@ export class ClaimsManager {
 
     const allPatients = await db.getPatients();
 
-    // Targeted / Scoped Session Fetching (Phase 2.2 Firestore Read Budget):
-    // If dates are specified, query within range; if empty, default to current month scoped query to prevent unbounded reads!
-    let allSessions = [];
-    if (this.startDate || this.endDate) {
-      allSessions = await db.getSessionsInRange(this.startDate, this.endDate, false);
-    } else {
-      const currentMonth = new Date().toISOString().slice(0, 7);
-      allSessions = await db.getSessions(currentMonth, false);
-    }
+    // Targeted / Scoped Session Fetching strictly bounded by user-chosen dates (Option A)
+    const allSessions = await db.getSessionsInRange(this.startDate, this.endDate, false);
 
     // Match patients belonging to selected company (flexible matching with Arabic normalization)
     const normSelectedComp = normalizeArabic(this.currentCompany);

@@ -942,6 +942,10 @@ class FirestoreDatabaseService {
     const now = Date.now();
     const sTrim = (startDate || '').trim();
     const eTrim = (endDate || '').trim();
+    if (!sTrim && !eTrim) {
+      return [];
+    }
+
     const cacheKey = `range_${sTrim}_${eTrim}`;
     const cached = this._sessionsByDateCache.get(cacheKey);
     if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
@@ -978,9 +982,6 @@ class FirestoreDatabaseService {
           collection(firestoreDb, 'sessions'),
           where('date', '<=', eTrim)
         );
-      } else {
-        const currentMonth = new Date().toISOString().slice(0, 7);
-        return this.getSessions(currentMonth, forceRefresh);
       }
       const snap = await getDocs(q);
       const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
