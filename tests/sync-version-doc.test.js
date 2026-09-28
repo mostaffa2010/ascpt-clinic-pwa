@@ -29,13 +29,19 @@ class MockFirestoreSyncService {
       appointmentsSingleGetDocCount: 0,
       patientsCallbackCount: 0,
       appointmentsCallbackCount: 0,
-      setDocVersionDocCount: 0
+      setDocVersionDocCount: 0,
+      homeVisitsScopedGetDocsCount: 0,
+      homeVisitsFullGetDocsCount: 0,
+      shiftOverridesTargetedGetDocsCount: 0,
+      shiftOverridesFullGetDocsCount: 0
     };
 
     // Simulated remote Firestore collections
     this.remoteStore = {
       patients: new Map(initialPatients.map(p => [p.id, { ...p }])),
       appointments: new Map(initialAppointments.map(a => [a.id, { ...a }])),
+      homeVisits: new Map(),
+      shiftOverrides: new Map(),
       metaSyncVersion: {
         patientsVersion: 1,
         appointmentsVersion: 1,
@@ -513,6 +519,66 @@ class MockFirestoreSyncService {
     return [...all];
   }
 
+  // Phase 2.1: Scoped Home Visits Query & Month Caching Mock
+  async getHomeVisits(monthStr = null, forceRefresh = false) {
+    if (typeof monthStr === 'boolean') {
+      forceRefresh = monthStr;
+      monthStr = null;
+    }
+    const now = Date.now();
+    const targetMonth = monthStr || '2026-09';
+
+    if (targetMonth !== 'all') {
+      if (!this._homeVisitsByMonthCache) this._homeVisitsByMonthCache = new Map();
+      const cached = this._homeVisitsByMonthCache.get(targetMonth);
+      if (!forceRefresh && cached && (now - cached.time < 300000)) {
+        return [...cached.data];
+      }
+      this.stats.homeVisitsScopedGetDocsCount++;
+      const all = Array.from(this.remoteStore.homeVisits.values());
+      const list = all.filter(s => (s.isHomeVisit || s.visitType === 'home') && s.date && s.date.startsWith(targetMonth));
+      list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      this._homeVisitsByMonthCache.set(targetMonth, { data: list, time: now });
+      return [...list];
+    }
+
+    if (!forceRefresh && this._homeVisitsCache && (now - this._homeVisitsLastFetch < 300000)) {
+      return [...this._homeVisitsCache];
+    }
+    this.stats.homeVisitsFullGetDocsCount++;
+    const all = Array.from(this.remoteStore.homeVisits.values()).filter(s => s.isHomeVisit || s.visitType === 'home');
+    all.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    this._homeVisitsCache = all;
+    this._homeVisitsLastFetch = now;
+    return [...all];
+  }
+
+  // Phase 2.1: Scoped Shift Overrides Targeted Query Mock
+  async getShiftOverrides(dateStr = null, forceRefresh = false) {
+    const now = Date.now();
+    if (dateStr) {
+      if (!this._shiftOverridesByDateCache) this._shiftOverridesByDateCache = new Map();
+      const cached = this._shiftOverridesByDateCache.get(dateStr);
+      if (!forceRefresh && cached && (now - cached.time < 300000)) {
+        return [...cached.data];
+      }
+      this.stats.shiftOverridesTargetedGetDocsCount++;
+      const all = Array.from(this.remoteStore.shiftOverrides.values());
+      const list = all.filter(o => o.date === dateStr);
+      this._shiftOverridesByDateCache.set(dateStr, { data: list, time: now });
+      return [...list];
+    }
+
+    if (!forceRefresh && this._shiftOverridesCache && (now - this._shiftOverridesLastFetch < 300000)) {
+      return [...this._shiftOverridesCache];
+    }
+    this.stats.shiftOverridesFullGetDocsCount++;
+    const all = Array.from(this.remoteStore.shiftOverrides.values());
+    this._shiftOverridesCache = all;
+    this._shiftOverridesLastFetch = now;
+    return [...all];
+  }
+
 }
 
 // =========================================================================
@@ -813,7 +879,71 @@ async function runTests() {
 
   console.log('✓ Scenario 10 passed: Appointments 30-minute cache TTL prevents redundant collection reads.');
 
-  console.log('✓ All 10 Sync Engine Regression Test Scenarios Passed Successfully!');
+  console.log('\n===================================================================');
+
+  // -----------------------------------------------------------------------
+  // Scenario 11: Phase 2.1 Home Visits Scoped Query & Month Caching
+  // -----------------------------------------------------------------------
+  const initialHV = [
+    { id: 'hv1', date: '2026-09-02', isHomeVisit: true, patientName: 'أحمد' },
+    { id: 'hv2', date: '2026-09-15', isHomeVisit: true, patientName: 'سارة' },
+    { id: 'hv3', date: '2026-09-20', isHomeVisit: true, patientName: 'محمد' },
+    { id: 'hv4', date: '2026-08-10', isHomeVisit: true, patientName: 'خالد' },
+    { id: 'hv5', date: '2026-08-25', isHomeVisit: true, patientName: 'منى' }
+  ];
+  initialHV.forEach(h => service.remoteStore.homeVisits.set(h.id, h));
+
+  // 1. Fetch home visits for 2026-09
+  const sepVisits = await service.getHomeVisits('2026-09');
+  assert.equal(service.stats.homeVisitsScopedGetDocsCount, 1, 'First fetch for month must execute 1 scoped query');
+  assert.equal(service.stats.homeVisitsFullGetDocsCount, 0, 'Must NOT query full collection for month view');
+  assert.equal(sepVisits.length, 3, 'Must return exactly 3 home visits for September');
+
+  // 2. Repeat fetch for 2026-09 (Cache hit)
+  const sepVisitsRepeat = await service.getHomeVisits('2026-09');
+  assert.equal(service.stats.homeVisitsScopedGetDocsCount, 1, 'Repeat fetch for month must cost 0 reads (cache hit)');
+  assert.equal(sepVisitsRepeat.length, 3);
+
+  // 3. Fetch home visits for 2026-08
+  const augVisits = await service.getHomeVisits('2026-08');
+  assert.equal(service.stats.homeVisitsScopedGetDocsCount, 2, 'August fetch executes 1 scoped query for August');
+  assert.equal(augVisits.length, 2, 'Must return exactly 2 home visits for August');
+
+  console.log('✓ Scenario 11 passed: Home visits month-scoped queries and per-month caching verified.');
+
+  console.log('\n===================================================================');
+
+  // -----------------------------------------------------------------------
+  // Scenario 12: Phase 2.1 Doctor Shift Overrides Targeted Query
+  // -----------------------------------------------------------------------
+  const initialOverrides = [
+    { id: 'o1', doctorUid: 'doc1', date: '2026-09-28', shift: 'morning' },
+    { id: 'o2', doctorUid: 'doc2', date: '2026-09-28', shift: 'evening' },
+    { id: 'o3', doctorUid: 'doc1', date: '2026-09-29', shift: 'evening' },
+    { id: 'o4', doctorUid: 'doc3', date: '2026-10-01', shift: 'morning' }
+  ];
+  initialOverrides.forEach(o => service.remoteStore.shiftOverrides.set(o.id, o));
+
+  // 1. Fetch targeted overrides for today '2026-09-28'
+  const todayOverrides = await service.getShiftOverrides('2026-09-28');
+  assert.equal(service.stats.shiftOverridesTargetedGetDocsCount, 1, 'Targeted date query must execute 1 scoped query');
+  assert.equal(service.stats.shiftOverridesFullGetDocsCount, 0, 'Must NOT scan entire collection for single date');
+  assert.equal(todayOverrides.length, 2, 'Must return 2 overrides for today');
+
+  // 2. Repeat fetch for '2026-09-28' (Cache hit)
+  const todayOverridesRepeat = await service.getShiftOverrides('2026-09-28');
+  assert.equal(service.stats.shiftOverridesTargetedGetDocsCount, 1, 'Repeat date query must cost 0 reads (cache hit)');
+  assert.equal(todayOverridesRepeat.length, 2);
+
+  // 3. Unbounded fetch for full archive
+  const allOverrides = await service.getShiftOverrides(null);
+  assert.equal(service.stats.shiftOverridesFullGetDocsCount, 1, 'Full overrides scan executes only when dateStr is null');
+  assert.equal(allOverrides.length, 4, 'Must return all 4 overrides');
+
+  console.log('✓ Scenario 12 passed: Doctor shift overrides targeted date queries and in-memory cache verified.');
+
+  console.log('\n===================================================================');
+  console.log('✓ All 12 Sync Engine & Phase 2.1 Regression Test Scenarios Passed Successfully!');
   console.log('===================================================================');
 }
 

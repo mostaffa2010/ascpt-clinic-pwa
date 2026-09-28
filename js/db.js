@@ -232,6 +232,8 @@ class FirestoreDatabaseService {
     this._sessionsByPatientCache = new Map();
     this._expensesByDateCache = new Map();
     this._sessionDocCache = new Map();
+    this._homeVisitsByMonthCache = new Map();
+    this._shiftOverridesByDateCache = new Map();
 
     // Cache TTL in ms
     this.CACHE_TTL = 300000; // 5 minutes operational cache
@@ -272,6 +274,8 @@ class FirestoreDatabaseService {
     this._sessionsByPatientCache.clear();
     this._expensesByDateCache.clear();
     this._sessionDocCache.clear();
+    if (this._homeVisitsByMonthCache) this._homeVisitsByMonthCache.clear();
+    if (this._shiftOverridesByDateCache) this._shiftOverridesByDateCache.clear();
     try {
       idbCache.remove('ascpt_cached_users');
       idbCache.remove('ascpt_cached_patients');
@@ -960,10 +964,67 @@ class FirestoreDatabaseService {
     }
   }
 
-  // Dedicated Scoped Query for Home Visits (Zero-Cost Scoped & Cached)
-  async getHomeVisits(forceRefresh = false) {
+  // Dedicated Scoped Query for Home Visits (Zero-Cost Scoped & Cached per Month)
+  async getHomeVisits(monthStr = null, forceRefresh = false) {
+    if (typeof monthStr === 'boolean') {
+      forceRefresh = monthStr;
+      monthStr = null;
+    }
     this.ensureConnected();
     const now = Date.now();
+
+    // Default to current calendar month if null, unless 'all' is explicitly requested
+    const targetMonth = monthStr || new Date().toISOString().slice(0, 7);
+
+    // 1. Scoped Month Query & Cache
+    if (targetMonth !== 'all') {
+      if (!this._homeVisitsByMonthCache) this._homeVisitsByMonthCache = new Map();
+      const cached = this._homeVisitsByMonthCache.get(targetMonth);
+      if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
+        return [...cached.data];
+      }
+
+      // If month sessions are already cached, extract home visits with 0 additional reads!
+      if (!forceRefresh && this._sessionsByDateCache && this._sessionsByDateCache.has(targetMonth)) {
+        const monthCached = this._sessionsByDateCache.get(targetMonth);
+        if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
+          const list = (monthCached.data || []).filter(s => s.isHomeVisit || s.visitType === 'home');
+          const sorted = this._filterAndSortSessions(list, null);
+          this._homeVisitsByMonthCache.set(targetMonth, { data: sorted, time: now });
+          return [...sorted];
+        }
+      }
+
+      try {
+        const q = query(
+          collection(firestoreDb, 'sessions'),
+          where('isHomeVisit', '==', true),
+          where('date', '>=', targetMonth + '-01'),
+          where('date', '<=', targetMonth + '-31')
+        );
+        const snap = await getDocs(q);
+        const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        const sorted = this._filterAndSortSessions(list, null);
+        this._homeVisitsByMonthCache.set(targetMonth, { data: sorted, time: now });
+        list.forEach(s => this._sessionDocCache.set(s.id, s));
+        return [...sorted];
+      } catch (err) {
+        // Fallback: If composite index is missing or query fails, scope via getSessions(targetMonth)
+        try {
+          const monthSessions = await this.getSessions(targetMonth, forceRefresh);
+          const list = (monthSessions || []).filter(s => s.isHomeVisit || s.visitType === 'home');
+          const sorted = this._filterAndSortSessions(list, null);
+          this._homeVisitsByMonthCache.set(targetMonth, { data: sorted, time: now });
+          return [...sorted];
+        } catch (fbErr) {
+          if (cached) return [...cached.data];
+          console.error('Firestore getHomeVisits error:', fbErr);
+          return [];
+        }
+      }
+    }
+
+    // 2. Unbounded All-Time Query (Explicit 'all' request for archive/backup)
     if (!forceRefresh && this._homeVisitsCache && (now - this._homeVisitsLastFetch < this.CACHE_TTL)) {
       return [...this._homeVisitsCache];
     }
@@ -981,7 +1042,7 @@ class FirestoreDatabaseService {
       return [...sorted];
     } catch (err) {
       if (this._homeVisitsCache) return [...this._homeVisitsCache];
-      console.error('Firestore getHomeVisits error:', err);
+      console.error('Firestore getHomeVisits all error:', err);
       return [];
     }
   }
@@ -2977,8 +3038,41 @@ class FirestoreDatabaseService {
   async getShiftOverrides(dateStr = null, forceRefresh = false) {
     this.ensureConnected();
     const now = Date.now();
+
+    // 1. Scoped single-date query with targeted in-memory cache
+    if (dateStr) {
+      if (!this._shiftOverridesByDateCache) this._shiftOverridesByDateCache = new Map();
+      const cached = this._shiftOverridesByDateCache.get(dateStr);
+      if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
+        return [...cached.data];
+      }
+      if (!forceRefresh && this._shiftOverridesCache && (now - this._shiftOverridesLastFetch < this.CACHE_TTL)) {
+        const filtered = this._shiftOverridesCache.filter((o) => o.date === dateStr);
+        this._shiftOverridesByDateCache.set(dateStr, { data: filtered, time: now });
+        return [...filtered];
+      }
+      try {
+        const q = query(
+          collection(firestoreDb, 'shift_overrides'),
+          where('date', '==', dateStr)
+        );
+        const snap = await getDocs(q);
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        this._shiftOverridesByDateCache.set(dateStr, { data: list, time: now });
+        if (this._shiftOverridesCache) {
+          const others = this._shiftOverridesCache.filter((o) => o.date !== dateStr);
+          this._shiftOverridesCache = [...others, ...list];
+        }
+        return [...list];
+      } catch (err) {
+        if (cached) return [...cached.data];
+        console.warn('getShiftOverrides targeted query notice:', err.message);
+        return [];
+      }
+    }
+
+    // 2. Unbounded all-overrides query (when dateStr is null)
     if (!forceRefresh && this._shiftOverridesCache && (now - this._shiftOverridesLastFetch < this.CACHE_TTL)) {
-      if (dateStr) return this._shiftOverridesCache.filter((o) => o.date === dateStr);
       return [...this._shiftOverridesCache];
     }
     try {
@@ -2986,13 +3080,9 @@ class FirestoreDatabaseService {
       const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       this._shiftOverridesCache = all;
       this._shiftOverridesLastFetch = now;
-      if (dateStr) {
-        return all.filter((o) => o.date === dateStr);
-      }
       return all;
     } catch (err) {
       if (this._shiftOverridesCache) {
-        if (dateStr) return this._shiftOverridesCache.filter((o) => o.date === dateStr);
         return [...this._shiftOverridesCache];
       }
       console.warn('getShiftOverrides notice:', err.message);

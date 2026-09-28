@@ -113,7 +113,7 @@ export class DoctorDashboardManager {
     const docList = await db.getDoctorsList();
     const allSessions = await db.getSessions(currentMonth);
     const allHomeVisits = (typeof db.getHomeVisits === 'function')
-      ? await db.getHomeVisits()
+      ? await db.getHomeVisits(currentMonth)
       : [];
     const allPatients = await db.getPatients();
 

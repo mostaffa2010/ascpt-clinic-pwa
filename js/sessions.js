@@ -833,10 +833,8 @@ export class SessionsManager {
     this.setSessionProgramType(pProgType);
 
     if (this.entryMode === 'examination') {
-      const docSelect = document.getElementById('session-doctor-select');
-      if (docSelect && !this.editingSessionId && patient.doctor) {
-        docSelect.value = patient.doctor;
-        this.app.updateCustomSelectDisplay('session-doctor-select');
+      if (!this.editingSessionId && patient.doctor) {
+        this.setDoctorSelectValue(patient.doctor, patient.doctorUid || '');
       }
       const isIns = Boolean(patient.billing === 'insurance' || (patient.insuranceCompany && String(patient.insuranceCompany).trim().length > 0));
       this.setExamType(isIns ? 'contract' : 'cash');
@@ -866,6 +864,58 @@ export class SessionsManager {
     this.app.closeModal('modal-patient-picker');
   }
 
+  setDoctorSelectValue(docIdentifier, docUid = '') {
+    const docSelect = document.getElementById('session-doctor-select');
+    if (!docSelect) return;
+
+    if (!docIdentifier && !docUid) {
+      docSelect.value = '';
+      this.app?.updateCustomSelectDisplay('session-doctor-select');
+      return;
+    }
+
+    const targetUid = String(docUid || '').trim();
+    const targetName = String(docIdentifier || '').trim();
+    const cleanTarget = cleanDoctorName(targetName).toLowerCase();
+
+    const options = Array.from(docSelect.options);
+
+    // 1. Try UID match if UID provided
+    let match = targetUid ? options.find(o => o.getAttribute('data-uid') === targetUid || (o.value && o.value === targetUid)) : null;
+
+    // 2. Try exact value match
+    if (!match && targetName) {
+      match = options.find(o => o.value && o.value.trim() === targetName);
+    }
+
+    // 3. Try clean name match against option value
+    if (!match && cleanTarget) {
+      match = options.find(o => o.value && cleanDoctorName(o.value).toLowerCase() === cleanTarget);
+    }
+
+    // 4. Try clean name match against option text
+    if (!match && cleanTarget) {
+      match = options.find(o => o.textContent && cleanDoctorName(o.textContent).toLowerCase() === cleanTarget);
+    }
+
+    // 5. Try substring containment
+    if (!match && cleanTarget.length >= 3) {
+      match = options.find(o => {
+        const optVal = cleanDoctorName(o.value).toLowerCase();
+        const optTxt = cleanDoctorName(o.textContent).toLowerCase();
+        return (optVal && (optVal.includes(cleanTarget) || cleanTarget.includes(optVal))) ||
+               (optTxt && (optTxt.includes(cleanTarget) || cleanTarget.includes(optTxt)));
+      });
+    }
+
+    if (match) {
+      docSelect.value = match.value;
+    } else if (targetName) {
+      docSelect.value = targetName;
+    }
+    this.app?.updateCustomSelectDisplay('session-doctor-select');
+  }
+
   setSessionProgramType(prog = 'regular') {
     let p = prog;
     if (p === 'pediatric') p = 'quadriplegia';
@@ -890,12 +940,9 @@ export class SessionsManager {
 
       if (lastSession) {
         // 1. Doctor: restore doctor from last session if available, fallback to patient.doctor
-        const docToSelect = lastSession.doctor || patient.doctor;
-        const docSelect = document.getElementById('session-doctor-select');
-        if (docSelect && docToSelect) {
-          docSelect.value = docToSelect;
-          this.app.updateCustomSelectDisplay('session-doctor-select');
-        }
+        const docToSelect = (lastSession.doctor && lastSession.doctor !== 'طبيب المركز') ? lastSession.doctor : (patient.doctor || lastSession.doctor);
+        const docUidToSelect = lastSession.doctorUid || patient.doctorUid || '';
+        this.setDoctorSelectValue(docToSelect, docUidToSelect);
 
         // 2. Body Parts: restore from patient.bodyParts first (if edited on card), fallback to lastSession
         let savedParts = [];
@@ -935,11 +982,7 @@ export class SessionsManager {
         }
       } else {
         // Patient has no previous physical therapy sessions -> Default clean state
-        const docSelect = document.getElementById('session-doctor-select');
-        if (docSelect && patient.doctor) {
-          docSelect.value = patient.doctor;
-          this.app.updateCustomSelectDisplay('session-doctor-select');
-        }
+        this.setDoctorSelectValue(patient.doctor, patient.doctorUid || '');
         let savedParts = [];
         if (Array.isArray(patient.bodyParts) && patient.bodyParts.length > 0) {
           savedParts = [...patient.bodyParts];
@@ -963,10 +1006,8 @@ export class SessionsManager {
       }
     } catch (err) {
       console.warn('Error in autoRestoreLastSessionSettings:', err);
-      const docSelect = document.getElementById('session-doctor-select');
-      if (docSelect && patient?.doctor) {
-        docSelect.value = patient.doctor;
-        this.app.updateCustomSelectDisplay('session-doctor-select');
+      if (patient?.doctor) {
+        this.setDoctorSelectValue(patient.doctor, patient.doctorUid || '');
       }
     }
   }
@@ -1646,11 +1687,7 @@ export class SessionsManager {
     await this.selectPatient(s.patientId);
 
     // 4. Select doctor
-    const docSelect = document.getElementById('session-doctor-select');
-    if (docSelect) {
-      docSelect.value = s.doctor;
-      this.app.updateCustomSelectDisplay('session-doctor-select');
-    }
+    this.setDoctorSelectValue(s.doctor, s.doctorUid || '');
 
     // 5. Select body parts & special case
     const savedParts = s.bodyParts || [];
@@ -2147,7 +2184,10 @@ export class SessionsManager {
 
   async updateHomeVisitsBadge() {
     try {
-      const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits() : [];
+      const activeMonth = (this.currentSessionDate && this.currentSessionDate.length >= 7)
+        ? this.currentSessionDate.slice(0, 7)
+        : new Date().toISOString().slice(0, 7);
+      const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits(activeMonth) : [];
       this.allHomeVisits = allHV;
       const hvBadge = document.getElementById('sessions-home-visits-count-badge');
       if (hvBadge) hvBadge.textContent = toArabicDigits(allHV.length);
@@ -2164,7 +2204,10 @@ export class SessionsManager {
     const canDelete = RolesManager.canDelete(currentUser);
 
     try {
-      const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits() : [];
+      const activeMonth = (this.currentSessionDate && this.currentSessionDate.length >= 7)
+        ? this.currentSessionDate.slice(0, 7)
+        : new Date().toISOString().slice(0, 7);
+      const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits(activeMonth) : [];
       this.allHomeVisits = allHV;
 
       if (countBadge) {
