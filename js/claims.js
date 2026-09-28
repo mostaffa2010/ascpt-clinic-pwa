@@ -1,5 +1,5 @@
 import { CLINIC_CONFIG } from './clinic-config.js';
-import { escapeHTML, getLocalDateStr, normalizeArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, normalizeArabic, toArabicDigits, formatArabicNumber, formatCurrencyArabic } from './utils.js';
 // ========================================================
 // ASCPT - Insurance Claims & Attendance Cards Module
 // نظام مطالبات شركات التأمين وبطاقات التردد
@@ -960,9 +960,9 @@ export class ClaimsManager {
     const claimDate = document.getElementById('claim-doc-date')?.value || getLocalDateStr();
 
     document.getElementById('claim-print-company-name').textContent = companyName;
-    document.getElementById('claim-print-tax-no').textContent = taxNumber ? `رقم البطاقة الضريبية: ${taxNumber}` : '';
-    document.getElementById('claim-print-date').textContent = claimDate ? `تحريراً في: ${claimDate}` : '';
-    document.getElementById('claim-print-period-text').textContent = (this.startDate || this.endDate) ? `عن الفترة من ${this.startDate || '-'} إلى ${this.endDate || '-'}` : '';
+    document.getElementById('claim-print-tax-no').textContent = taxNumber ? `رقم البطاقة الضريبية: ${toArabicDigits(taxNumber)}` : '';
+    document.getElementById('claim-print-date').textContent = claimDate ? `تحريراً في: ${toArabicDigits(claimDate)}` : '';
+    document.getElementById('claim-print-period-text').textContent = (this.startDate || this.endDate) ? `عن الفترة من ${toArabicDigits(this.startDate || '-')} إلى ${toArabicDigits(this.endDate || '-')}` : '';
 
     let grandTotal = 0;
     const tbody = document.getElementById('claim-print-tbody');
@@ -970,17 +970,17 @@ export class ClaimsManager {
       grandTotal += item.total;
       return `
         <tr>
-          <td style="text-align: center; font-weight: 800;">${idx + 1}</td>
+          <td style="text-align: center; font-weight: 800;">${toArabicDigits(idx + 1)}</td>
           <td style="font-weight: 800; padding-right: 8px; text-align: right;">${escapeHTML(item.patient.name)}</td>
-          <td style="text-align: center; font-weight: 800;">${(parseFloat(item.evalFee) || 0).toLocaleString('en-US')}</td>
-          <td style="text-align: center; font-weight: 800;">${item.sessionCount || 0}</td>
-          <td style="text-align: center; font-weight: 800;">${(parseFloat(item.sessionRate) || 0).toLocaleString('en-US')}</td>
-          <td style="text-align: center; font-weight: 900;">${(parseFloat(item.total) || 0).toLocaleString('en-US')}</td>
+          <td style="text-align: center; font-weight: 800;">${formatArabicNumber(parseFloat(item.evalFee) || 0)}</td>
+          <td style="text-align: center; font-weight: 800;">${toArabicDigits(item.sessionCount || 0)}</td>
+          <td style="text-align: center; font-weight: 800;">${formatArabicNumber(parseFloat(item.sessionRate) || 0)}</td>
+          <td style="text-align: center; font-weight: 900;">${formatArabicNumber(parseFloat(item.total) || 0)}</td>
         </tr>
       `;
     }).join('');
 
-    document.getElementById('claim-print-grand-total').textContent = `${grandTotal.toLocaleString('en-US')} ج.م`;
+    document.getElementById('claim-print-grand-total').textContent = formatCurrencyArabic(grandTotal);
 
     const printDoc = document.getElementById('printable-insurance-claim');
     if (printDoc) printDoc.style.display = 'block';
@@ -1080,7 +1080,7 @@ export class ClaimsManager {
 
             <div style="border-top: 1px solid #333333; padding-top: 6px; text-align: center; font-size: 8pt; color: #333333; font-weight: 700; line-height: 1.4;">
               <div style="font-weight: 800; color: #000000;">${CLINIC_CONFIG.brandName} (${CLINIC_CONFIG.abbreviation})</div>
-              <div>${CLINIC_CONFIG.contact?.address} | تليفون: ${CLINIC_CONFIG.contact?.phone} | البريد: ${CLINIC_CONFIG.contact?.email}</div>
+              <div>${CLINIC_CONFIG.contact?.address} | تليفون: ${toArabicDigits(CLINIC_CONFIG.contact?.phone)} | البريد: ${CLINIC_CONFIG.contact?.email}</div>
             </div>
           </div>
         </div>

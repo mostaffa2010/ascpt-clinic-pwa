@@ -1,5 +1,5 @@
 import { CLINIC_CONFIG } from './clinic-config.js';
-import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, toEnglishDigits } from './utils.js';
+import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, toEnglishDigits, toArabicDigits, formatCurrencyArabic } from './utils.js';
 // ========================================================
 // ASCPT - Patients Management Module
 // ========================================================
@@ -3112,12 +3112,12 @@ export class PatientsManager {
     // 1. Fill Printable Template
     const now = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
     const today = new Date().toLocaleDateString('ar-EG-u-nu-latn');
-    document.getElementById('print-sheet-meta').textContent = `تاريخ ووقت الطباعة: ${today} ${now}`;
+    document.getElementById('print-sheet-meta').textContent = `تاريخ ووقت الطباعة: ${toArabicDigits(today)} ${toArabicDigits(now)}`;
 
     document.getElementById('p-print-name').textContent = p.name || '';
-    document.getElementById('p-print-age').textContent = p.age ? `${p.age} سنة` : '-';
-    document.getElementById('p-print-phone').textContent = p.phone || '-';
-    document.getElementById('p-print-address').textContent = p.address || '-';
+    document.getElementById('p-print-age').textContent = p.age ? `${toArabicDigits(p.age)} سنة` : '-';
+    document.getElementById('p-print-phone').textContent = p.phone ? toArabicDigits(p.phone) : '-';
+    document.getElementById('p-print-address').textContent = p.address ? toArabicDigits(p.address) : '-';
     document.getElementById('p-print-doctor').textContent = p.doctor || p.doctorName || '-';
     document.getElementById('p-print-billing').textContent = (p.billing === 'cash' || p.payType === 'cash')
       ? 'سداد نقدي' 
@@ -3130,21 +3130,21 @@ export class PatientsManager {
     // 3. Modalities
     const mods = [...(sheet.modalities || [])];
     if (sheet.customModalities) mods.push(sheet.customModalities);
-    document.getElementById('p-print-modalities').textContent = mods.length > 0 ? mods.join(' • ') : 'لا توجد أجهزة مقررة';
+    document.getElementById('p-print-modalities').textContent = mods.length > 0 ? toArabicDigits(mods.join(' • ')) : 'لا توجد أجهزة مقررة';
 
     // 4. Procedures
     const procs = [...(sheet.procedures || [])];
     if (sheet.customProcedures) procs.push(sheet.customProcedures);
-    document.getElementById('p-print-procedures').textContent = procs.length > 0 ? procs.join(' • ') : 'لا توجد إجراءات يدوية مقررة';
+    document.getElementById('p-print-procedures').textContent = procs.length > 0 ? toArabicDigits(procs.join(' • ')) : 'لا توجد إجراءات يدوية مقررة';
 
     // 5. Exercises
     const exList = [...(sheet.exercises || [])];
-    document.getElementById('p-print-exercises').textContent = exList.length > 0 ? exList.join(' • ') : 'لا توجد تمارين محددة';
-    document.getElementById('p-print-exercise-details').textContent = sheet.exerciseDetails ? `التفاصيل: ${sheet.exerciseDetails}` : '';
+    document.getElementById('p-print-exercises').textContent = exList.length > 0 ? toArabicDigits(exList.join(' • ')) : 'لا توجد تمارين محددة';
+    document.getElementById('p-print-exercise-details').textContent = sheet.exerciseDetails ? `التفاصيل: ${toArabicDigits(sheet.exerciseDetails)}` : '';
 
     // 6. Plan & Notes
-    const planText = sheet.plannedSessions ? `الخطة: ${sheet.plannedSessions} | ` : '';
-    document.getElementById('p-print-notes').textContent = `${planText}${sheet.doctorNotes || 'لا توجد ملاحظات إضافية'}`;
+    const planText = sheet.plannedSessions ? `الخطة: ${toArabicDigits(sheet.plannedSessions)} | ` : '';
+    document.getElementById('p-print-notes').textContent = `${planText}${toArabicDigits(sheet.doctorNotes || 'لا توجد ملاحظات إضافية')}`;
 
     // 3. Activate print class and trigger print with layout stabilization
     const printEl = document.getElementById('printable-patient-sheet');
@@ -3247,8 +3247,8 @@ export class PatientsManager {
       document.getElementById('ins-print-company').textContent = recipientTitle;
       document.getElementById('ins-print-patient-name').textContent = p.name || '';
       document.getElementById('ins-print-diagnosis').textContent = diagnosis || '-';
-      document.getElementById('ins-print-sessions').textContent = sessionCount || '1';
-      document.getElementById('ins-print-date').textContent = `تحريراً في: ${todayLabel}`;
+      document.getElementById('ins-print-sessions').textContent = toArabicDigits(sessionCount || '1');
+      document.getElementById('ins-print-date').textContent = `تحريراً في: ${toArabicDigits(todayLabel)}`;
 
       const notesContainer = document.getElementById('ins-print-notes-container');
       const notesEl = document.getElementById('ins-print-notes');
@@ -3430,15 +3430,15 @@ export class PatientsManager {
     }
 
     document.getElementById('receipt-print-patient-name').textContent = p.name;
-    document.getElementById('receipt-print-amount-text').textContent = `${amount} ج.م`;
+    document.getElementById('receipt-print-amount-text').textContent = formatCurrencyArabic(amount);
     document.getElementById('receipt-print-item-desc').textContent = itemDesc;
     const receiptDateValEl = document.getElementById('receipt-print-date-val');
     if (receiptDateValEl) {
-      receiptDateValEl.textContent = dateVal;
+      receiptDateValEl.textContent = toArabicDigits(dateVal);
     } else {
       const receiptDateContainer = document.getElementById('receipt-print-date');
       if (receiptDateContainer) {
-        receiptDateContainer.innerHTML = `تحريراً في: <bdi dir="ltr">${escapeHTML(dateVal)}</bdi>`;
+        receiptDateContainer.innerHTML = `تحريراً في: <bdi dir="rtl">${escapeHTML(toArabicDigits(dateVal))}</bdi>`;
       }
     }
 
@@ -3512,8 +3512,8 @@ export class PatientsManager {
 
     document.getElementById('statement-print-patient-name').textContent = p.name;
     document.getElementById('statement-print-diagnosis').textContent = diag;
-    document.getElementById('statement-print-custom-body').textContent = bodyText;
-    document.getElementById('statement-print-date').textContent = `تحريراً في: ${dateVal}`;
+    document.getElementById('statement-print-custom-body').textContent = toArabicDigits(bodyText);
+    document.getElementById('statement-print-date').textContent = `تحريراً في: ${toArabicDigits(dateVal)}`;
 
     this.app.closeModal('modal-medical-statement');
     this.app.closeModal('modal-patient-docs');

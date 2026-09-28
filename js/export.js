@@ -4,6 +4,7 @@
 
 import { CLINIC_CONFIG } from './clinic-config.js';
 import { db } from './db.js';
+import { toArabicDigits } from './utils.js';
 
 /**
  * Sanitizes a value for safe inclusion inside a quoted CSV field:
@@ -450,11 +451,11 @@ export class ExportManager {
       const now = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
 
       if (meta.mode === 'monthly') {
-        if (subEl) subEl.textContent = `التقرير المالي والإحصائي الشهري - شهر (${meta.month})`;
-        if (metaEl) metaEl.textContent = `شهر: ${meta.month} | تاريخ ووقت الطباعة: ${new Date().toLocaleDateString('ar-EG-u-nu-latn')} ${now}`;
+        if (subEl) subEl.textContent = `التقرير المالي والإحصائي الشهري - شهر (${toArabicDigits(meta.month)})`;
+        if (metaEl) metaEl.textContent = `شهر: ${toArabicDigits(meta.month)} | تاريخ ووقت الطباعة: ${toArabicDigits(new Date().toLocaleDateString('ar-EG-u-nu-latn'))} ${toArabicDigits(now)}`;
       } else {
         if (subEl) subEl.textContent = 'تقرير إيرادات وحركات الجلسات اليومية';
-        if (metaEl) metaEl.textContent = `تاريخ اليوم: ${meta.date} | وقت الطباعة: ${now}`;
+        if (metaEl) metaEl.textContent = `تاريخ اليوم: ${toArabicDigits(meta.date)} | وقت الطباعة: ${toArabicDigits(now)}`;
       }
 
       if (this.app && this.app.currentView !== 'finance') {

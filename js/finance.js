@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, initStackDeck, isDoctorOnDuty, getShiftLabel } from './utils.js';
+import { escapeHTML, getLocalDateStr, initStackDeck, isDoctorOnDuty, getShiftLabel, toArabicDigits, formatArabicNumber } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Daily & Monthly Financial & Statistical Reports
@@ -1122,7 +1122,7 @@ export class FinanceManager {
           } else if (hasExam) {
             actionType = 'كشف';
           } else if (items.length > 1) {
-            actionType = 'جلسة (' + items.length + ')';
+            actionType = 'جلسة (' + toArabicDigits(items.length) + ')';
           } else {
             actionType = 'جلسة';
           }
@@ -1141,11 +1141,11 @@ export class FinanceManager {
 
           // Total Amount Paid (numeric only without "ج.م")
           const totalPaid = items.reduce((acc, curr) => acc + (parseFloat(curr.amountPaid) || 0), 0);
-          const amountDisplay = totalPaid === 0 ? '0' : totalPaid.toLocaleString('en-US');
+          const amountDisplay = totalPaid === 0 ? '٠' : formatArabicNumber(totalPaid);
 
           rowsHTML.push(
             '<tr>' +
-              '<td class="col-session-idx">' + (rowIdx++) + '</td>' +
+              '<td class="col-session-idx">' + toArabicDigits(rowIdx++) + '</td>' +
               '<td class="col-session-patient">' + escapeHTML(patientName) + '</td>' +
               '<td class="col-session-treated">' + escapeHTML(treatedBodyParts) + '</td>' +
               '<td class="col-session-doctor">' + escapeHTML(doctorText) + '</td>' +
@@ -1181,9 +1181,9 @@ export class FinanceManager {
         expTbody.innerHTML = allExpenses.map(e => `
           <tr>
             <td class="col-expense-title">${escapeHTML(e.title)}</td>
-            <td class="col-expense-amount">${escapeHTML(e.amount)}</td>
+            <td class="col-expense-amount">${formatArabicNumber(parseFloat(e.amount) || 0)}</td>
             <td class="col-expense-meta">${escapeHTML(e.recordedBy)}</td>
-            <td class="col-expense-meta">${e.time}</td>
+            <td class="col-expense-meta">${toArabicDigits(e.time)}</td>
             <td class="no-print">
               ${RolesManager.canDeleteFinance(auth.getCurrentUser()) ? `
                 <button type="button" class="btn btn-outline btn-sm btn-delete-record btn-delete-expense" data-expense-id="${e.id}" title="حذف">

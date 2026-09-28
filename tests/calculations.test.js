@@ -1543,3 +1543,49 @@ assert.equal(normalizeArabic('جلسة ١٢'), normalizeArabic('جلسة 12'));
 assert.equal(normalizeArabic('أحمد ٠١٠١٢٣'), normalizeArabic('احمد 010123'));
 
 console.log('✓ All 25 Eastern Arabic Digits & Number Normalization assertions passed successfully!');
+
+// --- Running Tests: Print Templates Eastern Arabic Digits Engine ---
+console.log('--- Running Tests: Print Templates Eastern Arabic Digits Engine ---');
+const { toArabicDigits: toAr, formatArabicNumber: fmtArNum, formatCurrencyArabic: fmtArCurr } = await import('../js/utils.js');
+
+// 1. Official Insurance Claim Statement Print Formatting
+const sampleEvalFee = 50;
+const sampleSessionRate = 100;
+const sampleCount = 12;
+const sampleTotal = 1250;
+assert.equal(fmtArNum(sampleEvalFee), '٥٠', 'Eval fee must format in Arabic digits');
+assert.equal(toAr(sampleCount), '١٢', 'Session count must format in Arabic digits');
+assert.equal(fmtArNum(sampleSessionRate), '١٠٠', 'Session rate must format in Arabic digits');
+assert.equal(fmtArNum(sampleTotal), '١,٢٥٠', 'Total amount must format in Arabic digits with comma grouping');
+assert.equal(fmtArCurr(12500), '١٢,٥٠٠ ج.م', 'Grand total must format in Arabic currency string');
+assert.equal(toAr('123456789'), '١٢٣٤٥٦٧٨٩', 'Tax card number must format in Arabic digits');
+
+// 2. Cash Receipt Print Formatting
+const receiptAmount = '400';
+const receiptDate = '2026-09-28';
+assert.equal(fmtArCurr(receiptAmount), '٤٠٠ ج.م', 'Cash receipt amount must format in Arabic currency');
+assert.equal(toAr(receiptDate), '٢٠٢٦-٠٩-٢٨', 'Cash receipt date must format in Arabic digits');
+
+// 3. Insurance Letter & Medical Statement Print Formatting
+const letterSessions = 12;
+const letterDate = '28 سبتمبر 2026';
+assert.equal(toAr(letterSessions), '١٢', 'Insurance letter session count must format in Arabic digits');
+assert.equal(toAr(letterDate), '٢٨ سبتمبر ٢٠٢٦', 'Insurance letter date must format in Arabic digits');
+
+// 4. Clinical Patient Sheet Print Formatting
+const patientAge = 35;
+const patientPhone = '01012345678';
+const doctorPlan = 'الخطة: 12 جلسة بمعدل 3 جلسات أسبوعياً';
+assert.equal(toAr(patientAge), '٣٥', 'Clinical sheet age must format in Arabic digits');
+assert.equal(toAr(patientPhone), '٠١٠١٢٣٤٥٦٧٨', 'Clinical sheet phone must format in Arabic digits');
+assert.equal(toAr(doctorPlan), 'الخطة: ١٢ جلسة بمعدل ٣ جلسات أسبوعياً', 'Clinical sheet plan must convert all embedded numbers');
+
+// 5. Daily Sessions & Expenses Print Table Formatting
+const dailyRowIdx = 7;
+const dailyExpenseAmount = 150.5;
+const dailyExpenseTime = '14:30';
+assert.equal(toAr(dailyRowIdx), '٧', 'Daily print sheet row index must format in Arabic digits');
+assert.equal(fmtArNum(dailyExpenseAmount), '١٥٠.٥', 'Daily print expense amount must format in Arabic digits');
+assert.equal(toAr(dailyExpenseTime), '١٤:٣٠', 'Daily print expense time must format in Arabic digits');
+
+console.log('✓ All 14 Print Templates Eastern Arabic Digits assertions passed successfully!');
