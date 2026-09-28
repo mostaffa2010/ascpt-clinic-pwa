@@ -36,14 +36,82 @@ export function getLocalDateStr(date = new Date()) {
  * @param {string} text
  * @returns {string} normalized string
  */
+const ARABIC_DIGITS_MAP = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+const EASTERN_ARABIC_REGEX = /[٠-٩]/g;
+const PERSIAN_DIGITS_REGEX = /[۰-۹]/g;
+
+/**
+ * Converts English/ASCII digits (0-9) in any string or number to Eastern Arabic digits (٠-٩).
+ * Preserves all surrounding text, punctuation, and decimals.
+ * @param {string|number|null|undefined} val
+ * @returns {string}
+ */
+export function toArabicDigits(val) {
+  if (val === null || val === undefined) return '';
+  return String(val).replace(/[0-9]/g, d => ARABIC_DIGITS_MAP[d]);
+}
+
+/**
+ * Converts Eastern Arabic (٠-٩) and Persian (۰-۹) digits to standard ASCII digits (0-9).
+ * Crucial for input sanitization before calculations or database queries.
+ * @param {string|number|null|undefined} val
+ * @returns {string}
+ */
+export function toEnglishDigits(val) {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(EASTERN_ARABIC_REGEX, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(PERSIAN_DIGITS_REGEX, d => String(d.charCodeAt(0) - 0x06F0));
+}
+
+/**
+ * Formats a number with standard thousand grouping and optional decimal places,
+ * rendered in Eastern Arabic numerals (٠-٩).
+ * @param {number|string} val
+ * @param {Object} [options]
+ * @param {number} [options.minimumFractionDigits=0]
+ * @param {number} [options.maximumFractionDigits=2]
+ * @param {boolean} [options.useGrouping=true]
+ * @returns {string}
+ */
+export function formatArabicNumber(val, options = {}) {
+  const num = typeof val === 'number' ? val : parseFloat(toEnglishDigits(val));
+  if (isNaN(num)) return '';
+  const formatted = num.toLocaleString('en-US', {
+    minimumFractionDigits: options.minimumFractionDigits ?? 0,
+    maximumFractionDigits: options.maximumFractionDigits ?? 2,
+    useGrouping: options.useGrouping ?? true
+  });
+  return toArabicDigits(formatted);
+}
+
+/**
+ * Formats a currency amount in Egyptian Pounds with Eastern Arabic numerals (e.g. "١,٥٠٠ ج.م").
+ * @param {number|string} amount
+ * @param {boolean} [showCurrency=true]
+ * @returns {string}
+ */
+export function formatCurrencyArabic(amount, showCurrency = true) {
+  const num = typeof amount === 'number' ? amount : parseFloat(toEnglishDigits(amount));
+  if (isNaN(num)) return showCurrency ? '٠ ج.م' : '٠';
+  const formatted = toArabicDigits(num.toLocaleString('en-US'));
+  return showCurrency ? `${formatted} ج.م` : formatted;
+}
+
+/**
+ * Normalizes Arabic text by removing tashkeel, tatweel, and unifying alef, yaa, and taa marbuta.
+ * Also standardizes any Eastern Arabic digits to English digits for consistent search matching.
+ * @param {string} text
+ * @returns {string} normalized string
+ */
 export function normalizeArabic(text) {
   if (!text) return '';
-  return text.toString().trim().toLowerCase()
+  return toEnglishDigits(text).trim().toLowerCase()
     .replace(/[أإآٱ]/g, 'ا')
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
-    .replace(/[\u064B-\u065F\u0670]/g, '')
-    .replace(/[\u0640]/g, '');
+    .replace(/[ً-ٰٟ]/g, '')
+    .replace(/[ـ]/g, '');
 }
 
 /**

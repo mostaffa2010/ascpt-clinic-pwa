@@ -6,7 +6,7 @@ import { CLINIC_CONFIG } from './clinic-config.js';
 // Master recurring bookings persist automatically across weeks until completed/discharged.
 // Single-day exceptions (e.g. patient apologies for today) are tracked without breaking future weeks.
 
-import { escapeHTML, initStackDeck, getDoctorColor, getLocalDateStr, isDoctorOnDuty, getShiftLabel, getDayShiftKey } from './utils.js';
+import { escapeHTML, initStackDeck, getDoctorColor, getLocalDateStr, isDoctorOnDuty, getShiftLabel, getDayShiftKey, toEnglishDigits } from './utils.js';
 import { db } from './db.js';
 import { auth } from './auth.js';
 
@@ -1770,11 +1770,12 @@ export class AppointmentsManager {
 
   normalizeArabic(text) {
     if (!text) return '';
-    return text.toString().trim().toLowerCase()
+    return toEnglishDigits(text).trim().toLowerCase()
       .replace(/[أإآٱ]/g, 'ا')
       .replace(/ة/g, 'ه')
       .replace(/ى/g, 'ي')
-      .replace(/[\u064B-\u065F\u0670]/g, '');
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[\u0640]/g, '');
   }
 
   getPatientSearchScore(p, rawQuery) {
@@ -1789,7 +1790,7 @@ export class AppointmentsManager {
     }
     if (name.includes(q)) return 500;
     const phone = (p.phone || '').replace(/[^0-9]/g, '');
-    const cleanDigits = rawQuery.replace(/[^0-9]/g, '');
+    const cleanDigits = toEnglishDigits(rawQuery).replace(/[^0-9]/g, '');
     if (cleanDigits && phone.includes(cleanDigits)) return phone.startsWith(cleanDigits) ? 200 : 100;
     return -1;
   }

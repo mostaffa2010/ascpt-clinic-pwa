@@ -1501,3 +1501,45 @@ assert.equal(formatDoctorName('طبيب المركز'), 'طبيب المركز')
 assert.equal(formatDoctorName(''), 'طبيب المركز');
 
 console.log('✓ All 18 Doctor Name Normalization & Single-Prefix assertions passed successfully!');
+
+// --- Running Tests: Eastern Arabic Digits & Number Normalization Engine ---
+console.log('--- Running Tests: Eastern Arabic Digits & Number Normalization Engine ---');
+const { toArabicDigits, toEnglishDigits, formatArabicNumber, formatCurrencyArabic } = await import('../js/utils.js');
+
+// 1. toArabicDigits assertions
+assert.equal(toArabicDigits('0123456789'), '٠١٢٣٤٥٦٧٨٩');
+assert.equal(toArabicDigits(42), '٤٢');
+assert.equal(toArabicDigits(0), '٠');
+assert.equal(toArabicDigits('2026-09-28'), '٢٠٢٦-٠٩-٢٨');
+assert.equal(toArabicDigits('جلسة 1 من 12'), 'جلسة ١ من ١٢');
+assert.equal(toArabicDigits('1,500 ج.م'), '١,٥٠٠ ج.م');
+assert.equal(toArabicDigits(null), '');
+assert.equal(toArabicDigits(undefined), '');
+
+// 2. toEnglishDigits assertions
+assert.equal(toEnglishDigits('٠١٢٣٤٥٦٧٨٩'), '0123456789');
+assert.equal(toEnglishDigits('۰۱۲۳۴۵۶۷۸۹'), '0123456789');
+assert.equal(toEnglishDigits('٠١٠١٢٣٤٥٦٧٨'), '01012345678');
+assert.equal(toEnglishDigits('مبلغ: ١٥٠ ج.م'), 'مبلغ: 150 ج.م');
+assert.equal(toEnglishDigits(null), '');
+assert.equal(toEnglishDigits(undefined), '');
+
+// 3. formatArabicNumber assertions
+assert.equal(formatArabicNumber(1500), '١,٥٠٠');
+assert.equal(formatArabicNumber('1500'), '١,٥٠٠');
+assert.equal(formatArabicNumber('١٥٠٠'), '١,٥٠٠');
+assert.equal(formatArabicNumber(0), '٠');
+assert.equal(formatArabicNumber(1250.5, { minimumFractionDigits: 1 }), '١,٢٥٠.٥');
+
+// 4. formatCurrencyArabic assertions
+assert.equal(formatCurrencyArabic(1500), '١,٥٠٠ ج.م');
+assert.equal(formatCurrencyArabic(0), '٠ ج.م');
+assert.equal(formatCurrencyArabic('١٥٠٠'), '١,٥٠٠ ج.م');
+assert.equal(formatCurrencyArabic(250, false), '٢٥٠');
+
+// 5. normalizeArabic with digits assertions
+const { normalizeArabic } = await import('../js/utils.js');
+assert.equal(normalizeArabic('جلسة ١٢'), normalizeArabic('جلسة 12'));
+assert.equal(normalizeArabic('أحمد ٠١٠١٢٣'), normalizeArabic('احمد 010123'));
+
+console.log('✓ All 25 Eastern Arabic Digits & Number Normalization assertions passed successfully!');

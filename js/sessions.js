@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, cleanDoctorName, formatDoctorName } from './utils.js';
+import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, cleanDoctorName, toEnglishDigits } from './utils.js';
 // ========================================================
 // ASCPT - Daily Sessions & Check-in Module
 // ========================================================
@@ -316,11 +316,12 @@ export class SessionsManager {
   // ================= Smart Arabic Search & Relevance Ranking =================
   normalizeArabic(text) {
     if (!text) return '';
-    return text.toString().trim().toLowerCase()
+    return toEnglishDigits(text).trim().toLowerCase()
       .replace(/[أإآٱ]/g, 'ا')
       .replace(/ة/g, 'ه')
       .replace(/ى/g, 'ي')
-      .replace(/[\u064B-\u065F\u0670]/g, '');
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[\u0640]/g, '');
   }
 
   getPatientSearchScore(p, rawQuery) {
@@ -354,7 +355,7 @@ export class SessionsManager {
 
     // 5. Phone match
     const phone = (p.phone || '').replace(/[^0-9]/g, '');
-    const cleanDigits = rawQuery.replace(/[^0-9]/g, '');
+    const cleanDigits = toEnglishDigits(rawQuery).replace(/[^0-9]/g, '');
     if (cleanDigits && phone.includes(cleanDigits)) {
       return phone.startsWith(cleanDigits) ? 200 : 100;
     }

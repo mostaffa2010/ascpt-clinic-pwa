@@ -1,5 +1,5 @@
 import { CLINIC_CONFIG } from './clinic-config.js';
-import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically } from './utils.js';
+import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, toEnglishDigits } from './utils.js';
 // ========================================================
 // ASCPT - Patients Management Module
 // ========================================================
@@ -101,7 +101,7 @@ export class PatientsManager {
         if (filterType === 'insurance_indirect' && !(p.billing === 'insurance' && p.contractType === 'indirect')) continue;
         if (rawSearch) {
           const normSearch = this.normalizeArabic(rawSearch);
-          const cleanDigits = rawSearch.replace(/[^0-9]/g, '');
+          const cleanDigits = toEnglishDigits(rawSearch).replace(/[^0-9]/g, '');
           const normName = this.normalizeArabic(p.name);
           const normPhone = (p.phone || '').replace(/[^0-9]/g, '');
           const normComp = this.normalizeArabic(p.insuranceCompany || '');
@@ -758,7 +758,7 @@ export class PatientsManager {
     const phoneInp = document.getElementById('p-phone');
     if (phoneInp) {
       phoneInp.addEventListener('input', (e) => {
-        e.target.value = e.target.value.replace(/[^0-9]/g, '');
+        e.target.value = toEnglishDigits(e.target.value).replace(/[^0-9]/g, '');
       });
     }
 
@@ -905,11 +905,12 @@ export class PatientsManager {
   // ================= Smart Arabic Search & Relevance Ranking =================
   normalizeArabic(text) {
     if (!text) return '';
-    return text.toString().trim().toLowerCase()
+    return toEnglishDigits(text).trim().toLowerCase()
       .replace(/[أإآٱ]/g, 'ا')
       .replace(/ة/g, 'ه')
       .replace(/ى/g, 'ي')
-      .replace(/[\u064B-\u065F\u0670]/g, '');
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[\u0640]/g, '');
   }
 
   getPatientSearchScore(p, rawQuery) {
@@ -943,7 +944,7 @@ export class PatientsManager {
 
     // 5. Phone match
     const phone = (p.phone || '').replace(/[^0-9]/g, '');
-    const cleanDigits = rawQuery.replace(/[^0-9]/g, '');
+    const cleanDigits = toEnglishDigits(rawQuery).replace(/[^0-9]/g, '');
     if (cleanDigits && phone.includes(cleanDigits)) {
       return phone.startsWith(cleanDigits) ? 200 : 100;
     }
@@ -1079,7 +1080,7 @@ export class PatientsManager {
     const rawSearch = document.getElementById('patient-search-input')?.value.trim() || '';
     const filterType = document.getElementById('patient-filter-type')?.value || 'all';
     const normSearch = this.normalizeArabic(rawSearch);
-    const cleanDigits = rawSearch.replace(/[^0-9]/g, '');
+    const cleanDigits = toEnglishDigits(rawSearch).replace(/[^0-9]/g, '');
 
     let filtered = this.patients.filter(p => {
       // 1. Smart Normalized Arabic & Phone Search

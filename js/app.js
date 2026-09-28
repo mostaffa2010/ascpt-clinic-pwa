@@ -67,7 +67,7 @@ if (typeof window !== 'undefined' && !window.__print_lock_installed) {
   };
 }
 
-import { escapeHTML, getLocalDateStr, triggerHaptic, cleanDoctorName, formatDoctorName } from './utils.js';
+import { escapeHTML, getLocalDateStr, triggerHaptic, formatDoctorName, toEnglishDigits } from './utils.js';
 import { ClaimsManager } from './claims.js';
 // ========================================================
 // ASCPT - Main Application Coordinator
@@ -169,6 +169,7 @@ class App {
     this.disableBrowserContextMenu();
     this.bindModalsAndAuth();
     this.bindCustomDialog();
+    this.bindInputDigitNormalizer();
 
     // 4. تهيئة المصادقة والوحدات بأمان تام (Fault-Tolerant)
     try { await this.claimsManager.init(); } catch (e) { console.warn('claimsManager init notice:', e); }
@@ -1362,6 +1363,36 @@ class App {
         }
       });
     }
+  }
+
+
+  // ================= Input Eastern Arabic Digits Normalizer =================
+  bindInputDigitNormalizer() {
+    // Delegated listener to convert Eastern Arabic (٠-٩) and Persian (۰-۹) digits to English (0-9)
+    // on phone, number, numeric inputs, and search fields to safeguard calculations and queries.
+    document.addEventListener('input', (e) => {
+      const target = e.target;
+      if (!target || target.tagName !== 'INPUT') return;
+      const type = (target.type || 'text').toLowerCase();
+      const isNumeric = type === 'tel' ||
+        type === 'number' ||
+        target.inputMode === 'numeric' ||
+        target.id === 'patient-search-input' ||
+        target.id === 'appt-picker-search-input' ||
+        target.id === 'picker-search-input' ||
+        target.id === 'p-phone';
+
+      if (isNumeric && /[٠-٩۰-۹]/.test(target.value)) {
+        const start = target.selectionStart;
+        const end = target.selectionEnd;
+        target.value = toEnglishDigits(target.value);
+        if (type !== 'number' && start !== null && end !== null) {
+          try {
+            target.setSelectionRange(start, end);
+          } catch (_) {}
+        }
+      }
+    });
   }
 
   // ================= Disable Pull-To-Refresh on Mobile =================
