@@ -171,36 +171,36 @@
 
     <!-- Stylesheets (Standardized Cascade Hierarchy v3.0.0) -->
     <!-- 1. Tokens & Design System Foundation -->
-  <link rel="stylesheet" href="css/design-tokens.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/base.css?v=3.0.0" media="screen">
+  <link rel="stylesheet" href="css/design-tokens.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/base.css?v=3.0.29" media="screen">
 
     <!-- 2. Reusable Modular Components -->
-  <link rel="stylesheet" href="css/components/skeletons.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/components/buttons.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/components/chips-badges.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/components/cards.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/components/forms.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/components/modals.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/components/tables.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/components/notifications.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/components/lightbox.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/components/image-editor.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/components/header.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/components/nav.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/views/shell.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/views/reception.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/views/patients.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/views/doctor.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/views/sessions.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/views/admin.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/views/finance.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/views/claims.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/views/appointments.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/views/notifications.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/views/profile.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/theme/dark.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/media-queries.css?v=3.0.0" media="screen">
-  <link rel="stylesheet" href="css/print.css?v=3.0.0" media="print">
+  <link rel="stylesheet" href="css/components/skeletons.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/components/buttons.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/components/chips-badges.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/components/cards.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/components/forms.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/components/modals.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/components/tables.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/components/notifications.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/components/lightbox.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/components/image-editor.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/components/header.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/components/nav.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/views/shell.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/views/reception.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/views/patients.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/views/doctor.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/views/sessions.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/views/admin.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/views/finance.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/views/claims.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/views/appointments.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/views/notifications.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/views/profile.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/theme/dark.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/media-queries.css?v=3.0.29" media="screen">
+  <link rel="stylesheet" href="css/print.css?v=3.0.29" media="print">
 </head>
 <body>
   <!-- ==========================================================================
@@ -5573,24 +5573,112 @@
      Coupled Modules: js/app.js | sw.js
      ========================================================================== -->
   <!-- Main Application Script (ES Module) -->
-  <script type="module" src="js/app.js?v=3.0.0"></script>
+  <script type="module" src="js/app.js?v=3.0.29"></script>
   <script>
     if ('serviceWorker' in navigator) {
+      const hadPreviousController = Boolean(navigator.serviceWorker.controller);
+      let isRefreshing = false;
+
+      function safelyReloadApp() {
+        if (isRefreshing) return;
+        isRefreshing = true;
+
+        // Preserve active view and state across update reload
+        try {
+          const activeView = window.app?.currentView || sessionStorage.getItem('ascpt_active_view') || 'dashboard';
+          sessionStorage.setItem('ascpt_active_view', activeView);
+          if (activeView === 'patient-sheet' && window.app?.patientsManager?.currentSheetPatient?.id) {
+            sessionStorage.setItem('ascpt_active_patient_id', window.app.patientsManager.currentSheetPatient.id);
+          }
+        } catch (_) {}
+
+        window.location.reload();
+      }
+
+      function hasActiveModal() {
+        try {
+          if (window.app?._openModalStack && window.app._openModalStack.length > 0) return true;
+          const openModals = document.querySelectorAll('.modal-backdrop.active, .modal-backdrop.show, [role="dialog"].active');
+          return openModals.length > 0;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      // Reload when the active service worker changes (new deployment activated)
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        // Guard 1: Ignore first-time installation (when page was not previously controlled)
+        if (!hadPreviousController) return;
+
+        // Guard 2: If a modal is currently open (user might be filling data), defer reload safely
+        if (hasActiveModal()) {
+          if (window.app && typeof window.app.showToast === 'function') {
+            window.app.showToast('يتوفر تحديث جديد للنظام — سيتم تطبيقه فور إغلاق النافذة الحالية', 'info', 6000);
+          }
+          const checkModalInterval = setInterval(() => {
+            if (!hasActiveModal()) {
+              clearInterval(checkModalInterval);
+              safelyReloadApp();
+            }
+          }, 3000);
+          return;
+        }
+
+        safelyReloadApp();
+      });
+
+      function handleNewWorker(worker) {
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+            // New worker is ready and waiting; instruct it to skipWaiting and take over immediately
+            worker.postMessage({ type: 'SKIP_WAITING' });
+          }
+        });
+      }
+
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').then((reg) => {
-          reg.update();
+          // If a worker is already waiting, prompt it to activate
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+          // If a worker is installing, listen for its installation completion
+          if (reg.installing) {
+            handleNewWorker(reg.installing);
+          }
+          reg.addEventListener('updatefound', () => {
+            handleNewWorker(reg.installing);
+          });
+
+          // Check for service worker updates immediately on page load
+          reg.update().catch(() => {});
         }).catch(err => console.log('SW registration skipped:', err));
       });
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        window.location.reload();
-      });
+
+      // Check for updates when user returns to the app tab/window
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
+        if (document.visibilityState === 'visible' && navigator.onLine) {
           navigator.serviceWorker.getRegistration().then((reg) => {
-            if (reg) reg.update();
+            if (reg) {
+              if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              reg.update().catch(() => {});
+            }
           }).catch(() => {});
         }
       });
+
+      // Periodic update check every 30 minutes while the app remains open
+      setInterval(() => {
+        if (navigator.onLine) {
+          navigator.serviceWorker.getRegistration().then((reg) => {
+            if (reg) {
+              if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              reg.update().catch(() => {});
+            }
+          }).catch(() => {});
+        }
+      }, 30 * 60 * 1000);
     }
   </script>
 
