@@ -1,11 +1,11 @@
 // ========================================================
 // ASCPT - Service Worker & Offline PWA Cache Engine
 // Alexandria Specialized Center for Physical Therapy
-// Version: 3.0.0 (Cache: ascpt-clinic-v3.0.16)
-// True Offline Navigation & Fault-Tolerant Cache Architecture
+// Version: 3.0.29 (Cache: ascpt-clinic-v3.0.29)
+// Deterministic Update Detection & Fault-Tolerant Cache Architecture
 // ========================================================
 
-const CACHE_NAME = 'ascpt-clinic-v3.0.28';
+const CACHE_NAME = 'ascpt-clinic-v3.0.29';
 
 // Core App Shell assets required for offline rendering
 const APP_SHELL_ASSETS = [
@@ -40,28 +40,13 @@ const APP_SHELL_ASSETS = [
   '/css/views/claims.css',
   '/css/views/appointments.css',
   '/css/print.css',
-  '/css/print.css?v=3.0.0',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
   '/icons/badge-96x96.png',
   '/icons/favicon-32x32.png',
-  '/icons/splash/splash-1290x2796.png',
-  '/icons/splash/splash-1179x2556.png',
-  '/icons/splash/splash-1284x2778.png',
-  '/icons/splash/splash-1170x2532.png',
-  '/icons/splash/splash-1125x2436.png',
-  '/icons/splash/splash-1242x2688.png',
-  '/icons/splash/splash-828x1792.png',
-  '/icons/splash/splash-1242x2208.png',
-  '/icons/splash/splash-750x1334.png',
-  '/icons/splash/splash-2048x2732.png',
-  '/icons/splash/splash-1668x2388.png',
-  '/icons/splash/splash-1640x2360.png',
-  '/icons/splash/splash-1620x2160.png',
   '/assets/vendor/xlsx/xlsx.full.min.js',
   '/js/app.js',
-  '/js/app.js?v=3.0.0',
   '/js/auth.js',
   '/js/db.js',
   '/js/doctor-dashboard.js',
@@ -78,6 +63,7 @@ const APP_SHELL_ASSETS = [
   '/js/clinic-config.js',
   '/js/firebase-init.js',
   '/js/notifications.js',
+  '/js/theme.js',
   'https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js',
   'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js',
   'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js',
@@ -85,7 +71,26 @@ const APP_SHELL_ASSETS = [
   'https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap'
 ];
 
-// 1. Install Event: Cache all shell assets resiliently one by one
+// Helper: Network fetch with configurable timeout for fast offline fallback
+function fetchWithTimeout(request, timeoutMs = 2500) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('Network timeout'));
+    }, timeoutMs);
+
+    fetch(request)
+      .then((response) => {
+        clearTimeout(timer);
+        resolve(response);
+      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
+}
+
+// 1. Install Event: Resiliently pre-cache essential shell assets and immediately prepare for activation
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
@@ -109,13 +114,21 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// 2. Activate Event: Clean up old caches and claim clients immediately
+// Explicit message channel for client-controlled update activation
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
+// 2. Activate Event: Clean up obsolete ASCPT static caches and claim all clients immediately
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key !== CACHE_NAME && key.startsWith('ascpt-clinic-')) {
+            console.log('Purging obsolete ASCPT cache:', key);
             return caches.delete(key);
           }
         })
@@ -124,15 +137,15 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// 3. Fetch Event: True Offline-First Navigation & Dynamic Fallback
+// 3. Fetch Event: Multi-Tiered Strategy (Network-First for Code, Cache-First for Static Media)
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   if (!event.request.url.startsWith('http')) return;
 
   const url = event.request.url;
 
-  // Let Firebase backend data APIs pass directly to Firebase SDK
-  // so Firestore's built-in IndexedDB persistentLocalCache and Auth manage them
+  // Let Firebase backend data APIs and serverless endpoints pass directly to Firebase SDK / Network
+  // so Firestore's built-in IndexedDB persistentLocalCache and Auth manage data persistence natively
   if (
     url.includes('firestore.googleapis.com') ||
     url.includes('identitytoolkit.googleapis.com') ||
@@ -143,11 +156,11 @@ self.addEventListener('fetch', (event) => {
   }
 
   // A. Navigation Requests (PWA launch, URL navigation, refresh, or offline startup)
+  // Strategy: Network-First with Cache Fallback
   if (event.request.mode === 'navigate' || url.endsWith('/index.html')) {
     event.respondWith(
       (async () => {
         try {
-          // If network is available, fetch and keep offline cache updated
           const networkResponse = await fetch(event.request);
           if (networkResponse && networkResponse.status === 200) {
             const copy = networkResponse.clone();
@@ -163,15 +176,17 @@ self.addEventListener('fetch', (event) => {
                            (await cache.match('/', { ignoreSearch: true })) ||
                            (await cache.match(event.request, { ignoreSearch: true }));
 
-          // Fallback: search across all active/previous caches
+          // Fallback: search across all active/previous ASCPT caches
           if (!cachedPage) {
             const allCacheKeys = await caches.keys();
             for (const cKey of allCacheKeys) {
-              const anyCache = await caches.open(cKey);
-              cachedPage = (await anyCache.match('/index.html')) ||
-                           (await anyCache.match('/', { ignoreSearch: true })) ||
-                           (await anyCache.match(event.request, { ignoreSearch: true }));
-              if (cachedPage) break;
+              if (cKey.startsWith('ascpt-clinic-')) {
+                const anyCache = await caches.open(cKey);
+                cachedPage = (await anyCache.match('/index.html')) ||
+                             (await anyCache.match('/', { ignoreSearch: true })) ||
+                             (await anyCache.match(event.request, { ignoreSearch: true }));
+                if (cachedPage) break;
+              }
             }
           }
 
@@ -213,7 +228,52 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // B. Static Assets: Cache-First with Background Network Revalidation
+  // B. Application Code (JavaScript Modules & CSS Stylesheets)
+  // Strategy: Network-First with Fast Cache Fallback
+  // Guarantees that online users immediately execute the latest deployed application code
+  // without waiting for background revalidation or manual cache busting, while keeping full offline reliability.
+  const isAppCode = url.includes('/js/') ||
+                    url.includes('/css/') ||
+                    url.endsWith('.js') ||
+                    url.endsWith('.css');
+
+  if (isAppCode) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        try {
+          const networkResponse = await fetchWithTimeout(event.request, 2500);
+          if (networkResponse && networkResponse.status === 200) {
+            cache.put(event.request, networkResponse.clone());
+          }
+          return networkResponse;
+        } catch (networkErr) {
+          const cachedResponse = (await cache.match(event.request)) ||
+                                 (await cache.match(event.request, { ignoreSearch: true }));
+          if (cachedResponse) {
+            return cachedResponse;
+          }
+
+          // Emergency fallback across older ASCPT caches if available
+          const allKeys = await caches.keys();
+          for (const key of allKeys) {
+            if (key.startsWith('ascpt-clinic-')) {
+              const oldCache = await caches.open(key);
+              const oldResp = (await oldCache.match(event.request)) ||
+                              (await oldCache.match(event.request, { ignoreSearch: true }));
+              if (oldResp) return oldResp;
+            }
+          }
+          return new Response('', { status: 408 });
+        }
+      })()
+    );
+    return;
+  }
+
+  // C. Static Media, Fonts, App Icons & Vendor Libraries
+  // Strategy: Cache-First with Background Network Revalidation (stale-while-revalidate)
+  // Minimizes mobile cellular bandwidth and delivers instant loading for immutable or heavyweight assets.
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
@@ -221,7 +281,7 @@ self.addEventListener('fetch', (event) => {
                              (await cache.match(event.request, { ignoreSearch: true }));
 
       if (cachedResponse) {
-        // Revalidate in background if online
+        // Revalidate in background if online to keep asset cache fresh
         fetch(event.request)
           .then((networkResponse) => {
             if (networkResponse && networkResponse.status === 200) {
