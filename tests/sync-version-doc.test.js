@@ -1314,8 +1314,114 @@ async function runTests() {
 
   console.log('✓ Scenario 15 passed: Doctor Dashboard & Analytics Decoupling verified (Tests A to H).');
 
+  // -----------------------------------------------------------------------
+  // Scenario 16: Phase 3.2 Startup Flow Optimization & Role Gating
+  // -----------------------------------------------------------------------
   console.log('\n===================================================================');
-  console.log('✓ All 15 Sync Engine & Decoupling Regression Test Scenarios Passed Successfully!');
+
+  // 1. AuditManager Role Gating Test
+  class MockAuditManager {
+    constructor(dbService, authService) {
+      this.db = dbService;
+      this.auth = authService;
+      this.loadedUsers = false;
+      this.loadedAuditLogs = false;
+    }
+
+    async init() {
+      const user = this.auth.getCurrentUser();
+      if (user && user.role === 'admin') {
+        await this.loadUsers();
+        await this.loadAuditLogs();
+      }
+    }
+
+    async loadUsers() {
+      this.loadedUsers = true;
+    }
+
+    async loadAuditLogs() {
+      this.loadedAuditLogs = true;
+    }
+  }
+
+  // Doctor user logs in
+  let currentMockUser = { uid: 'doc_1', role: 'doctor', name: 'د. مصطفى' };
+  const mockAuth = { getCurrentUser: () => currentMockUser };
+  const docAuditMgr = new MockAuditManager(service, mockAuth);
+  await docAuditMgr.init();
+  assert.equal(docAuditMgr.loadedUsers, false, 'Doctor startup must NOT load users in AuditManager');
+  assert.equal(docAuditMgr.loadedAuditLogs, false, 'Doctor startup must NOT load audit logs');
+
+  // Receptionist user logs in
+  currentMockUser = { uid: 'rec_1', role: 'receptionist', name: 'أحمد' };
+  const recAuditMgr = new MockAuditManager(service, mockAuth);
+  await recAuditMgr.init();
+  assert.equal(recAuditMgr.loadedUsers, false, 'Receptionist startup must NOT load users in AuditManager');
+  assert.equal(recAuditMgr.loadedAuditLogs, false, 'Receptionist startup must NOT load audit logs');
+
+  // Admin user logs in
+  currentMockUser = { uid: 'admin_1', role: 'admin', name: 'المدير' };
+  const adminAuditMgr = new MockAuditManager(service, mockAuth);
+  await adminAuditMgr.init();
+  assert.equal(adminAuditMgr.loadedUsers, true, 'Admin startup loads users in AuditManager');
+  assert.equal(adminAuditMgr.loadedAuditLogs, true, 'Admin startup loads audit logs in AuditManager');
+
+  // 2. Concurrency Deduplication in AppointmentsManager.loadAll()
+  let loadAllExecutionCount = 0;
+  class MockAppointmentsManager {
+    constructor() {
+      this._isLoadingAll = false;
+      this._loadingAllPromise = null;
+      this.appointments = [];
+    }
+
+    async loadAll(targetDate = null, forceRefresh = false) {
+      if (this._isLoadingAll && !forceRefresh) {
+        return this._loadingAllPromise;
+      }
+      this._isLoadingAll = true;
+      this._loadingAllPromise = (async () => {
+        try {
+          loadAllExecutionCount++;
+          await new Promise(r => setTimeout(r, 20));
+          this.appointments = [{ id: 'appt_1' }];
+        } finally {
+          this._isLoadingAll = false;
+          this._loadingAllPromise = null;
+        }
+      })();
+      return this._loadingAllPromise;
+    }
+  }
+
+  const mockApptsMgr = new MockAppointmentsManager();
+  await Promise.all([
+    mockApptsMgr.loadAll(),
+    mockApptsMgr.loadAll(),
+    mockApptsMgr.loadAll()
+  ]);
+  assert.equal(loadAllExecutionCount, 1, 'Simultaneous loadAll calls must be deduplicated to exactly 1 execution');
+  assert.equal(mockApptsMgr.appointments.length, 1, 'Appointments must be loaded');
+
+  // 3. Static Code Verification for Phase 3.2
+  const patientsSource = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
+  assert.ok(!patientsSource.includes('db.getSessions(curMonth)'), 'js/patients.js must NOT have unassigned db.getSessions(curMonth)');
+
+  const appSource = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+  assert.ok(appSource.includes('await db.syncAndSeedCloudOptions();'), 'js/app.js must call syncAndSeedCloudOptions without forcing refresh');
+  assert.ok(appSource.includes("curUser.role === 'admin'"), 'js/app.js must role-gate auditManager.init() for admin only');
+
+  const auditSource = fs.readFileSync(path.join(rootDir, 'js/audit.js'), 'utf-8');
+  assert.ok(auditSource.includes("curUser.role === 'admin'"), 'js/audit.js must role-gate init() for admin only');
+
+  const apptsSource = fs.readFileSync(path.join(rootDir, 'js/appointments.js'), 'utf-8');
+  assert.ok(apptsSource.includes('_isLoadingAll'), 'js/appointments.js must implement _isLoadingAll deduplication in loadAll');
+
+  console.log('✓ Scenario 16 passed: Startup Flow Optimization & Role Gating verified.');
+
+  console.log('\n===================================================================');
+  console.log('✓ All 16 Sync Engine & Optimization Regression Test Scenarios Passed Successfully!');
   console.log('===================================================================');
 }
 

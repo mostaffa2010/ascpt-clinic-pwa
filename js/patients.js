@@ -724,12 +724,6 @@ export class PatientsManager {
     if (this.app?.sessionsManager) {
       try { await this.app.sessionsManager.loadTodaySessions(); } catch (_) {}
     }
-    if (db && typeof db.getSessions === 'function') {
-      try {
-        const curMonth = new Date().toISOString().slice(0, 7);
-        await db.getSessions(curMonth);
-      } catch (_) {}
-    }
     if (this.app?.appointmentsManager && (!this.app.appointmentsManager.appointments || this.app.appointmentsManager.appointments.length === 0)) {
       try { await this.app.appointmentsManager.loadAll(); } catch (_) {}
     }
