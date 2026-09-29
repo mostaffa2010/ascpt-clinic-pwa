@@ -1048,30 +1048,61 @@ export class AppointmentsManager {
                     }
                     const displayBodyPart = bodyPartText || a.bodyPart || 'علاج طبيعي عام';
 
+                    const isFemale = patientObj?.gender === 'female' || patientObj?.gender === 'أنثى';
+                    const genderIcon = isFemale ? 'fa-solid fa-venus' : (patientObj?.gender ? 'fa-solid fa-mars' : 'fa-solid fa-user');
+                    const genderClass = isFemale ? 'female' : 'male';
+                    const safePatientId = escapeHTML(a.patientId || patientObj?.id || '');
+                    const safePatientName = escapeHTML(a.patientName || 'مريض');
+
                     return `
                       <div class="doc-stack-patient-row ${isDone ? 'completed-row' : ''}">
-                        <div class="doc-stack-patient-info">
-                          <div class="doc-stack-patient-name">
-                            <i class="fa-solid fa-user-injured text-primary"></i>
-                            <span>${escapeHTML(a.patientName)}</span>
-                            ${isWaiting ? '<span class="badge" style="font-size: 0.65rem; background: rgba(245, 158, 11, 0.15); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.35); padding: 1px 6px; border-radius: 999px; margin-right: 5px;"><i class="fa-solid fa-hourglass-half"></i> في الانتظار</span>' : ''}
-                            ${daysStr ? `<span class="badge" style="font-size: 0.65rem; background: rgba(2, 132, 199, 0.1); color: #0284c7; padding: 1px 5px; border-radius: 4px; margin-right: 5px;">${escapeHTML(daysStr)}</span>` : ''}
+                        <div class="doc-appt-top-row">
+                          <div class="doc-appt-patient-wrap">
+                            <span class="pc-avatar-icon ${genderClass}">
+                              <i class="${genderIcon}"></i>
+                            </span>
+                            <span class="pc-name-title doc-appt-name" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safePatientName}')" title="اضغط لفتح الشيت الطبي">
+                              ${safePatientName}
+                            </span>
                           </div>
-                          <div class="doc-stack-patient-details">
-                            <span class="patient-body-part">${escapeHTML(displayBodyPart)}</span>
-                            ${a.notes ? `<span class="patient-notes">• ${escapeHTML(a.notes)}</span>` : ''}
+                          <div class="doc-stack-patient-actions">
+                            ${isDone ? `
+                              <button type="button" class="btn-undo-patient" data-appt-id="${escapeHTML(a.id)}" data-patient-name="${safePatientName}" title="تراجع عن الإكمال">
+                                <i class="fa-solid fa-rotate-left"></i> <span>تراجع</span>
+                              </button>
+                            ` : `
+                              <button type="button" class="btn-complete-patient" data-appt-id="${escapeHTML(a.id)}" data-patient-name="${safePatientName}" title="تم إنهاء الجلسة">
+                                <i class="fa-solid fa-check"></i> <span>تم</span>
+                              </button>
+                            `}
                           </div>
                         </div>
-                        <div class="doc-stack-patient-actions">
-                          ${isDone ? `
-                            <button type="button" class="btn-undo-patient" data-appt-id="${escapeHTML(a.id)}" data-patient-name="${escapeHTML(a.patientName)}" title="تراجع عن الإكمال">
-                              <i class="fa-solid fa-rotate-left"></i> <span>تراجع</span>
-                            </button>
-                          ` : `
-                            <button type="button" class="btn-complete-patient" data-appt-id="${escapeHTML(a.id)}" data-patient-name="${escapeHTML(a.patientName)}" title="تم إنهاء الجلسة">
-                              <i class="fa-solid fa-check"></i> <span>تم</span>
-                            </button>
-                          `}
+
+                        <div class="doc-appt-sub-row">
+                          <div class="doc-appt-meta-chips">
+                            <span class="doc-appt-condition">
+                              <i class="fa-solid fa-bone"></i>
+                              <span>${escapeHTML(displayBodyPart)}</span>
+                            </span>
+                            ${daysStr ? `
+                              <span class="doc-appt-days-badge">
+                                <i class="fa-regular fa-calendar-days"></i>
+                                <span>${escapeHTML(daysStr)}</span>
+                              </span>
+                            ` : ''}
+                            ${isWaiting ? `
+                              <span class="doc-appt-waiting-badge">
+                                <i class="fa-solid fa-hourglass-half"></i>
+                                <span>في الانتظار</span>
+                              </span>
+                            ` : ''}
+                            ${a.notes ? `
+                              <span class="doc-appt-notes" title="${escapeHTML(a.notes)}">
+                                <i class="fa-regular fa-note-sticky"></i>
+                                <span>${escapeHTML(a.notes)}</span>
+                              </span>
+                            ` : ''}
+                          </div>
                         </div>
                       </div>
                     `;
