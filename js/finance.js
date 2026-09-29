@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, initStackDeck, isDoctorOnDuty, getShiftLabel, toArabicDigits, toEnglishDigits, formatArabicNumber, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, initStackDeck, isDoctorOnDuty, getShiftLabel, toArabicDigits, toEnglishDigits, formatArabicNumber, formatCurrencyArabic } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Daily & Monthly Financial & Statistical Reports
@@ -735,25 +735,31 @@ export class FinanceManager {
     const allExpenses = await db.getExpenses(this.currentDate);
     const doctorObjects = await db.getDoctorsList();
 
-    // Exclude Clinic Director from treating doctors breakdown
-    const directorName = CLINIC_CONFIG.director?.name ? CLINIC_CONFIG.director.name.trim().replace(/\s+/g, ' ') : '';
-    const treatingDoctors = doctorObjects.filter(d => d.role === 'doctor' && d.name !== directorName);
+        const allPatients = (typeof db.getPatients === 'function') ? await db.getPatients() : [];
 
-    // Active daily doctors for today's shift:
-    // A doctor appears in today's daily sheet if:
-    // 1. Today is their assigned shift (e.g. Sat/Mon/Wed vs Sun/Tue/Thu), OR
-    // 2. They actually conducted sessions on this date (exchange/coverage)
-    const activeDailyDoctorObjects = treatingDoctors.filter(d => {
-      const hasSessionsToday = allSessions.some(s => s.doctor === d.name || s.doctorUid === d.uid);
+    // All active doctors & clinic director who conducted sessions or are on duty today
+    const sessionDocNames = allSessions.map(s => s.doctor).filter(Boolean);
+    const activeDailyDoctorObjects = doctorObjects.filter(d => {
+      const hasSessionsToday = allSessions.some(s =>
+        (s.doctor && (s.doctor.trim() === d.name.trim() || cleanDoctorName(s.doctor) === cleanDoctorName(d.name))) ||
+        (s.doctorUid && s.doctorUid === d.uid)
+      );
       const onDuty = isDoctorOnDuty(d.shift, this.currentDate);
-      return onDuty || hasSessionsToday;
+      return hasSessionsToday || onDuty;
     });
 
-    // Fallback: If no doctors matched, use unique doctors with sessions or all treating doctors
-    const doctors = (activeDailyDoctorObjects.length > 0
-      ? activeDailyDoctorObjects.map(d => d.name)
-      : Array.from(new Set(allSessions.map(s => s.doctor).filter(Boolean))))
-      .filter(d => d !== directorName);
+    const doctorNamesSet = new Set(activeDailyDoctorObjects.map(d => d.name));
+    sessionDocNames.forEach(name => {
+      const trimmed = name.trim().replace(/\s+/g, ' ');
+      const alreadyHas = Array.from(doctorNamesSet).some(d =>
+        d === trimmed || cleanDoctorName(d) === cleanDoctorName(trimmed)
+      );
+      if (!alreadyHas) {
+        doctorNamesSet.add(trimmed);
+      }
+    });
+
+    const doctors = Array.from(doctorNamesSet);
 
     let filteredSessions = allSessions;
     if (this.selectedDoctor !== 'all') {
@@ -887,56 +893,112 @@ export class FinanceManager {
     if (docFilter) {
       const currentVal = docFilter.value;
       docFilter.innerHTML = '<option value="all">كل الأطباء</option>' + 
-        doctors.map(d => `<option value="${escapeHTML(d)}">${escapeHTML(d)}</option>`).join('');
+        doctors.map(d => `<option value="${escapeHTML(d)}">${escapeHTML(formatDoctorName(d))}</option>`).join('');
       if (doctors.includes(currentVal) || currentVal === 'all') {
         docFilter.value = currentVal;
       }
     }
 
-    // Doctors Breakdown Cards (Desktop Flex)
-    const docContainer = document.getElementById('doctors-breakdown-container');
-    if (docContainer) {
+    // Doctors Breakdown Table (Daily Desktop & Print - Unified with Monthly Table)
+    const docDailyTbody = document.getElementById('daily-doctors-tbody');
+    if (docDailyTbody) {
       if (doctors.length === 0) {
-        docContainer.innerHTML = `<div class="fin-doc-list-empty">لا توجد جلسات أو أطباء مسجلين لهذا اليوم.</div>`;
+        docDailyTbody.innerHTML = '<tr><td colspan="4" class="expenses-table-empty-cell">لا توجد جلسات أو أطباء مسجلين لهذا اليوم.</td></tr>';
       } else {
-        docContainer.innerHTML = doctors.map(doc => {
-          const docObj = treatingDoctors.find(d => d.name === doc);
-          const shiftText = docObj?.shift ? getShiftLabel(docObj.shift) : '';
-          const docSessions = allSessions.filter(s => s.doctor === doc || (docObj && s.doctorUid === docObj.uid));
-          const patientCount = docSessions.length;
-          const creditedSessions = docSessions.reduce((acc, s) => {
-            if (s.entryType === 'examination') return acc + 1;
-            return acc + (s.bodyPartsCount || 1);
-          }, 0);
+        const patientMap = new Map();
+        allPatients.forEach(p => {
+          if (p.id) patientMap.set(p.id, p);
+          if (p.name) patientMap.set(p.name.trim(), p);
+        });
 
-          let generalCount = 0;
-          let specialCount = 0;
+        const doctorStats = doctors.map(doc => {
+          const cleanTarget = cleanDoctorName(doc);
+          const docObj = doctorObjects.find(d =>
+            (d.name && d.name.trim() === doc.trim()) ||
+            (d.name && cleanDoctorName(d.name) === cleanTarget)
+          );
+
+          const docSessions = allSessions.filter(s =>
+            (s.doctor === doc || (s.doctor && s.doctor.trim() === doc.trim())) ||
+            (s.doctor && cleanDoctorName(s.doctor) === cleanTarget) ||
+            (docObj && s.doctorUid === docObj.uid)
+          );
+
+          const sessionsCount = docSessions.filter(s => s.entryType !== 'examination').reduce((acc, s) => acc + (s.bodyPartsCount || 1), 0);
+          const examsCount = docSessions.filter(s => s.entryType === 'examination').length;
+
+          const cashPatientIds = new Set(docSessions.filter(s => s.payType === 'cash').map(s => s.patientId || s.patientName));
+          const insPatientIds = new Set(docSessions.filter(s => s.payType !== 'cash').map(s => s.patientId || s.patientName));
+          const cashPatients = cashPatientIds.size;
+          const insPatients = insPatientIds.size;
+
+          let regCount = 0;
+          let scolCount = 0;
+          let hemiCount = 0;
+          let quadCount = 0;
+          let specCount = 0;
+
           docSessions.forEach(s => {
             if (s.entryType === 'examination') return;
             const count = s.bodyPartsCount || 1;
-            const pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
-            const isSpec = Boolean(
-              s.isSpecial ||
-              s.sessionPricingType === 'special' ||
-              pType === 'scoliosis' ||
-              pType === 'hemiplegia' ||
-              pType === 'quadriplegia' ||
-              pType === 'special'
-            );
-            if (isSpec) specialCount += count;
-            else generalCount += count;
+
+            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+            let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
+
+            if (!pType || pType === 'regular') {
+              if (patient) {
+                const pProg = (patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
+                if (pProg && pProg !== 'regular') {
+                  pType = pProg;
+                }
+              }
+            }
+
+            if (!pType || pType === 'regular') {
+              const diag = ((patient?.clinicalSheet?.diagnosis || '') + ' ' + (patient?.affectedArea || '') + ' ' + (s.notes || '')).toLowerCase();
+              if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) {
+                pType = 'scoliosis';
+              } else if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) {
+                pType = 'hemiplegia';
+              } else if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) {
+                pType = 'quadriplegia';
+              }
+            }
+
+            if (pType === 'pediatric') pType = 'quadriplegia';
+
+            if (pType === 'scoliosis') scolCount += count;
+            else if (pType === 'hemiplegia') hemiCount += count;
+            else if (pType === 'quadriplegia') quadCount += count;
+            else if (pType === 'special' || pType === 'custom_special') specCount += count;
+            else regCount += count;
           });
 
-          return `
-            <div class="fin-doc-breakdown-card">
-              <i class="fa-solid fa-user-doctor fin-doc-breakdown-icon"></i>
-              <div>
-                <div class="fin-doc-breakdown-title">${escapeHTML(doc)} ${shiftText ? `<span class="fin-doc-shift-sub">(${escapeHTML(shiftText)})</span>` : ''}</div>
-                <div class="fin-doc-breakdown-sub">${patientCount} مريض - ${creditedSessions} جلسة (${generalCount} عام • ${specialCount} خاص)</div>
-              </div>
-            </div>
-          `;
-        }).join('');
+          return {
+            doc,
+            formattedDoc: formatDoctorName(doc),
+            sessionsCount,
+            examsCount,
+            cashPatients,
+            insPatients,
+            regCount,
+            scolCount,
+            hemiCount,
+            quadCount,
+            specCount
+          };
+        });
+
+        docDailyTbody.innerHTML = doctorStats.map(stat => `
+          <tr>
+            <td class="col-session-doctor" style="text-align: right; font-weight: 700;">
+              <i class="fa-solid fa-user-doctor text-primary ms-1"></i> ${escapeHTML(stat.formattedDoc)}
+            </td>
+            <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${toArabicDigits(stat.sessionsCount)} / ${toArabicDigits(stat.examsCount)}</bdi></td>
+            <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${toArabicDigits(stat.cashPatients)} / ${toArabicDigits(stat.insPatients)}</bdi></td>
+            <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${toArabicDigits(stat.regCount + stat.specCount)} / ${toArabicDigits(stat.scolCount)} / ${toArabicDigits(stat.hemiCount)} / ${toArabicDigits(stat.quadCount)}</bdi></td>
+          </tr>
+        `).join('');
       }
     }
 
@@ -980,7 +1042,7 @@ export class FinanceManager {
             else generalCount += count;
           });
 
-          const cleanDoc = (escapeHTML(doc)).replace(/^د\.\s*/, '');
+          const cleanDoc = escapeHTML(cleanDoctorName(doc));
           const totalDailyPatients = allSessions.length;
           const pct = totalDailyPatients > 0 ? ((patientCount / totalDailyPatients) * 100).toFixed(1) : 0;
 
@@ -1160,10 +1222,14 @@ export class FinanceManager {
       }
     }
 
-    // Daily Expenses Table (Desktop)
+    // Daily Expenses Table (Desktop & Print)
     const expCard = document.getElementById('card-finance-daily-expenses');
     if (expCard) {
-      expCard.classList.toggle('empty-expenses-print', allExpenses.length === 0);
+      if (allExpenses.length === 0) {
+        expCard.style.setProperty('display', 'none', 'important');
+      } else {
+        expCard.style.removeProperty('display');
+      }
     }
     const expTbody = document.getElementById('finance-expenses-tbody');
     if (expTbody) {
@@ -1743,7 +1809,7 @@ export class FinanceManager {
         docTbody.innerHTML = '<tr><td colspan="5" class="expenses-table-empty-cell">لا توجد بيانات جلسات مسجلة لهذا الشهر.</td></tr>';
       } else {
         const rowsHTML = doctorStats.map(stat => {
-          const safeDoc = escapeHTML(stat.doc);
+          const safeDoc = escapeHTML(formatDoctorName(stat.doc));
           return `
             <tr>
               <td class="col-session-doctor"><i class="fa-solid fa-user-doctor text-primary ms-1"></i> ${safeDoc}</td>
@@ -1827,7 +1893,7 @@ export class FinanceManager {
           const specRate = (docObj && typeof docObj.specialSessionRate === 'number') ? docObj.specialSessionRate : 0;
 
           const totalSalary = (regCount * regRate) + (scolCount * scolRate) + (hemiCount * hemiRate) + (quadCount * quadRate) + (specCount * specRate);
-          const cleanDoc = (escapeHTML(doc)).replace(/^د\.\s*/, '');
+          const cleanDoc = escapeHTML(cleanDoctorName(doc));
 
           return `
             <div class="hero-styled-card doc-stack-card ${index === 0 ? 'is-active-card' : 'is-peeking-card'}" data-stack-index="${index}">

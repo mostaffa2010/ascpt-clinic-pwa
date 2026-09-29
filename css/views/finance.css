@@ -1863,3 +1863,41 @@
   gap: 4px;
 }
 
+
+
+/* Daily Doctors Performance Table (Unified with Monthly Table) */
+#daily-doctors-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  background: var(--bg-surface);
+}
+
+:root:not([data-theme="dark"]) #daily-doctors-table {
+  background: #ffffff;
+}
+
+[data-theme="dark"] #daily-doctors-table {
+  background: var(--bg-surface);
+}
+
+#daily-doctors-table th,
+#daily-doctors-table td {
+  border: 1px solid var(--border-color);
+  padding: 6px 8px;
+  vertical-align: middle;
+  line-height: 1.3;
+}
+
+#daily-doctors-table th {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  font-weight: var(--fw-bold, 800);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+#daily-doctors-table td {
+  font-size: 0.82rem;
+  color: var(--text-main);
+}

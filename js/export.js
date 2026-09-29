@@ -72,6 +72,18 @@ export class ExportManager {
       document.body.classList.remove('printing-monthly', 'finance-monthly-mode');
       document.body.classList.add('printing-daily', 'finance-daily-mode');
 
+      // Hide daily expenses card during print if no expenses exist for today
+      const expCard = document.getElementById('card-finance-daily-expenses');
+      if (expCard) {
+        const expensesTbody = document.getElementById('finance-expenses-tbody');
+        const hasExpenses = expensesTbody && !expensesTbody.querySelector('.expenses-table-empty-cell') && expensesTbody.querySelectorAll('tr').length > 0;
+        if (!hasExpenses) {
+          expCard.style.setProperty('display', 'none', 'important');
+        } else {
+          expCard.style.removeProperty('display');
+        }
+      }
+
       const rows = document.querySelectorAll('#finance-report-tbody tr');
       let sessionCount = 0;
       if (rows.length > 0) {
