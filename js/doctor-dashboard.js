@@ -221,38 +221,40 @@ export class DoctorDashboardManager {
       const unitCount = s.bodyPartsCount || 1;
       const unitWord = unitCount === 1 ? 'جلسة' : unitCount === 2 ? 'جلستان' : 'جلسات';
 
+      const isFemale = patientObj?.gender === 'female' || patientObj?.gender === 'أنثى';
+      const genderIcon = isFemale ? 'fa-solid fa-venus' : (patientObj?.gender ? 'fa-solid fa-mars' : 'fa-solid fa-user');
+      const genderClass = isFemale ? 'female' : 'male';
+      const diagnosisIcon = isExam ? 'fa-solid fa-stethoscope' : 'fa-solid fa-bone';
+
       const amountBadge = isExam
-        ? `<span class="badge" style="background: rgba(245, 158, 11, 0.12); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.3); font-weight: 800; font-size: 0.82rem; padding: 4px 10px;"><i class="fa-solid fa-stethoscope"></i> كشف</span>`
-        : `<span class="badge" style="background: rgba(2, 132, 199, 0.1); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.25); font-weight: 800; font-size: 0.82rem; padding: 4px 10px;">${toArabicDigits(unitCount)} ${unitWord}</span>`;
+        ? `<span class="doc-count-badge doc-badge-exam"><i class="fa-solid fa-stethoscope"></i> كشف</span>`
+        : `<span class="doc-count-badge doc-badge-session">${toArabicDigits(unitCount)} ${unitWord}</span>`;
 
       return `
-        <div class="hero-styled-card" style="padding: 12px 14px; margin-bottom: 10px; border-radius: 14px; border-right: 4px solid var(--primary);">
-          <div class="hsc-top" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
-            <div class="hsc-patient-meta" style="display: flex; align-items: center; gap: 10px;">
-              <div class="hsc-avatar" style="background: rgba(2, 132, 199, 0.12); color: var(--primary);"><i class="fa-solid fa-user"></i></div>
-              <div class="hsc-name-box">
-                <span class="hsc-patient-name" style="font-weight: 800; font-size: 0.96rem; cursor: pointer;" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')">${safeName}</span>
-                <div style="margin-top: 3px;">
-                  <span class="badge" style="background: rgba(2, 132, 199, 0.08); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.22); font-size: 0.74rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
-                    <i class="fa-solid fa-bone" style="font-size: 0.68rem;"></i>
-                    <span>${escapeHTML(displayParts)}</span>
-                  </span>
-                </div>
-              </div>
+        <div class="hero-styled-card hero-patient-card doc-patient-card" data-session-id="${escapeHTML(s.id || '')}">
+          <div class="pc-row-name-company">
+            <div class="pc-name-avatar-wrap">
+              <span class="pc-avatar-icon ${genderClass}">
+                <i class="${genderIcon}"></i>
+              </span>
+              <span class="pc-name-title" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="اضغط لفتح الشيت الطبي">${safeName}</span>
             </div>
-            <div class="hsc-amount-box">
+            <div class="pc-billing-wrap">
               ${amountBadge}
             </div>
           </div>
 
-          <div class="hsc-divider" style="margin: 8px 0;"></div>
+          <div class="pc-condition-strip">
+            <i class="${diagnosisIcon}"></i>
+            <span class="pc-condition-text">${escapeHTML(displayParts)}</span>
+          </div>
 
-          <div class="hsc-bottom" style="display: flex; justify-content: space-between; align-items: center;">
-            <span class="hsc-time-tag" style="font-size: 0.78rem; color: var(--text-muted);">
+          <div class="doc-card-footer">
+            <span class="doc-time-tag">
               <i class="fa-regular fa-calendar-check"></i> <bdi dir="ltr">${escapeHTML(toArabicDigits(s.date || '-'))}</bdi>${timeDisplay ? ` • ${escapeHTML(toArabicDigits(timeDisplay))}` : ''}
             </span>
-            <button type="button" class="btn btn-outline btn-sm btn-icon-action" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" style="width: 32px; height: 32px; border-radius: 50%;" title="الشيت الطبي">
-              <i class="fa-solid fa-file-waveform text-primary"></i>
+            <button type="button" class="btn-doc-sheet" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="فتح الشيت الطبي" aria-label="فتح الشيت الطبي">
+              <i class="fa-solid fa-file-lines"></i> <span>الشيت</span>
             </button>
           </div>
         </div>
@@ -685,8 +687,8 @@ export class DoctorDashboardManager {
           const dateRange = (firstDate === lastDate) ? toArabicDigits(firstDate) : `من ${toArabicDigits(firstDate)} إلى ${toArabicDigits(lastDate)}`;
           const isPre = sList.every((s) => Boolean(s.isPreSettled));
           const statusBadge = isPre
-            ? '<span class="badge" style="background: rgba(100, 116, 139, 0.15); color: #475569; border: 1px solid #cbd5e1; font-weight: 800; font-size: 0.72rem; padding: 2px 7px;"><i class="fa-solid fa-box-archive"></i> مسواة مسبقاً</span>'
-            : '<span class="badge badge-warning" style="font-weight: 800; font-size: 0.72rem; padding: 2px 7px;"><i class="fa-solid fa-clock"></i> قيد التسوية</span>';
+            ? '<span class="doc-status-tag doc-status-settled"><i class="fa-solid fa-box-archive"></i> مسواة مسبقاً</span>'
+            : '<span class="doc-status-tag doc-status-pending"><i class="fa-solid fa-clock"></i> قيد التسوية</span>';
 
           const patientObj = (this.app.patientsManager?.patients || []).find(pt => pt.id === group.patientId) ||
                              (this.app.patientsManager?.patients || []).find(pt => pt.name === group.patientName);
@@ -710,39 +712,40 @@ export class DoctorDashboardManager {
           const safePatientId = escapeHTML(group.patientId || '');
           const safeName = escapeHTML(group.patientName || 'مريض');
 
+          const isFemale = patientObj?.gender === 'female' || patientObj?.gender === 'أنثى';
+          const genderIcon = isFemale ? 'fa-solid fa-venus' : (patientObj?.gender ? 'fa-solid fa-mars' : 'fa-solid fa-user');
+          const genderClass = isFemale ? 'female' : 'male';
+
+          const countBadge = `<span class="doc-count-badge doc-badge-session">${toArabicDigits(group.sessions.length)} جلسات</span>`;
+
           return `
-            <div class="hero-styled-card" style="padding: 12px 14px; margin-bottom: 10px; border-radius: 14px; border-right: 4px solid var(--primary);">
-              <div class="hsc-top" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
-                <div class="hsc-patient-meta" style="display: flex; align-items: center; gap: 10px;">
-                  <div class="hsc-avatar" style="background: rgba(2, 132, 199, 0.12); color: var(--primary);"><i class="fa-solid fa-user"></i></div>
-                  <div class="hsc-name-box">
-                    <span class="hsc-patient-name" style="font-weight: 800; font-size: 0.96rem; cursor: pointer;" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')">${safeName}</span>
-                    <div style="margin-top: 3px;">
-                      <span class="badge" style="background: rgba(2, 132, 199, 0.08); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.22); font-size: 0.74rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
-                        <i class="fa-solid fa-bone" style="font-size: 0.68rem;"></i>
-                        <span>${escapeHTML(displayParts)}</span>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div class="hsc-amount-box">
-                  <span class="badge" style="background: rgba(2, 132, 199, 0.1); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.25); font-weight: 800; font-size: 0.82rem; padding: 4px 10px;">
-                    ${toArabicDigits(group.sessions.length)} جلسات
+            <div class="hero-styled-card hero-patient-card doc-patient-card" data-group-id="${safePatientId}">
+              <div class="pc-row-name-company">
+                <div class="pc-name-avatar-wrap">
+                  <span class="pc-avatar-icon ${genderClass}">
+                    <i class="${genderIcon}"></i>
                   </span>
+                  <span class="pc-name-title" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="اضغط لفتح الشيت الطبي">${safeName}</span>
+                </div>
+                <div class="pc-billing-wrap">
+                  ${countBadge}
                 </div>
               </div>
 
-              <div class="hsc-divider" style="margin: 8px 0;"></div>
+              <div class="pc-condition-strip">
+                <i class="fa-solid fa-bone"></i>
+                <span class="pc-condition-text">${escapeHTML(displayParts)}</span>
+              </div>
 
-              <div class="hsc-bottom" style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <div class="doc-card-footer">
+                <div class="doc-footer-meta-wrap">
                   ${statusBadge}
-                  <span class="hsc-time-tag" style="font-size: 0.78rem; color: var(--text-muted); direction: ltr;">
+                  <span class="doc-time-tag">
                     <i class="fa-regular fa-calendar"></i> ${dateRange}
                   </span>
                 </div>
-                <button type="button" class="btn btn-outline btn-sm btn-icon-action" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" style="width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;" title="الشيت الطبي">
-                  <i class="fa-solid fa-file-waveform text-primary"></i>
+                <button type="button" class="btn-doc-sheet" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="فتح الشيت الطبي" aria-label="فتح الشيت الطبي">
+                  <i class="fa-solid fa-file-lines"></i> <span>الشيت</span>
                 </button>
               </div>
             </div>
@@ -838,36 +841,37 @@ export class DoctorDashboardManager {
           const safePatientId = escapeHTML(p.patientId);
           const safeName = escapeHTML(p.patientName);
 
+          const isFemale = patientObj?.gender === 'female' || patientObj?.gender === 'أنثى';
+          const genderIcon = isFemale ? 'fa-solid fa-venus' : (patientObj?.gender ? 'fa-solid fa-mars' : 'fa-solid fa-user');
+          const genderClass = isFemale ? 'female' : 'male';
+
+          const countBadge = `<span class="doc-count-badge doc-badge-session">${toArabicDigits(p.sessionsCount)} جلسات</span>`;
+
           return `
-            <div class="hero-styled-card" style="padding: 12px 14px; margin-bottom: 10px; border-radius: 14px; border-right: 4px solid var(--primary);">
-              <div class="hsc-top" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
-                <div class="hsc-patient-meta" style="display: flex; align-items: center; gap: 10px;">
-                  <div class="hsc-avatar" style="background: rgba(2, 132, 199, 0.12); color: var(--primary);"><i class="fa-solid fa-user"></i></div>
-                  <div class="hsc-name-box">
-                    <span class="hsc-patient-name" style="font-weight: 800; font-size: 0.96rem; cursor: pointer;" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')">${safeName}</span>
-                    <div style="margin-top: 3px;">
-                      <span class="badge" style="background: rgba(2, 132, 199, 0.08); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.22); font-size: 0.74rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
-                        <i class="fa-solid fa-bone" style="font-size: 0.68rem;"></i>
-                        <span>${escapeHTML(displayParts)}</span>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div class="hsc-amount-box">
-                  <span class="badge" style="background: rgba(2, 132, 199, 0.1); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.25); font-weight: 800; font-size: 0.82rem; padding: 4px 10px;">
-                    ${toArabicDigits(p.sessionsCount)} جلسات
+            <div class="hero-styled-card hero-patient-card doc-patient-card" data-patient-id="${safePatientId}">
+              <div class="pc-row-name-company">
+                <div class="pc-name-avatar-wrap">
+                  <span class="pc-avatar-icon ${genderClass}">
+                    <i class="${genderIcon}"></i>
                   </span>
+                  <span class="pc-name-title" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="اضغط لفتح الشيت الطبي">${safeName}</span>
+                </div>
+                <div class="pc-billing-wrap">
+                  ${countBadge}
                 </div>
               </div>
 
-              <div class="hsc-divider" style="margin: 8px 0;"></div>
+              <div class="pc-condition-strip">
+                <i class="fa-solid fa-bone"></i>
+                <span class="pc-condition-text">${escapeHTML(displayParts)}</span>
+              </div>
 
-              <div class="hsc-bottom" style="display: flex; justify-content: space-between; align-items: center;">
-                <span class="hsc-time-tag" style="font-size: 0.78rem; color: var(--text-muted);">
+              <div class="doc-card-footer">
+                <span class="doc-time-tag">
                   <i class="fa-regular fa-calendar-check"></i> أحدث جلسة: <bdi dir="ltr">${escapeHTML(toArabicDigits(p.lastDate || '-'))}</bdi>
                 </span>
-                <button type="button" class="btn btn-outline btn-sm btn-icon-action" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" style="width: 32px; height: 32px; border-radius: 50%;" title="الشيت الطبي">
-                  <i class="fa-solid fa-file-waveform text-primary"></i>
+                <button type="button" class="btn-doc-sheet" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="فتح الشيت الطبي" aria-label="فتح الشيت الطبي">
+                  <i class="fa-solid fa-file-lines"></i> <span>الشيت</span>
                 </button>
               </div>
             </div>
@@ -949,7 +953,7 @@ export class DoctorDashboardManager {
           const dateObj = new Date(d + 'T00:00:00');
           const dayName = !isNaN(dateObj) ? dateObj.toLocaleDateString('ar-EG', { weekday: 'short' }) : '';
           const cleanD = d.slice(5);
-          return `<span class="doc-date-chip" style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: 999px; font-size: 0.73rem; font-weight: 700; color: var(--text-main); margin: 1px;"><i class="fa-regular fa-calendar" style="font-size: 0.65rem; color: var(--primary);"></i> ${dayName} <bdi dir="ltr">${toArabicDigits(cleanD)}</bdi></span>`;
+          return `<span class="doc-date-chip"><i class="fa-regular fa-calendar"></i> ${dayName} <bdi dir="ltr">${toArabicDigits(cleanD)}</bdi></span>`;
         }).join(' ');
       };
 
@@ -978,76 +982,76 @@ export class DoctorDashboardManager {
           const safePatientId = escapeHTML(p.patientId);
           const safeName = escapeHTML(p.patientName);
 
+          const isFemale = patientObj?.gender === 'female' || patientObj?.gender === 'أنثى';
+          const genderIcon = isFemale ? 'fa-solid fa-venus' : (patientObj?.gender ? 'fa-solid fa-mars' : 'fa-solid fa-user');
+          const genderClass = isFemale ? 'female' : 'male';
+
           let billingBadge = '';
+          const safeInsName = escapeHTML(p.insuranceName || 'شركة');
           if (p.payType === 'cash') {
-            billingBadge = `<span class="badge badge-cash"><i class="fa-solid fa-money-bill"></i> نقدي</span>`;
+            billingBadge = `<span class="pc-billing-tag pc-badge-cash"><i class="fa-solid fa-money-bill"></i> نقدي</span>`;
           } else if (p.contractType === 'direct') {
-            billingBadge = `<span class="badge badge-direct"><i class="fa-solid fa-file-contract"></i> ${escapeHTML(p.insuranceName || 'شركة')}</span>`;
+            billingBadge = `<span class="pc-billing-tag pc-badge-direct" title="${safeInsName}"><i class="fa-solid fa-file-contract"></i> ${safeInsName}</span>`;
           } else {
-            billingBadge = `<span class="badge badge-indirect"><i class="fa-solid fa-handshake"></i> ${escapeHTML(p.insuranceName || 'شركة')}</span>`;
+            billingBadge = `<span class="pc-billing-tag pc-badge-indirect" title="${safeInsName}"><i class="fa-solid fa-handshake"></i> ${safeInsName}</span>`;
           }
 
           let progTag = '';
           if (p.programType === 'scoliosis') {
-            progTag = `<span class="badge" style="background:rgba(2, 132, 199, 0.15); color:#0284c7; border:1px solid rgba(2, 132, 199, 0.35); font-size:0.7rem; font-weight:800;">Scoliosis</span>`;
+            progTag = `<span class="doc-tag-badge doc-tag-scoliosis">Scoliosis</span>`;
           } else if (p.programType === 'hemiplegia') {
-            progTag = `<span class="badge" style="background:rgba(245, 158, 11, 0.15); color:#b45309; border:1px solid rgba(245, 158, 11, 0.35); font-size:0.7rem; font-weight:800;">Hemiplegia</span>`;
+            progTag = `<span class="doc-tag-badge doc-tag-hemiplegia">Hemiplegia</span>`;
           } else if (p.programType === 'quadriplegia' || p.programType === 'pediatric') {
-            progTag = `<span class="badge" style="background:rgba(225, 29, 72, 0.15); color:#e11d48; border:1px solid rgba(225, 29, 72, 0.35); font-size:0.7rem; font-weight:800;">Quadriplegia</span>`;
+            progTag = `<span class="doc-tag-badge doc-tag-quadriplegia">Quadriplegia</span>`;
           }
 
           const isInsurance = p.payType === 'insurance' || p.contractType === 'direct' || p.contractType === 'indirect';
           const balanceBadge = isInsurance && p.sessionNumber && p.approvedSessions
-            ? `<span class="badge" style="background: rgba(16, 185, 129, 0.12); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.3); font-size: 0.72rem; font-weight: 800;"><i class="fa-solid fa-clipboard-check"></i> الجلسة ${toArabicDigits(p.sessionNumber)} من ${toArabicDigits(p.approvedSessions)}</span>`
+            ? `<span class="doc-tag-badge doc-tag-balance"><i class="fa-solid fa-clipboard-check"></i> الجلسة ${toArabicDigits(p.sessionNumber)} من ${toArabicDigits(p.approvedSessions)}</span>`
             : '';
 
+          const countBadge = `<span class="doc-count-badge doc-badge-session"><i class="fa-solid fa-calendar-check"></i> ${toArabicDigits(p.monthSessionsCount)} جلسات</span>`;
+
           return `
-            <div class="hero-styled-card" style="margin-bottom: 12px; border-right: 4px solid var(--primary);">
-              <div class="hsc-top" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
-                <div class="hsc-patient-meta" style="display: flex; align-items: center; gap: 10px;">
-                  <div class="hsc-avatar" style="background: rgba(2, 132, 199, 0.12); color: var(--primary); width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0;">
-                    <i class="fa-solid fa-user-injured"></i>
-                  </div>
-                  <div class="hsc-name-box">
-                    <span class="hsc-patient-name" style="font-size: 0.98rem; font-weight: 800; color: var(--text-main); cursor: pointer;" onclick="patientsManager.openPatientSheet('${safePatientId}')">
-                      ${safeName}
-                    </span>
-                    <span class="hsc-doc-sub" style="display: block; font-size: 0.8rem; color: var(--text-muted); font-weight: 600; margin-top: 2px;">
-                      ${escapeHTML(displayParts)}
-                    </span>
-                  </div>
-                </div>
-                <div class="hsc-amount-box">
-                  <span class="badge" style="background: rgba(2, 132, 199, 0.12); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.28); font-weight: 800; font-size: 0.82rem; padding: 4px 10px; border-radius: 999px;">
-                    <i class="fa-solid fa-calendar-check"></i> ${toArabicDigits(p.monthSessionsCount)} جلسات
+            <div class="hero-styled-card hero-patient-card doc-patient-card" data-patient-id="${safePatientId}">
+              <div class="pc-row-name-company">
+                <div class="pc-name-avatar-wrap">
+                  <span class="pc-avatar-icon ${genderClass}">
+                    <i class="${genderIcon}"></i>
                   </span>
+                  <span class="pc-name-title" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="اضغط لفتح الشيت الطبي">${safeName}</span>
+                </div>
+                <div class="pc-billing-wrap">
+                  ${countBadge}
                 </div>
               </div>
 
-              <div class="hsc-badges-row" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;">
+              <div class="pc-condition-strip">
+                <i class="fa-solid fa-bone"></i>
+                <span class="pc-condition-text">${escapeHTML(displayParts)}</span>
+              </div>
+
+              <div class="doc-badges-row">
                 ${billingBadge}
                 ${progTag}
                 ${balanceBadge}
               </div>
 
-              <!-- Date Chips Row (جلسات هذا الشهر) -->
-              <div style="background: var(--bg-subtle); border-radius: 10px; padding: 7px 10px; margin: 8px 0; border: 1px solid var(--border-color);">
-                <div style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700; margin-bottom: 4px;">
-                  <i class="fa-regular fa-calendar-days" style="color: var(--primary);"></i> تواريخ الجلسات في هذا الشهر:
+              <div class="doc-month-dates-box">
+                <div class="doc-month-dates-title">
+                  <i class="fa-regular fa-calendar-days"></i> تواريخ الجلسات في هذا الشهر:
                 </div>
-                <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                <div class="doc-month-dates-chips">
                   ${renderDateChips(p.sessionDates)}
                 </div>
               </div>
 
-              <div class="hsc-divider" style="margin: 8px 0;"></div>
-
-              <div class="hsc-bottom" style="display: flex; justify-content: space-between; align-items: center;">
-                <span class="hsc-time-tag" style="font-size: 0.78rem; color: var(--text-muted);">
+              <div class="doc-card-footer">
+                <span class="doc-time-tag">
                   <i class="fa-regular fa-clock"></i> أحدث جلسة: <bdi dir="ltr">${escapeHTML(toArabicDigits(p.lastDate || '-'))}</bdi>
                 </span>
-                <button type="button" class="btn btn-outline btn-sm btn-icon-action" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" style="width: 32px; height: 32px; border-radius: 50%;" title="الشيت الطبي">
-                  <i class="fa-solid fa-file-waveform text-primary"></i>
+                <button type="button" class="btn-doc-sheet" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="فتح الشيت الطبي" aria-label="فتح الشيت الطبي">
+                  <i class="fa-solid fa-file-lines"></i> <span>الشيت</span>
                 </button>
               </div>
             </div>

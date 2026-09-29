@@ -915,3 +915,329 @@
     background-color: rgba(56, 189, 248, 0.4);
   }
 }
+
+/* ==========================================================================
+   8. ASCPT Patient-Card Design System for Doctor Dashboard Mobile Cards
+   Unified with Patient Registry (.hero-patient-card) - Light & Dark Modes
+   ========================================================================== */
+
+.doc-patient-card {
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  position: relative;
+  transition: border-color var(--transition-fast);
+}
+
+:root:not([data-theme="dark"]) .doc-patient-card {
+  background: #ffffff;
+  border: 1px solid var(--border-color, #e2e8f0);
+  box-shadow: none;
+}
+
+[data-theme="dark"] .doc-patient-card {
+  background: #0d1424;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  box-shadow: none;
+}
+
+/* Count Capsule Badges (Top Left Header) */
+.doc-count-badge {
+  border-radius: var(--radius-full);
+  padding: 3px 9px;
+  font-size: 0.76rem;
+  font-weight: var(--fw-bold, 700);
+  display: inline-flex;
+  align-items: center;
+  gap: 4.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+:root:not([data-theme="dark"]) .doc-badge-session {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #0284c7;
+}
+
+[data-theme="dark"] .doc-badge-session {
+  background: rgba(2, 132, 199, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  color: #38bdf8;
+}
+
+:root:not([data-theme="dark"]) .doc-badge-exam {
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  color: #b45309;
+}
+
+[data-theme="dark"] .doc-badge-exam {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #fbbf24;
+}
+
+/* Badges Row in Month Cases */
+.doc-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 1px 0;
+}
+
+.doc-tag-badge {
+  border-radius: var(--radius-full);
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  font-weight: var(--fw-bold, 700);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 1.2;
+}
+
+:root:not([data-theme="dark"]) .doc-tag-scoliosis {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #0284c7;
+}
+
+[data-theme="dark"] .doc-tag-scoliosis {
+  background: rgba(2, 132, 199, 0.15);
+  border: 1px solid rgba(2, 132, 199, 0.35);
+  color: #38bdf8;
+}
+
+:root:not([data-theme="dark"]) .doc-tag-hemiplegia {
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  color: #b45309;
+}
+
+[data-theme="dark"] .doc-tag-hemiplegia {
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+}
+
+:root:not([data-theme="dark"]) .doc-tag-quadriplegia {
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  color: #e11d48;
+}
+
+[data-theme="dark"] .doc-tag-quadriplegia {
+  background: rgba(225, 29, 72, 0.15);
+  border: 1px solid rgba(225, 29, 72, 0.35);
+  color: #fb7185;
+}
+
+:root:not([data-theme="dark"]) .doc-tag-balance {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+}
+
+[data-theme="dark"] .doc-tag-balance {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #34d399;
+}
+
+/* Home Visits Status Badges */
+.doc-status-tag {
+  border-radius: var(--radius-full);
+  padding: 2.5px 8px;
+  font-size: 0.72rem;
+  font-weight: var(--fw-bold, 700);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+:root:not([data-theme="dark"]) .doc-status-pending {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #b45309;
+}
+
+[data-theme="dark"] .doc-status-pending {
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+}
+
+:root:not([data-theme="dark"]) .doc-status-settled {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+}
+
+[data-theme="dark"] .doc-status-settled {
+  background: rgba(100, 116, 139, 0.15);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
+}
+
+/* Month Sessions Dates Container */
+.doc-month-dates-box {
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin: 3px 0;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+
+:root:not([data-theme="dark"]) .doc-month-dates-box {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+[data-theme="dark"] .doc-month-dates-box {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.doc-month-dates-title {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-weight: 700;
+  margin-bottom: 5px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.doc-month-dates-title i {
+  color: var(--primary);
+}
+
+.doc-month-dates-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.doc-date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  margin: 1px 0;
+  transition: all var(--transition-fast);
+}
+
+:root:not([data-theme="dark"]) .doc-date-chip {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+}
+
+[data-theme="dark"] .doc-date-chip {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+}
+
+.doc-date-chip i {
+  font-size: 0.68rem;
+  color: var(--primary);
+}
+
+/* Card Footer & Action Row */
+.doc-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 3px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-color, #e2e8f0);
+}
+
+[data-theme="dark"] .doc-card-footer {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.doc-footer-meta-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.doc-time-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.doc-time-tag i {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* Clinical Sheet Button (Inspired by .btn-pc-sheet) */
+.btn-doc-sheet {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 0.8rem;
+  font-weight: var(--fw-bold, 700);
+  cursor: pointer;
+  line-height: 1;
+  border: 1px solid transparent;
+  box-shadow: none;
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+}
+
+:root:not([data-theme="dark"]) .btn-doc-sheet {
+  background: #e0f2fe;
+  border-color: #bae6fd;
+  color: #0369a1;
+}
+
+:root:not([data-theme="dark"]) .btn-doc-sheet:hover {
+  background: #bae6fd;
+  border-color: #7dd3fc;
+  color: #0c4a6e;
+}
+
+:root:not([data-theme="dark"]) .btn-doc-sheet i {
+  color: #0284c7;
+}
+
+[data-theme="dark"] .btn-doc-sheet {
+  background: #0f1e2e;
+  border-color: rgba(14, 165, 233, 0.35);
+  color: #7dd3fc;
+}
+
+[data-theme="dark"] .btn-doc-sheet:hover {
+  background: #15293d;
+  border-color: rgba(14, 165, 233, 0.5);
+  color: #38bdf8;
+}
+
+[data-theme="dark"] .btn-doc-sheet i {
+  color: #38bdf8;
+}
