@@ -49,7 +49,7 @@ assert.equal(
   `manifest.json version must match package.json version (${targetVersion})`
 );
 
-const expectedCacheName = `ascpt-clinic-v${targetVersion}`;
+const expectedCacheName = `ascpt-prod-v${targetVersion}`;
 assert.ok(
   swContent.includes(`const CACHE_NAME = '${expectedCacheName}';`),
   `sw.js CACHE_NAME must be explicitly versioned as ${expectedCacheName}`
