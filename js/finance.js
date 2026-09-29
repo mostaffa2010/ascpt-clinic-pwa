@@ -991,12 +991,18 @@ export class FinanceManager {
 
         docDailyTbody.innerHTML = doctorStats.map(stat => `
           <tr>
-            <td class="col-session-doctor" style="text-align: right; font-weight: 700;">
+            <td class="col-session-doctor" style="border: 1px solid #333333 !important; padding: 4.5px 6px !important; line-height: 1.25 !important; vertical-align: middle !important; word-break: break-word !important; color: #000000 !important; font-weight: 700 !important; font-size: 8.5pt !important; text-align: right !important;">
               <i class="fa-solid fa-user-doctor text-primary ms-1"></i> ${escapeHTML(stat.formattedDoc)}
             </td>
-            <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${toArabicDigits(stat.sessionsCount)} / ${toArabicDigits(stat.examsCount)}</bdi></td>
-            <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${toArabicDigits(stat.cashPatients)} / ${toArabicDigits(stat.insPatients)}</bdi></td>
-            <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${toArabicDigits(stat.regCount + stat.specCount)} / ${toArabicDigits(stat.scolCount)} / ${toArabicDigits(stat.hemiCount)} / ${toArabicDigits(stat.quadCount)}</bdi></td>
+            <td class="col-center-bold" style="border: 1px solid #333333 !important; padding: 4.5px 4px !important; line-height: 1.25 !important; vertical-align: middle !important; word-break: break-word !important; color: #000000 !important; font-weight: 700 !important; font-size: 8.5pt !important; text-align: center !important;">
+              <bdi dir="rtl">${toArabicDigits(stat.sessionsCount)} / ${toArabicDigits(stat.examsCount)}</bdi>
+            </td>
+            <td class="col-center-bold" style="border: 1px solid #333333 !important; padding: 4.5px 4px !important; line-height: 1.25 !important; vertical-align: middle !important; word-break: break-word !important; color: #000000 !important; font-weight: 700 !important; font-size: 8.5pt !important; text-align: center !important;">
+              <bdi dir="rtl">${toArabicDigits(stat.cashPatients)} / ${toArabicDigits(stat.insPatients)}</bdi>
+            </td>
+            <td class="col-center-bold" style="border: 1px solid #333333 !important; padding: 4.5px 4px !important; line-height: 1.25 !important; vertical-align: middle !important; word-break: break-word !important; color: #000000 !important; font-weight: 700 !important; font-size: 8.5pt !important; text-align: center !important;">
+              <bdi dir="rtl">${toArabicDigits(stat.regCount + stat.specCount)} / ${toArabicDigits(stat.scolCount)} / ${toArabicDigits(stat.hemiCount)} / ${toArabicDigits(stat.quadCount)}</bdi>
+            </td>
           </tr>
         `).join('');
       }
@@ -1011,7 +1017,11 @@ export class FinanceManager {
         dailyDocDeck.style.display = 'block';
         dailyDocDeck.style.display = 'block';
         const cardsHTML = doctors.map((doc, index) => {
-          const docObj = treatingDoctors.find(d => d.name === doc);
+          const cleanTarget = cleanDoctorName(doc);
+          const docObj = doctorObjects.find(d =>
+            (d.name && d.name.trim() === doc.trim()) ||
+            (d.name && cleanDoctorName(d.name) === cleanTarget)
+          );
           const docSessions = allSessions.filter(s => s.doctor === doc || (docObj && s.doctorUid === docObj.uid));
           const patientCount = docSessions.length;
           const creditedSessions = docSessions.reduce((acc, s) => {
