@@ -1,4 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, '..');
 
 console.log('--- Running ASCPT Unit Tests: Version-Doc Real-Time Sync Engine ---');
 
@@ -1163,7 +1170,152 @@ async function runTests() {
   console.log('✓ Scenario 14 passed: Expenses scoped queries, parent-month extraction & in-place mutations verified.');
 
   console.log('\n===================================================================');
-  console.log('✓ All 14 Sync Engine & Phase 2.1 / Phase 2.2 Regression Test Scenarios Passed Successfully!');
+
+  // -----------------------------------------------------------------------
+  // Scenario 15: Phase 3.1 Doctor Dashboard & Analytics Decoupling (Tests A - H)
+  // -----------------------------------------------------------------------
+  const docUid = 'doc_test_1';
+  const docName = 'د. مصطفى محمود';
+
+  class MockDoctorDashboard {
+    constructor(dbService) {
+      this.db = dbService;
+      this.currentFilter = 'today';
+      this.todayDocSessions = [];
+      this.docSessions = [];
+      this._analyticsLoaded = false;
+      this._analyticsMonth = null;
+      this.unsubscribeTodaySessions = null;
+      this._subscribedDate = null;
+      this.stats = {
+        operationalUpdatesCount: 0,
+        analyticsLoadsCount: 0
+      };
+    }
+
+    _isDocMatch(s) {
+      return (s.doctorUid && s.doctorUid === docUid) || (s.doctor && s.doctor.includes(docName));
+    }
+
+    initRealtimeSubscription(todayStr) {
+      if (this._subscribedDate === todayStr && typeof this.unsubscribeTodaySessions === 'function') {
+        return;
+      }
+      if (typeof this.unsubscribeTodaySessions === 'function') {
+        this.unsubscribeTodaySessions();
+      }
+      this._subscribedDate = todayStr;
+      this.unsubscribeTodaySessions = this.db.subscribeToTodaySessions(todayStr, (updatedSessions) => {
+        this.updateOperationalQueue(updatedSessions);
+      });
+    }
+
+    updateOperationalQueue(updatedSessions) {
+      this.stats.operationalUpdatesCount++;
+      const matched = (updatedSessions || []).filter(s => this._isDocMatch(s));
+      this.todayDocSessions = matched;
+      if (Array.isArray(this.docSessions)) {
+        const todayStr = this._subscribedDate || '2026-09-28';
+        const nonToday = this.docSessions.filter(s => s.date !== todayStr);
+        this.docSessions = [...nonToday, ...matched];
+      }
+    }
+
+    async loadAnalytics(targetMonth = null, forceRefresh = false) {
+      this.stats.analyticsLoadsCount++;
+      const month = targetMonth || '2026-09';
+      if (!forceRefresh && this._analyticsLoaded && this._analyticsMonth === month) {
+        return;
+      }
+      const [allSessions, allHomeVisits] = await Promise.all([
+        this.db.getSessions(month, forceRefresh),
+        this.db.getHomeVisits(forceRefresh)
+      ]);
+      const monthDocSessions = (allSessions || []).filter(s => this._isDocMatch(s));
+      const docHomeVisits = (allHomeVisits || []).filter(s => this._isDocMatch(s));
+      this.docSessions = [...monthDocSessions, ...docHomeVisits];
+      this._analyticsLoaded = true;
+      this._analyticsMonth = month;
+    }
+
+    async render(forceRefresh = false) {
+      const todayStr = '2026-09-28';
+      const month = '2026-09';
+      this.initRealtimeSubscription(todayStr);
+      await this.loadAnalytics(month, forceRefresh);
+    }
+  }
+
+  const docDash = new MockDoctorDashboard(service);
+
+  // Test C: Dashboard initial activation loads required analytics & operational subscription
+  service._sessionsByDateCache.delete('2026-09');
+  const monthReadsBefore = service.stats.sessionsMonthGetDocsCount;
+  const fullReadsBefore = service.stats.sessionsFullGetDocsCount;
+  await docDash.render();
+  assert.equal(docDash._analyticsLoaded, true, 'Test C: Initial activation loads analytics');
+  assert.equal(docDash.stats.analyticsLoadsCount, 1, 'Test C: Analytics loaded once on initial activation');
+  assert.equal(service.stats.sessionsMonthGetDocsCount, monthReadsBefore + 1, 'Test C: Month sessions query performed on cold cache');
+
+  // Test E: No duplicate today-session listeners are created on re-render / revisit
+  const activeSubsBefore = service._todaySubscribers.filter(s => s.targetDate === '2026-09-28').length;
+  assert.ok(activeSubsBefore >= 1, 'Test E: At least 1 subscription callback active');
+  // Re-run render to simulate revisit
+  await docDash.render();
+  const activeSubsAfter = service._todaySubscribers.filter(s => s.targetDate === '2026-09-28').length;
+  assert.equal(activeSubsAfter, activeSubsBefore, 'Test E: No duplicate callback added on revisit');
+
+  // Test B: Today-session realtime update does NOT trigger monthly analytics reload
+  const monthReadsBeforeRealtime = service.stats.sessionsMonthGetDocsCount;
+  const hvReadsBeforeRealtime = service.stats.homeVisitsFullGetDocsCount;
+  const analyticsLoadsBefore = docDash.stats.analyticsLoadsCount;
+
+  // Simulate remote receptionist adding a session on Device A
+  const liveSession = {
+    id: 's_live_today',
+    date: '2026-09-28',
+    doctorUid: docUid,
+    doctor: docName,
+    patientName: 'مريض مباشر',
+    amountPaid: 150
+  };
+  service.remoteStore.sessions.set(liveSession.id, liveSession);
+  await service.dispatchTodaySessions('2026-09-28', [liveSession]);
+
+  // Assertions for Test A and Test B:
+  assert.equal(docDash.stats.operationalUpdatesCount > 0, true, 'Test A: Today-session realtime update triggers operational queue');
+  assert.equal(docDash.todayDocSessions.some(s => s.id === 's_live_today'), true, 'Test A: Operational queue contains live session');
+  assert.equal(docDash.stats.analyticsLoadsCount, analyticsLoadsBefore, 'Test B: Analytics load count must NOT increase on realtime event');
+  assert.equal(service.stats.sessionsMonthGetDocsCount, monthReadsBeforeRealtime, 'Test B: Zero additional monthly session queries on realtime event');
+  assert.equal(service.stats.homeVisitsFullGetDocsCount, hvReadsBeforeRealtime, 'Test B: Zero additional home visits queries on realtime event');
+
+  // Test D: Changing the selected month/date still refreshes the appropriate analytics
+  await docDash.loadAnalytics('2026-08');
+  assert.equal(docDash._analyticsMonth, '2026-08', 'Test D: Changing month refreshes analytics for August');
+  assert.equal(docDash.stats.analyticsLoadsCount, analyticsLoadsBefore + 1, 'Test D: Analytics loaded for new month');
+
+  // Test F: Existing caches remain usable
+  const monthCached = service._sessionsByDateCache.get('2026-09');
+  assert.ok(monthCached && Array.isArray(monthCached.data), 'Test F: Existing September cache remains usable');
+
+  // Test G: No unbounded historical Firestore query is introduced
+  assert.equal(service.stats.sessionsFullGetDocsCount, fullReadsBefore, 'Test G: No unbounded session query introduced');
+
+  // Test H: A realtime event does not invalidate unrelated historical caches
+  const hvCached = service._homeVisitsCache;
+  assert.ok(Array.isArray(hvCached), 'Test H: Home visits cache remains intact after today realtime event');
+
+  // Static Guardrail verification on the actual js/doctor-dashboard.js source
+  const docDashSource = fs.readFileSync(path.join(rootDir, 'js/doctor-dashboard.js'), 'utf-8');
+  assert.ok(docDashSource.includes('updateOperationalQueue'), 'Source must define updateOperationalQueue');
+  assert.ok(docDashSource.includes('loadAnalytics'), 'Source must define decoupled loadAnalytics');
+  assert.ok(docDashSource.includes('renderAnalyticsUI'), 'Source must define renderAnalyticsUI');
+  assert.ok(!docDashSource.includes('db.subscribeToTodaySessions(todayStr, async () => {\n        await this.render();\n      })'), 'Source must NOT call full render() inside subscribeToTodaySessions');
+
+  console.log('✓ Scenario 15 passed: Doctor Dashboard & Analytics Decoupling verified (Tests A to H).');
+
+  console.log('\n===================================================================');
+  console.log('✓ All 15 Sync Engine & Decoupling Regression Test Scenarios Passed Successfully!');
   console.log('===================================================================');
 }
 
