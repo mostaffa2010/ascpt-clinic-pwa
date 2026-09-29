@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, initStackDeck, isDoctorOnDuty, getShiftLabel, toArabicDigits, toEnglishDigits, formatArabicNumber, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, initStackDeck, isDoctorOnDuty, getShiftLabel, toArabicDigits, toEnglishDigits, toArabicDate, toISODate, formatArabicNumber, formatCurrencyArabic } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Daily & Monthly Financial & Statistical Reports
@@ -21,10 +21,10 @@ export class FinanceManager {
     this.bindEvents();
     
     const datePicker = document.getElementById('finance-date-picker');
-    if (datePicker) datePicker.value = toArabicDigits(this.currentDate);
+    if (datePicker) { datePicker.value = toArabicDate(this.currentDate); datePicker.dataset.isoDate = this.currentDate; }
 
     const monthPicker = document.getElementById('finance-month-picker');
-    if (monthPicker) monthPicker.value = toArabicDigits(this.currentMonth);
+    if (monthPicker) { monthPicker.value = toArabicDate(this.currentMonth); monthPicker.dataset.isoDate = this.currentMonth; }
 
     this.populateExpenseCategoriesDropdown();
   }
@@ -34,7 +34,7 @@ export class FinanceManager {
     const datePicker = document.getElementById('finance-date-picker');
     if (datePicker) {
       datePicker.addEventListener('change', (e) => {
-        this.currentDate = toEnglishDigits(e.target.value);
+        this.currentDate = toISODate(e.target.value);
         this.syncQuickDateButtons(this.currentDate);
         this.loadDailyReport();
       });
@@ -49,7 +49,7 @@ export class FinanceManager {
         }
       });
       monthPicker.addEventListener('change', (e) => {
-        this.currentMonth = toEnglishDigits(e.target.value);
+        this.currentMonth = toISODate(e.target.value);
         this.loadMonthlyReport();
       });
     }
@@ -207,7 +207,7 @@ export class FinanceManager {
       this.currentDate = getLocalDateStr(d);
     }
     const datePicker = document.getElementById('finance-date-picker');
-    if (datePicker) datePicker.value = toArabicDigits(this.currentDate);
+    if (datePicker) { datePicker.value = toArabicDate(this.currentDate); datePicker.dataset.isoDate = this.currentDate; }
 
     this.syncQuickDateButtons(this.currentDate);
     this.loadDailyReport();
@@ -406,7 +406,7 @@ export class FinanceManager {
     const compSelect = document.getElementById('settle-company-select');
     const company = compSelect?.value?.trim();
     const period = document.getElementById('settle-claim-period')?.value?.trim();
-    const date = toEnglishDigits(document.getElementById('settle-date')?.value?.trim()) || getLocalDateStr();
+    const date = toISODate(document.getElementById('settle-date')?.value?.trim()) || getLocalDateStr();
     const payMethodRadio = document.querySelector('input[name="settle-pay-method"]:checked');
     const paymentMethod = payMethodRadio?.value || 'bank';
 
@@ -1734,7 +1734,7 @@ export class FinanceManager {
         const canDel = RolesManager.canDeleteFinance(auth.getCurrentUser());
         mSetTbody.innerHTML = monthSettlements.map(s => `
           <tr>
-            <td class="col-center-bold" style="text-align: center;">${escapeHTML(toArabicDigits(s.settlementDate || '-'))}</td>
+            <td class="col-center-bold" style="text-align: center;">${escapeHTML(toArabicDate(s.settlementDate || '-'))}</td>
             <td class="col-session-patient">${escapeHTML(s.companyName)}</td>
             <td class="col-center-meta" style="text-align: center;">${escapeHTML(toArabicDigits(s.claimPeriod || '-'))}</td>
             <td class="col-center-bold" style="text-align: center;">${formatCurrencyArabic(parseFloat(s.grossAmount) || 0)}</td>
@@ -1780,7 +1780,7 @@ export class FinanceManager {
                     </div>
                     <div class="hsc-name-box">
                       <span class="hsc-patient-name">${safeComp}</span>
-                      <span class="hsc-doc-sub"><i class="fa-solid fa-calendar-day"></i> ${escapeHTML(toArabicDigits(s.settlementDate || ''))} • ${safePeriod}</span>
+                      <span class="hsc-doc-sub"><i class="fa-solid fa-calendar-day"></i> ${escapeHTML(toArabicDate(s.settlementDate || ''))} • ${safePeriod}</span>
                     </div>
                   </div>
                   <div class="hsc-amount-box">
@@ -2260,7 +2260,7 @@ export class FinanceManager {
                     <div class="expense-text-meta">
                       <div class="expense-title-text">${escapeHTML(e.title)}</div>
                       <div class="expense-sub-text">
-                        <span><i class="fa-regular fa-calendar"></i> ${escapeHTML(toArabicDigits(e.date || ''))}</span>
+                        <span><i class="fa-regular fa-calendar"></i> ${escapeHTML(toArabicDate(e.date || ''))}</span>
                         <span>•</span>
                         <span><i class="fa-regular fa-user"></i> ${escapeHTML(e.recordedBy || 'المسؤول')}</span>
                       </div>

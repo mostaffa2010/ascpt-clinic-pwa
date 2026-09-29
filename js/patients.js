@@ -1,5 +1,5 @@
 import { CLINIC_CONFIG } from './clinic-config.js';
-import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, toEnglishDigits, toArabicDigits, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic } from './utils.js';
 // ========================================================
 // ASCPT - Patients Management Module
 // ========================================================
@@ -1961,7 +1961,7 @@ export class PatientsManager {
     if (renewPartsSelect) renewPartsSelect.value = String(patient.approvedBodyParts || 1);
     this.app.updateCustomSelectDisplay('renew-approved-body-parts');
     this.updateApprovalUnitsSummary('renew');
-    document.getElementById('renew-approval-date').value = toArabicDigits(getLocalDateStr());
+    document.getElementById('renew-approval-date').value = toArabicDate(getLocalDateStr());
     document.getElementById('renew-approval-no').value = patient.insuranceApprovalNo || '';
 
     this.app.openModal('modal-renew-approval', { noSlide: true, alreadyInHistory: true });
@@ -1972,7 +1972,7 @@ export class PatientsManager {
     const pid = document.getElementById('renew-patient-id')?.value;
     const newSessions = parseInt(document.getElementById('renew-sessions-count')?.value) || 12;
     const newParts = parseInt(document.getElementById('renew-approved-body-parts')?.value) || 1;
-    const renewDate = toEnglishDigits(document.getElementById('renew-approval-date')?.value) || getLocalDateStr();
+    const renewDate = toISODate(document.getElementById('renew-approval-date')?.value) || getLocalDateStr();
     const newApprovalNo = document.getElementById('renew-approval-no')?.value?.trim() || '';
 
     const patient = this.patients.find(p => p.id === pid);
@@ -3239,7 +3239,7 @@ export class PatientsManager {
     document.getElementById('receipt-patient-name').value = p.name;
     document.getElementById('receipt-amount').value = '400';
     document.getElementById('receipt-item-desc').value = 'جلسة علاج طبيعي';
-    document.getElementById('receipt-date').value = toArabicDigits(getLocalDateStr());
+    document.getElementById('receipt-date').value = toArabicDate(getLocalDateStr());
 
     this.app.openModal('modal-cash-receipt', { noSlide: true, alreadyInHistory: true });
   }
@@ -3254,7 +3254,7 @@ export class PatientsManager {
 
     const amount = document.getElementById('receipt-amount')?.value || '400';
     const itemDesc = document.getElementById('receipt-item-desc')?.value.trim() || 'جلسة علاج طبيعي';
-    const dateVal = toEnglishDigits(document.getElementById('receipt-date')?.value) || getLocalDateStr();
+    const dateVal = toISODate(document.getElementById('receipt-date')?.value) || getLocalDateStr();
 
     const isFemaleReceipt = (p.gender === 'female');
     const isMaleReceipt = (p.gender === 'male');
@@ -3268,11 +3268,11 @@ export class PatientsManager {
     document.getElementById('receipt-print-item-desc').textContent = itemDesc;
     const receiptDateValEl = document.getElementById('receipt-print-date-val');
     if (receiptDateValEl) {
-      receiptDateValEl.textContent = toArabicDigits(dateVal);
+      receiptDateValEl.textContent = toArabicDate(dateVal);
     } else {
       const receiptDateContainer = document.getElementById('receipt-print-date');
       if (receiptDateContainer) {
-        receiptDateContainer.innerHTML = `تحريراً في: <bdi dir="rtl">${escapeHTML(toArabicDigits(dateVal))}</bdi>`;
+        receiptDateContainer.innerHTML = `تحريراً في: <bdi dir="rtl">${escapeHTML(toArabicDate(dateVal))}</bdi>`;
       }
     }
 
@@ -3315,7 +3315,7 @@ export class PatientsManager {
 
     // Clear body text so it relies cleanly on the placeholder without forcing the user to erase
     document.getElementById('statement-body-text').value = '';
-    document.getElementById('statement-date').value = toArabicDigits(getLocalDateStr());
+    document.getElementById('statement-date').value = toArabicDate(getLocalDateStr());
 
     this.app.openModal('modal-medical-statement', { noSlide: true, alreadyInHistory: true });
   }
@@ -3330,7 +3330,7 @@ export class PatientsManager {
 
     const diag = document.getElementById('statement-diagnosis')?.value.trim() || '-';
     const bodyText = document.getElementById('statement-body-text')?.value.trim() || '';
-    const dateVal = toEnglishDigits(document.getElementById('statement-date')?.value) || getLocalDateStr();
+    const dateVal = toISODate(document.getElementById('statement-date')?.value) || getLocalDateStr();
 
     const isFemaleStmt = (p.gender === 'female');
     const isMaleStmt = (p.gender === 'male');
@@ -3347,7 +3347,7 @@ export class PatientsManager {
     document.getElementById('statement-print-patient-name').textContent = p.name;
     document.getElementById('statement-print-diagnosis').textContent = diag;
     document.getElementById('statement-print-custom-body').textContent = toArabicDigits(bodyText);
-    document.getElementById('statement-print-date').textContent = `تحريراً في: ${toArabicDigits(dateVal)}`;
+    document.getElementById('statement-print-date').textContent = `تحريراً في: ${toArabicDate(dateVal)}`;
 
     this.app.closeModal('modal-medical-statement');
     this.app.closeModal('modal-patient-docs');
@@ -4362,7 +4362,7 @@ export class PatientsManager {
 
     // Default start date = today
     const startDateInput = document.getElementById('batch-hv-start-date');
-    if (startDateInput) startDateInput.value = toArabicDigits(getLocalDateStr());
+    if (startDateInput) startDateInput.value = toArabicDate(getLocalDateStr());
 
     // Default count
     const countInput = document.getElementById('batch-hv-count');

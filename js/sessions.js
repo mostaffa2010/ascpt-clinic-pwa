@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, cleanDoctorName, toEnglishDigits, toArabicDigits, formatArabicNumber } from './utils.js';
+import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, cleanDoctorName, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatArabicNumber } from './utils.js';
 // ========================================================
 // ASCPT - Daily Sessions & Check-in Module
 // ========================================================
@@ -45,7 +45,7 @@ export class SessionsManager {
   async init() {
     this.bindEvents();
     const dateInput = document.getElementById('session-date');
-    if (dateInput) dateInput.value = toArabicDigits(this.currentSessionDate);
+    if (dateInput) { dateInput.value = toArabicDate(this.currentSessionDate); dateInput.dataset.isoDate = this.currentSessionDate; }
     this.updateDateLabel();
     this.renderAllInsuranceChips();
     this.renderBodyPartsChips();
@@ -57,7 +57,7 @@ export class SessionsManager {
     const dateInput = document.getElementById('session-date');
     if (dateInput) {
       dateInput.addEventListener('change', (e) => {
-        this.currentSessionDate = toEnglishDigits(e.target.value);
+        this.currentSessionDate = toISODate(e.target.value);
         this.currentPage = 1;
         this.syncQuickDateButtons(this.currentSessionDate);
         this.updateDateLabel();
@@ -844,7 +844,7 @@ export class SessionsManager {
         await this.autoRestoreLastSessionSettings(patient);
         // Duplicate Warning: Check if patient already had a session today
         try {
-          const checkDate = toEnglishDigits(document.getElementById('session-date')?.value) || this.currentSessionDate || getLocalDateStr();
+          const checkDate = toISODate(document.getElementById('session-date')?.value) || this.currentSessionDate || getLocalDateStr();
           const existing = (await db.getSessions(checkDate) || []).filter(s =>
             s.patientId === patient.id &&
             !s.isHomeVisit && s.visitType !== 'home' &&
@@ -1139,7 +1139,7 @@ export class SessionsManager {
     const amountPaid = parseFloat(toEnglishDigits(document.getElementById('session-amount-paid').value)) || 0;
     const notes = document.getElementById('session-notes').value.trim();
 
-    const sessionDateVal = toEnglishDigits(document.getElementById('session-date')?.value) || this.currentSessionDate;
+    const sessionDateVal = toISODate(document.getElementById('session-date')?.value) || this.currentSessionDate;
     const isEdit = Boolean(this.editingSessionId);
 
     // Duplicate Prevention: Block saving a second session for the same patient on the same date
@@ -1578,7 +1578,7 @@ export class SessionsManager {
       this.currentSessionDate = getLocalDateStr(d);
     }
     const dateInput = document.getElementById('session-date');
-    if (dateInput) dateInput.value = toArabicDigits(this.currentSessionDate);
+    if (dateInput) { dateInput.value = toArabicDate(this.currentSessionDate); dateInput.dataset.isoDate = this.currentSessionDate; }
 
     this.syncQuickDateButtons(this.currentSessionDate);
     this.updateDateLabel();
@@ -1680,7 +1680,7 @@ export class SessionsManager {
     this.expandSessionForm();
     this.currentSessionDate = s.date || this.todayDateStr;
     const dateInput = document.getElementById('session-date');
-    if (dateInput) dateInput.value = toArabicDigits(this.currentSessionDate);
+    if (dateInput) { dateInput.value = toArabicDate(this.currentSessionDate); dateInput.dataset.isoDate = this.currentSessionDate; }
     this.updateDateLabel();
 
     // 3. Select patient
@@ -1743,7 +1743,7 @@ export class SessionsManager {
       this.app.updateCustomSelectDisplay('session-doctor-select');
     }
     const dateInput = document.getElementById('session-date');
-    if (dateInput) dateInput.value = toArabicDigits(this.currentSessionDate);
+    if (dateInput) { dateInput.value = toArabicDate(this.currentSessionDate); dateInput.dataset.isoDate = this.currentSessionDate; }
     this.renderBodyPartsChips([]);
     const chkSpecial = document.getElementById('session-is-special');
     if (chkSpecial) chkSpecial.checked = false;
@@ -2392,7 +2392,7 @@ export class SessionsManager {
           const sList = group.sessions.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
           const firstDate = sList[0]?.date || "-";
           const lastDate = sList[sList.length - 1]?.date || "-";
-          const dateRange = (firstDate === lastDate) ? toArabicDigits(firstDate) : `من ${toArabicDigits(firstDate)} إلى ${toArabicDigits(lastDate)}`;
+          const dateRange = (firstDate === lastDate) ? toArabicDate(firstDate) : `من ${toArabicDate(firstDate)} إلى ${toArabicDate(lastDate)}`;
           const isPre = sList.every((s) => Boolean(s.isPreSettled));
           const statusBadge = isPre
             ? '<span class="badge" style="background: rgba(100, 116, 139, 0.15); color: #475569; border: 1px solid #cbd5e1; font-weight: 800; font-size: 0.72rem; padding: 2px 7px;"><i class="fa-solid fa-box-archive"></i> مسواة</span>'

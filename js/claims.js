@@ -1,5 +1,5 @@
 import { CLINIC_CONFIG } from './clinic-config.js';
-import { escapeHTML, getLocalDateStr, normalizeArabic, toArabicDigits, toEnglishDigits, formatArabicNumber, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, normalizeArabic, toArabicDigits, toEnglishDigits, toArabicDate, toISODate, formatArabicNumber, formatCurrencyArabic } from './utils.js';
 // ========================================================
 // ASCPT - Insurance Claims & Attendance Cards Module
 // نظام مطالبات شركات التأمين وبطاقات التردد
@@ -390,8 +390,8 @@ export class ClaimsManager {
     const defaultEvalInput = document.getElementById('claim-default-eval-fee');
 
     this.currentCompany = compSelect?.value ? compSelect.value.trim() : (this.currentCompany || '');
-    this.startDate = startInput?.value ? toEnglishDigits(startInput.value.trim()) : '';
-    this.endDate = endInput?.value ? toEnglishDigits(endInput.value.trim()) : '';
+    this.startDate = startInput?.value ? toISODate(startInput.value.trim()) : '';
+    this.endDate = endInput?.value ? toISODate(endInput.value.trim()) : '';
 
     if (!this.currentCompany) {
       await this.app.showAlert('يرجى اختيار شركة التأمين أولاً من القائمة.', 'بيانات ناقصة', 'warning');
@@ -966,12 +966,12 @@ export class ClaimsManager {
 
     const companyName = this.currentCompany || 'شركة التأمين';
     const taxNumber = document.getElementById('claim-tax-number')?.value.trim() || '';
-    const claimDate = toEnglishDigits(document.getElementById('claim-doc-date')?.value) || getLocalDateStr();
+    const claimDate = toISODate(document.getElementById('claim-doc-date')?.value) || getLocalDateStr();
 
     document.getElementById('claim-print-company-name').textContent = companyName;
     document.getElementById('claim-print-tax-no').textContent = taxNumber ? `رقم البطاقة الضريبية: ${toArabicDigits(taxNumber)}` : '';
-    document.getElementById('claim-print-date').textContent = claimDate ? `تحريراً في: ${toArabicDigits(claimDate)}` : '';
-    document.getElementById('claim-print-period-text').textContent = (this.startDate || this.endDate) ? `عن الفترة من ${toArabicDigits(this.startDate || '-')} إلى ${toArabicDigits(this.endDate || '-')}` : '';
+    document.getElementById('claim-print-date').textContent = claimDate ? `تحريراً في: ${toArabicDate(claimDate)}` : '';
+    document.getElementById('claim-print-period-text').textContent = (this.startDate || this.endDate) ? `عن الفترة من ${toArabicDate(this.startDate || '-')} إلى ${toArabicDate(this.endDate || '-')}` : '';
 
     let grandTotal = 0;
     const tbody = document.getElementById('claim-print-tbody');
@@ -1117,7 +1117,7 @@ export class ClaimsManager {
 
     const companyName = this.currentCompany || 'شركة التأمين';
     const taxNumber = document.getElementById('claim-tax-number')?.value.trim() || '';
-    const claimDate = toEnglishDigits(document.getElementById('claim-doc-date')?.value) || getLocalDateStr();
+    const claimDate = toISODate(document.getElementById('claim-doc-date')?.value) || getLocalDateStr();
 
     const wsData = [
       [`${CLINIC_CONFIG.brandName} (${CLINIC_CONFIG.abbreviation})`],
@@ -1255,11 +1255,11 @@ export class ClaimsManager {
           const safeId = escapeHTML(c.id);
           const safeCode = escapeHTML(c.claimCode || 'CLM-SYS');
           const safeCompany = escapeHTML(c.companyName);
-          const safePeriod = `من ${toArabicDigits(escapeHTML(c.startDate || ''))} إلى ${toArabicDigits(escapeHTML(c.endDate || ''))}`;
+          const safePeriod = `من ${toArabicDate(escapeHTML(c.startDate || ''))} إلى ${toArabicDate(escapeHTML(c.endDate || ''))}`;
           const safePatientsCount = toArabicDigits(c.totalPatients || 0);
           const safeSessionsCount = toArabicDigits(c.totalSessions || 0);
           const safeAmount = formatArabicNumber(c.totalAmount || 0);
-          const safeDate = toArabicDigits(escapeHTML(c.claimDate || (c.createdAt ? c.createdAt.slice(0, 10) : '')));
+          const safeDate = toArabicDate(escapeHTML(c.claimDate || (c.createdAt ? c.createdAt.slice(0, 10) : '')));
 
           let statusBadge = '';
           if (c.status === 'settled') {
@@ -1274,7 +1274,7 @@ export class ClaimsManager {
           let settledDisplay = '';
           if (c.status === 'settled' || c.status === 'partial') {
             const netSettled = formatArabicNumber(c.settledAmount || 0);
-            settledDisplay = `<div class="claims-ledger-settled-box">المحصل: ${netSettled} ج.م <span class="claims-ledger-settled-date">(${toArabicDigits(escapeHTML(c.settledDate || ''))})</span></div>`;
+            settledDisplay = `<div class="claims-ledger-settled-box">المحصل: ${netSettled} ج.م <span class="claims-ledger-settled-date">(${toArabicDate(escapeHTML(c.settledDate || ''))})</span></div>`;
           }
 
           return `

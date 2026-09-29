@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, toArabicDigits, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic } from './utils.js';
 // ========================================================
 // ASCPT - Doctor Personal Clinical Dashboard
 // Phase 3.1: Decoupled Realtime Operational & Analytics Lifecycles
@@ -251,7 +251,7 @@ export class DoctorDashboardManager {
 
           <div class="doc-card-footer">
             <span class="doc-time-tag">
-              <i class="fa-regular fa-calendar-check"></i> <bdi dir="ltr">${escapeHTML(toArabicDigits(s.date || '-'))}</bdi>${timeDisplay ? ` • ${escapeHTML(toArabicDigits(timeDisplay))}` : ''}
+              <i class="fa-regular fa-calendar-check"></i> <bdi dir="rtl">${escapeHTML(toArabicDate(s.date || '-'))}</bdi>${timeDisplay ? ` • ${escapeHTML(toArabicDigits(timeDisplay))}` : ''}
             </span>
             <button type="button" class="btn-doc-sheet" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="فتح الشيت الطبي" aria-label="فتح الشيت الطبي">
               <i class="fa-solid fa-file-lines"></i> <span>الشيت</span>
@@ -684,7 +684,7 @@ export class DoctorDashboardManager {
           const sList = group.sessions.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
           const firstDate = sList[0]?.date || '-';
           const lastDate = sList[sList.length - 1]?.date || '-';
-          const dateRange = (firstDate === lastDate) ? toArabicDigits(firstDate) : `من ${toArabicDigits(firstDate)} إلى ${toArabicDigits(lastDate)}`;
+          const dateRange = (firstDate === lastDate) ? toArabicDate(firstDate) : `من ${toArabicDate(firstDate)} إلى ${toArabicDate(lastDate)}`;
           const isPre = sList.every((s) => Boolean(s.isPreSettled));
           const statusBadge = isPre
             ? '<span class="doc-status-tag doc-status-settled"><i class="fa-solid fa-box-archive"></i> مسواة مسبقاً</span>'
@@ -868,7 +868,7 @@ export class DoctorDashboardManager {
 
               <div class="doc-card-footer">
                 <span class="doc-time-tag">
-                  <i class="fa-regular fa-calendar-check"></i> أحدث جلسة: <bdi dir="ltr">${escapeHTML(toArabicDigits(p.lastDate || '-'))}</bdi>
+                  <i class="fa-regular fa-calendar-check"></i> أحدث جلسة: <bdi dir="rtl">${escapeHTML(toArabicDate(p.lastDate || '-'))}</bdi>
                 </span>
                 <button type="button" class="btn-doc-sheet" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="فتح الشيت الطبي" aria-label="فتح الشيت الطبي">
                   <i class="fa-solid fa-file-lines"></i> <span>الشيت</span>
@@ -1048,7 +1048,7 @@ export class DoctorDashboardManager {
 
               <div class="doc-card-footer">
                 <span class="doc-time-tag">
-                  <i class="fa-regular fa-clock"></i> أحدث جلسة: <bdi dir="ltr">${escapeHTML(toArabicDigits(p.lastDate || '-'))}</bdi>
+                  <i class="fa-regular fa-clock"></i> أحدث جلسة: <bdi dir="rtl">${escapeHTML(toArabicDate(p.lastDate || '-'))}</bdi>
                 </span>
                 <button type="button" class="btn-doc-sheet" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="فتح الشيت الطبي" aria-label="فتح الشيت الطبي">
                   <i class="fa-solid fa-file-lines"></i> <span>الشيت</span>

@@ -1801,15 +1801,16 @@ console.log('✓ All 17 System-Wide Exhaustive Audit Eastern Arabic Digits asser
 // --- Running Tests: Screenshot Findings & Input Fields Eastern Arabic Digits ---
 console.log('--- Running Tests: Screenshot Findings & Input Fields Eastern Arabic Digits ---');
 
-// 1. Date Inputs & Month Pickers Two-Way Conversion
+// 1. Date Inputs & Month Pickers Two-Way Conversion (Natural Arabic Calendar: DD-MM-YYYY / MM-YYYY)
+const { toArabicDate, toISODate } = await import('../js/utils.js');
 const testIsoDate = '2026-09-28';
 const testIsoMonth = '2026-09';
-const testArabicDate = toAr(testIsoDate);
-const testArabicMonth = toAr(testIsoMonth);
-assert.equal(testArabicDate, '٢٠٢٦-٠٩-٢٨', 'Date picker input must display in Eastern Arabic digits');
-assert.equal(testArabicMonth, '٢٠٢٦-٠٩', 'Month picker input must display in Eastern Arabic digits');
-assert.equal(toEnglishDigits(testArabicDate), testIsoDate, 'Reading date input must safely restore standard ISO date');
-assert.equal(toEnglishDigits(testArabicMonth), testIsoMonth, 'Reading month input must safely restore standard ISO month');
+const testArabicDate = toArabicDate(testIsoDate);
+const testArabicMonth = toArabicDate(testIsoMonth);
+assert.equal(testArabicDate, '٢٨-٠٩-٢٠٢٦', 'Date picker input must display in natural Arabic DD-MM-YYYY format');
+assert.equal(testArabicMonth, '٠٩-٢٠٢٦', 'Month picker input must display in natural Arabic MM-YYYY format');
+assert.equal(toISODate(testArabicDate), testIsoDate, 'Reading date input must safely restore standard ISO date');
+assert.equal(toISODate(testArabicMonth), testIsoMonth, 'Reading month input must safely restore standard ISO month');
 
 // 2. Doctor Rate Inputs & Session Amount Paid Two-Way Conversion
 const testRegularRate = 22;

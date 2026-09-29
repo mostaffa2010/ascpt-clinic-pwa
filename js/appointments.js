@@ -6,7 +6,7 @@ import { CLINIC_CONFIG } from './clinic-config.js';
 // Master recurring bookings persist automatically across weeks until completed/discharged.
 // Single-day exceptions (e.g. patient apologies for today) are tracked without breaking future weeks.
 
-import { escapeHTML, initStackDeck, getDoctorColor, getLocalDateStr, isDoctorOnDuty, getShiftLabel, getDayShiftKey, toEnglishDigits, toArabicDigits } from './utils.js';
+import { escapeHTML, initStackDeck, getDoctorColor, getLocalDateStr, isDoctorOnDuty, getShiftLabel, getDayShiftKey, toEnglishDigits, toArabicDigits, toArabicDate, toISODate } from './utils.js';
 import { db } from './db.js';
 import { auth } from './auth.js';
 
@@ -584,7 +584,7 @@ export class AppointmentsManager {
     if (!newDate) return;
     this.selectedDate = newDate;
     const calPicker = document.getElementById('appt-calendar-picker');
-    if (calPicker) calPicker.value = toArabicDigits(newDate);
+    if (calPicker) { calPicker.value = toArabicDate(newDate); calPicker.dataset.isoDate = newDate; }
     await this.loadAll(newDate);
     await this.render();
     const currentUser = auth.getCurrentUser();
@@ -708,7 +708,7 @@ export class AppointmentsManager {
         this.renderWeekdayStrip();
         const calPicker = document.getElementById('appt-calendar-picker');
         if (calPicker && this.selectedDate) {
-          calPicker.value = toArabicDigits(this.selectedDate);
+          calPicker.value = toArabicDate(this.selectedDate); calPicker.dataset.isoDate = this.selectedDate;
         }
         grid.innerHTML = this.buildGridHTML(this.doctors, isDoctor);
       }
@@ -1442,7 +1442,7 @@ export class AppointmentsManager {
       timeEl.textContent = toArabicDigits(slotObj?.label || a.timeSlot || '-');
     }
     if (dateEl) {
-      dateEl.textContent = toArabicDigits(this.selectedDate || a.date || getLocalDateStr());
+      dateEl.textContent = toArabicDate(this.selectedDate || a.date || getLocalDateStr());
     }
     if (areaEl) {
       let areaText = (a.bodyPart && a.bodyPart !== 'علاج طبيعي عام') ? a.bodyPart : '';
@@ -2267,7 +2267,7 @@ export class AppointmentsManager {
   async openShiftCoverageModal() {
     const today = getLocalDateStr();
     const dateInput = document.getElementById('coverage-date-input');
-    if (dateInput) dateInput.value = toArabicDigits(today);
+    if (dateInput) { dateInput.value = toArabicDate(today); dateInput.dataset.isoDate = today; }
 
     // Populate Doctor Select
     const docSelect = document.getElementById('coverage-doc-select');
@@ -2336,7 +2336,7 @@ export class AppointmentsManager {
     if (e) e.preventDefault();
     const docSelect = document.getElementById('coverage-doc-select');
     const docUid = docSelect?.value;
-    const dateVal = toEnglishDigits(document.getElementById('coverage-date-input')?.value) || getLocalDateStr();
+    const dateVal = toISODate(document.getElementById('coverage-date-input')?.value) || getLocalDateStr();
     const notesVal = document.getElementById('coverage-notes-input')?.value.trim() || '';
 
     if (!docUid) {

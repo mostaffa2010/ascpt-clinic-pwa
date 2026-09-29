@@ -464,10 +464,10 @@ export class ExportManager {
 
       if (meta.mode === 'monthly') {
         if (subEl) subEl.textContent = `التقرير المالي والإحصائي الشهري - شهر (${toArabicDigits(meta.month)})`;
-        if (metaEl) metaEl.textContent = `شهر: ${toArabicDigits(meta.month)} | تاريخ ووقت الطباعة: ${toArabicDigits(new Date().toLocaleDateString('ar-EG-u-nu-latn'))} ${toArabicDigits(now)}`;
+        if (metaEl) metaEl.textContent = `شهر: ${toArabicDate(meta.month)} | تاريخ ووقت الطباعة: ${toArabicDigits(new Date().toLocaleDateString('ar-EG-u-nu-latn'))} ${toArabicDigits(now)}`;
       } else {
         if (subEl) subEl.textContent = 'تقرير إيرادات وحركات الجلسات اليومية';
-        if (metaEl) metaEl.textContent = `تاريخ اليوم: ${toArabicDigits(meta.date)} | وقت الطباعة: ${toArabicDigits(now)}`;
+        if (metaEl) metaEl.textContent = `تاريخ اليوم: ${toArabicDate(meta.date)} | وقت الطباعة: ${toArabicDigits(now)}`;
       }
 
       if (this.app && this.app.currentView !== 'finance') {
