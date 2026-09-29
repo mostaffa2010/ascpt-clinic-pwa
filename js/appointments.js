@@ -1956,7 +1956,12 @@ export class AppointmentsManager {
     try {
       await db.deleteAppointment(apptId);
       this.app.showToast(`تم حذف موعد ${pName} بنجاح`);
-      await this.loadAll(this.selectedDate, true);
+      if (Array.isArray(this.appointments)) {
+        this.appointments = this.appointments.filter(a => a.id !== apptId);
+      }
+      if (this._appointmentSlotsCache) {
+        this._appointmentSlotsCache = null;
+      }
       await this.render();
       const currentUser = auth.getCurrentUser();
       if (currentUser && currentUser.role === 'doctor') {

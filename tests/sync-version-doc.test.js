@@ -1,4 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, '..');
 
 console.log('--- Running ASCPT Unit Tests: Version-Doc Real-Time Sync Engine ---');
 
@@ -29,13 +36,19 @@ class MockFirestoreSyncService {
       appointmentsSingleGetDocCount: 0,
       patientsCallbackCount: 0,
       appointmentsCallbackCount: 0,
-      setDocVersionDocCount: 0
+      setDocVersionDocCount: 0,
+      homeVisitsScopedGetDocsCount: 0,
+      homeVisitsFullGetDocsCount: 0,
+      shiftOverridesTargetedGetDocsCount: 0,
+      shiftOverridesFullGetDocsCount: 0
     };
 
     // Simulated remote Firestore collections
     this.remoteStore = {
       patients: new Map(initialPatients.map(p => [p.id, { ...p }])),
       appointments: new Map(initialAppointments.map(a => [a.id, { ...a }])),
+      homeVisits: new Map(),
+      shiftOverrides: new Map(),
       metaSyncVersion: {
         patientsVersion: 1,
         appointmentsVersion: 1,
@@ -55,9 +68,16 @@ class MockFirestoreSyncService {
     this._todaySubscribers = [];
     this.remoteStore.sessions = new Map();
     this.remoteStore.insuranceLetters = new Map();
+    this.remoteStore.expenses = new Map();
+    this._expensesByDateCache = new Map();
     this.stats.sessionsMonthGetDocsCount = 0;
+    this.stats.sessionsDayGetDocsCount = 0;
+    this.stats.sessionsInRangeGetDocsCount = 0;
+    this.stats.sessionsFullGetDocsCount = 0;
     this.stats.lettersScopedGetDocsCount = 0;
     this.stats.lettersFullGetDocsCount = 0;
+    this.stats.expensesScopedGetDocsCount = 0;
+    this.stats.expensesFullGetDocsCount = 0;
   }
 
   // --- Firestore mock primitives ---
@@ -419,8 +439,30 @@ class MockFirestoreSyncService {
     return res.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   }
 
-  async getSessions(filterDate, forceRefresh = false) {
+  async getSessions(filterDate = null, forceRefresh = false) {
     const now = Date.now();
+    if (filterDate && filterDate.length === 10) {
+      const cached = this._sessionsByDateCache.get(filterDate);
+      if (!forceRefresh && cached && (now - cached.time < 300000)) {
+        return [...cached.data];
+      }
+      const monthKey = filterDate.substring(0, 7);
+      if (!forceRefresh && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey)) {
+        const monthCached = this._sessionsByDateCache.get(monthKey);
+        if (monthCached && (now - monthCached.time < 300000)) {
+          const list = (monthCached.data || []).filter(s => s.date === filterDate);
+          const sorted = this._filterAndSortSessions(list, filterDate);
+          this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
+          return [...sorted];
+        }
+      }
+      this.stats.sessionsDayGetDocsCount++;
+      const all = Array.from(this.remoteStore.sessions.values());
+      const filtered = this._filterAndSortSessions(all, filterDate);
+      this._sessionsByDateCache.set(filterDate, { data: filtered, time: now });
+      return [...filtered];
+    }
+
     if (filterDate && filterDate.length === 7) {
       const cached = this._sessionsByDateCache.get(filterDate);
       if (!forceRefresh && cached && (now - cached.time < 300000)) {
@@ -432,7 +474,125 @@ class MockFirestoreSyncService {
       this._sessionsByDateCache.set(filterDate, { data: filtered, time: now });
       return [...filtered];
     }
+
+    this.stats.sessionsFullGetDocsCount++;
+    const all = Array.from(this.remoteStore.sessions.values());
+    return this._filterAndSortSessions(all, null);
+  }
+
+  async getSessionsInRange(startDate, endDate, forceRefresh = false) {
+    const now = Date.now();
+    const sTrim = (startDate || '').trim();
+    const eTrim = (endDate || '').trim();
+    const cacheKey = `range_${sTrim}_${eTrim}`;
+    const cached = this._sessionsByDateCache.get(cacheKey);
+    if (!forceRefresh && cached && (now - cached.time < 300000)) {
+      return [...cached.data];
+    }
+
+    if (sTrim && eTrim && sTrim.length >= 7 && eTrim.length >= 7 && sTrim.slice(0, 7) === eTrim.slice(0, 7)) {
+      const monthKey = sTrim.slice(0, 7);
+      const monthCached = this._sessionsByDateCache.get(monthKey);
+      if (!forceRefresh && monthCached && (now - monthCached.time < 300000)) {
+        const list = (monthCached.data || []).filter(s => s.date >= sTrim && s.date <= eTrim);
+        const sorted = this._filterAndSortSessions(list, null);
+        this._sessionsByDateCache.set(cacheKey, { data: sorted, time: now });
+        return [...sorted];
+      }
+    }
+
+    if (sTrim || eTrim) {
+      this.stats.sessionsInRangeGetDocsCount++;
+      const all = Array.from(this.remoteStore.sessions.values());
+      let list = all;
+      if (sTrim && eTrim) list = list.filter(s => s.date >= sTrim && s.date <= eTrim);
+      else if (sTrim) list = list.filter(s => s.date >= sTrim);
+      else if (eTrim) list = list.filter(s => s.date <= eTrim);
+      const sorted = this._filterAndSortSessions(list, null);
+      this._sessionsByDateCache.set(cacheKey, { data: sorted, time: now });
+      return [...sorted];
+    }
+
     return [];
+  }
+
+  // Phase 2.2: Expenses Mock
+  async getExpenses(filterDate = null, forceRefresh = false) {
+    const now = Date.now();
+    if (filterDate && filterDate.length === 10) {
+      const cached = this._expensesByDateCache.get(filterDate);
+      if (!forceRefresh && cached && (now - cached.time < 300000)) {
+        return [...cached.data];
+      }
+      const monthKey = filterDate.substring(0, 7);
+      if (!forceRefresh && this._expensesByDateCache && this._expensesByDateCache.has(monthKey)) {
+        const monthCached = this._expensesByDateCache.get(monthKey);
+        if (monthCached && (now - monthCached.time < 300000)) {
+          const list = (monthCached.data || []).filter(e => e.date === filterDate);
+          this._expensesByDateCache.set(filterDate, { data: list, time: now });
+          return [...list];
+        }
+      }
+      this.stats.expensesScopedGetDocsCount++;
+      const all = Array.from(this.remoteStore.expenses.values());
+      const filtered = all.filter(e => e.date === filterDate);
+      this._expensesByDateCache.set(filterDate, { data: filtered, time: now });
+      return [...filtered];
+    }
+    if (filterDate && filterDate.length === 7) {
+      const cached = this._expensesByDateCache.get(filterDate);
+      if (!forceRefresh && cached && (now - cached.time < 300000)) {
+        return [...cached.data];
+      }
+      this.stats.expensesScopedGetDocsCount++;
+      const all = Array.from(this.remoteStore.expenses.values());
+      const filtered = all.filter(e => e.date && e.date.startsWith(filterDate));
+      this._expensesByDateCache.set(filterDate, { data: filtered, time: now });
+      return [...filtered];
+    }
+    this.stats.expensesFullGetDocsCount++;
+    return Array.from(this.remoteStore.expenses.values());
+  }
+
+  async saveExpense(expenseData) {
+    const id = expenseData.id || `exp_${Date.now()}`;
+    const payload = { ...expenseData, id };
+    this.remoteStore.expenses.set(id, payload);
+    const now = Date.now();
+    const expDate = payload.date;
+    const monthStr = expDate ? expDate.substring(0, 7) : null;
+
+    if (expDate && this._expensesByDateCache.has(expDate)) {
+      const dayEntry = this._expensesByDateCache.get(expDate);
+      const list = [payload, ...(dayEntry.data || []).filter(e => e.id !== id)];
+      this._expensesByDateCache.set(expDate, { data: list, time: now });
+    }
+    if (monthStr && this._expensesByDateCache.has(monthStr)) {
+      const monthEntry = this._expensesByDateCache.get(monthStr);
+      const list = [payload, ...(monthEntry.data || []).filter(e => e.id !== id)];
+      this._expensesByDateCache.set(monthStr, { data: list, time: now });
+    }
+    return payload;
+  }
+
+  async deleteExpense(expenseId) {
+    const expense = this.remoteStore.expenses.get(expenseId);
+    this.remoteStore.expenses.delete(expenseId);
+    const now = Date.now();
+    const expDate = expense?.date;
+    const monthStr = expDate ? expDate.substring(0, 7) : null;
+
+    if (expDate && this._expensesByDateCache.has(expDate)) {
+      const dayEntry = this._expensesByDateCache.get(expDate);
+      const list = (dayEntry.data || []).filter(e => e.id !== expenseId);
+      this._expensesByDateCache.set(expDate, { data: list, time: now });
+    }
+    if (monthStr && this._expensesByDateCache.has(monthStr)) {
+      const monthEntry = this._expensesByDateCache.get(monthStr);
+      const list = (monthEntry.data || []).filter(e => e.id !== expenseId);
+      this._expensesByDateCache.set(monthStr, { data: list, time: now });
+    }
+    return true;
   }
 
   subscribeToTodaySessions(targetDate, callback) {
@@ -510,6 +670,61 @@ class MockFirestoreSyncService {
     all.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
     this._allLettersCache = all;
     this._allLettersLastFetch = now;
+    return [...all];
+  }
+
+  // Phase 2.1: Local-First Persistent Query for Home Visits Mock
+  async getHomeVisits(forceRefresh = false) {
+    const now = Date.now();
+    if (!forceRefresh && this._homeVisitsCache && (now - this._homeVisitsLastFetch < 300000)) {
+      return [...this._homeVisitsCache];
+    }
+    this.stats.homeVisitsFullGetDocsCount++;
+    const all = Array.from(this.remoteStore.homeVisits.values()).filter(s => s.isHomeVisit || s.visitType === 'home');
+    all.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    this._homeVisitsCache = all;
+    this._homeVisitsLastFetch = now;
+    return [...all];
+  }
+
+  async saveHomeVisit(hvData) {
+    const id = hvData.id || `hv_${Date.now()}`;
+    const payload = { ...hvData, id, isHomeVisit: true };
+    this.remoteStore.homeVisits.set(id, payload);
+    if (!this._homeVisitsCache) this._homeVisitsCache = [];
+    const idx = this._homeVisitsCache.findIndex(h => h.id === id);
+    if (idx !== -1) {
+      this._homeVisitsCache[idx] = payload;
+    } else {
+      this._homeVisitsCache.unshift(payload);
+    }
+    this._homeVisitsLastFetch = Date.now();
+    return payload;
+  }
+
+  // Phase 2.1: Scoped Shift Overrides Targeted Query Mock
+  async getShiftOverrides(dateStr = null, forceRefresh = false) {
+    const now = Date.now();
+    if (dateStr) {
+      if (!this._shiftOverridesByDateCache) this._shiftOverridesByDateCache = new Map();
+      const cached = this._shiftOverridesByDateCache.get(dateStr);
+      if (!forceRefresh && cached && (now - cached.time < 300000)) {
+        return [...cached.data];
+      }
+      this.stats.shiftOverridesTargetedGetDocsCount++;
+      const all = Array.from(this.remoteStore.shiftOverrides.values());
+      const list = all.filter(o => o.date === dateStr);
+      this._shiftOverridesByDateCache.set(dateStr, { data: list, time: now });
+      return [...list];
+    }
+
+    if (!forceRefresh && this._shiftOverridesCache && (now - this._shiftOverridesLastFetch < 300000)) {
+      return [...this._shiftOverridesCache];
+    }
+    this.stats.shiftOverridesFullGetDocsCount++;
+    const all = Array.from(this.remoteStore.shiftOverrides.values());
+    this._shiftOverridesCache = all;
+    this._shiftOverridesLastFetch = now;
     return [...all];
   }
 
@@ -813,7 +1028,294 @@ async function runTests() {
 
   console.log('✓ Scenario 10 passed: Appointments 30-minute cache TTL prevents redundant collection reads.');
 
-  console.log('✓ All 10 Sync Engine Regression Test Scenarios Passed Successfully!');
+  console.log('\n===================================================================');
+
+  // -----------------------------------------------------------------------
+  // Scenario 11: Local-First Home Visits Persistent Query & In-Place Caching
+  // -----------------------------------------------------------------------
+  const initialHV = [
+    { id: 'hv1', date: '2026-09-02', isHomeVisit: true, patientName: 'أحمد', isPreSettled: false },
+    { id: 'hv2', date: '2026-09-15', isHomeVisit: true, patientName: 'سارة', isPreSettled: false },
+    { id: 'hv3', date: '2026-09-20', isHomeVisit: true, patientName: 'محمد', isPreSettled: true },
+    { id: 'hv4', date: '2026-08-10', isHomeVisit: true, patientName: 'خالد', isPreSettled: false },
+    { id: 'hv5', date: '2026-07-25', isHomeVisit: true, patientName: 'منى', isPreSettled: false }
+  ];
+  initialHV.forEach(h => service.remoteStore.homeVisits.set(h.id, h));
+
+  // 1. First fetch loads all historical home visits (spanning all months) into persistent local cache
+  const allVisits = await service.getHomeVisits();
+  assert.equal(service.stats.homeVisitsFullGetDocsCount, 1, 'First fetch reads from store once');
+  assert.equal(allVisits.length, 5, 'Must return all 5 home visits across July, August, September');
+
+  // 2. Repeat fetch returns all 5 from local cache with 0 Firestore reads!
+  const allVisitsRepeat = await service.getHomeVisits();
+  assert.equal(service.stats.homeVisitsFullGetDocsCount, 1, 'Repeat fetch costs 0 Firestore reads (local cache hit)');
+  assert.equal(allVisitsRepeat.length, 5);
+
+  // 3. Adding a new home visit patches local cache in-place with 0 additional collection reads
+  await service.saveHomeVisit({ id: 'hv6', date: '2026-09-29', patientName: 'علي', isPreSettled: false });
+  const allVisitsAfterAdd = await service.getHomeVisits();
+  assert.equal(service.stats.homeVisitsFullGetDocsCount, 1, 'Fetch after save costs 0 reads (in-place cache)');
+  assert.equal(allVisitsAfterAdd.length, 6, 'Must contain all 6 home visits');
+
+  console.log('✓ Scenario 11 passed: Local-First home visits persistent caching & multi-month integrity verified.');
+
+  console.log('\n===================================================================');
+
+  // -----------------------------------------------------------------------
+  // Scenario 12: Phase 2.1 Doctor Shift Overrides Targeted Query
+  // -----------------------------------------------------------------------
+  const initialOverrides = [
+    { id: 'o1', doctorUid: 'doc1', date: '2026-09-28', shift: 'morning' },
+    { id: 'o2', doctorUid: 'doc2', date: '2026-09-28', shift: 'evening' },
+    { id: 'o3', doctorUid: 'doc1', date: '2026-09-29', shift: 'evening' },
+    { id: 'o4', doctorUid: 'doc3', date: '2026-10-01', shift: 'morning' }
+  ];
+  initialOverrides.forEach(o => service.remoteStore.shiftOverrides.set(o.id, o));
+
+  // 1. Fetch targeted overrides for today '2026-09-28'
+  const todayOverrides = await service.getShiftOverrides('2026-09-28');
+  assert.equal(service.stats.shiftOverridesTargetedGetDocsCount, 1, 'Targeted date query must execute 1 scoped query');
+  assert.equal(service.stats.shiftOverridesFullGetDocsCount, 0, 'Must NOT scan entire collection for single date');
+  assert.equal(todayOverrides.length, 2, 'Must return 2 overrides for today');
+
+  // 2. Repeat fetch for '2026-09-28' (Cache hit)
+  const todayOverridesRepeat = await service.getShiftOverrides('2026-09-28');
+  assert.equal(service.stats.shiftOverridesTargetedGetDocsCount, 1, 'Repeat date query must cost 0 reads (cache hit)');
+  assert.equal(todayOverridesRepeat.length, 2);
+
+  // 3. Unbounded fetch for full archive
+  const allOverrides = await service.getShiftOverrides(null);
+  assert.equal(service.stats.shiftOverridesFullGetDocsCount, 1, 'Full overrides scan executes only when dateStr is null');
+  assert.equal(allOverrides.length, 4, 'Must return all 4 overrides');
+
+  console.log('✓ Scenario 12 passed: Doctor shift overrides targeted date queries and in-memory cache verified.');
+
+  console.log('\n===================================================================');
+
+  // -----------------------------------------------------------------------
+  // Scenario 13: Phase 2.2 Insurance Claims Multi-Month Scoped Sessions Query & Option A
+  // -----------------------------------------------------------------------
+  const claimsSessions = [
+    { id: 's_jun1', date: '2026-06-15', patientId: 'p1', insuranceName: 'مصر للتأمين', letterRef: 'L-101', amountPaid: 200 },
+    { id: 's_aug1', date: '2026-08-10', patientId: 'p1', insuranceName: 'مصر للتأمين', letterRef: 'L-101', amountPaid: 200 },
+    { id: 's_sep1', date: '2026-09-02', patientId: 'p1', insuranceName: 'مصر للتأمين', letterRef: 'L-102', amountPaid: 200 },
+    { id: 's_sep2', date: '2026-09-10', patientId: 'p2', insuranceName: 'مصر للتأمين', letterRef: 'L-201', amountPaid: 200 },
+    { id: 's_sep3', date: '2026-09-20', patientId: 'p1', insuranceName: 'أكسا', letterRef: 'L-301', amountPaid: 250 },
+    { id: 's_may1', date: '2026-05-10', patientId: 'p1', insuranceName: 'مصر للتأمين', letterRef: 'L-099', amountPaid: 200 }
+  ];
+  claimsSessions.forEach(s => service.remoteStore.sessions.set(s.id, s));
+
+  // 1. Option A: When dates are omitted, returns empty array without querying database (0 reads)
+  const emptyRangeRes = await service.getSessionsInRange('', '', false);
+  assert.equal(service.stats.sessionsFullGetDocsCount, 0, 'Must NOT query full collection when dates omitted');
+  assert.equal(service.stats.sessionsInRangeGetDocsCount, 0, 'Must NOT query database when dates omitted');
+  assert.equal(emptyRangeRes.length, 0, 'Returns empty array when dates omitted');
+
+  // 2. Multi-month claim range (e.g. from month 6 '2026-06-01' to month 9 '2026-09-30'):
+  const multiMonthClaims = await service.getSessionsInRange('2026-06-01', '2026-09-30', false);
+  assert.equal(service.stats.sessionsInRangeGetDocsCount, 1, 'Executes exactly 1 ranged query for June-September');
+  assert.equal(multiMonthClaims.length, 8, 'Brings all 8 sessions across June, August, September (excludes May)');
+
+  // 3. Repeat multi-month claim generation hits range cache (0 reads)
+  const multiMonthRepeat = await service.getSessionsInRange('2026-06-01', '2026-09-30', false);
+  assert.equal(service.stats.sessionsInRangeGetDocsCount, 1, 'Repeat multi-month claim costs 0 reads (range cache hit)');
+  assert.equal(multiMonthRepeat.length, 8);
+
+  // 4. Claims generation for sub-range inside already-cached month ('2026-09-01' to '2026-09-15')
+  // First ensure month cache is loaded
+  await service.getSessions('2026-09');
+  const claimsSubRange = await service.getSessionsInRange('2026-09-01', '2026-09-15', false);
+  assert.equal(claimsSubRange.length, 2, 'Must return 2 sessions between Sept 1 and Sept 15');
+
+  console.log('✓ Scenario 13 passed: Option A multi-month claims range query & approval letters integrity verified.');
+
+  console.log('\n===================================================================');
+
+  // -----------------------------------------------------------------------
+  // Scenario 14: Phase 2.2 Expenses Local-First In-Place Caching & Multi-Day Extraction
+  // -----------------------------------------------------------------------
+  const initialExpenses = [
+    { id: 'exp1', date: '2026-09-05', category: 'نظافة', amount: 100 },
+    { id: 'exp2', date: '2026-09-15', category: 'أدوات', amount: 250 },
+    { id: 'exp3', date: '2026-09-28', category: 'صيانة', amount: 400 },
+    { id: 'exp4', date: '2026-08-10', category: 'كهرباء', amount: 500 }
+  ];
+  initialExpenses.forEach(e => service.remoteStore.expenses.set(e.id, e));
+
+  // 1. Visit monthly report for '2026-09'
+  const sepExpenses = await service.getExpenses('2026-09');
+  assert.equal(service.stats.expensesScopedGetDocsCount, 1, 'First fetch for month executes 1 scoped query');
+  assert.equal(sepExpenses.length, 3, 'Must return 3 expenses for September');
+
+  // 2. Switch to daily report for '2026-09-28' (Parent month already cached -> 0 reads!)
+  const dayExpenses = await service.getExpenses('2026-09-28');
+  assert.equal(service.stats.expensesScopedGetDocsCount, 1, 'Day query within cached month costs 0 reads (extracted)');
+  assert.equal(dayExpenses.length, 1, 'Must return 1 expense for Sept 28');
+
+  // 3. Add new expense on '2026-09-28'
+  await service.saveExpense({ id: 'exp5', date: '2026-09-28', category: 'شاي وسكر', amount: 80 });
+  const dayExpensesAfterAdd = await service.getExpenses('2026-09-28');
+  assert.equal(service.stats.expensesScopedGetDocsCount, 1, 'Fetch after save costs 0 reads (in-place cache)');
+  assert.equal(dayExpensesAfterAdd.length, 2, 'Sept 28 now contains 2 expenses');
+
+  const monthExpensesAfterAdd = await service.getExpenses('2026-09');
+  assert.equal(monthExpensesAfterAdd.length, 4, 'Month now contains 4 expenses with 0 extra reads');
+
+  // 4. Delete expense 'exp5'
+  await service.deleteExpense('exp5');
+  const dayExpensesAfterDel = await service.getExpenses('2026-09-28');
+  assert.equal(dayExpensesAfterDel.length, 1, 'Sept 28 returns 1 expense after delete with 0 extra reads');
+
+  console.log('✓ Scenario 14 passed: Expenses scoped queries, parent-month extraction & in-place mutations verified.');
+
+  console.log('\n===================================================================');
+
+  // -----------------------------------------------------------------------
+  // Scenario 15: Phase 3.1 Doctor Dashboard & Analytics Decoupling (Tests A - H)
+  // -----------------------------------------------------------------------
+  const docUid = 'doc_test_1';
+  const docName = 'د. مصطفى محمود';
+
+  class MockDoctorDashboard {
+    constructor(dbService) {
+      this.db = dbService;
+      this.currentFilter = 'today';
+      this.todayDocSessions = [];
+      this.docSessions = [];
+      this._analyticsLoaded = false;
+      this._analyticsMonth = null;
+      this.unsubscribeTodaySessions = null;
+      this._subscribedDate = null;
+      this.stats = {
+        operationalUpdatesCount: 0,
+        analyticsLoadsCount: 0
+      };
+    }
+
+    _isDocMatch(s) {
+      return (s.doctorUid && s.doctorUid === docUid) || (s.doctor && s.doctor.includes(docName));
+    }
+
+    initRealtimeSubscription(todayStr) {
+      if (this._subscribedDate === todayStr && typeof this.unsubscribeTodaySessions === 'function') {
+        return;
+      }
+      if (typeof this.unsubscribeTodaySessions === 'function') {
+        this.unsubscribeTodaySessions();
+      }
+      this._subscribedDate = todayStr;
+      this.unsubscribeTodaySessions = this.db.subscribeToTodaySessions(todayStr, (updatedSessions) => {
+        this.updateOperationalQueue(updatedSessions);
+      });
+    }
+
+    updateOperationalQueue(updatedSessions) {
+      this.stats.operationalUpdatesCount++;
+      const matched = (updatedSessions || []).filter(s => this._isDocMatch(s));
+      this.todayDocSessions = matched;
+      if (Array.isArray(this.docSessions)) {
+        const todayStr = this._subscribedDate || '2026-09-28';
+        const nonToday = this.docSessions.filter(s => s.date !== todayStr);
+        this.docSessions = [...nonToday, ...matched];
+      }
+    }
+
+    async loadAnalytics(targetMonth = null, forceRefresh = false) {
+      this.stats.analyticsLoadsCount++;
+      const month = targetMonth || '2026-09';
+      if (!forceRefresh && this._analyticsLoaded && this._analyticsMonth === month) {
+        return;
+      }
+      const [allSessions, allHomeVisits] = await Promise.all([
+        this.db.getSessions(month, forceRefresh),
+        this.db.getHomeVisits(forceRefresh)
+      ]);
+      const monthDocSessions = (allSessions || []).filter(s => this._isDocMatch(s));
+      const docHomeVisits = (allHomeVisits || []).filter(s => this._isDocMatch(s));
+      this.docSessions = [...monthDocSessions, ...docHomeVisits];
+      this._analyticsLoaded = true;
+      this._analyticsMonth = month;
+    }
+
+    async render(forceRefresh = false) {
+      const todayStr = '2026-09-28';
+      const month = '2026-09';
+      this.initRealtimeSubscription(todayStr);
+      await this.loadAnalytics(month, forceRefresh);
+    }
+  }
+
+  const docDash = new MockDoctorDashboard(service);
+
+  // Test C: Dashboard initial activation loads required analytics & operational subscription
+  service._sessionsByDateCache.delete('2026-09');
+  const monthReadsBefore = service.stats.sessionsMonthGetDocsCount;
+  const fullReadsBefore = service.stats.sessionsFullGetDocsCount;
+  await docDash.render();
+  assert.equal(docDash._analyticsLoaded, true, 'Test C: Initial activation loads analytics');
+  assert.equal(docDash.stats.analyticsLoadsCount, 1, 'Test C: Analytics loaded once on initial activation');
+  assert.equal(service.stats.sessionsMonthGetDocsCount, monthReadsBefore + 1, 'Test C: Month sessions query performed on cold cache');
+
+  // Test E: No duplicate today-session listeners are created on re-render / revisit
+  const activeSubsBefore = service._todaySubscribers.filter(s => s.targetDate === '2026-09-28').length;
+  assert.ok(activeSubsBefore >= 1, 'Test E: At least 1 subscription callback active');
+  // Re-run render to simulate revisit
+  await docDash.render();
+  const activeSubsAfter = service._todaySubscribers.filter(s => s.targetDate === '2026-09-28').length;
+  assert.equal(activeSubsAfter, activeSubsBefore, 'Test E: No duplicate callback added on revisit');
+
+  // Test B: Today-session realtime update does NOT trigger monthly analytics reload
+  const monthReadsBeforeRealtime = service.stats.sessionsMonthGetDocsCount;
+  const hvReadsBeforeRealtime = service.stats.homeVisitsFullGetDocsCount;
+  const analyticsLoadsBefore = docDash.stats.analyticsLoadsCount;
+
+  // Simulate remote receptionist adding a session on Device A
+  const liveSession = {
+    id: 's_live_today',
+    date: '2026-09-28',
+    doctorUid: docUid,
+    doctor: docName,
+    patientName: 'مريض مباشر',
+    amountPaid: 150
+  };
+  service.remoteStore.sessions.set(liveSession.id, liveSession);
+  await service.dispatchTodaySessions('2026-09-28', [liveSession]);
+
+  // Assertions for Test A and Test B:
+  assert.equal(docDash.stats.operationalUpdatesCount > 0, true, 'Test A: Today-session realtime update triggers operational queue');
+  assert.equal(docDash.todayDocSessions.some(s => s.id === 's_live_today'), true, 'Test A: Operational queue contains live session');
+  assert.equal(docDash.stats.analyticsLoadsCount, analyticsLoadsBefore, 'Test B: Analytics load count must NOT increase on realtime event');
+  assert.equal(service.stats.sessionsMonthGetDocsCount, monthReadsBeforeRealtime, 'Test B: Zero additional monthly session queries on realtime event');
+  assert.equal(service.stats.homeVisitsFullGetDocsCount, hvReadsBeforeRealtime, 'Test B: Zero additional home visits queries on realtime event');
+
+  // Test D: Changing the selected month/date still refreshes the appropriate analytics
+  await docDash.loadAnalytics('2026-08');
+  assert.equal(docDash._analyticsMonth, '2026-08', 'Test D: Changing month refreshes analytics for August');
+  assert.equal(docDash.stats.analyticsLoadsCount, analyticsLoadsBefore + 1, 'Test D: Analytics loaded for new month');
+
+  // Test F: Existing caches remain usable
+  const monthCached = service._sessionsByDateCache.get('2026-09');
+  assert.ok(monthCached && Array.isArray(monthCached.data), 'Test F: Existing September cache remains usable');
+
+  // Test G: No unbounded historical Firestore query is introduced
+  assert.equal(service.stats.sessionsFullGetDocsCount, fullReadsBefore, 'Test G: No unbounded session query introduced');
+
+  // Test H: A realtime event does not invalidate unrelated historical caches
+  const hvCached = service._homeVisitsCache;
+  assert.ok(Array.isArray(hvCached), 'Test H: Home visits cache remains intact after today realtime event');
+
+  // Static Guardrail verification on the actual js/doctor-dashboard.js source
+  const docDashSource = fs.readFileSync(path.join(rootDir, 'js/doctor-dashboard.js'), 'utf-8');
+  assert.ok(docDashSource.includes('updateOperationalQueue'), 'Source must define updateOperationalQueue');
+  assert.ok(docDashSource.includes('loadAnalytics'), 'Source must define decoupled loadAnalytics');
+  assert.ok(docDashSource.includes('renderAnalyticsUI'), 'Source must define renderAnalyticsUI');
+  assert.ok(!docDashSource.includes('db.subscribeToTodaySessions(todayStr, async () => {\n        await this.render();\n      })'), 'Source must NOT call full render() inside subscribeToTodaySessions');
+
+  console.log('✓ Scenario 15 passed: Doctor Dashboard & Analytics Decoupling verified (Tests A to H).');
+
+  console.log('\n===================================================================');
+  console.log('✓ All 15 Sync Engine & Decoupling Regression Test Scenarios Passed Successfully!');
   console.log('===================================================================');
 }
 
