@@ -181,7 +181,7 @@ class App {
           const gText = (h >= 5 && h < 12) ? 'صباح الخير' : (h >= 12 && h < 17 ? 'مساء الخير' : 'مساء النور');
           this.updateHeroGreetings(gText, user);
           try {
-            await db.syncAndSeedCloudOptions(true);
+            await db.syncAndSeedCloudOptions();
             this.patientsManager?.renderAllInsuranceChips();
             this.sessionsManager?.renderAllInsuranceChips();
             this.claimsManager?.populateCompaniesDropdown();
@@ -195,15 +195,21 @@ class App {
       });
     } catch (e) { console.warn('auth init notice:', e); }
 
-    // 5. تحميل الوحدات
-    try { await this.populateDoctorDropdowns(); } catch (e) { console.warn('populateDoctorDropdowns notice:', e); }
+    // 5. تحميل الوحدات (Startup Optimization & Role Gating)
     try { await this.patientsManager.init(); } catch (e) { console.warn('patientsManager init notice:', e); }
     try { await this.sessionsManager.init(); } catch (e) { console.warn('sessionsManager init notice:', e); }
     try { await this.financeManager.init(); } catch (e) { console.warn('financeManager init notice:', e); }
     try { this.exportManager.init(); } catch (e) { console.warn('exportManager init notice:', e); }
-    try { await this.auditManager.init(); } catch (e) { console.warn('auditManager init notice:', e); }
-    try { await this.appointmentsManager.init();
-    this.notificationsManager.init(); } catch (e) { console.warn('appointmentsManager init notice:', e); }
+    try {
+      const curUser = auth.getCurrentUser();
+      if (curUser && curUser.role === 'admin') {
+        await this.auditManager.init();
+      }
+    } catch (e) { console.warn('auditManager init notice:', e); }
+    try {
+      await this.appointmentsManager.init();
+      this.notificationsManager.init();
+    } catch (e) { console.warn('appointmentsManager init notice:', e); }
 
     // حماية التوافق العكسي للربط العميق مع الشيت الطبي
     if (this.patientsManager && !this.patientsManager.openClinicalSheet) {
@@ -288,11 +294,11 @@ class App {
     // استعادة الشاشة النشطة قبل التحديث (View Persistence across Reloads)
     await this.restoreActiveView();
 
-    // تحميل مواعيد الاستقبال فورياً عند فتح الشاشة الرئيسية
+    // تحميل مواعيد الاستقبال فورياً عند فتح الشاشة الرئيسية (مع منع تكرار الجلب)
     const currentActiveView = this.currentView || 'dashboard';
     if (currentActiveView === 'dashboard') {
       const curUser = auth.getCurrentUser();
-      if (curUser && curUser.role !== 'doctor') {
+      if (curUser && curUser.role !== 'doctor' && (!this.appointmentsManager?.appointments || this.appointmentsManager.appointments.length === 0)) {
         this.appointmentsManager?.renderReceptionWaitingList?.().catch(e => console.warn('Initial reception render notice:', e));
       }
     }

@@ -367,10 +367,6 @@ export class AppointmentsManager {
     });
 
     this.subscribeToUpdates();
-    const curUser = auth.getCurrentUser();
-    if (curUser && curUser.role !== 'doctor') {
-      this.renderReceptionWaitingList().catch(e => console.warn('AppointmentsManager init reception render notice:', e));
-    }
   }
 
   setViewMode(mode) {
@@ -468,23 +464,35 @@ export class AppointmentsManager {
   }
 
   async loadAll(targetDate = null, forceRefresh = false) {
-    const dateToLoad = targetDate || this.selectedDate || getLocalDateStr();
-    this.selectedDate = dateToLoad;
+    if (this._isLoadingAll && !forceRefresh) {
+      return this._loadingAllPromise;
+    }
+    this._isLoadingAll = true;
+    this._loadingAllPromise = (async () => {
+      try {
+        const dateToLoad = targetDate || this.selectedDate || getLocalDateStr();
+        this.selectedDate = dateToLoad;
 
-    const [appointments, doctors, patients, slots, sessions, shiftOverrides] = await Promise.all([
-      db.getAppointments(forceRefresh),
-      db.getDoctorsList(),
-      db.getPatients(),
-      db.getAppointmentSlots ? db.getAppointmentSlots() : DEFAULT_APPT_SLOTS,
-      db.getSessions ? db.getSessions(dateToLoad) : [],
-      db.getShiftOverrides ? db.getShiftOverrides(dateToLoad) : []
-    ]);
-    this.appointments = appointments || [];
-    this.doctors = doctors || [];
-    this.patients = patients || [];
-    this.slots = (Array.isArray(slots) && slots.length > 0) ? slots : DEFAULT_APPT_SLOTS;
-    this.sessions = sessions || [];
-    this.shiftOverrides = shiftOverrides || [];
+        const [appointments, doctors, patients, slots, sessions, shiftOverrides] = await Promise.all([
+          db.getAppointments(forceRefresh),
+          db.getDoctorsList(),
+          db.getPatients(),
+          db.getAppointmentSlots ? db.getAppointmentSlots() : DEFAULT_APPT_SLOTS,
+          db.getSessions ? db.getSessions(dateToLoad) : [],
+          db.getShiftOverrides ? db.getShiftOverrides(dateToLoad) : []
+        ]);
+        this.appointments = appointments || [];
+        this.doctors = doctors || [];
+        this.patients = patients || [];
+        this.slots = (Array.isArray(slots) && slots.length > 0) ? slots : DEFAULT_APPT_SLOTS;
+        this.sessions = sessions || [];
+        this.shiftOverrides = shiftOverrides || [];
+      } finally {
+        this._isLoadingAll = false;
+        this._loadingAllPromise = null;
+      }
+    })();
+    return this._loadingAllPromise;
   }
 
   getAppointmentsForDate(dateStr) {

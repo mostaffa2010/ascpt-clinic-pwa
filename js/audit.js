@@ -17,8 +17,11 @@ export class AuditAndAdminManager {
 
   async init() {
     this.bindEvents();
-    await this.loadUsers();
-    await this.loadAuditLogs();
+    const curUser = auth.getCurrentUser();
+    if (curUser && curUser.role === 'admin') {
+      await this.loadUsers();
+      await this.loadAuditLogs();
+    }
   }
 
   bindEvents() {
