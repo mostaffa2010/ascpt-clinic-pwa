@@ -451,7 +451,22 @@ class FirestoreDatabaseService {
     // 3. Fetch from Firestore if cache is empty or forceRefresh explicitly requested (with Inflight Dedup)
     return this._runInflight('getPatients_' + Boolean(forceRefresh), async () => {
       try {
-        const snap = await getDocs(collection(firestoreDb, 'patients'));
+        let snap;
+        // Phase 4: 500 Patients Bootstrap Ceiling
+        // When total remote patients exceed 500, fetch the latest 500 patients sorted by createdAt desc.
+        // When total count <= 500 (current clinic scale: ~89 patients), fetch without orderBy
+        // to guarantee 100% of legacy patients are retrieved even if missing createdAt.
+        if (typeof this._remotePatientsCount === 'number' && this._remotePatientsCount > 500) {
+          try {
+            const q = query(collection(firestoreDb, 'patients'), orderBy('createdAt', 'desc'), limit(500));
+            snap = await getDocs(q);
+          } catch (qErr) {
+            console.warn('Fallback from ordered query to standard collection fetch:', qErr);
+            snap = await getDocs(collection(firestoreDb, 'patients'));
+          }
+        } else {
+          snap = await getDocs(collection(firestoreDb, 'patients'));
+        }
         const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
         const sorted = list.sort((a, b) => {
           const tA = a.createdAt || a.lastUpdatedAt || '';
@@ -460,6 +475,7 @@ class FirestoreDatabaseService {
         });
         this._patientsCache = sorted;
         this._patientsLastFetch = Date.now();
+        this._remotePatientsCount = sorted.length;
         this._harvestOptionsFromPatients(sorted);
         try {
           await idbCache.set('ascpt_cached_patients', sorted);
@@ -486,6 +502,71 @@ class FirestoreDatabaseService {
   }
 
   // Real-time zero-cost sync for patients directory via meta/syncVersion trigger doc
+  getRemotePatientsCount() {
+    return typeof this._remotePatientsCount === 'number' ? this._remotePatientsCount : null;
+  }
+
+  async searchPatientInCloud(rawQuery) {
+    this.ensureConnected();
+    if (!rawQuery || typeof rawQuery !== 'string') return [];
+    const trimmed = rawQuery.trim();
+    if (!trimmed) return [];
+
+    const cleanDigits = trimmed.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g, '');
+    const foundMap = new Map();
+
+    // 1. Search by phone number if query contains digits (minimum 6 digits)
+    if (cleanDigits.length >= 6) {
+      try {
+        const phoneSnap = await getDocs(query(collection(firestoreDb, 'patients'), where('phone', '==', trimmed), limit(5)));
+        phoneSnap.docs.forEach(d => foundMap.set(d.id, { ...d.data(), id: d.id }));
+      } catch (_) {}
+
+      if (foundMap.size === 0 && cleanDigits.length >= 10) {
+        try {
+          const altPhone = trimmed.startsWith('0') ? trimmed.slice(1) : ('0' + trimmed);
+          const altSnap = await getDocs(query(collection(firestoreDb, 'patients'), where('phone', '==', altPhone), limit(5)));
+          altSnap.docs.forEach(d => foundMap.set(d.id, { ...d.data(), id: d.id }));
+        } catch (_) {}
+      }
+    }
+
+    // 2. Search by prefix name in cloud
+    if (foundMap.size === 0) {
+      try {
+        const nameSnap = await getDocs(query(
+          collection(firestoreDb, 'patients'),
+          where('name', '>=', trimmed),
+          where('name', '<=', trimmed + '\uf8ff'),
+          limit(10)
+        ));
+        nameSnap.docs.forEach(d => foundMap.set(d.id, { ...d.data(), id: d.id }));
+      } catch (_) {}
+    }
+
+    const foundList = Array.from(foundMap.values());
+
+    // Merge into local cache and IndexedDB so subsequent local searches find this patient immediately (0 reads)
+    if (foundList.length > 0) {
+      if (!Array.isArray(this._patientsCache)) {
+        this._patientsCache = [];
+      }
+      for (const p of foundList) {
+        const idx = this._patientsCache.findIndex(existing => existing.id === p.id);
+        if (idx !== -1) {
+          this._patientsCache[idx] = { ...this._patientsCache[idx], ...p };
+        } else {
+          this._patientsCache.unshift(p);
+        }
+      }
+      try {
+        await idbCache.set('ascpt_cached_patients', this._patientsCache);
+      } catch (_) {}
+    }
+
+    return foundList;
+  }
+
   subscribeToPatients(callback) {
     if (!this.isCloud) return () => {};
     try {
@@ -505,6 +586,9 @@ class FirestoreDatabaseService {
         const data = snap.exists() ? snap.data() : null;
         const currentVersion = (data && typeof data.patientsVersion === 'number') ? data.patientsVersion : 0;
         const remoteCount = (data && typeof data.patientsCount === 'number') ? data.patientsCount : null;
+        if (typeof remoteCount === 'number') {
+          this._remotePatientsCount = remoteCount;
+        }
 
         // 1. Skip the writer's own echo (already patched synchronously in-memory)
         if (this._suppressNextOwnPatientsVersionEvent) {
@@ -3070,53 +3154,57 @@ class FirestoreDatabaseService {
       return [...this._appointmentsCache];
     }
 
-    // 2. Persistent LocalStorage cache check (Zero Firestore reads)
+    // 2. Persistent IndexedDB & LocalStorage cache check (Zero Firestore reads)
     if (!forceRefresh) {
+      let cached = null;
       try {
-        const local = localStorage.getItem('ascpt_cached_appointments');
-        const lastSync = localStorage.getItem('ascpt_appointments_last_sync');
-        if (local && lastSync) {
-          const syncTime = parseInt(lastSync, 10);
-          if (now - syncTime < this.APPT_CACHE_TTL) {
-            const parsed = JSON.parse(local);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              this._appointmentsCache = parsed;
-              this._appointmentsLastFetch = now;
-              return [...parsed];
-            }
-          }
-        }
+        cached = await idbCache.get('ascpt_cached_appointments');
       } catch (_) {}
+      if (!cached) {
+        try {
+          const local = localStorage.getItem('ascpt_cached_appointments');
+          if (local) cached = JSON.parse(local);
+        } catch (_) {}
+      }
+      if (Array.isArray(cached) && cached.length > 0) {
+        this._appointmentsCache = cached;
+        this._appointmentsLastFetch = now;
+        return [...cached];
+      }
     }
 
-    // 3. Query Firestore directly
-    try {
-      const snap = await getDocs(collection(firestoreDb, 'appointments'));
-      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      this._appointmentsCache = list;
-      this._appointmentsLastFetch = now;
+    // 3. Query Firestore with Inflight Request Deduplication
+    return this._runInflight('getAppointments_' + Boolean(forceRefresh), async () => {
       try {
-        localStorage.setItem('ascpt_cached_appointments', JSON.stringify(list));
-        localStorage.setItem('ascpt_appointments_last_sync', String(now));
-      } catch (_) {}
-      return [...list];
-    } catch (e) {
-      console.warn('getAppointments network error, using local fallback:', e.message);
-      // 3. Fallback when completely offline or network fails
-      if (this._appointmentsCache) return [...this._appointmentsCache];
-      try {
-        const local = localStorage.getItem('ascpt_cached_appointments');
-        if (local) {
-          const parsed = JSON.parse(local);
-          if (Array.isArray(parsed)) {
-            this._appointmentsCache = parsed;
-            this._appointmentsLastFetch = now;
-            return [...parsed];
+        const snap = await getDocs(collection(firestoreDb, 'appointments'));
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        this._appointmentsCache = list;
+        this._appointmentsLastFetch = Date.now();
+        try {
+          await idbCache.set('ascpt_cached_appointments', list);
+          await idbCache.set('ascpt_appointments_last_sync', String(Date.now()));
+          localStorage.setItem('ascpt_cached_appointments', JSON.stringify(list));
+          localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
+        } catch (_) {}
+        return [...list];
+      } catch (e) {
+        console.warn('getAppointments network error, using local fallback:', e.message);
+        if (this._appointmentsCache) return [...this._appointmentsCache];
+        try {
+          let fallback = await idbCache.get('ascpt_cached_appointments');
+          if (!fallback) {
+            const local = localStorage.getItem('ascpt_cached_appointments');
+            if (local) fallback = JSON.parse(local);
           }
-        }
-      } catch (_) {}
-      return [];
-    }
+          if (Array.isArray(fallback)) {
+            this._appointmentsCache = fallback;
+            this._appointmentsLastFetch = Date.now();
+            return [...fallback];
+          }
+        } catch (_) {}
+        return [];
+      }
+    });
   }
 
   // Real-time zero-cost sync for clinic appointments via meta/syncVersion trigger doc
@@ -3198,11 +3286,23 @@ class FirestoreDatabaseService {
             }
           }
 
-          // Fallback: If cache was missing or version gap > 1, do full getAppointments refresh
-          if (!this._appointmentsCache || this._appointmentsCache.length === 0 || !localVersion || currentVersion > localVersion + 1) {
+          // If we already have appointments loaded from disk/cache, protect the local cache! (0 reads)
+          if (Array.isArray(this._appointmentsCache) && this._appointmentsCache.length > 0) {
+            if (localVersion === null) {
+              try {
+                await idbCache.set('ascpt_appointments_cached_version', currentVersion);
+                localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
+              } catch (_) {}
+            }
+            return;
+          }
+
+          // Only fall back to full collection refresh if local cache is genuinely empty
+          if (!this._appointmentsCache || this._appointmentsCache.length === 0) {
             try {
               const list = await this.getAppointments(true);
               try {
+                await idbCache.set('ascpt_appointments_cached_version', currentVersion);
                 localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
               } catch (_) {}
               if (typeof callback === 'function') callback(list);
@@ -3313,6 +3413,8 @@ class FirestoreDatabaseService {
     this._appointmentsCache.push(payload);
     this._appointmentsLastFetch = Date.now();
     try {
+      idbCache.set('ascpt_cached_appointments', this._appointmentsCache);
+      idbCache.set('ascpt_appointments_last_sync', String(Date.now()));
       localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
       localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
     } catch (_) {}
@@ -3348,6 +3450,8 @@ class FirestoreDatabaseService {
     this._appointmentsLastFetch = Date.now();
     try {
       if (this._appointmentsCache) {
+        idbCache.set('ascpt_cached_appointments', this._appointmentsCache);
+        idbCache.set('ascpt_appointments_last_sync', String(Date.now()));
         localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
         localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
       }

@@ -645,6 +645,10 @@ export class AppointmentsManager {
       this._apptSubscribed = true;
       this._unsubscribeAppointments = db.subscribeToAppointments(async (list) => {
         this.appointments = list || [];
+        const currentView = this.app?.currentView;
+        if (currentView && currentView !== 'appointments' && currentView !== 'my-appointments') {
+          return;
+        }
         const currentUser = auth.getCurrentUser();
         if (currentUser && currentUser.role === 'doctor') {
           const docUid = currentUser.uid || currentUser.id;
