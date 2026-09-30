@@ -977,7 +977,31 @@ export class PatientsManager {
 
     if (filtered.length === 0) {
       if (rawSearch) {
-        const emptySearchCard = `
+        const remoteCount = db.getRemotePatientsCount ? db.getRemotePatientsCount() : null;
+        const localCount = Array.isArray(this.patients) ? this.patients.length : 0;
+        const hasUncachedRemote = (typeof remoteCount === 'number' && remoteCount > localCount);
+
+        let emptySearchCard;
+        if (hasUncachedRemote) {
+          emptySearchCard = `
+          <div class="hero-styled-card empty-state-box">
+            <div class="empty-state-icon-circle empty-state-icon-circle-subtle">
+              <i class="fa-solid fa-cloud-arrow-down"></i>
+            </div>
+            <div class="empty-state-title">لم يتم العثور على المريض محلياً</div>
+            <div class="empty-state-desc">لم يظهر المريض في ذاكرة الهاتف، ويوجد مرضى مسجلون في الأرشيف السحابي للمركز (${toArabicDigits(remoteCount)} مريض إجمالي). هل تريد البحث عن: <strong>"${escapeHTML(rawSearch)}"</strong> في السحابة؟</div>
+            <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px;">
+              <button type="button" class="btn btn-primary btn-sm empty-state-btn" id="btn-search-cloud-archive">
+                <i class="fa-solid fa-cloud"></i> <span>البحث في الأرشيف السحابي</span>
+              </button>
+              <button type="button" class="btn btn-outline btn-sm empty-state-btn" onclick="patientsManager.openAddModal()">
+                <i class="fa-solid fa-user-plus"></i> <span>تسجيل مريض جديد</span>
+              </button>
+            </div>
+          </div>
+        `;
+        } else {
+          emptySearchCard = `
           <div class="hero-styled-card empty-state-box">
             <div class="empty-state-icon-circle empty-state-icon-circle-subtle">
               <i class="fa-solid fa-magnifying-glass"></i>
@@ -989,7 +1013,51 @@ export class PatientsManager {
             </button>
           </div>
         `;
-        if (mobileContainer) mobileContainer.innerHTML = emptySearchCard;
+        }
+        if (mobileContainer) {
+          mobileContainer.innerHTML = emptySearchCard;
+          if (hasUncachedRemote) {
+            const btnSearchCloud = mobileContainer.querySelector('#btn-search-cloud-archive');
+            if (btnSearchCloud) {
+              btnSearchCloud.addEventListener('click', async () => {
+                btnSearchCloud.disabled = true;
+                btnSearchCloud.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>جاري البحث في السحابة...</span>';
+                try {
+                  const found = await db.searchPatientInCloud(rawSearch);
+                  if (found && found.length > 0) {
+                    for (const p of found) {
+                      const idx = this.patients.findIndex(existing => existing.id === p.id);
+                      if (idx !== -1) {
+                        this.patients[idx] = { ...this.patients[idx], ...p };
+                      } else {
+                        this.patients.unshift(p);
+                      }
+                    }
+                    this.updateTotalCountBadge();
+                    this.renderFilterPickerCounts();
+                    if (this.app?.showToast) {
+                      this.app.showToast(`تم العثور على ${toArabicDigits(found.length)} مريض في الأرشيف السحابي وتخزينه في الهاتف`, 'success');
+                    }
+                    this.renderPatients();
+                  } else {
+                    if (this.app?.showToast) {
+                      this.app.showToast('لم يتم العثور على مريض مطابق في الأرشيف السحابي', 'info');
+                    }
+                    btnSearchCloud.disabled = false;
+                    btnSearchCloud.innerHTML = '<i class="fa-solid fa-cloud"></i> <span>إعادة البحث في السحابة</span>';
+                  }
+                } catch (searchErr) {
+                  console.warn('Cloud patient search notice:', searchErr);
+                  if (this.app?.showToast) {
+                    this.app.showToast('تعذر البحث في السحابة حالياً', 'error');
+                  }
+                  btnSearchCloud.disabled = false;
+                  btnSearchCloud.innerHTML = '<i class="fa-solid fa-cloud"></i> <span>البحث في الأرشيف السحابي</span>';
+                }
+              });
+            }
+          }
+        }
         return;
       }
 
