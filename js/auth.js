@@ -15,14 +15,11 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
 import {
   doc,
-  getDoc as _rawGetDoc,
+  getDoc,
   getDocFromCache
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 import { firebaseAuth, firestoreDb, isConfigured } from './firebase-init.js';
 import { RolesManager, ROLES } from './roles.js';
-import { createInstrumentedFirestore } from './firestore-audit.js';
-
-const { getDoc } = createInstrumentedFirestore({ getDoc: _rawGetDoc }, 'auth.js');
 
 class AuthService {
   constructor() {

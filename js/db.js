@@ -7,9 +7,9 @@
 import {
   collection,
   doc,
-  getDocs as _rawGetDocs,
-  onSnapshot as _rawOnSnapshot,
-  getDoc as _rawGetDoc,
+  getDocs,
+  onSnapshot,
+  getDoc,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -24,17 +24,6 @@ import {
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
-import { createInstrumentedFirestore } from './firestore-audit.js';
-
-const {
-  getDoc,
-  getDocs,
-  onSnapshot
-} = createInstrumentedFirestore({
-  getDoc: _rawGetDoc,
-  getDocs: _rawGetDocs,
-  onSnapshot: _rawOnSnapshot
-}, 'db.js');
 
 function cleanFirestoreData(obj) {
   if (!obj || typeof obj !== 'object') return obj;
