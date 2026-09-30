@@ -65,7 +65,7 @@ export class DoctorDashboardManager {
     if (titleEl) titleEl.textContent = titles[filterType] || 'جلسات مرضاك';
 
     // If switching to an analytics filter and analytics are not loaded, load them
-    if (filterType !== 'today' && !this._analyticsLoaded) {
+    if (filterType !== 'today' && (!this._analyticsLoaded || (filterType === 'home-visits' && (!this.docHomeVisits || this.docHomeVisits.length === 0)))) {
       this.loadAnalytics().then(() => {
         this.renderTable();
       }).catch((e) => console.warn('Doctor dashboard analytics load notice:', e));
@@ -279,19 +279,27 @@ export class DoctorDashboardManager {
     const docUid = user.uid || user.id;
     const docName = user.name;
 
-    // Scoped query: fetch target month's sessions and all home visits (Zero-Cost Scoped)
-    const [docList, allSessions, allHomeVisits, allPatients] = await Promise.all([
+    // Phase 3: Role-Scoped query - fetch target doctor's month sessions directly (avoids reading all clinic sessions)
+    const [docList, doctorMonthSessions, allPatients] = await Promise.all([
       db.getDoctorsList(),
-      db.getSessions(month, forceRefresh),
-      (typeof db.getHomeVisits === 'function') ? db.getHomeVisits(forceRefresh) : [],
+      (typeof db.getSessionsForDoctor === 'function')
+        ? db.getSessionsForDoctor(docUid, docName, month, forceRefresh)
+        : db.getSessions(month, forceRefresh),
       db.getPatients()
     ]);
 
     this._doctorsList = docList;
     this._allPatients = allPatients;
 
-    const monthDocSessions = (allSessions || []).filter(s => this._isDocMatch(s, docUid, docName));
-    const docHomeVisits = (allHomeVisits || []).filter(s => this._isDocMatch(s, docUid, docName));
+    let docHomeVisits = [];
+    if (this.currentFilter === 'home-visits') {
+      try {
+        const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits(forceRefresh) : [];
+        docHomeVisits = (allHV || []).filter(s => this._isDocMatch(s, docUid, docName));
+      } catch (_) {}
+    }
+
+    const monthDocSessions = (doctorMonthSessions || []).filter(s => this._isDocMatch(s, docUid, docName));
     this.monthDocSessions = monthDocSessions;
     this.docHomeVisits = docHomeVisits;
 

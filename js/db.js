@@ -242,6 +242,7 @@ class FirestoreDatabaseService {
 
     // Advanced Scoped Caches for Zero-Cost Reads
     this._sessionsByDateCache = new Map();
+    this._sessionsByDoctorCache = new Map();
     this._todaySessionsListeners = new Map();
     this._sessionsByPatientCache = new Map();
     this._expensesByDateCache = new Map();
@@ -943,6 +944,73 @@ class FirestoreDatabaseService {
         }
         console.error('Firestore getSessions error:', err);
         throw new Error('تعذر جلب سجل الجلسات من قاعدة البيانات.');
+      }
+    });
+  }
+
+  // Targeted Doctor Sessions Query (Role Scoped Zero-Waste Architecture - Phase 3)
+  async getSessionsForDoctor(docUid, docName = '', monthStr = null, forceRefresh = false) {
+    this.ensureConnected();
+    const now = Date.now();
+    const cacheKey = `doc_${docUid || docName}_${monthStr || 'all'}`;
+    if (!this._sessionsByDoctorCache) this._sessionsByDoctorCache = new Map();
+    const cached = this._sessionsByDoctorCache.get(cacheKey);
+    if (!forceRefresh && cached && (now - cached.time < this.MONTH_CACHE_TTL)) {
+      return [...cached.data];
+    }
+
+    // Zero-Cost Check: If parent month is already cached in memory, filter locally in 0 reads!
+    if (monthStr && this._sessionsByDateCache && this._sessionsByDateCache.has(monthStr)) {
+      const monthCached = this._sessionsByDateCache.get(monthStr);
+      if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
+        const list = (monthCached.data || []).filter(s =>
+          (docUid && s.doctorUid === docUid) ||
+          (docName && s.doctor && (s.doctor.trim() === docName.trim() || s.doctor.includes(docName) || docName.includes(s.doctor)))
+        );
+        this._sessionsByDoctorCache.set(cacheKey, { data: list, time: now });
+        return [...list];
+      }
+    }
+
+    return this._runInflight('getSessionsForDoctor_' + cacheKey + '_' + Boolean(forceRefresh), async () => {
+      try {
+        let list = [];
+        if (docUid) {
+          const q = query(
+            collection(firestoreDb, 'sessions'),
+            where('doctorUid', '==', docUid)
+          );
+          const snap = await getDocs(q);
+          list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        }
+
+        if (list.length === 0 && docName) {
+          try {
+            const qDoc = query(
+              collection(firestoreDb, 'sessions'),
+              where('doctor', '==', docName)
+            );
+            const snapDoc = await getDocs(qDoc);
+            list = snapDoc.docs.map(d => ({ ...d.data(), id: d.id }));
+          } catch (_) {}
+        }
+
+        if (monthStr) {
+          list = list.filter(s => s.date && s.date.startsWith(monthStr));
+        }
+
+        const sorted = this._filterAndSortSessions(list, null);
+        this._sessionsByDoctorCache.set(cacheKey, { data: sorted, time: Date.now() });
+        sorted.forEach(s => this._sessionDocCache.set(s.id, s));
+        return [...sorted];
+      } catch (err) {
+        if (cached) return [...cached.data];
+        console.warn('getSessionsForDoctor query notice:', err.message);
+        const all = await this.getSessions(monthStr, forceRefresh);
+        return (all || []).filter(s =>
+          (docUid && s.doctorUid === docUid) ||
+          (docName && s.doctor && (s.doctor.trim() === docName.trim() || s.doctor.includes(docName) || docName.includes(s.doctor)))
+        );
       }
     });
   }

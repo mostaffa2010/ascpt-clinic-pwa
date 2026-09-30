@@ -735,7 +735,9 @@ export class FinanceManager {
     const allExpenses = await db.getExpenses(this.currentDate);
     const doctorObjects = await db.getDoctorsList();
 
-        const allPatients = (typeof db.getPatients === 'function') ? await db.getPatients() : [];
+        const allPatients = (db._patientsCache && Array.isArray(db._patientsCache) && db._patientsCache.length > 0)
+          ? db._patientsCache
+          : ((typeof db.getPatients === 'function') ? await db.getPatients() : []);
 
     // All active doctors & clinic director who conducted sessions or are on duty today
     const sessionDocNames = allSessions.map(s => s.doctor).filter(Boolean);
