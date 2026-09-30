@@ -234,6 +234,9 @@ class FirestoreDatabaseService {
     // Version-Doc Tracking for Zero-Cost Real-Time Sync
     this._lastSeenPatientsVersion = null;
     this._lastSeenAppointmentsVersion = null;
+    // Phase 2: Inflight request deduplication & cash handoff cache
+    this._inflightPromises = new Map();
+    this._cashHandoffCache = new Map();
     this._suppressNextOwnPatientsVersionEvent = false;
     this._suppressNextOwnAppointmentsVersionEvent = false;
 
@@ -332,6 +335,22 @@ class FirestoreDatabaseService {
     });
   }
 
+  _runInflight(key, fn) {
+    if (!this._inflightPromises) this._inflightPromises = new Map();
+    if (this._inflightPromises.has(key)) {
+      return this._inflightPromises.get(key);
+    }
+    const p = (async () => {
+      try {
+        return await fn();
+      } finally {
+        if (this._inflightPromises) this._inflightPromises.delete(key);
+      }
+    })();
+    this._inflightPromises.set(key, p);
+    return p;
+  }
+
   ensureConnected() {
     if (!this.isCloud) {
       throw new Error('قاعدة البيانات السحابية غير متصلة.');
@@ -428,39 +447,41 @@ class FirestoreDatabaseService {
       return [...cachedList];
     }
 
-    // 3. Fetch from Firestore if cache is empty or forceRefresh explicitly requested
-    try {
-      const snap = await getDocs(collection(firestoreDb, 'patients'));
-      const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-      const sorted = list.sort((a, b) => {
-        const tA = a.createdAt || a.lastUpdatedAt || '';
-        const tB = b.createdAt || b.lastUpdatedAt || '';
-        return tB.localeCompare(tA);
-      });
-      this._patientsCache = sorted;
-      this._patientsLastFetch = now;
-      this._harvestOptionsFromPatients(sorted);
+    // 3. Fetch from Firestore if cache is empty or forceRefresh explicitly requested (with Inflight Dedup)
+    return this._runInflight('getPatients_' + Boolean(forceRefresh), async () => {
       try {
-        await idbCache.set('ascpt_cached_patients', sorted);
-        await idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
-      } catch (_) {}
+        const snap = await getDocs(collection(firestoreDb, 'patients'));
+        const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        const sorted = list.sort((a, b) => {
+          const tA = a.createdAt || a.lastUpdatedAt || '';
+          const tB = b.createdAt || b.lastUpdatedAt || '';
+          return tB.localeCompare(tA);
+        });
+        this._patientsCache = sorted;
+        this._patientsLastFetch = Date.now();
+        this._harvestOptionsFromPatients(sorted);
+        try {
+          await idbCache.set('ascpt_cached_patients', sorted);
+          await idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
+        } catch (_) {}
 
-      // Keep cloud syncVersion accurate with true collection count
-      try {
-        setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-          patientsCount: sorted.length
-        }, { merge: true }).catch(() => {});
-      } catch (_) {}
+        // Keep cloud syncVersion accurate with true collection count
+        try {
+          setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+            patientsCount: sorted.length
+          }, { merge: true }).catch(() => {});
+        } catch (_) {}
 
-      return [...sorted];
-    } catch (err) {
-      if (this._patientsCache) {
-        console.warn('Returning cached patients due to fetch notice:', err.message);
-        return [...this._patientsCache];
+        return [...sorted];
+      } catch (err) {
+        if (this._patientsCache) {
+          console.warn('Returning cached patients due to fetch notice:', err.message);
+          return [...this._patientsCache];
+        }
+        console.error('Firestore getPatients error:', err);
+        throw new Error('تعذر تحميل سجل المرضى من قاعدة البيانات.');
       }
-      console.error('Firestore getPatients error:', err);
-      throw new Error('تعذر تحميل سجل المرضى من قاعدة البيانات.');
-    }
+    });
   }
 
   // Real-time zero-cost sync for patients directory via meta/syncVersion trigger doc
@@ -855,22 +876,24 @@ class FirestoreDatabaseService {
         }
       }
 
-      try {
-        const q = query(
-          collection(firestoreDb, 'sessions'),
-          where('date', '==', filterDate)
-        );
-        const snap = await getDocs(q);
-        const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-        const sorted = this._filterAndSortSessions(list, filterDate);
-        this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
-        list.forEach(s => this._sessionDocCache.set(s.id, s));
-        return [...sorted];
-      } catch (err) {
-        if (cached) return [...cached.data];
-        console.error('Firestore getSessions by date error:', err);
-        throw new Error('تعذر جلب جلسات اليوم المحدد من قاعدة البيانات.');
-      }
+      return this._runInflight('getSessions_' + filterDate + '_' + Boolean(forceRefresh), async () => {
+        try {
+          const q = query(
+            collection(firestoreDb, 'sessions'),
+            where('date', '==', filterDate)
+          );
+          const snap = await getDocs(q);
+          const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+          const sorted = this._filterAndSortSessions(list, filterDate);
+          this._sessionsByDateCache.set(filterDate, { data: sorted, time: Date.now() });
+          list.forEach(s => this._sessionDocCache.set(s.id, s));
+          return [...sorted];
+        } catch (err) {
+          if (cached) return [...cached.data];
+          console.error('Firestore getSessions by date error:', err);
+          throw new Error('تعذر جلب جلسات اليوم المحدد من قاعدة البيانات.');
+        }
+      });
     }
 
     // 2. Specific Month Scoped Query (e.g. 'YYYY-MM') -> Reads only that month's docs
@@ -879,45 +902,49 @@ class FirestoreDatabaseService {
       if (!forceRefresh && cached && (now - cached.time < this.MONTH_CACHE_TTL)) {
         return [...cached.data];
       }
-      try {
-        const q = query(
-          collection(firestoreDb, 'sessions'),
-          where('date', '>=', filterDate + '-01'),
-          where('date', '<=', filterDate + '-31')
-        );
-        const snap = await getDocs(q);
-        const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-        const sorted = this._filterAndSortSessions(list, filterDate);
-        this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
-        list.forEach(s => this._sessionDocCache.set(s.id, s));
-        return [...sorted];
-      } catch (err) {
-        if (cached) return [...cached.data];
-        console.error('Firestore getSessions by month error:', err);
-        throw new Error('تعذر جلب جلسات الشهر المحدد من قاعدة البيانات.');
-      }
+      return this._runInflight('getSessions_' + filterDate + '_' + Boolean(forceRefresh), async () => {
+        try {
+          const q = query(
+            collection(firestoreDb, 'sessions'),
+            where('date', '>=', filterDate + '-01'),
+            where('date', '<=', filterDate + '-31')
+          );
+          const snap = await getDocs(q);
+          const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+          const sorted = this._filterAndSortSessions(list, filterDate);
+          this._sessionsByDateCache.set(filterDate, { data: sorted, time: Date.now() });
+          list.forEach(s => this._sessionDocCache.set(s.id, s));
+          return [...sorted];
+        } catch (err) {
+          if (cached) return [...cached.data];
+          console.error('Firestore getSessions by month error:', err);
+          throw new Error('تعذر جلب جلسات الشهر المحدد من قاعدة البيانات.');
+        }
+      });
     }
 
     // 3. Unbounded / All Sessions Query (Only for full backup or export)
     if (!forceRefresh && this._sessionsCache && (now - this._sessionsLastFetch < this.CACHE_TTL)) {
       return this._filterAndSortSessions(this._sessionsCache, filterDate);
     }
-    try {
-      const q = query(collection(firestoreDb, 'sessions'), orderBy('date', 'desc'));
-      const snap = await getDocs(q);
-      const sessions = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-      this._sessionsCache = sessions;
-      this._sessionsLastFetch = now;
-      sessions.forEach(s => this._sessionDocCache.set(s.id, s));
-      return this._filterAndSortSessions(sessions, filterDate);
-    } catch (err) {
-      if (this._sessionsCache) {
-        console.warn('Returning cached sessions due to network notice:', err.message);
-        return this._filterAndSortSessions(this._sessionsCache, filterDate);
+    return this._runInflight('getSessions_all_' + Boolean(forceRefresh), async () => {
+      try {
+        const q = query(collection(firestoreDb, 'sessions'), orderBy('date', 'desc'));
+        const snap = await getDocs(q);
+        const sessions = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        this._sessionsCache = sessions;
+        this._sessionsLastFetch = Date.now();
+        sessions.forEach(s => this._sessionDocCache.set(s.id, s));
+        return this._filterAndSortSessions(sessions, filterDate);
+      } catch (err) {
+        if (this._sessionsCache) {
+          console.warn('Returning cached sessions due to network notice:', err.message);
+          return this._filterAndSortSessions(this._sessionsCache, filterDate);
+        }
+        console.error('Firestore getSessions error:', err);
+        throw new Error('تعذر جلب سجل الجلسات من قاعدة البيانات.');
       }
-      console.error('Firestore getSessions error:', err);
-      throw new Error('تعذر جلب سجل الجلسات من قاعدة البيانات.');
-    }
+    });
   }
 
   // Targeted Single Patient Sessions Lookup (Zero-Cost for Clinical Sheet)
@@ -1030,7 +1057,8 @@ class FirestoreDatabaseService {
       return [...cachedList];
     }
 
-    // 3. Fetch from Firestore if cache is empty or forceRefresh explicitly requested
+    // 3. Fetch from Firestore if cache is empty or forceRefresh explicitly requested (with Inflight Dedup)
+    return this._runInflight('getHomeVisits_' + Boolean(forceRefresh), async () => {
     try {
       const q = query(
         collection(firestoreDb, 'sessions'),
@@ -1052,6 +1080,7 @@ class FirestoreDatabaseService {
       console.error('Firestore getHomeVisits error:', err);
       return [];
     }
+    });
   }
 
   // Fast Single Session Lookup
@@ -1789,22 +1818,24 @@ class FirestoreDatabaseService {
       } catch (_) {}
     }
 
-    // 3. Fetch from Firestore
-    try {
-      const snap = await getDocs(collection(firestoreDb, 'users'));
-      const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-      this._usersCache = list;
-      this._usersLastFetch = now;
+    // 3. Fetch from Firestore (with Inflight Dedup)
+    return this._runInflight('getUsers_' + Boolean(forceRefresh), async () => {
       try {
-        await idbCache.set('ascpt_cached_users', list);
-        await idbCache.set('ascpt_users_last_sync', String(now));
-      } catch (_) {}
-      return [...list];
-    } catch (err) {
-      if (this._usersCache) return [...this._usersCache];
-      console.error('Firestore getUsers error:', err);
-      return [];
-    }
+        const snap = await getDocs(collection(firestoreDb, 'users'));
+        const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        this._usersCache = list;
+        this._usersLastFetch = Date.now();
+        try {
+          await idbCache.set('ascpt_cached_users', list);
+          await idbCache.set('ascpt_users_last_sync', String(Date.now()));
+        } catch (_) {}
+        return [...list];
+      } catch (err) {
+        if (this._usersCache) return [...this._usersCache];
+        console.error('Firestore getUsers error:', err);
+        return [];
+      }
+    });
   }
 
   async getDoctorsList(forceRefresh = false) {
@@ -2066,6 +2097,8 @@ class FirestoreDatabaseService {
       } catch (_) {}
     }
 
+    return this._runInflight('syncAndSeedCloudOptions_' + Boolean(forceRefresh), async () => {
+
     const defaults = {
       modality: [
         'TENS (كهرباء تسكينية)',
@@ -2264,6 +2297,7 @@ class FirestoreDatabaseService {
       } catch (_) {}
       this._optionsLoaded = true;
     }
+    });
   }
 
   async reloadCloudOptions() {
@@ -2678,19 +2712,31 @@ class FirestoreDatabaseService {
 
   // ================= 8.ب. Cash Safe Drawer Handoffs (سجل تسليم عهدة النقدية) =================
   async getCashHandoff(dateStr) {
+    if (!dateStr) return null;
     this.ensureConnected();
-    try {
-      const snap = await getDoc(doc(firestoreDb, 'cash_handoffs', dateStr));
-      return snap.exists() ? snap.data() : null;
-    } catch (err) {
-      console.warn('Get cash handoff notice:', err.message);
-      try {
-        const local = localStorage.getItem('ascpt_cash_handoff_' + dateStr);
-        return local ? JSON.parse(local) : null;
-      } catch (_) {
-        return null;
-      }
+    const now = Date.now();
+    if (!this._cashHandoffCache) this._cashHandoffCache = new Map();
+    const cached = this._cashHandoffCache.get(dateStr);
+    if (cached && (now - cached.time < this.CACHE_TTL)) {
+      return cached.data;
     }
+
+    return this._runInflight('cash_handoff_' + dateStr, async () => {
+      try {
+        const snap = await getDoc(doc(firestoreDb, 'cash_handoffs', dateStr));
+        const data = snap.exists() ? snap.data() : null;
+        this._cashHandoffCache.set(dateStr, { data, time: Date.now() });
+        return data;
+      } catch (err) {
+        console.warn('Get cash handoff notice:', err.message);
+        try {
+          const local = localStorage.getItem('ascpt_cash_handoff_' + dateStr);
+          return local ? JSON.parse(local) : null;
+        } catch (_) {
+          return null;
+        }
+      }
+    });
   }
 
   async saveCashHandoff(handoffData, currentUser) {
@@ -2706,6 +2752,8 @@ class FirestoreDatabaseService {
     };
     try {
       await setDoc(doc(firestoreDb, 'cash_handoffs', dateStr), dataToSave);
+      if (!this._cashHandoffCache) this._cashHandoffCache = new Map();
+      this._cashHandoffCache.set(dateStr, { data: dataToSave, time: Date.now() });
       try {
         localStorage.setItem('ascpt_cash_handoff_' + dateStr, JSON.stringify(dataToSave));
       } catch (_) {}
@@ -3426,9 +3474,13 @@ class FirestoreDatabaseService {
 
       // 2. Legacy fallback: Read from parent patient document (imagingFiles or clinicalSheet.images)
       try {
-        const pSnap = await getDoc(doc(firestoreDb, 'patients', patientId));
-        if (pSnap.exists()) {
-          const pData = pSnap.data();
+        const cachedP = (this._patientsCache || []).find(p => p.id === patientId);
+        let pData = cachedP;
+        if (!pData) {
+          const pSnap = await getDoc(doc(firestoreDb, 'patients', patientId));
+          if (pSnap.exists()) pData = pSnap.data();
+        }
+        if (pData) {
           if (Array.isArray(pData.imagingFiles)) {
             pData.imagingFiles.forEach((img) => {
               if (img && img.id && !imageMap.has(img.id)) {

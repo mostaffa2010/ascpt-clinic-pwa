@@ -49,7 +49,10 @@ export class SessionsManager {
     this.updateDateLabel();
     this.renderAllInsuranceChips();
     this.renderBodyPartsChips();
-    await this.loadTodaySessions();
+    // Phase 2: Lazy loading - loadTodaySessions is called on-demand by refreshCurrentView/switchView
+    if (this.app?.currentView === 'sessions') {
+      await this.loadTodaySessions();
+    }
   }
 
   bindEvents() {

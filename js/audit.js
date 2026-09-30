@@ -18,9 +18,12 @@ export class AuditAndAdminManager {
   async init() {
     this.bindEvents();
     const curUser = auth.getCurrentUser();
+    // Phase 2: Lazy loading - only fetch users and audit logs if admin view is currently active
     if (curUser && curUser.role === 'admin') {
-      await this.loadUsers();
-      await this.loadAuditLogs();
+      if (this.app?.currentView === 'admin') {
+        await this.loadUsers();
+        await this.loadAuditLogs();
+      }
     }
   }
 

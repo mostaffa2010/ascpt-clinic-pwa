@@ -217,16 +217,28 @@ export class NotificationsManager {
   }
 
   startListening() {
-    if (this.unsubscribeListener) {
-      this.unsubscribeListener();
-      this.unsubscribeListener = null;
-    }
-
     const currentUser = auth.getCurrentUser();
     if (!currentUser || !currentUser.uid) {
+      if (this.unsubscribeListener) {
+        try { this.unsubscribeListener(); } catch (_) {}
+        this.unsubscribeListener = null;
+      }
+      this._currentListeningUid = null;
       this.updateBadge(0);
       return;
     }
+
+    // Phase 2: Prevent rapid listener churn if already actively listening for this exact user
+    if (this.unsubscribeListener && this._currentListeningUid === currentUser.uid) {
+      return;
+    }
+
+    if (this.unsubscribeListener) {
+      try { this.unsubscribeListener(); } catch (_) {}
+      this.unsubscribeListener = null;
+    }
+
+    this._currentListeningUid = currentUser.uid;
 
     if (!firestoreDb || !isConfigured) {
       this.fetchNotificationsFromApi(currentUser.uid);

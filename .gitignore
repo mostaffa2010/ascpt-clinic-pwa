@@ -3,7 +3,9 @@ node_modules/
 *.zip
 .DS_Store
 .env
-.vercel/
-coverage/
-*.log
-.eslintcache
+css/theme_old/
+docs/firestore-audit_old/
+
+all_code.txt
+ascpt_chunk_*
+ascpt_part_*
