@@ -9,7 +9,7 @@ import {
   doc,
   setDoc,
   updateDoc,
-  onSnapshot,
+  onSnapshot as _rawOnSnapshot,
   query,
   orderBy,
   limit,
@@ -20,6 +20,9 @@ import { firestoreDb, isConfigured } from './firebase-init.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 import { auth } from './auth.js';
 import { escapeHTML, toArabicDigits } from './utils.js';
+import { createInstrumentedFirestore } from './firestore-audit.js';
+
+const { onSnapshot } = createInstrumentedFirestore({ onSnapshot: _rawOnSnapshot }, 'notifications.js');
 
 function urlB64ToUint8Array(base64String) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
