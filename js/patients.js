@@ -720,13 +720,7 @@ export class PatientsManager {
     // Real-time zero-cost listener: subscribe to changes across the patients directory
     this.attachRealtimeSync();
 
-    // Pre-load today and current month sessions to populate real-time patient metrics & body parts
-    if (this.app?.sessionsManager) {
-      try { await this.app.sessionsManager.loadTodaySessions(); } catch (_) {}
-    }
-    if (this.app?.appointmentsManager && (!this.app.appointmentsManager.appointments || this.app.appointmentsManager.appointments.length === 0)) {
-      try { await this.app.appointmentsManager.loadAll(); } catch (_) {}
-    }
+    // Phase 4: Isolated Patients Loading - no eager cascade to sessions or appointments
 
     if (!this.patients || this.patients.length === 0 || forceRefresh) {
       this.patients = await db.getPatients(forceRefresh);

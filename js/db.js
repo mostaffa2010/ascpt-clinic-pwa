@@ -612,8 +612,16 @@ class FirestoreDatabaseService {
             } catch (_) {}
           }
 
-          // Fallback: If cache was missing, version gap > 10, or count still mismatched (e.g. 80 vs 89)
-          if (!this._patientsCache || this._patientsCache.length === 0 || !localVersion || !countMatches || currentVersion > localVersion + 1) {
+          // If we already have patients loaded from disk/cache, protect the local cache!
+          if (Array.isArray(this._patientsCache) && this._patientsCache.length > 0) {
+            if (localVersion === null) {
+              try { idbCache.set('ascpt_patients_cached_version', currentVersion); } catch (_) {}
+            }
+            return;
+          }
+
+          // Only fall back to full collection fetch if local cache is genuinely empty
+          if (!this._patientsCache || this._patientsCache.length === 0) {
             try {
               const list = await this.getPatients(true);
               try {
