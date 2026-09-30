@@ -877,6 +877,19 @@ class FirestoreDatabaseService {
         }
       }
 
+      // Check persistent IndexedDB disk cache (0 Firestore reads across tab/device reloads)
+      if (!forceRefresh) {
+        try {
+          const idbData = await idbCache.get('ascpt_sessions_date_' + filterDate);
+          if (Array.isArray(idbData) && idbData.length > 0) {
+            const sorted = this._filterAndSortSessions(idbData, filterDate);
+            this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
+            sorted.forEach(s => this._sessionDocCache.set(s.id, s));
+            return [...sorted];
+          }
+        } catch (_) {}
+      }
+
       return this._runInflight('getSessions_' + filterDate + '_' + Boolean(forceRefresh), async () => {
         try {
           const q = query(
@@ -888,6 +901,9 @@ class FirestoreDatabaseService {
           const sorted = this._filterAndSortSessions(list, filterDate);
           this._sessionsByDateCache.set(filterDate, { data: sorted, time: Date.now() });
           list.forEach(s => this._sessionDocCache.set(s.id, s));
+          try {
+            await idbCache.set('ascpt_sessions_date_' + filterDate, sorted);
+          } catch (_) {}
           return [...sorted];
         } catch (err) {
           if (cached) return [...cached.data];
@@ -972,6 +988,18 @@ class FirestoreDatabaseService {
       }
     }
 
+    // Check persistent IndexedDB disk cache for doctor sessions
+    if (!forceRefresh) {
+      try {
+        const idbDocSessions = await idbCache.get('ascpt_doc_sessions_' + cacheKey);
+        if (Array.isArray(idbDocSessions) && idbDocSessions.length > 0) {
+          this._sessionsByDoctorCache.set(cacheKey, { data: idbDocSessions, time: now });
+          idbDocSessions.forEach(s => this._sessionDocCache.set(s.id, s));
+          return [...idbDocSessions];
+        }
+      } catch (_) {}
+    }
+
     return this._runInflight('getSessionsForDoctor_' + cacheKey + '_' + Boolean(forceRefresh), async () => {
       try {
         let list = [];
@@ -1002,6 +1030,9 @@ class FirestoreDatabaseService {
         const sorted = this._filterAndSortSessions(list, null);
         this._sessionsByDoctorCache.set(cacheKey, { data: sorted, time: Date.now() });
         sorted.forEach(s => this._sessionDocCache.set(s.id, s));
+        try {
+          await idbCache.set('ascpt_doc_sessions_' + cacheKey, sorted);
+        } catch (_) {}
         return [...sorted];
       } catch (err) {
         if (cached) return [...cached.data];
@@ -1024,6 +1055,16 @@ class FirestoreDatabaseService {
     if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
       return [...cached.data];
     }
+    if (!forceRefresh) {
+      try {
+        const idbPatSessions = await idbCache.get('ascpt_patient_sessions_' + patientId);
+        if (Array.isArray(idbPatSessions) && idbPatSessions.length > 0) {
+          this._sessionsByPatientCache.set(patientId, { data: idbPatSessions, time: now });
+          idbPatSessions.forEach(s => this._sessionDocCache.set(s.id, s));
+          return [...idbPatSessions];
+        }
+      } catch (_) {}
+    }
     try {
       const q = query(
         collection(firestoreDb, 'sessions'),
@@ -1034,6 +1075,9 @@ class FirestoreDatabaseService {
       const sorted = this._filterAndSortSessions(list, null);
       this._sessionsByPatientCache.set(patientId, { data: sorted, time: now });
       list.forEach(s => this._sessionDocCache.set(s.id, s));
+      try {
+        await idbCache.set('ascpt_patient_sessions_' + patientId, sorted);
+      } catch (_) {}
       return [...sorted];
     } catch (err) {
       if (cached) return [...cached.data];
@@ -1199,6 +1243,7 @@ class FirestoreDatabaseService {
           const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
           const sorted = this._filterAndSortSessions(list, targetDate);
           this._sessionsByDateCache.set(targetDate, { data: sorted, time: Date.now() });
+          try { idbCache.set('ascpt_sessions_date_' + targetDate, sorted); } catch (_) {}
 
           // Zero-Cost Month Cache Patching (Opportunity 1):
           // Update cached month in-memory instead of deleting it, preventing cascade refetch
