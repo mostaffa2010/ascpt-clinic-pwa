@@ -1,3 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, '..');
+
 // ========================================================
 // ASCPT Unit Tests: Dynamic Clinical Programs & Dynamic Pricing Engine
 // Phase 1: Data Schema, Seeding, In-Memory/IDB Caching, and Backward Compatibility
@@ -299,6 +307,74 @@ assert.equal(store5.getClinicalPrograms(false).length, 4, 'Reactivated program m
 
 console.log('✓ Scenario 5 passed: Soft-deactivation and core protection verified.');
 
+
+// ================= Phase 2: Admin Management UI Guardrails =================
+console.log('Scenario 6: Admin Programs Management UI & Modal Elements Guardrail');
+const htmlPath = path.join(rootDir, 'index.html');
+const htmlContent = fs.readFileSync(htmlPath, 'utf-8');
+
+// Assert card-admin-programs-management exists
+assert.ok(htmlContent.includes('id="card-admin-programs-management"'), 'card-admin-programs-management must exist in index.html');
+assert.ok(htmlContent.includes('id="btn-admin-add-program"'), 'btn-admin-add-program must exist in index.html');
+assert.ok(htmlContent.includes('id="admin-programs-cards-container"'), 'admin-programs-cards-container must exist in index.html');
+
+// Assert modal-admin-program exists and contains all required form fields
+assert.ok(htmlContent.includes('id="modal-admin-program"'), 'modal-admin-program must exist in index.html');
+assert.ok(htmlContent.includes('id="admin-prog-id"'), 'admin-prog-id hidden input must exist');
+assert.ok(htmlContent.includes('id="admin-prog-is-builtin"'), 'admin-prog-is-builtin hidden input must exist');
+assert.ok(htmlContent.includes('id="admin-prog-name"'), 'admin-prog-name input must exist');
+assert.ok(htmlContent.includes('id="admin-prog-short-name"'), 'admin-prog-short-name input must exist');
+assert.ok(htmlContent.includes('id="admin-prog-patient-price"'), 'admin-prog-patient-price input must exist');
+assert.ok(htmlContent.includes('id="admin-prog-doctor-rate"'), 'admin-prog-doctor-rate input must exist');
+assert.ok(htmlContent.includes('id="admin-prog-icon"'), 'admin-prog-icon select must exist');
+assert.ok(htmlContent.includes('id="btn-select-admin-prog-icon"'), 'btn-select-admin-prog-icon trigger must exist');
+assert.ok(htmlContent.includes('data-open-picker="admin-prog-icon"'), 'btn-select-admin-prog-icon must use data-open-picker="admin-prog-icon"');
+assert.ok(htmlContent.includes('id="btn-save-admin-program"'), 'btn-save-admin-program must exist');
+
+// Strict Zero Native Controls in program modal
+const modalProgMatch = htmlContent.match(/<div[^>]*id=["']modal-admin-program["'][\s\S]*?<\/div>\s*<\/div>\s*<\/div>/);
+assert.ok(modalProgMatch, 'modal-admin-program block must be extractable');
+const modalProgHtml = modalProgMatch[0];
+assert.ok(!modalProgHtml.includes('type="date"'), 'modal-admin-program must not contain native date pickers');
+assert.ok(modalProgHtml.includes('custom-select-wrapper'), 'modal-admin-program must wrap select in custom-select-wrapper');
+console.log('✓ Scenario 6 passed: Admin Programs Management UI & Modal Elements verified.');
+
+console.log('Scenario 7: Admin UI Methods and Event Wiring Parity in audit.js');
+const auditJsPath = path.join(rootDir, 'js/audit.js');
+const auditJsContent = fs.readFileSync(auditJsPath, 'utf-8');
+
+// Assert audit.js methods exist
+assert.ok(auditJsContent.includes('async loadClinicalPrograms()'), 'audit.js must implement loadClinicalPrograms()');
+assert.ok(auditJsContent.includes('openProgramModal(program = null)'), 'audit.js must implement openProgramModal()');
+assert.ok(auditJsContent.includes('async handleSaveProgram()'), 'audit.js must implement handleSaveProgram()');
+assert.ok(auditJsContent.includes('async toggleProgramStatus('), 'audit.js must implement toggleProgramStatus()');
+
+// Assert event bindings exist in bindEvents()
+assert.ok(auditJsContent.includes("btn-admin-add-program"), 'audit.js must wire btn-admin-add-program');
+assert.ok(auditJsContent.includes("btn-save-admin-program"), 'audit.js must wire btn-save-admin-program');
+assert.ok(auditJsContent.includes(".btn-edit-program"), 'audit.js must handle .btn-edit-program click');
+assert.ok(auditJsContent.includes(".btn-toggle-program-status"), 'audit.js must handle .btn-toggle-program-status click');
+
+// Assert audit logging is invoked
+assert.ok(auditJsContent.includes("db.logAudit"), 'audit.js must log audit events for program changes');
+console.log('✓ Scenario 7 passed: Admin UI Methods and Event Wiring Parity verified.');
+
+console.log('Scenario 8: Admin Stylesheet Specificity & Responsive Design Guardrail');
+const adminCssPath = path.join(rootDir, 'css/views/admin.css');
+const adminCssContent = fs.readFileSync(adminCssPath, 'utf-8');
+
+// Assert admin.css defines program cards grid and responsive rules
+assert.ok(adminCssContent.includes('.admin-programs-grid'), 'admin.css must define .admin-programs-grid');
+assert.ok(adminCssContent.includes('.admin-program-card'), 'admin.css must define .admin-program-card');
+assert.ok(adminCssContent.includes('.admin-prog-pricing-box'), 'admin.css must define .admin-prog-pricing-box');
+assert.ok(adminCssContent.includes('#card-admin-programs-management'), 'admin.css must scope #card-admin-programs-management in mobile media queries');
+
+// Strict Zero !important in admin.css additions
+const cleanAdminCss = adminCssContent.replace(/\/\*[\s\S]*?\*\//g, "");
+assert.ok(!cleanAdminCss.includes('!important'), 'css/views/admin.css must have zero !important rules');
+console.log('✓ Scenario 8 passed: Admin Stylesheet Specificity & Responsive Design verified.');
+
 console.log('===================================================================');
-console.log('✓ All 5 ASCPT Dynamic Clinical Programs & Pricing Test Scenarios Passed (100%)!');
+console.log('✓ All 8 ASCPT Dynamic Clinical Programs & Pricing Test Scenarios Passed (100%)!');
 console.log('===================================================================');
+

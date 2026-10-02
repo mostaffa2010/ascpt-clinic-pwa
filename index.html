@@ -2379,6 +2379,26 @@
           </div>
         </div>
 
+        <!-- Clinical Programs & Dynamic Pricing Management (Admin Only) -->
+        <div class="card admin-card-spaced" id="card-admin-programs-management">
+          <div class="card-header admin-audit-header">
+            <span class="card-title">
+              <i class="fa-solid fa-notes-medical text-primary"></i> إدارة البرامج العلاجية الخاصة والأسعار
+            </span>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-admin-add-program">
+              <i class="fa-solid fa-plus"></i> <span>إضافة برنامج علاجي</span>
+            </button>
+          </div>
+          <div class="card-body">
+            <p class="admin-programs-desc text-muted">
+              حدد البرامج العلاجية المتاحة بالمركز والأسعار الافتراضية للجلسات ومستحقات الأطباء. يتم تطبيق هذه البرامج تلقائياً في شاشات الاستقبال والتقييم.
+            </p>
+            <div id="admin-programs-cards-container" class="admin-programs-grid">
+              <!-- Rendered dynamically by audit.js -->
+            </div>
+          </div>
+        </div>
+
         <!-- Audit Log (Who changed what) -->
         <div class="card admin-card-spaced" id="card-admin-audit-log">
           <div class="card-header admin-audit-header">
@@ -4781,6 +4801,82 @@
         <button type="button" class="btn btn-outline btn-sm" data-close-modal="modal-change-doctor-shift">إلغاء</button>
         <button type="button" class="btn btn-primary btn-sm" id="btn-save-doctor-shift" style="font-weight: 800; padding: 0 16px; height: 36px;">
           <i class="fa-solid fa-check"></i> حفظ الإعدادات
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Admin Add/Edit Clinical Program -->
+  <div class="modal-backdrop" id="modal-admin-program">
+    <div class="modal-content modal-sm">
+      <div class="modal-header">
+        <h3 class="modal-header-icon-row" id="admin-program-modal-title">
+          <i class="fa-solid fa-notes-medical text-primary"></i> <span>إضافة برنامج علاجي خاص</span>
+        </h3>
+        <button type="button" class="modal-close" data-close-modal="modal-admin-program">&times;</button>
+      </div>
+      <div class="modal-body modal-p-16-20">
+        <input type="hidden" id="admin-prog-id">
+        <input type="hidden" id="admin-prog-is-builtin" value="false">
+
+        <div class="form-group mb-12">
+          <label for="admin-prog-name" class="label-sub-bold mb-6">
+            اسم البرنامج العلاجي الكامل *
+          </label>
+          <input type="text" id="admin-prog-name" class="form-control btn-h40-700" placeholder="مثال: تأهيل إصابات الملاعب والرباط الصليبي" required>
+        </div>
+
+        <div class="form-group mb-12">
+          <label for="admin-prog-short-name" class="label-sub-bold mb-6">
+            الاسم المختصر (للأزرار والشارات) *
+          </label>
+          <input type="text" id="admin-prog-short-name" class="form-control btn-h40-700" placeholder="مثال: إصابات ملاعب" required>
+        </div>
+
+        <div class="modal-grid-2col-gap10 mb-12">
+          <div>
+            <label for="admin-prog-patient-price" class="label-sub-bold">
+              سعر الجلسة للمريض (ج.م):
+            </label>
+            <input type="text" id="admin-prog-patient-price" class="form-control btn-h38-700" placeholder="٠" inputmode="decimal">
+            <small class="admin-prog-input-hint">ينزل تلقائياً بالاستقبال</small>
+          </div>
+          <div>
+            <label for="admin-prog-doctor-rate" class="label-sub-bold">
+              مستحق الطبيب الافتراضي (ج.م):
+            </label>
+            <input type="text" id="admin-prog-doctor-rate" class="form-control btn-h38-700" placeholder="٠" inputmode="decimal">
+            <small class="admin-prog-input-hint">أجر الطبيب في الجلسة</small>
+          </div>
+        </div>
+
+        <div class="form-group mb-8">
+          <label class="label-sub-bold mb-6">
+            أيقونة البرنامج:
+          </label>
+          <div class="custom-select-wrapper">
+            <select id="admin-prog-icon" class="form-control d-none">
+              <option value="fa-solid fa-notes-medical" selected>طبي عام (Notes Medical)</option>
+              <option value="fa-solid fa-bone">عظام ومفاصل (Bone)</option>
+              <option value="fa-solid fa-arrows-split-up-and-left">عمود فقري (Spine / Split)</option>
+              <option value="fa-solid fa-brain">أعصاب ومخ (Brain)</option>
+              <option value="fa-solid fa-wheelchair">تأهيل حركي (Wheelchair)</option>
+              <option value="fa-solid fa-person-running">إصابات ملاعب ورياضة (Running)</option>
+              <option value="fa-solid fa-child">أطفال وتأهيل نمو (Child)</option>
+              <option value="fa-solid fa-heart-pulse">قلب وأوعية (Heart Pulse)</option>
+              <option value="fa-solid fa-weight-scale">سمنة ونحافة (Weight Scale)</option>
+            </select>
+            <button type="button" class="custom-select-btn" id="btn-select-admin-prog-icon" data-open-picker="admin-prog-icon" data-picker-title="اختر أيقونة البرنامج">
+              <span class="btn-text">طبي عام (Notes Medical)</span>
+              <i class="fa-solid fa-chevron-down"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer modal-footer-end-gap8">
+        <button type="button" class="btn btn-outline btn-sm" data-close-modal="modal-admin-program">إلغاء</button>
+        <button type="button" class="btn btn-primary btn-sm btn-h36-pad16-700" id="btn-save-admin-program">
+          <i class="fa-solid fa-check"></i> حفظ البرنامج
         </button>
       </div>
     </div>

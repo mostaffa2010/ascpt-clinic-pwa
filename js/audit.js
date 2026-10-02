@@ -22,6 +22,7 @@ export class AuditAndAdminManager {
     if (curUser && curUser.role === 'admin') {
       if (this.app?.currentView === 'admin') {
         await this.loadUsers();
+        await this.loadClinicalPrograms();
         await this.loadAuditLogs();
       }
     }
@@ -117,6 +118,35 @@ export class AuditAndAdminManager {
           const userId = btnPass.getAttribute('data-user-id');
           const userName = btnPass.getAttribute('data-user-name');
           await this.resetUserPassword(userId, userName);
+          return;
+        }
+      });
+    }
+
+    document.getElementById('btn-admin-add-program')?.addEventListener('click', () => {
+      this.openProgramModal();
+    });
+
+    document.getElementById('btn-save-admin-program')?.addEventListener('click', () => {
+      this.handleSaveProgram();
+    });
+
+    const progContainer = document.getElementById('admin-programs-cards-container');
+    if (progContainer) {
+      progContainer.addEventListener('click', async (e) => {
+        const btnEdit = e.target.closest('.btn-edit-program');
+        if (btnEdit) {
+          const progId = btnEdit.getAttribute('data-prog-id');
+          const prog = db.getClinicalProgramById(progId);
+          if (prog) this.openProgramModal(prog);
+          return;
+        }
+
+        const btnToggle = e.target.closest('.btn-toggle-program-status');
+        if (btnToggle) {
+          const progId = btnToggle.getAttribute('data-prog-id');
+          const isAct = btnToggle.getAttribute('data-current-active') === 'true';
+          await this.toggleProgramStatus(progId, isAct);
           return;
         }
       });
@@ -653,6 +683,238 @@ export class AuditAndAdminManager {
           this.initStackDeck('admin-stack');
         }
       }
+    }
+    await this.loadClinicalPrograms();
+  }
+
+  // ================= Clinical Programs Management =================
+  async loadClinicalPrograms() {
+    const container = document.getElementById('admin-programs-cards-container');
+    if (!container) return;
+
+    let programs = [];
+    try {
+      programs = db.getClinicalPrograms(true);
+    } catch (err) {
+      console.error('Error loading clinical programs:', err);
+    }
+
+    if (!Array.isArray(programs) || programs.length === 0) {
+      container.innerHTML = `
+        <div style="grid-column: 1/-1; text-align: center; padding: 24px; color: var(--text-muted); background: var(--bg-surface); border: 1.5px dashed var(--border-color); border-radius: 14px;">
+          <i class="fa-solid fa-notes-medical" style="font-size: 1.8rem; margin-bottom: 8px; color: var(--primary); display: block;"></i>
+          <div style="font-weight: 800; font-size: 0.95rem; color: var(--text-main); margin-bottom: 4px;">لم يتم تسجيل برامج علاجية بعد</div>
+          <div style="font-size: 0.8rem;">اضغط على زر \"إضافة برنامج علاجي\" أعلاه لتعريف البرامج الخاصة بالمركز.</div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = programs.map(p => {
+      const isAct = p.active !== false;
+      const isCore = (p.id === 'regular');
+      const safeId = escapeHTML(p.id || '');
+      const safeName = escapeHTML(p.name || 'برنامج علاجي');
+      const safeShort = escapeHTML(p.shortName || p.name || '');
+      const safeIcon = escapeHTML(p.icon || 'fa-solid fa-notes-medical');
+      const patPrice = typeof p.defaultPatientPrice === 'number' ? p.defaultPatientPrice : 0;
+      const docRate = typeof p.defaultDoctorRate === 'number' ? p.defaultDoctorRate : 0;
+
+      return `
+        <div class="admin-program-card ${isAct ? '' : 'is-inactive'}" id="admin-prog-card-${safeId}">
+          <div>
+            <div class="admin-prog-card-top">
+              <div class="admin-prog-icon-title">
+                <div class="admin-prog-avatar-icon">
+                  <i class="${safeIcon}"></i>
+                </div>
+                <div class="admin-prog-names">
+                  <span class="admin-prog-title">${safeName}</span>
+                  <span class="admin-prog-code">${safeShort} (${safeId})</span>
+                </div>
+              </div>
+              <div class="admin-prog-badges">
+                ${p.isBuiltIn ? '<span class="badge" style="background: rgba(14, 165, 233, 0.12); color: var(--primary); font-size: 0.68rem; font-weight: 800; border-radius: 6px; padding: 2px 6px;">أساسي</span>' : '<span class="badge" style="background: rgba(139, 92, 246, 0.12); color: #8b5cf6; font-size: 0.68rem; font-weight: 800; border-radius: 6px; padding: 2px 6px;">مخصص</span>'}
+                <span class="badge ${isAct ? 'badge-direct' : 'badge-danger'}" style="font-size: 0.68rem; font-weight: 800; border-radius: 6px; padding: 2px 6px;">
+                  ${isAct ? 'مفعّل' : 'معطل'}
+                </span>
+              </div>
+            </div>
+
+            <div class="admin-prog-pricing-box">
+              <div class="admin-prog-price-item">
+                <span class="admin-prog-price-label">سعر المريض:</span>
+                <span class="admin-prog-price-val">${patPrice > 0 ? `${formatArabicNumber(patPrice)} ج.م` : 'غير محدد'}</span>
+              </div>
+              <div class="admin-prog-price-item">
+                <span class="admin-prog-price-label">مستحق الطبيب:</span>
+                <span class="admin-prog-price-val">${docRate > 0 ? `${formatArabicNumber(docRate)} ج.م` : 'غير محدد'}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-prog-actions-row">
+            <button type="button" class="btn btn-outline btn-sm btn-edit-program" data-prog-id="${safeId}" style="border-radius: 6px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; color: var(--primary);" title="تعديل البرنامج وسعره">
+              <i class="fa-solid fa-pencil"></i> تعديل السعر
+            </button>
+            ${!isCore ? `
+              <button type="button" class="btn btn-outline btn-sm btn-toggle-program-status" data-prog-id="${safeId}" data-current-active="${isAct}" style="border-radius: 6px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; color: ${isAct ? 'var(--danger)' : 'var(--success)'};" title="${isAct ? 'تعطيل البرنامج مؤقتاً' : 'إعادة تفعيل البرنامج'}">
+                <i class="fa-solid ${isAct ? 'fa-ban' : 'fa-check'}"></i> ${isAct ? 'تعطيل' : 'تفعيل'}
+              </button>
+            ` : `
+              <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700; padding: 4px 6px;">
+                <i class="fa-solid fa-lock" style="font-size: 0.65rem;"></i> رئيسي
+              </span>
+            `}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  openProgramModal(program = null) {
+    const modalTitle = document.getElementById('admin-program-modal-title');
+    const inpId = document.getElementById('admin-prog-id');
+    const inpIsBuiltin = document.getElementById('admin-prog-is-builtin');
+    const inpName = document.getElementById('admin-prog-name');
+    const inpShortName = document.getElementById('admin-prog-short-name');
+    const inpPatPrice = document.getElementById('admin-prog-patient-price');
+    const inpDocRate = document.getElementById('admin-prog-doctor-rate');
+    const selIcon = document.getElementById('admin-prog-icon');
+
+    if (program) {
+      if (modalTitle) modalTitle.innerHTML = `<i class="fa-solid fa-notes-medical text-primary"></i> <span>تعديل برنامج: ${escapeHTML(program.shortName || program.name)}</span>`;
+      if (inpId) inpId.value = program.id || '';
+      if (inpIsBuiltin) inpIsBuiltin.value = program.isBuiltIn ? 'true' : 'false';
+      if (inpName) inpName.value = program.name || '';
+      if (inpShortName) inpShortName.value = program.shortName || program.name || '';
+      if (inpPatPrice) inpPatPrice.value = (typeof program.defaultPatientPrice === 'number' && program.defaultPatientPrice > 0) ? toArabicDigits(program.defaultPatientPrice) : '';
+      if (inpDocRate) inpDocRate.value = (typeof program.defaultDoctorRate === 'number' && program.defaultDoctorRate > 0) ? toArabicDigits(program.defaultDoctorRate) : '';
+      if (selIcon) {
+        selIcon.value = program.icon || 'fa-solid fa-notes-medical';
+        this.app.updateCustomSelectDisplay('admin-prog-icon');
+      }
+    } else {
+      if (modalTitle) modalTitle.innerHTML = `<i class="fa-solid fa-notes-medical text-primary"></i> <span>إضافة برنامج علاجي خاص</span>`;
+      if (inpId) inpId.value = '';
+      if (inpIsBuiltin) inpIsBuiltin.value = 'false';
+      if (inpName) inpName.value = '';
+      if (inpShortName) inpShortName.value = '';
+      if (inpPatPrice) inpPatPrice.value = '';
+      if (inpDocRate) inpDocRate.value = '';
+      if (selIcon) {
+        selIcon.value = 'fa-solid fa-notes-medical';
+        this.app.updateCustomSelectDisplay('admin-prog-icon');
+      }
+    }
+
+    this.app.openModal('modal-admin-program');
+    setTimeout(() => {
+      inpName?.focus();
+    }, 150);
+  }
+
+  async handleSaveProgram() {
+    const curUser = auth.getCurrentUser();
+    if (!curUser || curUser.role !== 'admin') {
+      await this.app.showAlert('عذراً، هذه الصلاحية لمدير المركز فقط.', 'تنبيه', 'warning');
+      return;
+    }
+
+    const inpId = document.getElementById('admin-prog-id');
+    const inpIsBuiltin = document.getElementById('admin-prog-is-builtin');
+    const inpName = document.getElementById('admin-prog-name');
+    const inpShortName = document.getElementById('admin-prog-short-name');
+    const inpPatPrice = document.getElementById('admin-prog-patient-price');
+    const inpDocRate = document.getElementById('admin-prog-doctor-rate');
+    const selIcon = document.getElementById('admin-prog-icon');
+    const btnSave = document.getElementById('btn-save-admin-program');
+
+    const name = inpName?.value?.trim() || '';
+    if (!name || name.length < 2) {
+      await this.app.showAlert('يرجى كتابة اسم صحيح للبرنامج العلاجي (حرفين على الأقل).', 'بيانات غير مكتملة', 'warning');
+      inpName?.focus();
+      return;
+    }
+
+    const shortName = inpShortName?.value?.trim() || name;
+    const patPrice = Math.max(0, parseFloat(toEnglishDigits(inpPatPrice?.value || '0')) || 0);
+    const docRate = Math.max(0, parseFloat(toEnglishDigits(inpDocRate?.value || '0')) || 0);
+    const icon = selIcon?.value || 'fa-solid fa-notes-medical';
+    const progId = inpId?.value?.trim() || '';
+    const isBuiltIn = inpIsBuiltin?.value === 'true';
+
+    const payload = {
+      name,
+      shortName,
+      defaultPatientPrice: patPrice,
+      defaultDoctorRate: docRate,
+      icon,
+      isBuiltIn
+    };
+    if (progId) payload.id = progId;
+
+    const origHtml = btnSave?.innerHTML || '';
+    if (btnSave) {
+      btnSave.disabled = true;
+      btnSave.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> جاري الحفظ...';
+    }
+
+    try {
+      const saved = await db.saveClinicalProgram(payload);
+      const isNew = !progId;
+      await db.logAudit(
+        isNew ? 'إضافة برنامج علاجي' : 'تعديل برنامج علاجي',
+        `قام المدير ${curUser.name || 'مدير المركز'} بـ ${isNew ? 'إضافة' : 'تعديل'} البرنامج العلاجي: ${saved.name} (سعر المريض: ${patPrice} ج.م • مستحق الطبيب: ${docRate} ج.م)`,
+        curUser
+      );
+
+      this.app.closeModal('modal-admin-program');
+      this.app.showToast(`تم حفظ البرنامج العلاجي (${saved.shortName}) بنجاح`);
+      await this.loadClinicalPrograms();
+    } catch (err) {
+      console.error('Save program error:', err);
+      await this.app.showAlert(err.message || 'فشل حفظ البرنامج العلاجي.', 'خطأ', 'danger');
+    } finally {
+      if (btnSave) {
+        btnSave.disabled = false;
+        btnSave.innerHTML = origHtml;
+      }
+    }
+  }
+
+  async toggleProgramStatus(programId, currentActive) {
+    const curUser = auth.getCurrentUser();
+    if (!curUser || curUser.role !== 'admin') {
+      await this.app.showAlert('عذراً، هذه الصلاحية لمدير المركز فقط.', 'تنبيه', 'warning');
+      return;
+    }
+
+    const prog = db.getClinicalProgramById(programId);
+    if (!prog) return;
+
+    if (prog.id === 'regular') {
+      await this.app.showAlert('لا يمكن تعطيل البرنامج العام الأساسي للمركز.', 'تنبيه', 'warning');
+      return;
+    }
+
+    const actionText = currentActive ? 'تعطيل' : 'تفعيل';
+    const confirmMsg = `هل أنت متأكد من ${actionText} البرنامج العلاجي (${prog.shortName || prog.name})؟`;
+    if (!window.confirm(confirmMsg)) return;
+
+    try {
+      await db.toggleClinicalProgramStatus(programId, !currentActive);
+      await db.logAudit(
+        'تعديل حالة برنامج علاجي',
+        `قام المدير ${curUser.name || 'مدير المركز'} بـ ${actionText} البرنامج العلاجي: ${prog.name}`,
+        curUser
+      );
+
+      this.app.showToast(`تم ${actionText} البرنامج العلاجي (${prog.shortName || prog.name}) بنجاح`);
+      await this.loadClinicalPrograms();
+    } catch (err) {
+      console.error('Toggle program error:', err);
+      await this.app.showAlert(err.message || 'فشل تعديل حالة البرنامج.', 'خطأ', 'danger');
     }
   }
 
