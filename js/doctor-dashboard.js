@@ -416,11 +416,11 @@ export class DoctorDashboardManager {
 
     // 5. Monthly Earnings Calculation (KPI Card 5 - Cumulative for this month)
     const docInfo = (Array.isArray(docList) ? docList : []).find(d => d.uid === docUid || (d.name && user.name && d.name.trim() === user.name.trim())) || user;
-    const regRate = typeof docInfo.regularSessionRate === 'number' ? docInfo.regularSessionRate : 0;
-    const scolRate = typeof docInfo.scoliosisRate === 'number' ? docInfo.scoliosisRate : 0;
-    const hemiRate = typeof docInfo.hemiplegiaRate === 'number' ? docInfo.hemiplegiaRate : 0;
-    const quadRate = typeof docInfo.quadriplegiaRate === 'number' ? docInfo.quadriplegiaRate : (typeof docInfo.pediatricRate === 'number' ? docInfo.pediatricRate : 0);
-    const specRate = typeof docInfo.specialSessionRate === 'number' ? docInfo.specialSessionRate : 0;
+    const regRate = db.resolveDoctorRate(docInfo, 'regular');
+    const scolRate = db.resolveDoctorRate(docInfo, 'scoliosis');
+    const hemiRate = db.resolveDoctorRate(docInfo, 'hemiplegia');
+    const quadRate = db.resolveDoctorRate(docInfo, 'quadriplegia');
+    const specRate = db.resolveDoctorRate(docInfo, 'special');
 
     let monthRegularCount = 0;
     let monthScoliosisCount = 0;

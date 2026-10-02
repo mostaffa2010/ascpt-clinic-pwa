@@ -213,6 +213,76 @@ class MockProgramsStore {
 
     return newPrograms[targetIndex];
   }
+
+  resolveDoctorRate(docObj, programIdOrCode) {
+    if (!docObj) docObj = {};
+    const cleanCode = (programIdOrCode || 'regular').trim().toLowerCase();
+
+    // 1. First Priority: Check explicit custom rates on doctor profile
+    let customRate = 0;
+    if (cleanCode === 'regular') {
+      if (typeof docObj.regularSessionRate === 'number' && docObj.regularSessionRate > 0) {
+        customRate = docObj.regularSessionRate;
+      }
+    } else if (cleanCode === 'scoliosis') {
+      if (typeof docObj.scoliosisRate === 'number' && docObj.scoliosisRate > 0) {
+        customRate = docObj.scoliosisRate;
+      }
+    } else if (cleanCode === 'hemiplegia') {
+      if (typeof docObj.hemiplegiaRate === 'number' && docObj.hemiplegiaRate > 0) {
+        customRate = docObj.hemiplegiaRate;
+      }
+    } else if (cleanCode === 'quadriplegia' || cleanCode === 'pediatric') {
+      if (typeof docObj.quadriplegiaRate === 'number' && docObj.quadriplegiaRate > 0) {
+        customRate = docObj.quadriplegiaRate;
+      } else if (typeof docObj.pediatricRate === 'number' && docObj.pediatricRate > 0) {
+        customRate = docObj.pediatricRate;
+      }
+    } else if (cleanCode === 'special' || cleanCode === 'custom_special') {
+      if (typeof docObj.specialSessionRate === 'number' && docObj.specialSessionRate > 0) {
+        customRate = docObj.specialSessionRate;
+      }
+    }
+
+    if (customRate > 0) {
+      return customRate;
+    }
+
+    // 2. Default Fallback: Fetch program from clinical catalog and resolve by doctor seniorityLevel
+    const prog = this.getClinicalProgramById(cleanCode);
+    if (prog) {
+      const isSenior = (docObj.seniorityLevel === 'senior' || docObj.seniority === 'senior');
+      if (isSenior) {
+        if (typeof prog.seniorDoctorRate === 'number' && prog.seniorDoctorRate > 0) {
+          return prog.seniorDoctorRate;
+        }
+        if (typeof prog.defaultDoctorRate === 'number' && prog.defaultDoctorRate > 0) {
+          return prog.defaultDoctorRate;
+        }
+        if (typeof prog.juniorDoctorRate === 'number' && prog.juniorDoctorRate > 0) {
+          return prog.juniorDoctorRate;
+        }
+      } else {
+        if (typeof prog.juniorDoctorRate === 'number' && prog.juniorDoctorRate > 0) {
+          return prog.juniorDoctorRate;
+        }
+        if (typeof prog.defaultDoctorRate === 'number' && prog.defaultDoctorRate > 0) {
+          return prog.defaultDoctorRate;
+        }
+        if (typeof prog.seniorDoctorRate === 'number' && prog.seniorDoctorRate > 0) {
+          return prog.seniorDoctorRate;
+        }
+      }
+    }
+
+    if (cleanCode === 'special' || cleanCode === 'custom_special') {
+      if (typeof docObj.specialSessionRate === 'number' && docObj.specialSessionRate > 0) {
+        return docObj.specialSessionRate;
+      }
+    }
+
+    return 0;
+  }
 }
 
 const store = new MockProgramsStore();
@@ -405,7 +475,67 @@ const cleanAdminCss = adminCssContent.replace(/\/\*[\s\S]*?\*\//g, "");
 assert.ok(!cleanAdminCss.includes('!important'), 'css/views/admin.css must have zero !important rules');
 console.log('✓ Scenario 8 passed: Admin Stylesheet Specificity & Responsive Design verified.');
 
+// Scenario 9: Doctor Rate Resolution — Priority of Doctor Profile vs Program Seniority Fallback
+console.log('Scenario 9: Doctor Rate Resolution — Priority of Doctor Profile vs Program Seniority Fallback');
+const store9 = new MockProgramsStore();
+
+// Setup programs with Junior and Senior pricing matching user\'s real setup
+await store9.saveClinicalProgram({
+  id: 'regular',
+  name: 'تأهيل عام / عظام',
+  juniorDoctorRate: 40,
+  seniorDoctorRate: 50
+});
+await store9.saveClinicalProgram({
+  id: 'scoliosis',
+  name: 'Scoliosis (اعوجاج العمود الفقري)',
+  juniorDoctorRate: 80,
+  seniorDoctorRate: 80
+});
+
+// Case A: Doctor with custom rate > 0 -> MUST take priority
+const docWithCustom = {
+  name: 'د. أحمد',
+  seniorityLevel: 'junior',
+  regularSessionRate: 45,
+  scoliosisRate: 90
+};
+assert.equal(store9.resolveDoctorRate(docWithCustom, 'regular'), 45, 'Custom rate takes priority over program junior rate');
+assert.equal(store9.resolveDoctorRate(docWithCustom, 'scoliosis'), 90, 'Custom rate takes priority over program scoliosis rate');
+
+// Case B: Doctor with empty/0 rates (e.g. Dr. Mostafa) as Junior -> MUST fallback to program juniorDoctorRate (40 EGP)
+const docJuniorEmpty = {
+  name: 'د. مصطفى',
+  seniorityLevel: 'junior',
+  regularSessionRate: 0,
+  scoliosisRate: 0
+};
+assert.equal(store9.resolveDoctorRate(docJuniorEmpty, 'regular'), 40, 'Empty custom rate falls back to program junior rate (40 EGP)');
+assert.equal(store9.resolveDoctorRate(docJuniorEmpty, 'scoliosis'), 80, 'Empty custom rate falls back to program junior scoliosis rate (80 EGP)');
+
+// Case C: Doctor with empty/0 rates as Senior -> MUST fallback to program seniorDoctorRate (50 EGP)
+const docSeniorEmpty = {
+  name: 'د. سارة',
+  seniorityLevel: 'senior',
+  regularSessionRate: 0,
+  scoliosisRate: 0
+};
+assert.equal(store9.resolveDoctorRate(docSeniorEmpty, 'regular'), 50, 'Empty custom rate falls back to program senior rate (50 EGP)');
+assert.equal(store9.resolveDoctorRate(docSeniorEmpty, 'scoliosis'), 80, 'Empty custom rate falls back to program senior scoliosis rate (80 EGP)');
+
+// Case D: Verify financial modules use db.resolveDoctorRate
+const financeContent = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
+assert.ok(financeContent.includes("db.resolveDoctorRate(docObj, 'regular')"), 'finance.js must use db.resolveDoctorRate');
+
+const docDashContent = fs.readFileSync(path.join(rootDir, 'js/doctor-dashboard.js'), 'utf-8');
+assert.ok(docDashContent.includes("db.resolveDoctorRate(docInfo, 'regular')"), 'doctor-dashboard.js must use db.resolveDoctorRate');
+
+const exportContent = fs.readFileSync(path.join(rootDir, 'js/export.js'), 'utf-8');
+assert.ok(exportContent.includes("db.resolveDoctorRate(docObj, 'regular')"), 'export.js must use db.resolveDoctorRate');
+
+console.log('✓ Scenario 9 passed: Doctor rate priority and seniority fallback verified.');
+
 console.log('===================================================================');
-console.log('✓ All 8 ASCPT Dynamic Clinical Programs & Pricing Test Scenarios Passed (100%)!');
+console.log('✓ All 9 ASCPT Dynamic Clinical Programs & Pricing Test Scenarios Passed (100%)!');
 console.log('===================================================================');
 

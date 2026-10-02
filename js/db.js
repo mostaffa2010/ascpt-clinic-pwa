@@ -2829,6 +2829,86 @@ class FirestoreDatabaseService {
     return programs.find(p => p.name && p.name.toLowerCase().includes(clean)) || null;
   }
 
+  /**
+   * Resolves the effective rate for a doctor for a given program.
+   * Priority 1: Explicit custom rate > 0 in doctor's profile.
+   * Priority 2: Fallback to program catalog rate based on doctor's seniority (junior vs senior).
+   * @param {Object} docObj - Doctor profile/user object
+   * @param {string} programIdOrCode - e.g. 'regular', 'scoliosis', 'hemiplegia', 'quadriplegia', 'special'
+   * @returns {number} Session rate in EGP
+   */
+  resolveDoctorRate(docObj, programIdOrCode) {
+    if (!docObj) docObj = {};
+    const cleanCode = (programIdOrCode || 'regular').trim().toLowerCase();
+
+    // 1. First Priority: Check explicit custom rates on doctor profile
+    let customRate = 0;
+    if (cleanCode === 'regular') {
+      if (typeof docObj.regularSessionRate === 'number' && docObj.regularSessionRate > 0) {
+        customRate = docObj.regularSessionRate;
+      }
+    } else if (cleanCode === 'scoliosis') {
+      if (typeof docObj.scoliosisRate === 'number' && docObj.scoliosisRate > 0) {
+        customRate = docObj.scoliosisRate;
+      }
+    } else if (cleanCode === 'hemiplegia') {
+      if (typeof docObj.hemiplegiaRate === 'number' && docObj.hemiplegiaRate > 0) {
+        customRate = docObj.hemiplegiaRate;
+      }
+    } else if (cleanCode === 'quadriplegia' || cleanCode === 'pediatric') {
+      if (typeof docObj.quadriplegiaRate === 'number' && docObj.quadriplegiaRate > 0) {
+        customRate = docObj.quadriplegiaRate;
+      } else if (typeof docObj.pediatricRate === 'number' && docObj.pediatricRate > 0) {
+        customRate = docObj.pediatricRate;
+      }
+    } else if (cleanCode === 'special' || cleanCode === 'custom_special') {
+      if (typeof docObj.specialSessionRate === 'number' && docObj.specialSessionRate > 0) {
+        customRate = docObj.specialSessionRate;
+      }
+    }
+
+    if (customRate > 0) {
+      return customRate;
+    }
+
+    // 2. Default Fallback: Fetch program from clinical catalog and resolve by doctor seniorityLevel
+    const prog = this.getClinicalProgramById(cleanCode);
+    if (prog) {
+      const isSenior = (docObj.seniorityLevel === 'senior' || docObj.seniority === 'senior');
+      if (isSenior) {
+        if (typeof prog.seniorDoctorRate === 'number' && prog.seniorDoctorRate > 0) {
+          return prog.seniorDoctorRate;
+        }
+        if (typeof prog.defaultDoctorRate === 'number' && prog.defaultDoctorRate > 0) {
+          return prog.defaultDoctorRate;
+        }
+        if (typeof prog.juniorDoctorRate === 'number' && prog.juniorDoctorRate > 0) {
+          return prog.juniorDoctorRate;
+        }
+      } else {
+        // Default to Junior / Practitioner
+        if (typeof prog.juniorDoctorRate === 'number' && prog.juniorDoctorRate > 0) {
+          return prog.juniorDoctorRate;
+        }
+        if (typeof prog.defaultDoctorRate === 'number' && prog.defaultDoctorRate > 0) {
+          return prog.defaultDoctorRate;
+        }
+        if (typeof prog.seniorDoctorRate === 'number' && prog.seniorDoctorRate > 0) {
+          return prog.seniorDoctorRate;
+        }
+      }
+    }
+
+    // Fallback for special if program not found
+    if (cleanCode === 'special' || cleanCode === 'custom_special') {
+      if (typeof docObj.specialSessionRate === 'number' && docObj.specialSessionRate > 0) {
+        return docObj.specialSessionRate;
+      }
+    }
+
+    return 0;
+  }
+
   async saveClinicalProgram(programData) {
     this.ensureConnected();
     if (!programData || typeof programData !== 'object') {

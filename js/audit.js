@@ -501,7 +501,7 @@ export class AuditAndAdminManager {
                     <i class="fa-solid ${sIcon}"></i> <span>${escapeHTML(sLabel)}</span>
                   </div>
                   <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">
-                    عام: <strong style="color: var(--text-main);">${formatArabicNumber(regRate)} ج.م</strong>${scolRate > 0 || hemiRate > 0 ? ` • تخصصي: <strong style="color: #b45309;">${formatArabicNumber(scolRate || hemiRate)} ج.م</strong>` : ''}
+                    عام: <strong style="color: var(--text-main);">${regRate > 0 ? `${formatArabicNumber(regRate)} ج.م` : `تلقائي (${seniority === 'senior' ? 'أخصائي' : 'ممارس'})`}</strong>${scolRate > 0 || hemiRate > 0 ? ` • تخصصي: <strong style="color: #b45309;">${formatArabicNumber(scolRate || hemiRate)} ج.م</strong>` : ''}
                   </div>
                 </div>
                 <i class="fa-solid fa-pencil" style="font-size: 0.68rem; opacity: 0.7; color: var(--primary);"></i>
@@ -589,7 +589,7 @@ export class AuditAndAdminManager {
                     </button>
                   </div>
                   <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 5px; border-top: 1px dashed var(--border-color); padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    الأجر: <strong style="color: var(--text-main);">${typeof u.regularSessionRate === 'number' && u.regularSessionRate > 0 ? `${u.regularSessionRate} ج.م (عادية)` : 'لم يحدد بعد'}</strong>
+                    الأجر: <strong style="color: var(--text-main);">${typeof u.regularSessionRate === 'number' && u.regularSessionRate > 0 ? `${u.regularSessionRate} ج.م (مخصص)` : `تلقائي (${u.seniorityLevel === 'senior' ? 'أخصائي' : 'ممارس'})`}</strong>
                   </div>
                 </div>
               ` : (u.role === 'admin' ? `

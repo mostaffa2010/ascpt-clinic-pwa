@@ -290,11 +290,11 @@ export class ExportManager {
           else regCount += count;
         });
 
-        const regRate = (docObj && typeof docObj.regularSessionRate === 'number') ? docObj.regularSessionRate : 0;
-        const scolRate = (docObj && typeof docObj.scoliosisRate === 'number') ? docObj.scoliosisRate : 0;
-        const hemiRate = (docObj && typeof docObj.hemiplegiaRate === 'number') ? docObj.hemiplegiaRate : 0;
-        const quadRate = (docObj && typeof docObj.quadriplegiaRate === 'number') ? docObj.quadriplegiaRate : ((docObj && typeof docObj.pediatricRate === 'number') ? docObj.pediatricRate : 0);
-        const specRate = (docObj && typeof docObj.specialSessionRate === 'number') ? docObj.specialSessionRate : 0;
+        const regRate = db.resolveDoctorRate(docObj, 'regular');
+        const scolRate = db.resolveDoctorRate(docObj, 'scoliosis');
+        const hemiRate = db.resolveDoctorRate(docObj, 'hemiplegia');
+        const quadRate = db.resolveDoctorRate(docObj, 'quadriplegia');
+        const specRate = db.resolveDoctorRate(docObj, 'special');
 
         const totalSalary = (regCount * regRate) + (scolCount * scolRate) + (hemiCount * hemiRate) + (quadCount * quadRate) + (specCount * specRate);
 
