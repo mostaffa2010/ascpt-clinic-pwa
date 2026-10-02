@@ -898,6 +898,9 @@ export class AuditAndAdminManager {
       if (this.app?.sessionsManager?.renderSessionProgramsList) {
         this.app.sessionsManager.renderSessionProgramsList();
       }
+      if (this.app?.patientsManager?.renderAllProgramsLists) {
+        this.app.patientsManager.renderAllProgramsLists();
+      }
     } catch (err) {
       console.error('Save program error:', err);
       await this.app.showAlert(err.message || 'فشل حفظ البرنامج العلاجي.', 'خطأ', 'danger');
@@ -940,6 +943,9 @@ export class AuditAndAdminManager {
       await this.loadClinicalPrograms();
       if (this.app?.sessionsManager?.renderSessionProgramsList) {
         this.app.sessionsManager.renderSessionProgramsList();
+      }
+      if (this.app?.patientsManager?.renderAllProgramsLists) {
+        this.app.patientsManager.renderAllProgramsLists();
       }
     } catch (err) {
       console.error('Toggle program error:', err);

@@ -1519,7 +1519,7 @@ body.view-is-patient-sheet .bottom-nav {
 .program-type-segmented {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 8px;
 }
 

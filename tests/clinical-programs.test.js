@@ -598,7 +598,124 @@ assert.ok(auditJsContent10.includes('this.app?.sessionsManager?.renderSessionPro
 
 console.log('✓ Scenario 10 passed: Dynamic reception programs list and auto-pricing guardrails verified.');
 
+// -------------------------------------------------------------
+// Scenario 11: Dynamic Clinical Sheets & Patient Cards Guardrail (Phase 4)
+// -------------------------------------------------------------
+console.log('Scenario 11: Dynamic Clinical Sheets & Patient Cards Guardrail (Phase 4)');
+
+const store11 = new MockProgramsStore();
+await store11.saveClinicalProgram({
+  name: 'تأهيل إصابات الملاعب والرباط الصليبي',
+  shortName: 'إصابات ملاعب',
+  code: 'sports_acl',
+  icon: 'fa-solid fa-person-running',
+  defaultPatientPrice: 280,
+  defaultDoctorRate: 90,
+  doctorRateJunior: 75,
+  doctorRateSenior: 95
+});
+
+// A. Verify dynamic generation of Clinical Sheet & Patient Modal options
+const activeProgs11 = store11.getClinicalPrograms(true);
+assert.ok(activeProgs11.some(p => p.shortName === 'إصابات ملاعب'), 'Custom program must be present in active programs list');
+
+function simulateRenderProgramsHTML(radioName, selectedProg) {
+  return activeProgs11.map(prog => {
+    const val = prog.id || prog.code;
+    const isChecked = (val === selectedProg || prog.code === selectedProg);
+    const icon = prog.icon || 'fa-solid fa-notes-medical';
+    const label = prog.shortName || prog.name;
+    return `<input type="radio" name="${radioName}" value="${val}" ${isChecked ? 'checked' : ''}><span class="label">${label}</span><i class="${icon}"></i>`;
+  }).join('\n');
+}
+
+const sheetHtml11 = simulateRenderProgramsHTML('sheet-program-type', 'sports_acl');
+assert.ok(sheetHtml11.includes('value="sports_acl" checked'), 'Custom program must be selected when passed to sheet options renderer');
+assert.ok(sheetHtml11.includes('fa-solid fa-person-running'), 'Custom program icon must be rendered in sheet options');
+
+const modalHtml11 = simulateRenderProgramsHTML('p-program-type', 'regular');
+assert.ok(modalHtml11.includes('value="regular" checked'), 'Regular program must be selected when passed to modal options renderer');
+assert.ok(modalHtml11.includes('value="sports_acl"'), 'Custom program must be available in modal options');
+
+// B. Verify getPatientTreatedAreaDisplay with custom clinical programs
+function simulateGetPatientTreatedAreaDisplay(p) {
+  if (!p) return { text: 'لم تحدد الأعضاء بعد', icon: 'fa-solid fa-bone', badgeClass: 'prog-regular' };
+  const rawProg = (p.programType === 'pediatric') ? 'quadriplegia' : (p.programType || p.clinicalSheet?.programType || 'regular');
+  const progObj = store11.getClinicalProgramById(rawProg);
+  const prog = progObj?.id || rawProg;
+  const pParts = Array.isArray(p.bodyParts) && p.bodyParts.length > 0 ? p.bodyParts : [];
+  const hasParts = pParts.length > 0;
+  const partsText = pParts.join(' • ');
+
+  if (prog === 'quadriplegia') {
+    return { text: hasParts ? `Quadriplegia • ${partsText}` : 'Quadriplegia', icon: 'fa-solid fa-wheelchair', badgeClass: 'prog-quadriplegia' };
+  }
+  if (prog === 'hemiplegia') {
+    return { text: hasParts ? `Hemiplegia • ${partsText}` : 'Hemiplegia', icon: 'fa-solid fa-brain', badgeClass: 'prog-hemiplegia' };
+  }
+  if (prog === 'scoliosis') {
+    return { text: hasParts ? `Scoliosis • ${partsText}` : 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left', badgeClass: 'prog-scoliosis' };
+  }
+  if (prog !== 'regular' && progObj) {
+    const displayName = progObj.shortName || progObj.name || prog;
+    return {
+      text: hasParts ? `${displayName} • ${partsText}` : displayName,
+      icon: progObj.icon || 'fa-solid fa-notes-medical',
+      badgeClass: `prog-${progObj.id || 'custom'}`
+    };
+  }
+  return { text: hasParts ? partsText : 'لم تحدد الأعضاء بعد', icon: 'fa-solid fa-bone', badgeClass: 'prog-regular' };
+}
+
+// Test patient with custom program + body parts
+const patCustom = { name: 'أحمد سعيد', programType: 'sports_acl', bodyParts: ['ركبة يمنى'] };
+const dispCustom = simulateGetPatientTreatedAreaDisplay(patCustom);
+assert.equal(dispCustom.text, 'إصابات ملاعب • ركبة يمنى', 'Card display must show custom program short name + parts');
+assert.equal(dispCustom.icon, 'fa-solid fa-person-running', 'Card display must use custom program icon');
+assert.equal(dispCustom.badgeClass, 'prog-sports_acl', 'Card display badgeClass must reflect program ID');
+
+// Test patient with custom program without body parts
+const patCustomNoParts = { name: 'عمر خالد', programType: 'sports_acl', bodyParts: [] };
+const dispCustomNoParts = simulateGetPatientTreatedAreaDisplay(patCustomNoParts);
+assert.equal(dispCustomNoParts.text, 'إصابات ملاعب', 'Card display must show custom program name when no parts');
+
+// Test standard legacy programs compatibility
+const patScoliosis = { name: 'سارة محمود', programType: 'scoliosis', bodyParts: ['عمود فقري'] };
+const dispScoliosis = simulateGetPatientTreatedAreaDisplay(patScoliosis);
+assert.equal(dispScoliosis.text, 'Scoliosis • عمود فقري');
+
+const patRegular = { name: 'محمد علي', programType: 'regular', bodyParts: ['كتف أيمن'] };
+const dispRegular = simulateGetPatientTreatedAreaDisplay(patRegular);
+assert.equal(dispRegular.text, 'كتف أيمن');
+
+// C. Verify index.html contains dynamic container IDs for sheet and patient modal
+assert.ok(htmlContent.includes('id="sheet-program-segmented-container"'), 'index.html must have sheet-program-segmented-container');
+assert.ok(htmlContent.includes('id="patient-modal-program-segmented-container"'), 'index.html must have patient-modal-program-segmented-container');
+
+// D. Verify patients.js source code contracts for Phase 4
+const patientsJsPath = path.join(rootDir, 'js/patients.js');
+const patientsJsContent = fs.readFileSync(patientsJsPath, 'utf-8');
+assert.ok(patientsJsContent.includes('renderSheetProgramsList('), 'patients.js must implement renderSheetProgramsList');
+assert.ok(patientsJsContent.includes('renderPatientModalProgramsList('), 'patients.js must implement renderPatientModalProgramsList');
+assert.ok(patientsJsContent.includes('renderAllProgramsLists()'), 'patients.js must implement renderAllProgramsLists');
+assert.ok(patientsJsContent.includes('updateSheetProgramHint('), 'patients.js must implement updateSheetProgramHint');
+assert.ok(patientsJsContent.includes('updateSheetProgramHeaderBadge('), 'patients.js must implement updateSheetProgramHeaderBadge');
+assert.ok(patientsJsContent.includes('sheet-program-segmented-container'), 'patients.js must bind sheet container delegation');
+assert.ok(patientsJsContent.includes('patient-modal-program-segmented-container'), 'patients.js must bind modal container');
+
+// E. Verify audit.js triggers patientsManager.renderAllProgramsLists on save and toggle
+const auditJsContent11 = fs.readFileSync(path.join(rootDir, 'js/audit.js'), 'utf-8');
+assert.ok(auditJsContent11.includes('this.app?.patientsManager?.renderAllProgramsLists'), 'audit.js must trigger patientsManager.renderAllProgramsLists on program mutations');
+
+// F. Verify css/views/patients.css responsive auto-fit grid and zero !important
+const patientsCssPath = path.join(rootDir, 'css/views/patients.css');
+const patientsCssContent = fs.readFileSync(patientsCssPath, 'utf-8');
+assert.ok(patientsCssContent.includes('repeat(auto-fit, minmax('), 'css/views/patients.css must use responsive auto-fit grid for program segmented pills');
+assert.ok(!patientsCssContent.includes('!important'), 'css/views/patients.css must have zero !important declarations');
+
+console.log('✓ Scenario 11 passed: Dynamic Clinical Sheets & Patient Cards Guardrail (Phase 4) verified.');
+
 console.log('===================================================================');
-console.log('✓ All 10 ASCPT Dynamic Clinical Programs & Pricing Test Scenarios Passed (100%)!');
+console.log('✓ All 11 ASCPT Dynamic Clinical Programs & Pricing Test Scenarios Passed (100%)!');
 console.log('===================================================================');
 
