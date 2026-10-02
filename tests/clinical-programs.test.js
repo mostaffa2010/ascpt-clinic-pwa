@@ -782,6 +782,11 @@ assert.ok(auditJsContent12.includes('renderNewUserProgramRates()'), 'audit.js mu
 assert.ok(auditJsContent12.includes('renderShiftModalProgramRates('), 'audit.js must implement renderShiftModalProgramRates');
 assert.ok(auditJsContent12.includes('customProgramRates'), 'audit.js must collect and pass customProgramRates');
 
+// G. Verify zero infinite recursion or self-calls in renderNewUserProgramRates
+const renderNewUserMatch = auditJsContent12.match(/renderNewUserProgramRates\(\)\s*\{([\s\S]*?\n  \})/);
+assert.ok(renderNewUserMatch, 'renderNewUserProgramRates method must be found in audit.js');
+assert.ok(!renderNewUserMatch[1].includes('this.renderNewUserProgramRates('), 'renderNewUserProgramRates must never call itself recursively');
+
 // D. Verify db.js deleteClinicalProgram implementation and customProgramRates priority
 const dbJsContent12 = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
 assert.ok(dbJsContent12.includes('async deleteClinicalProgram('), 'db.js must implement deleteClinicalProgram');

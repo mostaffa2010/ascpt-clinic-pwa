@@ -777,7 +777,6 @@ export class AuditAndAdminManager {
         </div>
       `;
     }).join('');
-    this.renderNewUserProgramRates();
   }
 
   renderShiftModalProgramRates(userObj, initialRates = {}) {
