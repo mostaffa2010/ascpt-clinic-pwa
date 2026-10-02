@@ -2851,13 +2851,33 @@ class FirestoreDatabaseService {
     const existingIndex = currentPrograms.findIndex(p => p.id === id || p.code === id);
     const existing = existingIndex >= 0 ? currentPrograms[existingIndex] : null;
 
+    const juniorDoctorRate = Math.max(
+      0,
+      parseFloat(
+        programData.juniorDoctorRate !== undefined
+          ? programData.juniorDoctorRate
+          : (programData.defaultDoctorRate !== undefined ? programData.defaultDoctorRate : (existing?.juniorDoctorRate ?? existing?.defaultDoctorRate ?? 0))
+      ) || 0
+    );
+
+    const seniorDoctorRate = Math.max(
+      0,
+      parseFloat(
+        programData.seniorDoctorRate !== undefined
+          ? programData.seniorDoctorRate
+          : (programData.defaultDoctorRate !== undefined ? programData.defaultDoctorRate : (existing?.seniorDoctorRate ?? existing?.defaultDoctorRate ?? 0))
+      ) || 0
+    );
+
     const updatedProgram = {
       id,
       code: existing?.code || id,
       name,
       shortName: (programData.shortName || name).trim(),
       defaultPatientPrice: Math.max(0, parseFloat(programData.defaultPatientPrice) || 0),
-      defaultDoctorRate: Math.max(0, parseFloat(programData.defaultDoctorRate) || 0),
+      juniorDoctorRate,
+      seniorDoctorRate,
+      defaultDoctorRate: juniorDoctorRate,
       icon: (programData.icon || existing?.icon || 'fa-solid fa-notes-medical').trim(),
       active: programData.active !== undefined ? Boolean(programData.active) : (existing?.active !== false),
       isBuiltIn: Boolean(existing?.isBuiltIn || programData.isBuiltIn),

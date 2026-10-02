@@ -718,7 +718,8 @@ export class AuditAndAdminManager {
       const safeShort = escapeHTML(p.shortName || p.name || '');
       const safeIcon = escapeHTML(p.icon || 'fa-solid fa-notes-medical');
       const patPrice = typeof p.defaultPatientPrice === 'number' ? p.defaultPatientPrice : 0;
-      const docRate = typeof p.defaultDoctorRate === 'number' ? p.defaultDoctorRate : 0;
+      const juniorRate = typeof p.juniorDoctorRate === 'number' ? p.juniorDoctorRate : (typeof p.defaultDoctorRate === 'number' ? p.defaultDoctorRate : 0);
+      const seniorRate = typeof p.seniorDoctorRate === 'number' ? p.seniorDoctorRate : (typeof p.defaultDoctorRate === 'number' ? p.defaultDoctorRate : 0);
 
       return `
         <div class="admin-program-card ${isAct ? '' : 'is-inactive'}" id="admin-prog-card-${safeId}">
@@ -744,11 +745,15 @@ export class AuditAndAdminManager {
             <div class="admin-prog-pricing-box">
               <div class="admin-prog-price-item">
                 <span class="admin-prog-price-label">سعر المريض:</span>
-                <span class="admin-prog-price-val">${patPrice > 0 ? `${formatArabicNumber(patPrice)} ج.م` : 'غير محدد'}</span>
+                <span class="admin-prog-price-val">${patPrice > 0 ? `${formatArabicNumber(patPrice)} ج.م` : 'تلقائي / غير محدد'}</span>
               </div>
               <div class="admin-prog-price-item">
-                <span class="admin-prog-price-label">مستحق الطبيب:</span>
-                <span class="admin-prog-price-val">${docRate > 0 ? `${formatArabicNumber(docRate)} ج.م` : 'غير محدد'}</span>
+                <span class="admin-prog-price-label">ممارس (Junior):</span>
+                <span class="admin-prog-price-val">${juniorRate > 0 ? `${formatArabicNumber(juniorRate)} ج.م` : 'غير محدد'}</span>
+              </div>
+              <div class="admin-prog-price-item">
+                <span class="admin-prog-price-label">أخصائي (Senior):</span>
+                <span class="admin-prog-price-val">${seniorRate > 0 ? `${formatArabicNumber(seniorRate)} ج.م` : 'غير محدد'}</span>
               </div>
             </div>
           </div>
@@ -779,6 +784,8 @@ export class AuditAndAdminManager {
     const inpName = document.getElementById('admin-prog-name');
     const inpShortName = document.getElementById('admin-prog-short-name');
     const inpPatPrice = document.getElementById('admin-prog-patient-price');
+    const inpJuniorRate = document.getElementById('admin-prog-junior-rate');
+    const inpSeniorRate = document.getElementById('admin-prog-senior-rate');
     const inpDocRate = document.getElementById('admin-prog-doctor-rate');
     const selIcon = document.getElementById('admin-prog-icon');
 
@@ -789,7 +796,16 @@ export class AuditAndAdminManager {
       if (inpName) inpName.value = program.name || '';
       if (inpShortName) inpShortName.value = program.shortName || program.name || '';
       if (inpPatPrice) inpPatPrice.value = (typeof program.defaultPatientPrice === 'number' && program.defaultPatientPrice > 0) ? toArabicDigits(program.defaultPatientPrice) : '';
-      if (inpDocRate) inpDocRate.value = (typeof program.defaultDoctorRate === 'number' && program.defaultDoctorRate > 0) ? toArabicDigits(program.defaultDoctorRate) : '';
+      const jVal = typeof program.juniorDoctorRate === 'number' && program.juniorDoctorRate > 0
+        ? program.juniorDoctorRate
+        : (typeof program.defaultDoctorRate === 'number' && program.defaultDoctorRate > 0 ? program.defaultDoctorRate : 0);
+      const sVal = typeof program.seniorDoctorRate === 'number' && program.seniorDoctorRate > 0
+        ? program.seniorDoctorRate
+        : (typeof program.defaultDoctorRate === 'number' && program.defaultDoctorRate > 0 ? program.defaultDoctorRate : 0);
+
+      if (inpJuniorRate) inpJuniorRate.value = jVal > 0 ? toArabicDigits(jVal) : '';
+      if (inpSeniorRate) inpSeniorRate.value = sVal > 0 ? toArabicDigits(sVal) : '';
+      if (inpDocRate) inpDocRate.value = jVal > 0 ? toArabicDigits(jVal) : '';
       if (selIcon) {
         selIcon.value = program.icon || 'fa-solid fa-notes-medical';
         this.app.updateCustomSelectDisplay('admin-prog-icon');
@@ -801,6 +817,8 @@ export class AuditAndAdminManager {
       if (inpName) inpName.value = '';
       if (inpShortName) inpShortName.value = '';
       if (inpPatPrice) inpPatPrice.value = '';
+      if (inpJuniorRate) inpJuniorRate.value = '';
+      if (inpSeniorRate) inpSeniorRate.value = '';
       if (inpDocRate) inpDocRate.value = '';
       if (selIcon) {
         selIcon.value = 'fa-solid fa-notes-medical';
@@ -826,6 +844,8 @@ export class AuditAndAdminManager {
     const inpName = document.getElementById('admin-prog-name');
     const inpShortName = document.getElementById('admin-prog-short-name');
     const inpPatPrice = document.getElementById('admin-prog-patient-price');
+    const inpJuniorRate = document.getElementById('admin-prog-junior-rate');
+    const inpSeniorRate = document.getElementById('admin-prog-senior-rate');
     const inpDocRate = document.getElementById('admin-prog-doctor-rate');
     const selIcon = document.getElementById('admin-prog-icon');
     const btnSave = document.getElementById('btn-save-admin-program');
@@ -839,7 +859,8 @@ export class AuditAndAdminManager {
 
     const shortName = inpShortName?.value?.trim() || name;
     const patPrice = Math.max(0, parseFloat(toEnglishDigits(inpPatPrice?.value || '0')) || 0);
-    const docRate = Math.max(0, parseFloat(toEnglishDigits(inpDocRate?.value || '0')) || 0);
+    const juniorRate = Math.max(0, parseFloat(toEnglishDigits(inpJuniorRate?.value || inpDocRate?.value || '0')) || 0);
+    const seniorRate = Math.max(0, parseFloat(toEnglishDigits(inpSeniorRate?.value || inpJuniorRate?.value || inpDocRate?.value || '0')) || 0);
     const icon = selIcon?.value || 'fa-solid fa-notes-medical';
     const progId = inpId?.value?.trim() || '';
     const isBuiltIn = inpIsBuiltin?.value === 'true';
@@ -848,7 +869,9 @@ export class AuditAndAdminManager {
       name,
       shortName,
       defaultPatientPrice: patPrice,
-      defaultDoctorRate: docRate,
+      juniorDoctorRate: juniorRate,
+      seniorDoctorRate: seniorRate,
+      defaultDoctorRate: juniorRate,
       icon,
       isBuiltIn
     };
@@ -865,7 +888,7 @@ export class AuditAndAdminManager {
       const isNew = !progId;
       await db.logAudit(
         isNew ? 'إضافة برنامج علاجي' : 'تعديل برنامج علاجي',
-        `قام المدير ${curUser.name || 'مدير المركز'} بـ ${isNew ? 'إضافة' : 'تعديل'} البرنامج العلاجي: ${saved.name} (سعر المريض: ${patPrice} ج.م • مستحق الطبيب: ${docRate} ج.م)`,
+        `قام المدير ${curUser.name || 'مدير المركز'} بـ ${isNew ? 'إضافة' : 'تعديل'} البرنامج العلاجي: ${saved.name} (سعر المريض: ${patPrice > 0 ? patPrice + ' ج.م' : 'غير محدد'} • ممارس: ${juniorRate} ج.م • أخصائي: ${seniorRate} ج.م)`,
         curUser
       );
 

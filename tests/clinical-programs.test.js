@@ -32,6 +32,8 @@ DEFAULT_CLINICAL_PROGRAMS.forEach((prog, index) => {
   assert.equal(prog.isBuiltIn, true, 'Default program must be marked as isBuiltIn');
   assert.equal(prog.order, index + 1, 'Program order must be sequential starting at 1');
   assert.equal(typeof prog.defaultPatientPrice, 'number', 'defaultPatientPrice must be a number');
+  assert.equal(typeof prog.juniorDoctorRate, 'number', 'juniorDoctorRate must be a number');
+  assert.equal(typeof prog.seniorDoctorRate, 'number', 'seniorDoctorRate must be a number');
   assert.equal(typeof prog.defaultDoctorRate, 'number', 'defaultDoctorRate must be a number');
 });
 
@@ -139,13 +141,33 @@ class MockProgramsStore {
     const existingIndex = currentPrograms.findIndex(p => p.id === id || p.code === id);
     const existing = existingIndex >= 0 ? currentPrograms[existingIndex] : null;
 
+    const juniorDoctorRate = Math.max(
+      0,
+      parseFloat(
+        programData.juniorDoctorRate !== undefined
+          ? programData.juniorDoctorRate
+          : (programData.defaultDoctorRate !== undefined ? programData.defaultDoctorRate : (existing?.juniorDoctorRate ?? existing?.defaultDoctorRate ?? 0))
+      ) || 0
+    );
+
+    const seniorDoctorRate = Math.max(
+      0,
+      parseFloat(
+        programData.seniorDoctorRate !== undefined
+          ? programData.seniorDoctorRate
+          : (programData.defaultDoctorRate !== undefined ? programData.defaultDoctorRate : (existing?.seniorDoctorRate ?? existing?.defaultDoctorRate ?? 0))
+      ) || 0
+    );
+
     const updatedProgram = {
       id,
       code: existing?.code || id,
       name,
       shortName: (programData.shortName || name).trim(),
       defaultPatientPrice: Math.max(0, parseFloat(programData.defaultPatientPrice) || 0),
-      defaultDoctorRate: Math.max(0, parseFloat(programData.defaultDoctorRate) || 0),
+      juniorDoctorRate,
+      seniorDoctorRate,
+      defaultDoctorRate: juniorDoctorRate,
       icon: (programData.icon || existing?.icon || 'fa-solid fa-notes-medical').trim(),
       active: programData.active !== undefined ? Boolean(programData.active) : (existing?.active !== false),
       isBuiltIn: Boolean(existing?.isBuiltIn || programData.isBuiltIn),
@@ -233,12 +255,13 @@ console.log('✓ Scenario 3 passed: Legacy aliases and Arabic clinical lookup ve
 console.log('Scenario 4: Adding new programs and updating prices dynamically');
 const store4 = new MockProgramsStore();
 
-// A. Add new program
+// A. Add new program with Junior and Senior doctor pricing
 const newProg = await store4.saveClinicalProgram({
   name: 'إصابات الملاعب والتأهيل الرياضي',
   shortName: 'إصابات ملاعب',
   defaultPatientPrice: 250,
-  defaultDoctorRate: 90,
+  juniorDoctorRate: 60,
+  seniorDoctorRate: 90,
   icon: 'fa-solid fa-person-running',
   order: 5
 });
@@ -246,7 +269,9 @@ const newProg = await store4.saveClinicalProgram({
 assert.ok(newProg.id.startsWith('prog_'), 'Custom program must be assigned an id');
 assert.equal(newProg.name, 'إصابات الملاعب والتأهيل الرياضي');
 assert.equal(newProg.defaultPatientPrice, 250);
-assert.equal(newProg.defaultDoctorRate, 90);
+assert.equal(newProg.juniorDoctorRate, 60);
+assert.equal(newProg.seniorDoctorRate, 90);
+assert.equal(newProg.defaultDoctorRate, 60, 'defaultDoctorRate provides backward-compatible fallback');
 assert.equal(newProg.order, 5);
 
 // Verify total active programs is now 5
@@ -260,16 +285,20 @@ const updatedScol = await store4.saveClinicalProgram({
   name: 'Scoliosis (اعوجاج العمود الفقري)',
   shortName: 'Scoliosis',
   defaultPatientPrice: 200,
-  defaultDoctorRate: 80
+  juniorDoctorRate: 50,
+  seniorDoctorRate: 80
 });
 assert.equal(updatedScol.id, 'scoliosis');
 assert.equal(updatedScol.defaultPatientPrice, 200);
-assert.equal(updatedScol.defaultDoctorRate, 80);
+assert.equal(updatedScol.juniorDoctorRate, 50);
+assert.equal(updatedScol.seniorDoctorRate, 80);
+assert.equal(updatedScol.defaultDoctorRate, 50);
 assert.equal(updatedScol.isBuiltIn, true, 'Must preserve isBuiltIn flag');
 
 const fetchedScol = store4.getClinicalProgramById('scoliosis');
 assert.equal(fetchedScol.defaultPatientPrice, 200);
-assert.equal(fetchedScol.defaultDoctorRate, 80);
+assert.equal(fetchedScol.juniorDoctorRate, 50);
+assert.equal(fetchedScol.seniorDoctorRate, 80);
 
 // C. Verify validation rejects empty names
 await assert.rejects(
@@ -325,7 +354,9 @@ assert.ok(htmlContent.includes('id="admin-prog-is-builtin"'), 'admin-prog-is-bui
 assert.ok(htmlContent.includes('id="admin-prog-name"'), 'admin-prog-name input must exist');
 assert.ok(htmlContent.includes('id="admin-prog-short-name"'), 'admin-prog-short-name input must exist');
 assert.ok(htmlContent.includes('id="admin-prog-patient-price"'), 'admin-prog-patient-price input must exist');
-assert.ok(htmlContent.includes('id="admin-prog-doctor-rate"'), 'admin-prog-doctor-rate input must exist');
+assert.ok(htmlContent.includes('id="admin-prog-junior-rate"'), 'admin-prog-junior-rate input must exist');
+assert.ok(htmlContent.includes('id="admin-prog-senior-rate"'), 'admin-prog-senior-rate input must exist');
+assert.ok(htmlContent.includes('id="admin-prog-doctor-rate"'), 'admin-prog-doctor-rate hidden input must exist');
 assert.ok(htmlContent.includes('id="admin-prog-icon"'), 'admin-prog-icon select must exist');
 assert.ok(htmlContent.includes('id="btn-select-admin-prog-icon"'), 'btn-select-admin-prog-icon trigger must exist');
 assert.ok(htmlContent.includes('data-open-picker="admin-prog-icon"'), 'btn-select-admin-prog-icon must use data-open-picker="admin-prog-icon"');

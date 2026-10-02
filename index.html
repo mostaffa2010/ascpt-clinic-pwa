@@ -2391,7 +2391,7 @@
           </div>
           <div class="card-body">
             <p class="admin-programs-desc text-muted">
-              حدد البرامج العلاجية المتاحة بالمركز والأسعار الافتراضية للجلسات ومستحقات الأطباء. يتم تطبيق هذه البرامج تلقائياً في شاشات الاستقبال والتقييم.
+              حدد البرامج العلاجية المتاحة بالمركز وتسعيرة جلسات المرضى ومستحقات الأطباء (ممارس / أخصائي). يتم تطبيق هذه البرامج تلقائياً في شاشات الاستقبال واحتساب الرواتب.
             </p>
             <div id="admin-programs-cards-container" class="admin-programs-grid">
               <!-- Rendered dynamically by audit.js -->
@@ -4833,22 +4833,31 @@
           <input type="text" id="admin-prog-short-name" class="form-control btn-h40-700" placeholder="مثال: إصابات ملاعب" required>
         </div>
 
+        <div class="form-group mb-12">
+          <label for="admin-prog-patient-price" class="label-sub-bold mb-6">
+            سعر الجلسة للمريض (اختياري - ج.م):
+          </label>
+          <input type="text" id="admin-prog-patient-price" class="form-control btn-h38-700" placeholder="اتركه فارغاً للاعتماد على السعر السابق" inputmode="decimal">
+          <small class="admin-prog-input-hint">ينزل تلقائياً بالاستقبال إذا حُدد، أو يُترك فارغاً ليعتمد سعر آخر جلسة للمريض.</small>
+        </div>
+
         <div class="modal-grid-2col-gap10 mb-12">
           <div>
-            <label for="admin-prog-patient-price" class="label-sub-bold">
-              سعر الجلسة للمريض (ج.م):
+            <label for="admin-prog-junior-rate" class="label-sub-bold">
+              أجر الطبيب الممارس (Junior):
             </label>
-            <input type="text" id="admin-prog-patient-price" class="form-control btn-h38-700" placeholder="٠" inputmode="decimal">
-            <small class="admin-prog-input-hint">ينزل تلقائياً بالاستقبال</small>
+            <input type="text" id="admin-prog-junior-rate" class="form-control btn-h38-700" placeholder="٠" inputmode="decimal">
+            <small class="admin-prog-input-hint">المستحق لجلسة الممارس</small>
           </div>
           <div>
-            <label for="admin-prog-doctor-rate" class="label-sub-bold">
-              مستحق الطبيب الافتراضي (ج.م):
+            <label for="admin-prog-senior-rate" class="label-sub-bold">
+              أجر الطبيب الأخصائي (Senior):
             </label>
-            <input type="text" id="admin-prog-doctor-rate" class="form-control btn-h38-700" placeholder="٠" inputmode="decimal">
-            <small class="admin-prog-input-hint">أجر الطبيب في الجلسة</small>
+            <input type="text" id="admin-prog-senior-rate" class="form-control btn-h38-700" placeholder="٠" inputmode="decimal">
+            <small class="admin-prog-input-hint">المستحق لجلسة الأخصائي</small>
           </div>
         </div>
+        <input type="hidden" id="admin-prog-doctor-rate">
 
         <div class="form-group mb-8">
           <label class="label-sub-bold mb-6">
