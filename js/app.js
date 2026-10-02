@@ -185,6 +185,8 @@ class App {
             this.patientsManager?.renderAllInsuranceChips();
             this.sessionsManager?.renderAllInsuranceChips();
             this.claimsManager?.populateCompaniesDropdown();
+            this.sessionsManager?.renderSessionProgramsList();
+            this.patientsManager?.renderAllProgramsLists();
           } catch (_) {}
           this.updateBackupStatusHint();
           this.checkBackupReminderToast(user);
@@ -646,12 +648,16 @@ class App {
       }
     }
     if (viewName === 'finance') this.financeManager.loadDailyReport();
-    if (viewName === 'sessions') this.sessionsManager.loadTodaySessions();
+    if (viewName === 'sessions') {
+      this.sessionsManager.loadTodaySessions();
+      this.sessionsManager?.renderSessionProgramsList();
+    }
     if (viewName === 'patients') {
       if (previousView === 'patient-sheet') {
         this.patientsManager?.resetSearch?.();
       }
       this.patientsManager.loadPatients();
+      this.patientsManager?.renderAllProgramsLists();
     }
     if (viewName === 'notifications') {
       if (this.notificationsManager) {

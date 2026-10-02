@@ -720,16 +720,28 @@ export class PatientsManager {
     const container = document.getElementById('sheet-program-segmented-container');
     if (!container) return;
 
-    const programs = (db && typeof db.getClinicalPrograms === 'function')
-      ? db.getClinicalPrograms(true)
-      : [
-          { id: 'regular', name: 'علاج طبيعي عام / عظام', shortName: 'عام / عظام', icon: 'fa-solid fa-bone' },
-          { id: 'scoliosis', name: 'برنامج اعوجاج العمود الفقري (Scoliosis)', shortName: 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left' },
-          { id: 'hemiplegia', name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)', shortName: 'Hemiplegia', icon: 'fa-solid fa-brain' },
-          { id: 'quadriplegia', name: 'برنامج الشلل الرباعي وإصابات الحبل الشوكي', shortName: 'Quadriplegia', icon: 'fa-solid fa-wheelchair' }
-        ];
+    let programs = (db && typeof db.getClinicalPrograms === 'function')
+      ? db.getClinicalPrograms(false)
+      : [];
 
     let currentSel = (selectedProgram === 'pediatric') ? 'quadriplegia' : (selectedProgram || 'regular');
+
+    // If the patient already has an inactive program selected, preserve it on their file
+    if (currentSel && currentSel !== 'regular' && !programs.some(p => p.id === currentSel || p.code === currentSel)) {
+      const existingProg = (db && typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(currentSel) : null;
+      if (existingProg) {
+        programs = [...programs, existingProg];
+      }
+    }
+
+    if (!Array.isArray(programs) || programs.length === 0) {
+      programs = [
+        { id: 'regular', name: 'علاج طبيعي عام / عظام', shortName: 'عام / عظام', icon: 'fa-solid fa-bone' },
+        { id: 'scoliosis', name: 'برنامج اعوجاج العمود الفقري (Scoliosis)', shortName: 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left' },
+        { id: 'hemiplegia', name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)', shortName: 'Hemiplegia', icon: 'fa-solid fa-brain' }
+      ];
+    }
+
     const exists = programs.some(p => p.id === currentSel || p.code === currentSel);
     if (!exists && currentSel !== 'regular') {
       const match = (db && typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(currentSel) : null;
@@ -801,16 +813,28 @@ export class PatientsManager {
     const container = document.getElementById('patient-modal-program-segmented-container');
     if (!container) return;
 
-    const programs = (db && typeof db.getClinicalPrograms === 'function')
-      ? db.getClinicalPrograms(true)
-      : [
-          { id: 'regular', name: 'علاج طبيعي عام / عظام', shortName: 'عام / عظام', icon: 'fa-solid fa-bone' },
-          { id: 'scoliosis', name: 'برنامج اعوجاج العمود الفقري (Scoliosis)', shortName: 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left' },
-          { id: 'hemiplegia', name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)', shortName: 'Hemiplegia', icon: 'fa-solid fa-brain' },
-          { id: 'quadriplegia', name: 'برنامج الشلل الرباعي وإصابات الحبل الشوكي', shortName: 'Quadriplegia', icon: 'fa-solid fa-wheelchair' }
-        ];
+    let programs = (db && typeof db.getClinicalPrograms === 'function')
+      ? db.getClinicalPrograms(false)
+      : [];
 
     let currentSel = (selectedProgram === 'pediatric') ? 'quadriplegia' : (selectedProgram || 'regular');
+
+    // If the patient already has an inactive program selected, preserve it on their file
+    if (currentSel && currentSel !== 'regular' && !programs.some(p => p.id === currentSel || p.code === currentSel)) {
+      const existingProg = (db && typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(currentSel) : null;
+      if (existingProg) {
+        programs = [...programs, existingProg];
+      }
+    }
+
+    if (!Array.isArray(programs) || programs.length === 0) {
+      programs = [
+        { id: 'regular', name: 'علاج طبيعي عام / عظام', shortName: 'عام / عظام', icon: 'fa-solid fa-bone' },
+        { id: 'scoliosis', name: 'برنامج اعوجاج العمود الفقري (Scoliosis)', shortName: 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left' },
+        { id: 'hemiplegia', name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)', shortName: 'Hemiplegia', icon: 'fa-solid fa-brain' }
+      ];
+    }
+
     const exists = programs.some(p => p.id === currentSel || p.code === currentSel);
     if (!exists && currentSel !== 'regular') {
       const match = (db && typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(currentSel) : null;

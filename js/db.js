@@ -2281,13 +2281,17 @@ class FirestoreDatabaseService {
       try {
         const storedClinical = localStorage.getItem('ascpt_cached_clinical_options');
         const storedIns = localStorage.getItem('ascpt_cached_insurance_companies');
+        const storedPrograms = localStorage.getItem('ascpt_cached_clinical_programs');
         if (storedClinical && !this.clinicalOptionsCache) {
           this.clinicalOptionsCache = JSON.parse(storedClinical);
         }
         if (storedIns && !this.insuranceCompaniesCache) {
           this.insuranceCompaniesCache = JSON.parse(storedIns);
         }
-        if (storedClinical && storedIns) {
+        if (storedPrograms && !this.clinicalProgramsCache) {
+          this.clinicalProgramsCache = JSON.parse(storedPrograms);
+        }
+        if (storedClinical && storedIns && storedPrograms) {
           this._optionsLoaded = true;
           return;
         }
