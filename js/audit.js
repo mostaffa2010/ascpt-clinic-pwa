@@ -895,6 +895,9 @@ export class AuditAndAdminManager {
       this.app.closeModal('modal-admin-program');
       this.app.showToast(`تم حفظ البرنامج العلاجي (${saved.shortName}) بنجاح`);
       await this.loadClinicalPrograms();
+      if (this.app?.sessionsManager?.renderSessionProgramsList) {
+        this.app.sessionsManager.renderSessionProgramsList();
+      }
     } catch (err) {
       console.error('Save program error:', err);
       await this.app.showAlert(err.message || 'فشل حفظ البرنامج العلاجي.', 'خطأ', 'danger');
@@ -935,6 +938,9 @@ export class AuditAndAdminManager {
 
       this.app.showToast(`تم ${actionText} البرنامج العلاجي (${prog.shortName || prog.name}) بنجاح`);
       await this.loadClinicalPrograms();
+      if (this.app?.sessionsManager?.renderSessionProgramsList) {
+        this.app.sessionsManager.renderSessionProgramsList();
+      }
     } catch (err) {
       console.error('Toggle program error:', err);
       await this.app.showAlert(err.message || 'فشل تعديل حالة البرنامج.', 'خطأ', 'danger');

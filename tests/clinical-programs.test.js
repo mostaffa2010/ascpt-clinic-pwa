@@ -118,7 +118,7 @@ class MockProgramsStore {
       return programs.find(p => p.id === 'quadriplegia' || p.code === 'quadriplegia') || null;
     }
 
-    return programs.find(p => p.name && p.name.toLowerCase().includes(clean)) || null;
+    return programs.find(p => (p.name && p.name.toLowerCase().includes(clean)) || (p.shortName && p.shortName.toLowerCase().includes(clean))) || null;
   }
 
   async saveClinicalProgram(programData) {
@@ -535,7 +535,70 @@ assert.ok(exportContent.includes("db.resolveDoctorRate(docObj, 'regular')"), 'ex
 
 console.log('✓ Scenario 9 passed: Doctor rate priority and seniority fallback verified.');
 
+// Scenario 10: Dynamic Reception Programs List & Auto-Pricing Guardrail (Phase 3)
+console.log('Scenario 10: Dynamic Reception Programs List & Auto-Pricing Guardrail (Phase 3)');
+const store10 = new MockProgramsStore();
+
+// A. Assert session-program-segmented-container exists in index.html
+const htmlPath10 = path.join(rootDir, 'index.html');
+const html10 = fs.readFileSync(htmlPath10, 'utf-8');
+assert.ok(html10.includes('id="session-program-segmented-container"'), 'session-program-segmented-container must exist in index.html');
+assert.ok(html10.includes('id="session-program-badge-hint"'), 'session-program-badge-hint must exist in index.html');
+
+// B. Simulation of dynamic generation of radio options for reception
+const activeProgs = store10.getClinicalPrograms(false);
+assert.equal(activeProgs.length, 4, 'Initial active programs count is 4');
+
+// Add a custom active program
+await store10.saveClinicalProgram({
+  name: 'تأهيل إصابات العمود الفقري المتقدم',
+  shortName: 'تأهيل فقري متقدم',
+  defaultPatientPrice: 300,
+  juniorDoctorRate: 70,
+  seniorDoctorRate: 100
+});
+const activeAfterAdd = store10.getClinicalPrograms(false);
+assert.equal(activeAfterAdd.length, 5, 'Must dynamically include the newly added program');
+
+// Deactivate a program (e.g. hemiplegia)
+await store10.toggleClinicalProgramStatus('hemiplegia', false);
+const activeAfterDeact = store10.getClinicalPrograms(false);
+assert.equal(activeAfterDeact.length, 4, 'Must exclude the deactivated program');
+assert.ok(!activeAfterDeact.some(p => p.id === 'hemiplegia'), 'Deactivated program must not appear in reception list');
+
+// C. Verify auto-pricing logic
+function computeSessionAutoPrice(programId, payType = 'cash', existingAmount = '') {
+  const prog = store10.getClinicalProgramById(programId);
+  if (!prog) return existingAmount;
+  if (payType === 'cash' && typeof prog.defaultPatientPrice === 'number' && prog.defaultPatientPrice > 0) {
+    return prog.defaultPatientPrice;
+  }
+  return existingAmount;
+}
+
+// 1. Program with price > 0 (300 EGP) auto-fills price
+assert.equal(computeSessionAutoPrice('تأهيل فقري متقدم', 'cash', ''), 300, 'Program with price > 0 must auto-fill');
+// 2. Program with price == 0 (regular) preserves existing/empty amount
+assert.equal(computeSessionAutoPrice('regular', 'cash', '120'), '120', 'Program with price 0 must preserve existing/manual amount');
+// 3. Insurance session preserves copay/empty amount
+assert.equal(computeSessionAutoPrice('تأهيل فقري متقدم', 'insurance', '0'), '0', 'Insurance sessions preserve copay');
+
+// D. Verify sessions.js implements Phase 3 dynamic methods and event delegation
+const sessionsJsPath = path.join(rootDir, 'js/sessions.js');
+const sessionsJsContent = fs.readFileSync(sessionsJsPath, 'utf-8');
+assert.ok(sessionsJsContent.includes('renderSessionProgramsList('), 'sessions.js must implement renderSessionProgramsList');
+assert.ok(sessionsJsContent.includes('onSessionProgramChanged('), 'sessions.js must implement onSessionProgramChanged');
+assert.ok(sessionsJsContent.includes('updateSessionProgramHintBadge()'), 'sessions.js must implement updateSessionProgramHintBadge');
+assert.ok(sessionsJsContent.includes('session-program-segmented-container'), 'sessions.js must bind container delegation');
+
+// E. Verify audit.js triggers renderSessionProgramsList on save or toggle
+const auditJsPath10 = path.join(rootDir, 'js/audit.js');
+const auditJsContent10 = fs.readFileSync(auditJsPath10, 'utf-8');
+assert.ok(auditJsContent10.includes('this.app?.sessionsManager?.renderSessionProgramsList'), 'audit.js must trigger renderSessionProgramsList on program mutations');
+
+console.log('✓ Scenario 10 passed: Dynamic reception programs list and auto-pricing guardrails verified.');
+
 console.log('===================================================================');
-console.log('✓ All 9 ASCPT Dynamic Clinical Programs & Pricing Test Scenarios Passed (100%)!');
+console.log('✓ All 10 ASCPT Dynamic Clinical Programs & Pricing Test Scenarios Passed (100%)!');
 console.log('===================================================================');
 

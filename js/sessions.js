@@ -49,6 +49,7 @@ export class SessionsManager {
     this.updateDateLabel();
     this.renderAllInsuranceChips();
     this.renderBodyPartsChips();
+    this.renderSessionProgramsList();
     // Phase 2: Lazy loading - loadTodaySessions is called on-demand by refreshCurrentView/switchView
     if (this.app?.currentView === 'sessions') {
       await this.loadTodaySessions();
@@ -203,19 +204,15 @@ export class SessionsManager {
       });
     }
 
-    // Program Type Radios: update hint badge
-    const progRadios = document.querySelectorAll('input[name="session-program-type"]');
-    progRadios.forEach(r => {
-      r.addEventListener('change', (e) => {
-        const hint = document.getElementById('session-program-badge-hint');
-        if (hint) {
-          if (e.target.value === 'scoliosis') hint.textContent = 'Scoliosis';
-          else if (e.target.value === 'hemiplegia') hint.textContent = 'Hemiplegia';
-          else if (e.target.value === 'quadriplegia' || e.target.value === 'pediatric') hint.textContent = 'Quadriplegia';
-          else hint.textContent = 'تأهيل عام';
+    // Program Type Radios Delegation: update hint badge and auto-fill price
+    const progContainer = document.getElementById('session-program-segmented-container');
+    if (progContainer) {
+      progContainer.addEventListener('change', (e) => {
+        if (e.target && e.target.name === 'session-program-type') {
+          this.onSessionProgramChanged(e);
         }
       });
-    });
+    }
 
     // 3. Toggle Insurance fields on radio change
     const payRadios = document.querySelectorAll('input[name="session-pay-type"]');
@@ -919,19 +916,108 @@ export class SessionsManager {
     this.app?.updateCustomSelectDisplay('session-doctor-select');
   }
 
-  setSessionProgramType(prog = 'regular') {
-    let p = prog;
-    if (p === 'pediatric') p = 'quadriplegia';
-    const radios = document.querySelectorAll('input[name="session-program-type"]');
-    radios.forEach(r => {
-      r.checked = (r.value === p);
-    });
+  renderSessionProgramsList(selectedCode = null) {
+    const container = document.getElementById('session-program-segmented-container');
+    if (!container) return;
+
+    let programs = [];
+    try {
+      programs = (typeof db.getClinicalPrograms === 'function')
+        ? db.getClinicalPrograms(false)
+        : [];
+    } catch (_) {}
+
+    if (!Array.isArray(programs) || programs.length === 0) return;
+
+    const currentChecked = selectedCode || container.querySelector('input[name="session-program-type"]:checked')?.value || 'regular';
+
+    container.innerHTML = programs.map(p => {
+      const isChecked = (p.id === currentChecked || p.code === currentChecked);
+      const safeId = escapeHTML(p.id || p.code || 'regular');
+      const safeName = escapeHTML(p.shortName || p.name || 'عام');
+      const safeIcon = escapeHTML(p.icon || 'fa-solid fa-notes-medical');
+      const patPrice = typeof p.defaultPatientPrice === 'number' ? p.defaultPatientPrice : 0;
+
+      return `
+        <label class="program-pill-opt">
+          <input type="radio" name="session-program-type" value="${safeId}" data-patient-price="${patPrice}" ${isChecked ? 'checked' : ''}>
+          <span class="program-pill-btn">
+            <i class="${safeIcon}"></i> ${safeName}
+          </span>
+        </label>
+      `;
+    }).join('');
+
+    this.updateSessionProgramHintBadge();
+  }
+
+  onSessionProgramChanged(e) {
+    const radio = e.target;
+    if (!radio || !radio.checked) return;
+    this.updateSessionProgramHintBadge();
+
+    // Auto-Pricing feature (Phase 3):
+    // When a program has defaultPatientPrice > 0, auto-fill the session amount paid
+    const progId = radio.value;
+    const prog = (typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(progId) : null;
+    const patPrice = (prog && typeof prog.defaultPatientPrice === 'number' && prog.defaultPatientPrice > 0)
+      ? prog.defaultPatientPrice
+      : (parseFloat(radio.getAttribute('data-patient-price')) || 0);
+
+    const amountInput = document.getElementById('session-amount-paid');
+    const payType = document.getElementById('session-pay-type-hidden')?.value || 'cash';
+
+    if (amountInput && patPrice > 0 && payType === 'cash') {
+      amountInput.value = toArabicDigits(patPrice);
+      if (typeof this.app?.showToast === 'function') {
+        this.app.showToast(`تم تنزيل تسعيرة الجلسة (${patPrice} ج.م) تلقائياً`, 'info');
+      }
+    }
+  }
+
+  updateSessionProgramHintBadge() {
+    const checkedRadio = document.querySelector('input[name="session-program-type"]:checked');
     const hint = document.getElementById('session-program-badge-hint');
-    if (hint) {
-      if (p === 'scoliosis') hint.textContent = 'Scoliosis';
-      else if (p === 'hemiplegia') hint.textContent = 'Hemiplegia';
-      else if (p === 'quadriplegia') hint.textContent = 'Quadriplegia';
+    if (!hint) return;
+
+    if (!checkedRadio) {
+      hint.textContent = 'تأهيل عام';
+      return;
+    }
+
+    const progId = checkedRadio.value;
+    const prog = (typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(progId) : null;
+    if (prog) {
+      hint.textContent = prog.shortName || prog.name;
+    } else {
+      if (progId === 'scoliosis') hint.textContent = 'Scoliosis';
+      else if (progId === 'hemiplegia') hint.textContent = 'Hemiplegia';
+      else if (progId === 'quadriplegia' || progId === 'pediatric') hint.textContent = 'Quadriplegia';
       else hint.textContent = 'تأهيل عام';
+    }
+  }
+
+  setSessionProgramType(prog = 'regular') {
+    let p = (prog || 'regular').trim().toLowerCase();
+    if (p === 'pediatric') p = 'quadriplegia';
+
+    const container = document.getElementById('session-program-segmented-container');
+    if (container) {
+      const radios = container.querySelectorAll('input[name="session-program-type"]');
+      let matched = false;
+      radios.forEach(r => {
+        const isMatch = (r.value.toLowerCase() === p);
+        r.checked = isMatch;
+        if (isMatch) matched = true;
+      });
+
+      if (!matched && radios.length > 0) {
+        this.renderSessionProgramsList(p);
+      } else {
+        this.updateSessionProgramHintBadge();
+      }
+    } else {
+      this.updateSessionProgramHintBadge();
     }
   }
 
@@ -1003,7 +1089,13 @@ export class SessionsManager {
             amountInput.value = '';
             amountInput.placeholder = '٠';
           } else {
-            amountInput.value = '';
+            const pProg = patient.programType || patient.clinicalSheet?.programType || 'regular';
+            const progObj = (typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(pProg) : null;
+            if (progObj && typeof progObj.defaultPatientPrice === 'number' && progObj.defaultPatientPrice > 0) {
+              amountInput.value = toArabicDigits(progObj.defaultPatientPrice);
+            } else {
+              amountInput.value = '';
+            }
           }
         }
       }

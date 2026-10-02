@@ -2825,8 +2825,8 @@ class FirestoreDatabaseService {
       return programs.find(p => p.id === 'quadriplegia' || p.code === 'quadriplegia') || null;
     }
 
-    // 3. Match by name substring
-    return programs.find(p => p.name && p.name.toLowerCase().includes(clean)) || null;
+    // 3. Match by name or shortName substring
+    return programs.find(p => (p.name && p.name.toLowerCase().includes(clean)) || (p.shortName && p.shortName.toLowerCase().includes(clean))) || null;
   }
 
   /**
