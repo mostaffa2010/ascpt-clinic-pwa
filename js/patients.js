@@ -752,7 +752,7 @@ export class PatientsManager {
       const val = prog.id || prog.code;
       const isChecked = (val === currentSel || prog.code === currentSel);
       const icon = prog.icon || 'fa-solid fa-notes-medical';
-      const label = prog.shortName || prog.name;
+      const label = prog.name || prog.shortName;
       return `
         <label class="program-pill-opt">
           <input type="radio" name="sheet-program-type" value="${escapeHTML(val)}" ${isChecked ? 'checked' : ''}>
@@ -770,7 +770,7 @@ export class PatientsManager {
     const currentProg = (progVal === 'pediatric') ? 'quadriplegia' : (progVal || 'regular');
     const prog = (db && typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(currentProg) : null;
     if (prog) {
-      hint.textContent = prog.shortName || prog.name;
+      hint.textContent = prog.name || prog.shortName;
     } else {
       if (currentProg === 'scoliosis') hint.textContent = 'Scoliosis';
       else if (currentProg === 'hemiplegia') hint.textContent = 'Hemiplegia';
@@ -785,7 +785,7 @@ export class PatientsManager {
     const currentProg = (progVal === 'pediatric') ? 'quadriplegia' : (progVal || 'regular');
     const progObj = (db && typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(currentProg) : null;
     let bIcon = progObj?.icon || 'fa-solid fa-notes-medical';
-    let bText = progObj?.shortName || progObj?.name || 'علاج عام';
+    let bText = progObj?.name || progObj?.shortName || 'علاج عام';
     let bColor = 'var(--primary)';
     if (currentProg === 'scoliosis') {
       bIcon = 'fa-solid fa-arrows-split-up-and-left';
@@ -845,7 +845,7 @@ export class PatientsManager {
       const val = prog.id || prog.code;
       const isChecked = (val === currentSel || prog.code === currentSel);
       const icon = prog.icon || 'fa-solid fa-notes-medical';
-      const label = prog.shortName || prog.name;
+      const label = prog.name || prog.shortName;
       return `
         <label class="program-pill-opt">
           <input type="radio" name="p-program-type" value="${escapeHTML(val)}" ${isChecked ? 'checked' : ''}>
@@ -1451,7 +1451,7 @@ export class PatientsManager {
     }
 
     if (prog !== 'regular' && progObj) {
-      const displayName = progObj.shortName || progObj.name || prog;
+      const displayName = progObj.name || progObj.shortName || prog;
       return {
         text: hasParts ? `${displayName} • ${partsText}` : displayName,
         icon: progObj.icon || 'fa-solid fa-notes-medical',

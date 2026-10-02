@@ -214,6 +214,20 @@
   gap: 8px;
 }
 
+.admin-dynamic-rates-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+
+.admin-rate-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .admin-rate-label {
   font-size: 0.76rem;
   font-weight: var(--fw-bold);

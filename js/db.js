@@ -2777,18 +2777,23 @@ class FirestoreDatabaseService {
       this.clinicalProgramsCache = list;
     }
 
-    // Ensure built-in programs are always present in the list even if a custom list is loaded
-    const existingIds = new Set(list.map(p => (p.id || p.code || '').toLowerCase()));
-    let needsMerge = false;
-    defaultPrograms.forEach(def => {
-      if (!existingIds.has(def.id.toLowerCase())) {
-        list.push({ ...def });
-        existingIds.add(def.id.toLowerCase());
-        needsMerge = true;
-      }
-    });
-
-    if (needsMerge) {
+    // Ensure core 'regular' program is always present
+    if (!list.some(p => p.id === 'regular' || p.code === 'regular')) {
+      const regDef = defaultPrograms.find(p => p.id === 'regular') || {
+        id: 'regular',
+        code: 'regular',
+        name: 'تأهيل عام / عظام',
+        shortName: 'تأهيل عام / عظام',
+        defaultPatientPrice: 0,
+        juniorDoctorRate: 0,
+        seniorDoctorRate: 0,
+        defaultDoctorRate: 0,
+        icon: 'fa-solid fa-bone',
+        active: true,
+        isBuiltIn: true,
+        order: 1
+      };
+      list.unshift({ ...regDef });
       try {
         localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(list));
       } catch (_) {}
@@ -2846,6 +2851,9 @@ class FirestoreDatabaseService {
     const cleanCode = (programIdOrCode || 'regular').trim().toLowerCase();
 
     // 1. First Priority: Check explicit custom rates on doctor profile
+    if (docObj.customProgramRates && typeof docObj.customProgramRates[cleanCode] === 'number' && docObj.customProgramRates[cleanCode] > 0) {
+      return docObj.customProgramRates[cleanCode];
+    }
     let customRate = 0;
     if (cleanCode === 'regular') {
       if (typeof docObj.regularSessionRate === 'number' && docObj.regularSessionRate > 0) {
@@ -3027,6 +3035,37 @@ class FirestoreDatabaseService {
     }
 
     return newPrograms[targetIndex];
+  }
+
+  async deleteClinicalProgram(programId) {
+    this.ensureConnected();
+    const cleanId = (programId || '').trim().toLowerCase();
+    if (cleanId === 'regular') {
+      throw new Error('لا يمكن حذف البرنامج العام الأساسي للمركز.');
+    }
+
+    const currentPrograms = this.getClinicalPrograms(true);
+    const targetProgram = currentPrograms.find(p => p.id === cleanId || p.code === cleanId);
+    if (!targetProgram) {
+      throw new Error('البرنامج العلاجي غير موجود.');
+    }
+
+    const newPrograms = currentPrograms.filter(p => p.id !== cleanId && p.code !== cleanId);
+    this.clinicalProgramsCache = newPrograms;
+    try {
+      localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(newPrograms));
+    } catch (_) {}
+
+    try {
+      await setDoc(doc(firestoreDb, 'clinical_options', 'programs'), {
+        items: newPrograms,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+    } catch (err) {
+      console.warn('Firestore deleteClinicalProgram error:', err.message);
+    }
+
+    return targetProgram;
   }
 
     // ================= 10. Insurance Renewal Letters (append-only archive & Scoped Cache) =================

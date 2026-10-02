@@ -214,6 +214,26 @@ class MockProgramsStore {
     return newPrograms[targetIndex];
   }
 
+  async deleteClinicalProgram(programId) {
+    const cleanId = (programId || '').trim().toLowerCase();
+    if (cleanId === 'regular') {
+      throw new Error('لا يمكن حذف البرنامج العام الأساسي للمركز.');
+    }
+
+    const currentPrograms = this.getClinicalPrograms(true);
+    const targetProgram = currentPrograms.find(p => p.id === cleanId || p.code === cleanId);
+    if (!targetProgram) {
+      throw new Error('البرنامج العلاجي غير موجود.');
+    }
+
+    const newPrograms = currentPrograms.filter(p => p.id !== cleanId && p.code !== cleanId);
+    this.cache = newPrograms;
+    this.storage['ascpt_cached_clinical_programs'] = JSON.stringify(newPrograms);
+    this.firestoreDoc = { items: newPrograms, updatedAt: new Date().toISOString() };
+
+    return targetProgram;
+  }
+
   resolveDoctorRate(docObj, programIdOrCode) {
     if (!docObj) docObj = {};
     const cleanCode = (programIdOrCode || 'regular').trim().toLowerCase();
@@ -715,7 +735,71 @@ assert.ok(!patientsCssContent.includes('!important'), 'css/views/patients.css mu
 
 console.log('✓ Scenario 11 passed: Dynamic Clinical Sheets & Patient Cards Guardrail (Phase 4) verified.');
 
+// -------------------------------------------------------------
+// Scenario 12: Program Deletion, Dynamic Doctor Rates & Unified Naming Guardrail
+// -------------------------------------------------------------
+console.log('Scenario 12: Program Deletion, Dynamic Doctor Rates & Unified Naming Guardrail');
+
+const store12 = new MockProgramsStore();
+await store12.saveClinicalProgram({
+  name: 'تأهيل إصابات العمود الفقري المتقدم',
+  shortName: 'تأهيل إصابات العمود الفقري المتقدم',
+  code: 'spine_rehab',
+  icon: 'fa-solid fa-bone',
+  defaultPatientPrice: 350,
+  defaultDoctorRate: 110,
+  juniorDoctorRate: 90,
+  seniorDoctorRate: 120
+});
+
+// A. Verify program deletion logic
+let delError = null;
+try {
+  await store12.deleteClinicalProgram('regular');
+} catch (e) {
+  delError = e;
+}
+assert.ok(delError !== null, 'Attempting to delete regular program must throw error');
+assert.ok(delError.message.includes('لا يمكن حذف البرنامج العام الأساسي'), 'Error must specify regular cannot be deleted');
+
+// Delete custom program
+const deletedProg = await store12.deleteClinicalProgram('spine_rehab');
+assert.equal(deletedProg.id, 'spine_rehab', 'Deleted program must match requested ID');
+assert.equal(store12.getClinicalProgramById('spine_rehab'), null, 'Deleted program must no longer exist in store');
+assert.ok(!store12.getClinicalPrograms(true).some(p => p.id === 'spine_rehab'), 'Deleted program must not be in full catalog');
+
+// B. Verify index.html dynamic doctor rates containers
+assert.ok(htmlContent.includes('id="newuser-dynamic-rates-container"'), 'index.html must have newuser-dynamic-rates-container');
+assert.ok(htmlContent.includes('id="shift-modal-dynamic-rates-container"'), 'index.html must have shift-modal-dynamic-rates-container');
+assert.ok(htmlContent.includes('id="newuser-regular-rate"'), 'index.html must preserve static regular rate ID for DOM coupling map');
+assert.ok(htmlContent.includes('id="shift-modal-regular-rate"'), 'index.html must preserve shift modal regular rate ID for DOM coupling map');
+
+// C. Verify audit.js source code contracts for deletion, rate syncing, and unified naming
+const auditJsContent12 = fs.readFileSync(path.join(rootDir, 'js/audit.js'), 'utf-8');
+assert.ok(auditJsContent12.includes('deleteProgram('), 'audit.js must implement deleteProgram');
+assert.ok(auditJsContent12.includes('btn-delete-program'), 'audit.js must bind btn-delete-program');
+assert.ok(auditJsContent12.includes('renderNewUserProgramRates()'), 'audit.js must implement renderNewUserProgramRates');
+assert.ok(auditJsContent12.includes('renderShiftModalProgramRates('), 'audit.js must implement renderShiftModalProgramRates');
+assert.ok(auditJsContent12.includes('customProgramRates'), 'audit.js must collect and pass customProgramRates');
+
+// D. Verify db.js deleteClinicalProgram implementation and customProgramRates priority
+const dbJsContent12 = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
+assert.ok(dbJsContent12.includes('async deleteClinicalProgram('), 'db.js must implement deleteClinicalProgram');
+assert.ok(dbJsContent12.includes('docObj.customProgramRates'), 'db.js resolveDoctorRate must check customProgramRates with highest priority');
+
+// E. Verify api/admin/users.js handles customProgramRates in POST and PATCH
+const apiUsersContent12 = fs.readFileSync(path.join(rootDir, 'api/admin/users.js'), 'utf-8');
+assert.ok(apiUsersContent12.includes('customProgramRates'), 'api/admin/users.js must accept customProgramRates');
+
+// F. Verify css/views/admin.css dynamic rates styling
+const adminCssContent12 = fs.readFileSync(path.join(rootDir, 'css/views/admin.css'), 'utf-8');
+assert.ok(adminCssContent12.includes('.admin-dynamic-rates-grid'), 'css/views/admin.css must define admin-dynamic-rates-grid');
+const cleanAdminCss12 = adminCssContent12.replace(/\/\*[\s\S]*?\*\//g, '');
+assert.ok(!cleanAdminCss12.includes('!important'), 'css/views/admin.css must have zero !important declarations');
+
+console.log('✓ Scenario 12 passed: Program Deletion, Dynamic Doctor Rates & Unified Naming Guardrail verified.');
+
 console.log('===================================================================');
-console.log('✓ All 11 ASCPT Dynamic Clinical Programs & Pricing Test Scenarios Passed (100%)!');
+console.log('✓ All 12 ASCPT Dynamic Clinical Programs & Pricing Test Scenarios Passed (100%)!');
 console.log('===================================================================');
 

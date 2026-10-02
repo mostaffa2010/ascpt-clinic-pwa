@@ -934,7 +934,7 @@ export class SessionsManager {
     container.innerHTML = programs.map(p => {
       const isChecked = (p.id === currentChecked || p.code === currentChecked);
       const safeId = escapeHTML(p.id || p.code || 'regular');
-      const safeName = escapeHTML(p.shortName || p.name || 'عام');
+      const safeName = escapeHTML(p.name || p.shortName || 'عام');
       const safeIcon = escapeHTML(p.icon || 'fa-solid fa-notes-medical');
       const patPrice = typeof p.defaultPatientPrice === 'number' ? p.defaultPatientPrice : 0;
 
@@ -988,7 +988,7 @@ export class SessionsManager {
     const progId = checkedRadio.value;
     const prog = (typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(progId) : null;
     if (prog) {
-      hint.textContent = prog.shortName || prog.name;
+      hint.textContent = prog.name || prog.shortName;
     } else {
       if (progId === 'scoliosis') hint.textContent = 'Scoliosis';
       else if (progId === 'hemiplegia') hint.textContent = 'Hemiplegia';

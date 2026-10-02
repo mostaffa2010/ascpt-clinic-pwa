@@ -149,8 +149,29 @@ export class AuditAndAdminManager {
           await this.toggleProgramStatus(progId, isAct);
           return;
         }
+
+        const btnDel = e.target.closest('.btn-delete-program');
+        if (btnDel) {
+          const progId = btnDel.getAttribute('data-prog-id');
+          await this.deleteProgram(progId);
+          return;
+        }
       });
     }
+
+    document.querySelectorAll('input[name="newuser-seniority"]').forEach(r => {
+      r.addEventListener('change', () => this.renderNewUserProgramRates());
+    });
+
+    document.querySelectorAll('input[name="shift-modal-seniority"]').forEach(r => {
+      r.addEventListener('change', () => {
+        const targetUid = document.getElementById("shift-modal-target-uid")?.value;
+        const userObj = this.users?.find(u => u.id === targetUid);
+        this.renderShiftModalProgramRates(userObj);
+      });
+    });
+
+    this.renderNewUserProgramRates();
   }
 
   async handleAddUser(e) {
@@ -186,6 +207,20 @@ export class AuditAndAdminManager {
     const quadriplegiaRate = (role === 'doctor') ? (parseFloat(toEnglishDigits(quadRateInput?.value)) || 0) : null;
     const pediatricRate = quadriplegiaRate;
     const specialSessionRate = (role === 'doctor') ? (parseFloat(toEnglishDigits(specRateInput?.value)) || 0) : null;
+
+    const customProgramRates = {};
+    if (role === 'doctor') {
+      const ratesContainer = document.getElementById('newuser-dynamic-rates-container');
+      if (ratesContainer) {
+        ratesContainer.querySelectorAll('.newuser-prog-rate-input').forEach(inp => {
+          const pid = inp.dataset.programId;
+          const val = parseFloat(toEnglishDigits(inp.value)) || 0;
+          if (pid && val > 0) {
+            customProgramRates[pid] = val;
+          }
+        });
+      }
+    }
 
     if (!name || name.length < 2) {
       await this.app.showAlert('يرجى إدخال اسم صحيح للموظف (حرفين على الأقل).', 'بيانات غير مكتملة', 'warning');
@@ -226,7 +261,7 @@ export class AuditAndAdminManager {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${idToken}`
         },
-        body: JSON.stringify({ name, email, password, role, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate })
+        body: JSON.stringify({ name, email, password, role, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate, customProgramRates })
       });
 
       const result = await response.json();
@@ -351,6 +386,9 @@ export class AuditAndAdminManager {
     if (quadInp) quadInp.value = quadriplegiaRate > 0 ? toArabicDigits(quadriplegiaRate) : '';
     if (specInp) specInp.value = specialRate > 0 ? toArabicDigits(specialRate) : '';
 
+    const userObj = this.users?.find(u => u.id === userId);
+    this.renderShiftModalProgramRates(userObj, { regularRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, seniorityLevel, specialRate });
+
     const radios = document.querySelectorAll('input[name="doctor-shift-choice"]');
     radios.forEach(r => {
       r.checked = (r.value === currentShift);
@@ -392,6 +430,18 @@ export class AuditAndAdminManager {
     const pediatricRate = quadriplegiaRate;
     const specialSessionRate = Math.max(0, parseFloat(toEnglishDigits(specInp?.value)) || 0);
 
+    const customProgramRates = {};
+    const shiftRatesContainer = document.getElementById('shift-modal-dynamic-rates-container');
+    if (shiftRatesContainer) {
+      shiftRatesContainer.querySelectorAll('.shift-modal-prog-rate-input').forEach(inp => {
+        const pid = inp.dataset.programId;
+        const val = parseFloat(toEnglishDigits(inp.value)) || 0;
+        if (pid && val > 0) {
+          customProgramRates[pid] = val;
+        }
+      });
+    }
+
     const btnSave = document.getElementById('btn-save-doctor-shift');
     const origHtml = btnSave ? btnSave.innerHTML : '';
     if (btnSave) {
@@ -410,7 +460,7 @@ export class AuditAndAdminManager {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${idToken}`
         },
-        body: JSON.stringify({ targetUid, name: docName, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate })
+        body: JSON.stringify({ targetUid, name: docName, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate, customProgramRates })
       });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || 'فشل تحديث بيانات الطبيب.');
@@ -687,6 +737,150 @@ export class AuditAndAdminManager {
     await this.loadClinicalPrograms();
   }
 
+  // ================= Dynamic Doctor Rates Synchronization =================
+  renderNewUserProgramRates() {
+    const container = document.getElementById('newuser-dynamic-rates-container');
+    if (!container) return;
+
+    const activePrograms = (typeof db.getClinicalPrograms === 'function')
+      ? db.getClinicalPrograms(false)
+      : [];
+
+    const seniorityLevel = document.querySelector('input[name="newuser-seniority"]:checked')?.value || 'junior';
+
+    const existingValues = {};
+    container.querySelectorAll('.newuser-prog-rate-input').forEach(inp => {
+      const pid = inp.dataset.programId;
+      if (pid && inp.value) existingValues[pid] = inp.value;
+    });
+
+    container.innerHTML = activePrograms.map(p => {
+      const pid = p.id || p.code;
+      const safeId = escapeHTML(pid);
+      const progName = escapeHTML(p.name || p.shortName || pid);
+      const defaultRate = seniorityLevel === 'senior'
+        ? (p.seniorDoctorRate || p.defaultDoctorRate || 0)
+        : (p.juniorDoctorRate || p.defaultDoctorRate || 0);
+      const placeholder = defaultRate > 0 ? toArabicDigits(defaultRate) : '٠';
+      const existingVal = existingValues[pid] ? escapeHTML(existingValues[pid]) : '';
+
+      let inputId = `newuser-rate-${safeId}`;
+      if (pid === 'regular') inputId = 'newuser-regular-rate';
+      else if (pid === 'scoliosis') inputId = 'newuser-scoliosis-rate';
+      else if (pid === 'hemiplegia') inputId = 'newuser-hemiplegia-rate';
+      else if (pid === 'quadriplegia') inputId = 'newuser-quadriplegia-rate';
+
+      return `
+        <div class="admin-rate-field-group">
+          <label class="admin-rate-label">${progName} (ج.م):</label>
+          <input type="text" id="${inputId}" data-program-id="${safeId}" class="form-control admin-rate-input newuser-prog-rate-input" placeholder="${placeholder}" value="${existingVal}" inputmode="decimal">
+        </div>
+      `;
+    }).join('');
+    this.renderNewUserProgramRates();
+  }
+
+  renderShiftModalProgramRates(userObj, initialRates = {}) {
+    const container = document.getElementById('shift-modal-dynamic-rates-container');
+    if (!container) return;
+
+    let programs = (typeof db.getClinicalPrograms === 'function')
+      ? db.getClinicalPrograms(false)
+      : [];
+
+    const seniorityLevel = document.querySelector('input[name="shift-modal-seniority"]:checked')?.value || initialRates.seniorityLevel || userObj?.seniorityLevel || 'junior';
+
+    // If doctor has a custom rate on an inactive program, preserve it
+    const allProgs = (typeof db.getClinicalPrograms === 'function') ? db.getClinicalPrograms(true) : [];
+    allProgs.forEach(p => {
+      const pid = p.id || p.code;
+      if (!programs.some(act => act.id === pid || act.code === pid)) {
+        let hasCustomRate = false;
+        if (pid === 'quadriplegia' && (initialRates.quadriplegiaRate > 0 || userObj?.quadriplegiaRate > 0)) hasCustomRate = true;
+        if (userObj?.customProgramRates?.[pid] > 0) hasCustomRate = true;
+        if (hasCustomRate) {
+          programs.push(p);
+        }
+      }
+    });
+
+    container.innerHTML = programs.map(p => {
+      const pid = p.id || p.code;
+      const safeId = escapeHTML(pid);
+      const progName = escapeHTML(p.name || p.shortName || pid);
+      const defaultRate = seniorityLevel === 'senior'
+        ? (p.seniorDoctorRate || p.defaultDoctorRate || 0)
+        : (p.juniorDoctorRate || p.defaultDoctorRate || 0);
+      const placeholder = defaultRate > 0 ? toArabicDigits(defaultRate) : '٠';
+
+      let rateVal = 0;
+      if (pid === 'regular') rateVal = initialRates.regularRate !== undefined ? initialRates.regularRate : (userObj?.regularSessionRate || 0);
+      else if (pid === 'scoliosis') rateVal = initialRates.scoliosisRate !== undefined ? initialRates.scoliosisRate : (userObj?.scoliosisRate || 0);
+      else if (pid === 'hemiplegia') rateVal = initialRates.hemiplegiaRate !== undefined ? initialRates.hemiplegiaRate : (userObj?.hemiplegiaRate || 0);
+      else if (pid === 'quadriplegia') rateVal = initialRates.quadriplegiaRate !== undefined ? initialRates.quadriplegiaRate : (userObj?.quadriplegiaRate || 0);
+      else if (userObj?.customProgramRates?.[pid]) rateVal = userObj.customProgramRates[pid];
+
+      let inputId = `shift-modal-rate-${safeId}`;
+      if (pid === 'regular') inputId = 'shift-modal-regular-rate';
+      else if (pid === 'scoliosis') inputId = 'shift-modal-scoliosis-rate';
+      else if (pid === 'hemiplegia') inputId = 'shift-modal-hemiplegia-rate';
+      else if (pid === 'quadriplegia') inputId = 'shift-modal-quadriplegia-rate';
+
+      const displayVal = rateVal > 0 ? toArabicDigits(rateVal) : '';
+
+      return `
+        <div class="admin-rate-field-group">
+          <label class="label-sub-bold">${progName} (ج.م):</label>
+          <input type="text" id="${inputId}" data-program-id="${safeId}" class="form-control btn-h38-700 shift-modal-prog-rate-input" placeholder="${placeholder}" value="${displayVal}" inputmode="decimal">
+        </div>
+      `;
+    }).join('');
+  }
+
+  async deleteProgram(progId) {
+    const curUser = auth.getCurrentUser();
+    if (!curUser || curUser.role !== 'admin') {
+      await this.app.showAlert('عذراً، هذه الصلاحية لمدير المركز فقط.', 'تنبيه', 'warning');
+      return;
+    }
+
+    const prog = db.getClinicalProgramById(progId);
+    if (!prog) return;
+
+    if (prog.id === 'regular') {
+      await this.app.showAlert('لا يمكن حذف البرنامج العام الأساسي للمركز.', 'تنبيه', 'warning');
+      return;
+    }
+
+    const confirmed = await this.app.showConfirm(
+      `هل أنت متأكد من مسح البرنامج العلاجي (${prog.name}) نهائياً من المركز؟`,
+      'تأكيد مسح البرنامج',
+      'danger'
+    );
+    if (!confirmed) return;
+
+    try {
+      await db.deleteClinicalProgram(progId);
+      await db.logAudit(
+        'حذف برنامج علاجي',
+        `قام المدير ${curUser.name || 'مدير المركز'} بـ مسح البرنامج العلاجي: ${prog.name}`,
+        curUser
+      );
+      this.app.showToast(`تم مسح البرنامج العلاجي (${prog.name}) بنجاح`);
+      await this.loadClinicalPrograms();
+      this.renderNewUserProgramRates();
+      if (this.app?.sessionsManager?.renderSessionProgramsList) {
+        this.app.sessionsManager.renderSessionProgramsList();
+      }
+      if (this.app?.patientsManager?.renderAllProgramsLists) {
+        this.app.patientsManager.renderAllProgramsLists();
+      }
+    } catch (err) {
+      console.error('Delete program error:', err);
+      await this.app.showAlert(err.message || 'فشل مسح البرنامج العلاجي.', 'خطأ', 'danger');
+    }
+  }
+
   // ================= Clinical Programs Management =================
   async loadClinicalPrograms() {
     const container = document.getElementById('admin-programs-cards-container');
@@ -731,7 +925,6 @@ export class AuditAndAdminManager {
                 </div>
                 <div class="admin-prog-names">
                   <span class="admin-prog-title">${safeName}</span>
-                  <span class="admin-prog-code">${safeShort} (${safeId})</span>
                 </div>
               </div>
               <div class="admin-prog-badges">
@@ -760,11 +953,14 @@ export class AuditAndAdminManager {
 
           <div class="admin-prog-actions-row">
             <button type="button" class="btn btn-outline btn-sm btn-edit-program" data-prog-id="${safeId}" style="border-radius: 6px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; color: var(--primary);" title="تعديل البرنامج وسعره">
-              <i class="fa-solid fa-pencil"></i> تعديل السعر
+              <i class="fa-solid fa-pencil"></i> تعديل
             </button>
             ${!isCore ? `
-              <button type="button" class="btn btn-outline btn-sm btn-toggle-program-status" data-prog-id="${safeId}" data-current-active="${isAct}" style="border-radius: 6px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; color: ${isAct ? 'var(--danger)' : 'var(--success)'};" title="${isAct ? 'تعطيل البرنامج مؤقتاً' : 'إعادة تفعيل البرنامج'}">
+              <button type="button" class="btn btn-outline btn-sm btn-toggle-program-status" data-prog-id="${safeId}" data-current-active="${isAct}" style="border-radius: 6px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; color: ${isAct ? 'var(--warning, #f59e0b)' : 'var(--success)'};" title="${isAct ? 'تعطيل البرنامج مؤقتاً' : 'إعادة تفعيل البرنامج'}">
                 <i class="fa-solid ${isAct ? 'fa-ban' : 'fa-check'}"></i> ${isAct ? 'تعطيل' : 'تفعيل'}
+              </button>
+              <button type="button" class="btn btn-outline btn-sm btn-delete-program" data-prog-id="${safeId}" style="border-radius: 6px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; color: var(--danger); border-color: rgba(239, 68, 68, 0.35);" title="حذف البرنامج نهائياً">
+                <i class="fa-solid fa-trash-can"></i> مسح
               </button>
             ` : `
               <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700; padding: 4px 6px;">

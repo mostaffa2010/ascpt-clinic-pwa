@@ -138,7 +138,7 @@ export default async function handler(req, res) {
 
   // ================= POST: Create Staff User (Doctor or Receptionist ONLY) =================
   if (req.method === 'POST') {
-    const { name, email, password, role, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate } = req.body;
+    const { name, email, password, role, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate, customProgramRates } = req.body;
 
     if (!name || typeof name !== "string" || name.trim().length < 2 || name.trim().length > 100) {
       return res.status(400).json({ error: "اسم الموظف مطلوب ويجب أن يكون بين 2 و 100 حرف." });
@@ -200,6 +200,7 @@ export default async function handler(req, res) {
         quadriplegiaRate: Math.max(0, parseFloat(quadriplegiaRate ?? pediatricRate) || 0),
         pediatricRate: Math.max(0, parseFloat(quadriplegiaRate ?? pediatricRate) || 0),
         specialSessionRate: specRate,
+        customProgramRates: (customProgramRates && typeof customProgramRates === 'object') ? customProgramRates : {},
         active: true,
         createdAt: FieldValue.serverTimestamp(),
         createdBy: callerUid,
@@ -394,6 +395,10 @@ export default async function handler(req, res) {
           const sRate = Math.max(0, parseFloat(specialSessionRate) || 0);
           updates.specialSessionRate = sRate;
           auditParts.push(`خاصة: ${sRate} ج.م`);
+        }
+
+        if (customProgramRates !== undefined) {
+          updates.customProgramRates = (customProgramRates && typeof customProgramRates === 'object') ? customProgramRates : {};
         }
 
         await firestore.collection('users').doc(targetUid).update(updates);
