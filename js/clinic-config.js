@@ -3,6 +3,57 @@
 // Central Clinic Configuration & Production Branding
 // ========================================================
 
+export const DEFAULT_CLINICAL_PROGRAMS = [
+  {
+    id: 'regular',
+    code: 'regular',
+    name: 'تأهيل عام / عظام',
+    shortName: 'عام / عظام',
+    defaultPatientPrice: 0,
+    defaultDoctorRate: 0,
+    icon: 'fa-solid fa-bone',
+    active: true,
+    isBuiltIn: true,
+    order: 1
+  },
+  {
+    id: 'scoliosis',
+    code: 'scoliosis',
+    name: 'Scoliosis (اعوجاج العمود الفقري)',
+    shortName: 'Scoliosis',
+    defaultPatientPrice: 0,
+    defaultDoctorRate: 0,
+    icon: 'fa-solid fa-arrows-split-up-and-left',
+    active: true,
+    isBuiltIn: true,
+    order: 2
+  },
+  {
+    id: 'hemiplegia',
+    code: 'hemiplegia',
+    name: 'Hemiplegia (تأهيل عصبي / شلل نصفي)',
+    shortName: 'Hemiplegia',
+    defaultPatientPrice: 0,
+    defaultDoctorRate: 0,
+    icon: 'fa-solid fa-brain',
+    active: true,
+    isBuiltIn: true,
+    order: 3
+  },
+  {
+    id: 'quadriplegia',
+    code: 'quadriplegia',
+    name: 'Quadriplegia (شلل رباعي / تأهيل أطفال)',
+    shortName: 'Quadriplegia',
+    defaultPatientPrice: 0,
+    defaultDoctorRate: 0,
+    icon: 'fa-solid fa-wheelchair',
+    active: true,
+    isBuiltIn: true,
+    order: 4
+  }
+];
+
 export const CLINIC_CONFIG = {
  id: 'ascpt-clinic-pwa',
  brandName: 'مركز الإسكندرية التخصصي للعلاج الطبيعي',
@@ -27,6 +78,7 @@ export const CLINIC_CONFIG = {
   enableInsuranceClaims: true,
   enableAttendanceCards: true
  },
+ defaultClinicalPrograms: DEFAULT_CLINICAL_PROGRAMS,
  // Production Firebase Web Client Configuration
  firebase: {
   apiKey: "AIzaSyBBVMHo-Rya1iFnE-7QEVPKeoBibDgqXKw",

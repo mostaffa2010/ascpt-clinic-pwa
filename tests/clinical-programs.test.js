@@ -1,0 +1,304 @@
+// ========================================================
+// ASCPT Unit Tests: Dynamic Clinical Programs & Dynamic Pricing Engine
+// Phase 1: Data Schema, Seeding, In-Memory/IDB Caching, and Backward Compatibility
+// ========================================================
+
+import assert from 'node:assert/strict';
+import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS } from '../js/clinic-config.js';
+
+console.log('--- Running ASCPT Unit Tests: Dynamic Clinical Programs & Pricing (Phase 1) ---');
+
+// 1. Verify Default Constants & Configuration Integrity
+console.log('Scenario 1: Default Clinical Programs schema and baseline integrity');
+assert.ok(Array.isArray(DEFAULT_CLINICAL_PROGRAMS), 'DEFAULT_CLINICAL_PROGRAMS must be an array');
+assert.equal(DEFAULT_CLINICAL_PROGRAMS.length, 4, 'Must seed exactly 4 initial programs');
+
+const expectedIds = ['regular', 'scoliosis', 'hemiplegia', 'quadriplegia'];
+DEFAULT_CLINICAL_PROGRAMS.forEach((prog, index) => {
+  assert.equal(prog.id, expectedIds[index], `Program at index ${index} must have id ${expectedIds[index]}`);
+  assert.equal(prog.code, expectedIds[index], `Program at index ${index} must have code ${expectedIds[index]}`);
+  assert.ok(typeof prog.name === 'string' && prog.name.length > 0, 'Program must have a non-empty name');
+  assert.ok(typeof prog.shortName === 'string' && prog.shortName.length > 0, 'Program must have a shortName');
+  assert.ok(typeof prog.icon === 'string' && prog.icon.startsWith('fa-'), 'Program must specify a FontAwesome icon');
+  assert.equal(prog.active, true, 'Default program must be active');
+  assert.equal(prog.isBuiltIn, true, 'Default program must be marked as isBuiltIn');
+  assert.equal(prog.order, index + 1, 'Program order must be sequential starting at 1');
+  assert.equal(typeof prog.defaultPatientPrice, 'number', 'defaultPatientPrice must be a number');
+  assert.equal(typeof prog.defaultDoctorRate, 'number', 'defaultDoctorRate must be a number');
+});
+
+assert.deepEqual(CLINIC_CONFIG.defaultClinicalPrograms, DEFAULT_CLINICAL_PROGRAMS, 'CLINIC_CONFIG must export defaultClinicalPrograms matching DEFAULT_CLINICAL_PROGRAMS');
+console.log('✓ Scenario 1 passed: Default Clinical Programs schema and baseline integrity verified.');
+
+// 2. Simulation of DBService getClinicalPrograms & Caching Logic
+console.log('Scenario 2: Retrieval, sorting, and built-in protection logic');
+
+class MockProgramsStore {
+  constructor() {
+    this.cache = null;
+    this.storage = {};
+    this.firestoreDoc = null;
+  }
+
+  getClinicalPrograms(includeInactive = false) {
+    let list = this.cache;
+    if (!Array.isArray(list) || list.length === 0) {
+      const stored = this.storage['ascpt_cached_clinical_programs'];
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            list = parsed;
+            this.cache = list;
+          }
+        } catch (_) {}
+      }
+    }
+
+    const defaultPrograms = CLINIC_CONFIG.defaultClinicalPrograms || DEFAULT_CLINICAL_PROGRAMS || [];
+
+    if (!Array.isArray(list) || list.length === 0) {
+      list = defaultPrograms.map(p => ({ ...p }));
+      this.cache = list;
+    }
+
+    const existingIds = new Set(list.map(p => (p.id || p.code || '').toLowerCase()));
+    let needsMerge = false;
+    defaultPrograms.forEach(def => {
+      if (!existingIds.has(def.id.toLowerCase())) {
+        list.push({ ...def });
+        existingIds.add(def.id.toLowerCase());
+        needsMerge = true;
+      }
+    });
+
+    if (needsMerge) {
+      this.storage['ascpt_cached_clinical_programs'] = JSON.stringify(list);
+    }
+
+    const sorted = [...list].sort((a, b) => (Number(a.order) || 99) - (Number(b.order) || 99));
+
+    if (includeInactive) {
+      return sorted;
+    }
+    return sorted.filter(p => p.active !== false);
+  }
+
+  getClinicalProgramById(idOrCode) {
+    if (!idOrCode || typeof idOrCode !== 'string') return null;
+    const clean = idOrCode.trim().toLowerCase();
+    const programs = this.getClinicalPrograms(true);
+
+    let match = programs.find(p => (p.id && p.id.toLowerCase() === clean) || (p.code && p.code.toLowerCase() === clean));
+    if (match) return match;
+
+    if (clean === 'pediatric' || clean === 'أطفال') {
+      return programs.find(p => p.id === 'quadriplegia' || p.code === 'quadriplegia') || null;
+    }
+    if (clean === 'general' || clean === 'عادي' || clean === 'عظام') {
+      return programs.find(p => p.id === 'regular' || p.code === 'regular') || null;
+    }
+    if (clean === 'اعوجاج' || clean === 'جنف') {
+      return programs.find(p => p.id === 'scoliosis' || p.code === 'scoliosis') || null;
+    }
+    if (clean === 'شلل نصفي' || clean === 'تأهيل عصبي') {
+      return programs.find(p => p.id === 'hemiplegia' || p.code === 'hemiplegia') || null;
+    }
+    if (clean === 'شلل رباعي') {
+      return programs.find(p => p.id === 'quadriplegia' || p.code === 'quadriplegia') || null;
+    }
+
+    return programs.find(p => p.name && p.name.toLowerCase().includes(clean)) || null;
+  }
+
+  async saveClinicalProgram(programData) {
+    if (!programData || typeof programData !== 'object') {
+      throw new Error('بيانات البرنامج العلاجي غير صالحة.');
+    }
+
+    const name = (programData.name || '').trim();
+    if (!name) {
+      throw new Error('اسم البرنامج العلاجي مطلوب.');
+    }
+
+    const currentPrograms = this.getClinicalPrograms(true);
+    let id = (programData.id || programData.code || '').trim().toLowerCase();
+
+    if (!id) {
+      id = 'prog_' + Math.random().toString(36).substring(2, 9);
+    }
+
+    const existingIndex = currentPrograms.findIndex(p => p.id === id || p.code === id);
+    const existing = existingIndex >= 0 ? currentPrograms[existingIndex] : null;
+
+    const updatedProgram = {
+      id,
+      code: existing?.code || id,
+      name,
+      shortName: (programData.shortName || name).trim(),
+      defaultPatientPrice: Math.max(0, parseFloat(programData.defaultPatientPrice) || 0),
+      defaultDoctorRate: Math.max(0, parseFloat(programData.defaultDoctorRate) || 0),
+      icon: (programData.icon || existing?.icon || 'fa-solid fa-notes-medical').trim(),
+      active: programData.active !== undefined ? Boolean(programData.active) : (existing?.active !== false),
+      isBuiltIn: Boolean(existing?.isBuiltIn || programData.isBuiltIn),
+      order: programData.order !== undefined ? Number(programData.order) : (existing?.order || currentPrograms.length + 1)
+    };
+
+    let newPrograms;
+    if (existingIndex >= 0) {
+      newPrograms = [...currentPrograms];
+      newPrograms[existingIndex] = updatedProgram;
+    } else {
+      newPrograms = [...currentPrograms, updatedProgram];
+    }
+
+    this.cache = newPrograms;
+    this.storage['ascpt_cached_clinical_programs'] = JSON.stringify(newPrograms);
+    this.firestoreDoc = { items: newPrograms, updatedAt: new Date().toISOString() };
+
+    return updatedProgram;
+  }
+
+  async toggleClinicalProgramStatus(programId, active) {
+    const cleanId = (programId || '').trim().toLowerCase();
+    if (cleanId === 'regular') {
+      throw new Error('لا يمكن تعطيل البرنامج العام الأساسي.');
+    }
+
+    const currentPrograms = this.getClinicalPrograms(true);
+    const targetIndex = currentPrograms.findIndex(p => p.id === cleanId || p.code === cleanId);
+    if (targetIndex === -1) {
+      throw new Error('البرنامج العلاجي غير موجود.');
+    }
+
+    const newPrograms = [...currentPrograms];
+    newPrograms[targetIndex] = {
+      ...newPrograms[targetIndex],
+      active: Boolean(active)
+    };
+
+    this.cache = newPrograms;
+    this.storage['ascpt_cached_clinical_programs'] = JSON.stringify(newPrograms);
+    this.firestoreDoc = { items: newPrograms, updatedAt: new Date().toISOString() };
+
+    return newPrograms[targetIndex];
+  }
+}
+
+const store = new MockProgramsStore();
+const activeList = store.getClinicalPrograms();
+assert.equal(activeList.length, 4, 'Should initially return 4 active programs');
+assert.equal(activeList[0].id, 'regular');
+assert.equal(activeList[1].id, 'scoliosis');
+assert.equal(activeList[2].id, 'hemiplegia');
+assert.equal(activeList[3].id, 'quadriplegia');
+
+// Verify built-in safety when custom storage has partial records
+store.storage['ascpt_cached_clinical_programs'] = JSON.stringify([
+  { id: 'scoliosis', name: 'Scoliosis Custom', code: 'scoliosis', order: 1 }
+]);
+store.cache = null;
+const recoveredList = store.getClinicalPrograms(true);
+assert.equal(recoveredList.length, 4, 'Must automatically restore missing built-in programs');
+assert.ok(recoveredList.some(p => p.id === 'regular'), 'Regular must be recovered');
+assert.ok(recoveredList.some(p => p.id === 'hemiplegia'), 'Hemiplegia must be recovered');
+assert.ok(recoveredList.some(p => p.id === 'quadriplegia'), 'Quadriplegia must be recovered');
+console.log('✓ Scenario 2 passed: Retrieval, sorting, and built-in protection verified.');
+
+// 3. Scenario: Legacy Alias Resolution
+console.log('Scenario 3: Legacy aliases and Arabic clinical lookup');
+const store3 = new MockProgramsStore();
+assert.equal(store3.getClinicalProgramById('pediatric')?.id, 'quadriplegia');
+assert.equal(store3.getClinicalProgramById('أطفال')?.id, 'quadriplegia');
+assert.equal(store3.getClinicalProgramById('general')?.id, 'regular');
+assert.equal(store3.getClinicalProgramById('عادي')?.id, 'regular');
+assert.equal(store3.getClinicalProgramById('عظام')?.id, 'regular');
+assert.equal(store3.getClinicalProgramById('اعوجاج')?.id, 'scoliosis');
+assert.equal(store3.getClinicalProgramById('جنف')?.id, 'scoliosis');
+assert.equal(store3.getClinicalProgramById('شلل نصفي')?.id, 'hemiplegia');
+assert.equal(store3.getClinicalProgramById('تأهيل عصبي')?.id, 'hemiplegia');
+assert.equal(store3.getClinicalProgramById('شلل رباعي')?.id, 'quadriplegia');
+assert.equal(store3.getClinicalProgramById('non_existent'), null);
+console.log('✓ Scenario 3 passed: Legacy aliases and Arabic clinical lookup verified.');
+
+// 4. Scenario: Dynamic Program Addition & Price Updates
+console.log('Scenario 4: Adding new programs and updating prices dynamically');
+const store4 = new MockProgramsStore();
+
+// A. Add new program
+const newProg = await store4.saveClinicalProgram({
+  name: 'إصابات الملاعب والتأهيل الرياضي',
+  shortName: 'إصابات ملاعب',
+  defaultPatientPrice: 250,
+  defaultDoctorRate: 90,
+  icon: 'fa-solid fa-person-running',
+  order: 5
+});
+
+assert.ok(newProg.id.startsWith('prog_'), 'Custom program must be assigned an id');
+assert.equal(newProg.name, 'إصابات الملاعب والتأهيل الرياضي');
+assert.equal(newProg.defaultPatientPrice, 250);
+assert.equal(newProg.defaultDoctorRate, 90);
+assert.equal(newProg.order, 5);
+
+// Verify total active programs is now 5
+const updatedList = store4.getClinicalPrograms();
+assert.equal(updatedList.length, 5, 'Should now have 5 active programs');
+assert.equal(updatedList[4].name, 'إصابات الملاعب والتأهيل الرياضي');
+
+// B. Update existing built-in program price
+const updatedScol = await store4.saveClinicalProgram({
+  id: 'scoliosis',
+  name: 'Scoliosis (اعوجاج العمود الفقري)',
+  shortName: 'Scoliosis',
+  defaultPatientPrice: 200,
+  defaultDoctorRate: 80
+});
+assert.equal(updatedScol.id, 'scoliosis');
+assert.equal(updatedScol.defaultPatientPrice, 200);
+assert.equal(updatedScol.defaultDoctorRate, 80);
+assert.equal(updatedScol.isBuiltIn, true, 'Must preserve isBuiltIn flag');
+
+const fetchedScol = store4.getClinicalProgramById('scoliosis');
+assert.equal(fetchedScol.defaultPatientPrice, 200);
+assert.equal(fetchedScol.defaultDoctorRate, 80);
+
+// C. Verify validation rejects empty names
+await assert.rejects(
+  () => store4.saveClinicalProgram({ name: '   ' }),
+  { message: 'اسم البرنامج العلاجي مطلوب.' }
+);
+
+console.log('✓ Scenario 4 passed: Adding new programs and updating prices verified.');
+
+// 5. Scenario: Program Deactivation and Protection of Core Program
+console.log('Scenario 5: Soft-deactivation and core program protection');
+const store5 = new MockProgramsStore();
+
+// Attempt to deactivate core regular program -> must fail
+await assert.rejects(
+  () => store5.toggleClinicalProgramStatus('regular', false),
+  { message: 'لا يمكن تعطيل البرنامج العام الأساسي.' }
+);
+
+// Deactivate a specialized program
+await store5.toggleClinicalProgramStatus('hemiplegia', false);
+
+const listAfterDeactivation = store5.getClinicalPrograms(false);
+assert.equal(listAfterDeactivation.length, 3, 'Active list should now only contain 3 programs');
+assert.ok(!listAfterDeactivation.some(p => p.id === 'hemiplegia'), 'Hemiplegia must not be in active list');
+
+const fullListIncludingInactive = store5.getClinicalPrograms(true);
+assert.equal(fullListIncludingInactive.length, 4, 'Full list must still retain deactivated program');
+const hemiProg = fullListIncludingInactive.find(p => p.id === 'hemiplegia');
+assert.equal(hemiProg.active, false, 'Hemiplegia must have active=false');
+
+// Reactivate
+await store5.toggleClinicalProgramStatus('hemiplegia', true);
+assert.equal(store5.getClinicalPrograms(false).length, 4, 'Reactivated program must return to active list');
+
+console.log('✓ Scenario 5 passed: Soft-deactivation and core protection verified.');
+
+console.log('===================================================================');
+console.log('✓ All 5 ASCPT Dynamic Clinical Programs & Pricing Test Scenarios Passed (100%)!');
+console.log('===================================================================');

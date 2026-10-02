@@ -23,7 +23,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
-import { CLINIC_CONFIG } from './clinic-config.js';
+import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS } from './clinic-config.js';
 
 function cleanFirestoreData(obj) {
   if (!obj || typeof obj !== 'object') return obj;
@@ -184,12 +184,15 @@ class FirestoreDatabaseService {
     this.purgeLegacyDemoStorage();
     this.clinicalOptionsCache = null;
     this.insuranceCompaniesCache = null;
+    this.clinicalProgramsCache = null;
     this._optionsLoaded = false;
     try {
       const storedClinical = localStorage.getItem('ascpt_cached_clinical_options');
       const storedIns = localStorage.getItem('ascpt_cached_insurance_companies');
+      const storedPrograms = localStorage.getItem('ascpt_cached_clinical_programs');
       if (storedClinical) this.clinicalOptionsCache = JSON.parse(storedClinical);
       if (storedIns) this.insuranceCompaniesCache = JSON.parse(storedIns);
+      if (storedPrograms) this.clinicalProgramsCache = JSON.parse(storedPrograms);
       if (storedClinical && storedIns) this._optionsLoaded = true;
     } catch (_) {}
 
@@ -2354,6 +2357,7 @@ class FirestoreDatabaseService {
 
     let anyClinicalFetched = false;
     let anyInsFetched = false;
+    let anyProgramsFetched = false;
 
     const extractList = (data, docId) => {
       if (!data || typeof data !== 'object') return null;
@@ -2389,6 +2393,15 @@ class FirestoreDatabaseService {
       const snap = await getDocs(collection(firestoreDb, 'clinical_options'));
       snap.forEach(d => {
         const docId = d.id;
+        if (docId === 'programs' || docId === 'clinical_programs') {
+          const pData = d.data();
+          const items = Array.isArray(pData?.items) ? pData.items : (Array.isArray(pData?.programs) ? pData.programs : null);
+          if (items && items.length > 0) {
+            anyProgramsFetched = true;
+            this.clinicalProgramsCache = items;
+          }
+          return;
+        }
         const list = extractList(d.data(), docId);
         if (list) {
           anyClinicalFetched = true;
@@ -2432,6 +2445,20 @@ class FirestoreDatabaseService {
           }
         } catch (_) {}
       }));
+    }
+
+    if (!anyProgramsFetched) {
+      try {
+        const snap = await getDoc(doc(firestoreDb, 'clinical_options', 'programs'));
+        if (snap.exists()) {
+          const pData = snap.data();
+          const items = Array.isArray(pData?.items) ? pData.items : (Array.isArray(pData?.programs) ? pData.programs : null);
+          if (items && items.length > 0) {
+            anyProgramsFetched = true;
+            this.clinicalProgramsCache = items;
+          }
+        }
+      } catch (_) {}
     }
 
     // 2. Seed & Sync Insurance Companies: Query whole collection 'insurance_companies'
@@ -2480,13 +2507,16 @@ class FirestoreDatabaseService {
     }
 
     // Only commit to localStorage and mark loaded if we successfully communicated with Firestore
-    if (anyClinicalFetched || anyInsFetched) {
+    if (anyClinicalFetched || anyInsFetched || anyProgramsFetched) {
       try {
         if (anyClinicalFetched) {
           localStorage.setItem('ascpt_cached_clinical_options', JSON.stringify(this.clinicalOptionsCache));
         }
         if (anyInsFetched) {
           localStorage.setItem('ascpt_cached_insurance_companies', JSON.stringify(this.insuranceCompaniesCache));
+        }
+        if (anyProgramsFetched) {
+          localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(this.clinicalProgramsCache));
         }
       } catch (_) {}
       this._optionsLoaded = true;
@@ -2498,9 +2528,11 @@ class FirestoreDatabaseService {
     try {
       localStorage.removeItem('ascpt_cached_clinical_options');
       localStorage.removeItem('ascpt_cached_insurance_companies');
+      localStorage.removeItem('ascpt_cached_clinical_programs');
     } catch (_) {}
     this.clinicalOptionsCache = null;
     this.insuranceCompaniesCache = null;
+    this.clinicalProgramsCache = null;
     this._optionsLoaded = false;
     return this.syncAndSeedCloudOptions(true);
   }
@@ -2716,6 +2748,181 @@ class FirestoreDatabaseService {
       console.warn('Firestore deleteInsuranceCompany error:', err);
     }
     return updatedList;
+  }
+
+  // ================= 8. Clinical Programs & Dynamic Pricing =================
+  getClinicalPrograms(includeInactive = false) {
+    let list = this.clinicalProgramsCache;
+    if (!Array.isArray(list) || list.length === 0) {
+      try {
+        const stored = localStorage.getItem('ascpt_cached_clinical_programs');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            list = parsed;
+            this.clinicalProgramsCache = list;
+          }
+        }
+      } catch (_) {}
+    }
+
+    const defaultPrograms = CLINIC_CONFIG.defaultClinicalPrograms || DEFAULT_CLINICAL_PROGRAMS || [];
+
+    if (!Array.isArray(list) || list.length === 0) {
+      list = defaultPrograms.map(p => ({ ...p }));
+      this.clinicalProgramsCache = list;
+    }
+
+    // Ensure built-in programs are always present in the list even if a custom list is loaded
+    const existingIds = new Set(list.map(p => (p.id || p.code || '').toLowerCase()));
+    let needsMerge = false;
+    defaultPrograms.forEach(def => {
+      if (!existingIds.has(def.id.toLowerCase())) {
+        list.push({ ...def });
+        existingIds.add(def.id.toLowerCase());
+        needsMerge = true;
+      }
+    });
+
+    if (needsMerge) {
+      try {
+        localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(list));
+      } catch (_) {}
+    }
+
+    // Sort by order ascending
+    const sorted = [...list].sort((a, b) => (Number(a.order) || 99) - (Number(b.order) || 99));
+
+    if (includeInactive) {
+      return sorted;
+    }
+    return sorted.filter(p => p.active !== false);
+  }
+
+  getClinicalProgramById(idOrCode) {
+    if (!idOrCode || typeof idOrCode !== 'string') return null;
+    const clean = idOrCode.trim().toLowerCase();
+    const programs = this.getClinicalPrograms(true);
+
+    // 1. Exact id or code match
+    let match = programs.find(p => (p.id && p.id.toLowerCase() === clean) || (p.code && p.code.toLowerCase() === clean));
+    if (match) return match;
+
+    // 2. Known legacy aliases & normalizations
+    if (clean === 'pediatric' || clean === 'أطفال') {
+      return programs.find(p => p.id === 'quadriplegia' || p.code === 'quadriplegia') || null;
+    }
+    if (clean === 'general' || clean === 'عادي' || clean === 'عظام') {
+      return programs.find(p => p.id === 'regular' || p.code === 'regular') || null;
+    }
+    if (clean === 'اعوجاج' || clean === 'جنف') {
+      return programs.find(p => p.id === 'scoliosis' || p.code === 'scoliosis') || null;
+    }
+    if (clean === 'شلل نصفي' || clean === 'تأهيل عصبي') {
+      return programs.find(p => p.id === 'hemiplegia' || p.code === 'hemiplegia') || null;
+    }
+    if (clean === 'شلل رباعي') {
+      return programs.find(p => p.id === 'quadriplegia' || p.code === 'quadriplegia') || null;
+    }
+
+    // 3. Match by name substring
+    return programs.find(p => p.name && p.name.toLowerCase().includes(clean)) || null;
+  }
+
+  async saveClinicalProgram(programData) {
+    this.ensureConnected();
+    if (!programData || typeof programData !== 'object') {
+      throw new Error('بيانات البرنامج العلاجي غير صالحة.');
+    }
+
+    const name = (programData.name || '').trim();
+    if (!name) {
+      throw new Error('اسم البرنامج العلاجي مطلوب.');
+    }
+
+    const currentPrograms = this.getClinicalPrograms(true);
+    let id = (programData.id || programData.code || '').trim().toLowerCase();
+
+    // Generate slug/id if new
+    if (!id) {
+      id = 'prog_' + Date.now().toString(36);
+    }
+
+    const existingIndex = currentPrograms.findIndex(p => p.id === id || p.code === id);
+    const existing = existingIndex >= 0 ? currentPrograms[existingIndex] : null;
+
+    const updatedProgram = {
+      id,
+      code: existing?.code || id,
+      name,
+      shortName: (programData.shortName || name).trim(),
+      defaultPatientPrice: Math.max(0, parseFloat(programData.defaultPatientPrice) || 0),
+      defaultDoctorRate: Math.max(0, parseFloat(programData.defaultDoctorRate) || 0),
+      icon: (programData.icon || existing?.icon || 'fa-solid fa-notes-medical').trim(),
+      active: programData.active !== undefined ? Boolean(programData.active) : (existing?.active !== false),
+      isBuiltIn: Boolean(existing?.isBuiltIn || programData.isBuiltIn),
+      order: programData.order !== undefined ? Number(programData.order) : (existing?.order || currentPrograms.length + 1)
+    };
+
+    let newPrograms;
+    if (existingIndex >= 0) {
+      newPrograms = [...currentPrograms];
+      newPrograms[existingIndex] = updatedProgram;
+    } else {
+      newPrograms = [...currentPrograms, updatedProgram];
+    }
+
+    this.clinicalProgramsCache = newPrograms;
+    try {
+      localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(newPrograms));
+    } catch (_) {}
+
+    try {
+      await setDoc(doc(firestoreDb, 'clinical_options', 'programs'), {
+        items: newPrograms,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+    } catch (err) {
+      console.warn('Firestore saveClinicalProgram error:', err.message);
+    }
+
+    return updatedProgram;
+  }
+
+  async toggleClinicalProgramStatus(programId, active) {
+    this.ensureConnected();
+    const cleanId = (programId || '').trim().toLowerCase();
+    if (cleanId === 'regular') {
+      throw new Error('لا يمكن تعطيل البرنامج العام الأساسي.');
+    }
+
+    const currentPrograms = this.getClinicalPrograms(true);
+    const targetIndex = currentPrograms.findIndex(p => p.id === cleanId || p.code === cleanId);
+    if (targetIndex === -1) {
+      throw new Error('البرنامج العلاجي غير موجود.');
+    }
+
+    const newPrograms = [...currentPrograms];
+    newPrograms[targetIndex] = {
+      ...newPrograms[targetIndex],
+      active: Boolean(active)
+    };
+
+    this.clinicalProgramsCache = newPrograms;
+    try {
+      localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(newPrograms));
+    } catch (_) {}
+
+    try {
+      await setDoc(doc(firestoreDb, 'clinical_options', 'programs'), {
+        items: newPrograms,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+    } catch (err) {
+      console.warn('Firestore toggleClinicalProgramStatus error:', err.message);
+    }
+
+    return newPrograms[targetIndex];
   }
 
     // ================= 10. Insurance Renewal Letters (append-only archive & Scoped Cache) =================
