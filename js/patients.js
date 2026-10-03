@@ -1,5 +1,5 @@
 import { CLINIC_CONFIG } from './clinic-config.js';
-import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, sanitizePatientCycles, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic } from './utils.js';
 // ========================================================
 // ASCPT - Patients Management Module
 // ========================================================
@@ -2396,6 +2396,12 @@ export class PatientsManager {
       });
       this.currentPatientSessions = pSessions;
 
+      // Automatically sanitize orphaned cycles if earlier sessions were deleted
+      const currentUser = auth.getCurrentUser();
+      if (sanitizePatientCycles(p, pSessions)) {
+        db.savePatient(p, currentUser).catch(() => {});
+      }
+
       const actualSessions = pSessions.filter(s => s.entryType !== 'examination');
       const examCount = pSessions.length - actualSessions.length;
       
@@ -2552,7 +2558,7 @@ export class PatientsManager {
         const displayCount = Math.min(cycleSessionsCount, approvedTotal);
         const isCompleted = (displayCount === approvedTotal && cycleSessionsCount > 0);
         const isNearLimit = (displayCount >= approvedTotal - 2 && !isCompleted && cycleSessionsCount > 0);
-        const cycleText = (hasExplicitRenewal || targetCycleNum > 1) ? ` (دورة ${toArabicDigits(targetCycleNum)})` : '';
+        const cycleText = ` (دورة ${toArabicDigits(targetCycleNum)})`;
 
         const safeComp = escapeHTML(p.insuranceCompany || 'تأمين');
         badgeEl.innerHTML = `<span class="pc-billing-tag ${badgeTagClass}" title="${safeComp} (${cType})"><i class="fa-solid ${iconTagClass}"></i> <span>${safeComp}</span></span>`;
@@ -4897,6 +4903,10 @@ export class PatientsManager {
       this.app.showToast(`تم حذف ${itemLabel} بنجاح`);
 
       if (this.currentSheetPatient) {
+        const remaining = (this.currentPatientSessions || []).filter(s => s.id !== sessionId);
+        if (sanitizePatientCycles(this.currentSheetPatient, remaining)) {
+          await db.savePatient(this.currentSheetPatient, currentUser);
+        }
         await this.openPatientClinicalSheet(this.currentSheetPatient.id);
         this.openPatientSessionsModal();
       }

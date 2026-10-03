@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getDayShiftKey, isDoctorOnDuty, getShiftLabel, getLatestTherapySession, sequencePatientSessionsChronologically } from '../js/utils.js';
+import { getDayShiftKey, isDoctorOnDuty, getShiftLabel, getLatestTherapySession, sequencePatientSessionsChronologically, sanitizePatientCycles } from '../js/utils.js';
 
 console.log('--- Running ASCPT Unit Tests: Calculations & Shift Engine ---');
 
@@ -1888,3 +1888,89 @@ const testDailyPatientsCount = 0;
 assert.equal(toAr(testDailyPatientsCount), '٠', 'Daily report patients count metric must format in Arabic digits');
 
 console.log('✓ All 11 Screenshot Findings & Input Fields Eastern Arabic Digits assertions passed successfully!');
+
+// ============================================================================
+// 23. Dynamic Approval Cycles & Deletion Rollback Engine Tests
+// ============================================================================
+console.log('--- Running Tests: Dynamic Approval Cycles & Deletion Rollback ---');
+
+// Test 23.1: Standard Auto-Rollover (1-12 in Cycle 1, 13-17 in Cycle 2)
+const radwaSessions = [
+  ...Array.from({ length: 12 }, (_, i) => ({ id: `r_${i + 1}`, date: `2026-07-${String(13 + i).padStart(2, '0')}`, entryType: 'session' })),
+  ...Array.from({ length: 5 }, (_, i) => ({ id: `r_${13 + i}`, date: `2026-08-${String(12 + i).padStart(2, '0')}`, entryType: 'session' }))
+];
+const radwaPatient = { id: 'p_radwa', name: 'رضوى عادل عبدالله', approvedSessions: 12 };
+const radwaMap = sequencePatientSessionsChronologically(radwaSessions, 12);
+
+assert.equal(radwaMap.get('r_1').cycleNumber, 1, 'First session must be Cycle 1');
+assert.equal(radwaMap.get('r_12').cycleNumber, 1, '12th session must be Cycle 1 (completed)');
+assert.equal(radwaMap.get('r_13').cycleNumber, 2, '13th session must automatically rollover to Cycle 2');
+assert.equal(radwaMap.get('r_13').sessionNumber, 1, '13th session must be #1 of Cycle 2');
+assert.equal(radwaMap.get('r_17').sessionNumber, 5, '17th session must be #5 of Cycle 2');
+
+// Test 23.2: Deleting Cycle 2 sessions rolls back cleanly to Cycle 1
+const remainingRadwa = radwaSessions.slice(0, 12);
+const radwaRollbackMap = sequencePatientSessionsChronologically(remainingRadwa, 12);
+assert.equal(radwaRollbackMap.size, 12);
+assert.equal(radwaRollbackMap.get('r_12').cycleNumber, 1, 'After deleting Cycle 2, remaining 12 sessions are cleanly in Cycle 1');
+assert.equal(sanitizePatientCycles(radwaPatient, remainingRadwa), false, 'Normal patient without explicit cycles needs no modification');
+
+// Test 23.3: Early renewal at session 7 (Early renewal behavior)
+const earlyPatient = {
+  id: 'p_early',
+  name: 'مريض تجديد مبكر',
+  approvedSessions: 12,
+  lastRenewalDate: '2026-09-01',
+  currentApprovalStartDate: '2026-09-01',
+  approvalCycles: [
+    { cycleNumber: 1, startDate: '2026-06-01', approvedSessions: 12 },
+    { cycleNumber: 2, startDate: '2026-09-01', approvedSessions: 12 }
+  ]
+};
+const earlySessionsList = [
+  ...Array.from({ length: 7 }, (_, i) => ({ id: `e_${i + 1}`, date: `2026-06-0${i + 1}`, entryType: 'session' })),
+  { id: 'e_8', date: '2026-09-02', entryType: 'session' }
+];
+const earlyMap = sequencePatientSessionsChronologically(earlySessionsList, 12, {
+  currentApprovalStartDate: earlyPatient.currentApprovalStartDate,
+  approvalCycles: earlyPatient.approvalCycles
+});
+assert.equal(earlyMap.get('e_1').cycleNumber, 1, 'Session 1 must be in Cycle 1');
+assert.equal(earlyMap.get('e_7').sessionNumber, 7, 'Session 7 must be in Cycle 1');
+assert.equal(earlyMap.get('e_8').cycleNumber, 2, 'Session 8 (after renewal date) must start Cycle 2');
+assert.equal(earlyMap.get('e_8').sessionNumber, 1, 'Session 8 must be #1 of Cycle 2');
+
+// Test 23.4: Complete Deletion Rollback & Orphaned Renewal Sanitization (El-Hassan Case)
+const hassanPatient = {
+  id: 'p_hassan',
+  name: 'الحسن سيد شحاتة',
+  approvedSessions: 12,
+  lastRenewalDate: '2026-09-17',
+  currentApprovalStartDate: '2026-09-17',
+  approvalCycles: [
+    { cycleNumber: 1, startDate: '2026-06-01', approvedSessions: 12 },
+    { cycleNumber: 2, startDate: '2026-09-17', approvedSessions: 12 }
+  ]
+};
+// All 48 sessions were deleted -> zero sessions
+assert.equal(sanitizePatientCycles(hassanPatient, []), true, 'Sanitizing patient with 0 sessions must return true');
+assert.equal(hassanPatient.approvalCycles.length, 0, 'Approval cycles must be reset to empty array');
+assert.equal(hassanPatient.lastRenewalDate, undefined, 'lastRenewalDate must be removed');
+
+// Now user enters a single fresh batch of 12 sessions starting 2026-06-24
+const freshHassanSessions = Array.from({ length: 12 }, (_, i) => ({
+  id: `h_${i + 1}`,
+  date: `2026-06-${String(24 + (i < 7 ? i : i + 2)).padStart(2, '0')}`,
+  entryType: 'session',
+  isHomeVisit: true
+}));
+const hassanMap = sequencePatientSessionsChronologically(freshHassanSessions, 12, {
+  currentApprovalStartDate: hassanPatient.currentApprovalStartDate,
+  approvalCycles: hassanPatient.approvalCycles
+});
+assert.equal(hassanMap.get('h_1').cycleNumber, 1, 'Fresh 1st letter must be Cycle 1');
+assert.equal(hassanMap.get('h_1').sessionNumber, 1, '1st session must be #1 of Cycle 1');
+assert.equal(hassanMap.get('h_12').cycleNumber, 1, '12th session must be in Cycle 1');
+assert.equal(hassanMap.get('h_12').sessionNumber, 12, '12th session must be #12 of Cycle 1');
+
+console.log('✓ All Dynamic Approval Cycles & Deletion Rollback assertions passed successfully!');

@@ -903,3 +903,78 @@ export function isDoctorExamining(doctorName, docObj = null) {
   if (docObj?.isDirector || docObj?.canExamine || (docObj?.rates && parseFloat(docObj.rates.examinationRate) > 0)) return true;
   return false;
 }
+
+/**
+ * Automatically sanitizes and rolls back patient approval cycles based on actual remaining sessions.
+ * Prevents orphaned/sticky renewal cycles when earlier or later sessions are deleted.
+ * @param {Object} patient - The patient document object
+ * @param {Array} sessions - The patient's actual sessions from database
+ * @returns {boolean} Whether the patient object was modified and needs to be persisted
+ */
+export function sanitizePatientCycles(patient, sessions = []) {
+  if (!patient || typeof patient !== 'object') return false;
+
+  const therapySessions = (sessions || []).filter(s =>
+    (s.entryType === 'session' || !s.entryType) && s.status !== 'cancelled'
+  );
+
+  let modified = false;
+
+  // Case 1: Zero therapy sessions exist for this patient (e.g. all sessions were deleted)
+  if (therapySessions.length === 0) {
+    if (Array.isArray(patient.approvalCycles) && patient.approvalCycles.length > 0) {
+      patient.approvalCycles = [];
+      modified = true;
+    }
+    if (patient.lastRenewalDate) {
+      delete patient.lastRenewalDate;
+      modified = true;
+    }
+    if (patient.lastRenewedBy) {
+      delete patient.lastRenewedBy;
+      modified = true;
+    }
+    return modified;
+  }
+
+  // Case 2: Patient has sessions and explicit renewal cycles
+  const approvedTotal = parseInt(patient.approvedSessions, 10) || 12;
+  const hasExplicitRenewal = Boolean(patient.lastRenewalDate || (Array.isArray(patient.approvalCycles) && patient.approvalCycles.length > 1));
+
+  if (hasExplicitRenewal && Array.isArray(patient.approvalCycles) && patient.approvalCycles.length > 1) {
+    const seqMap = sequencePatientSessionsChronologically(therapySessions, approvedTotal, {
+      currentApprovalStartDate: patient.currentApprovalStartDate,
+      approvalCycles: patient.approvalCycles
+    });
+
+    const activeCycleNumbers = new Set();
+    therapySessions.forEach(s => {
+      const seq = seqMap.get(s.id);
+      if (seq && seq.cycleNumber) activeCycleNumbers.add(seq.cycleNumber);
+      else if (s.cycleNumber) activeCycleNumbers.add(s.cycleNumber);
+    });
+
+    const maxActiveCycle = activeCycleNumbers.size > 0 ? Math.max(...activeCycleNumbers) : 1;
+
+    // If maxActiveCycle is 1, all remaining sessions belong cleanly to Cycle 1,
+    // so any multi-cycle renewal structure is orphaned and must be sanitized.
+    if (maxActiveCycle === 1 && patient.approvalCycles.length > 1) {
+      patient.approvalCycles = [];
+      delete patient.lastRenewalDate;
+      delete patient.lastRenewedBy;
+      patient.currentApprovalStartDate = patient.createdAt?.substring(0, 10) || therapySessions[0]?.date || getLocalDateStr();
+      modified = true;
+    } else if (maxActiveCycle < patient.approvalCycles.length) {
+      // Prune trailing cycles that have zero sessions
+      patient.approvalCycles = patient.approvalCycles.filter(c => (c.cycleNumber || 1) <= maxActiveCycle);
+      const lastRemainingCycle = patient.approvalCycles[patient.approvalCycles.length - 1];
+      if (lastRemainingCycle) {
+        patient.currentApprovalStartDate = lastRemainingCycle.startDate || patient.currentApprovalStartDate;
+        patient.lastRenewalDate = lastRemainingCycle.startDate || patient.lastRenewalDate;
+      }
+      modified = true;
+    }
+  }
+
+  return modified;
+}

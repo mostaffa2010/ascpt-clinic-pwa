@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, cleanDoctorName, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatArabicNumber } from './utils.js';
+import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, sanitizePatientCycles, cleanDoctorName, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatArabicNumber } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Daily Sessions & Check-in Module
@@ -2658,10 +2658,23 @@ export class SessionsManager {
       await this.updateHomeVisitsBadge();
       await this.renderHomeVisitsList();
 
+      if (targetPatientId) {
+        try {
+          const patientObj = (this.app?.patientsManager?.patients || []).find(x => x.id === targetPatientId) || await db.getPatientById(targetPatientId);
+          if (patientObj) {
+            const allRemaining = (await db.getSessionsForPatient(targetPatientId)).filter(s => !sessionIds.includes(s.id));
+            if (sanitizePatientCycles(patientObj, allRemaining)) {
+              await db.savePatient(patientObj, currentUser);
+            }
+          }
+        } catch (_) {}
+      }
+
       if (this.app?.patientsManager && targetPatientId) {
         if (this.app.patientsManager.currentSheetPatient?.id === targetPatientId) {
           const removedSet = new Set(sessionIds);
           this.app.patientsManager.currentPatientSessions = (this.app.patientsManager.currentPatientSessions || []).filter(s => !removedSet.has(s.id));
+          await this.app.patientsManager.openPatientClinicalSheet(targetPatientId);
         }
       }
 
