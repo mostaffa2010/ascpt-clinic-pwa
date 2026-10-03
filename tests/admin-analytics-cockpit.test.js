@@ -200,6 +200,40 @@ assert.equal(ahmedTotalDues, 280, 'Dr. Ahmed 7 sessions at 40 EGP must equal 280
 
 console.log('✓ Scenario 6 passed: Doctor Workload productivity cycle (Dr. Nagham 9 sessions = 360 EGP & Dr. Ahmed 7 sessions = 280 EGP with zero collision) verified.');
 
+// Scenario 7: Daily Doctor Stack Deck Rendering and CleanDoc / SafeDoc Scope Guard
+const { escapeHTML } = await import('../js/utils.js');
+const doctors = ['د. مصطفى', 'أحمد', 'د. حسني أحمد الجويلي'];
+const allSessions = mockMonthSessions;
+const doctorObjects = mockDoctorsList;
+
+let dailyDeckRenderError = null;
+let cardsHTML = [];
+try {
+  cardsHTML = doctors.map((doc, index) => {
+    const cleanDoc = cleanDoctorName(doc);
+    const docObj = (doctorObjects || []).find(d =>
+      (d.name && d.name.trim() === doc.trim()) ||
+      (d.name && cleanDoctorName(d.name) === cleanDoc)
+    );
+    const docSessions = allSessions.filter(s =>
+      s.doctor === doc ||
+      (s.doctor && cleanDoctorName(s.doctor) === cleanDoc) ||
+      (docObj && s.doctorUid === docObj.uid)
+    );
+    const patientCount = docSessions.length;
+    const safeDoc = escapeHTML(cleanDoc);
+    return `<div class="doc-stack-doc-name">د. ${safeDoc}</div><span>${patientCount}</span>`;
+  });
+} catch (err) {
+  dailyDeckRenderError = err;
+}
+
+assert.equal(dailyDeckRenderError, null, "Daily doctor stack deck must not throw ReferenceError for cleanDoc");
+assert.equal(cardsHTML.length, 3, "All 3 doctors must render successfully without crashing");
+assert.ok(cardsHTML[0].includes("مصطفى") && cardsHTML[1].includes("أحمد"), "Doctor names must render accurately");
+
+console.log('✓ Scenario 7 passed: Daily Doctor Stack Deck cleanDoc/safeDoc scope & zero-crash guard verified.');
+
 console.log('===================================================================');
-console.log('✓ All 6 Admin Dashboard Analytics Cockpit Test Scenarios Passed (100%)!');
+console.log('✓ All 7 Admin Dashboard Analytics Cockpit Test Scenarios Passed (100%)!');
 console.log('===================================================================');

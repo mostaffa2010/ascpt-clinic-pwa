@@ -1034,12 +1034,16 @@ export class FinanceManager {
         dailyDocDeck.style.display = 'block';
         dailyDocDeck.style.display = 'block';
         const cardsHTML = doctors.map((doc, index) => {
-          const cleanTarget = cleanDoctorName(doc);
-          const docObj = doctorObjects.find(d =>
+          const cleanDoc = cleanDoctorName(doc);
+          const docObj = (doctorObjects || []).find(d =>
             (d.name && d.name.trim() === doc.trim()) ||
-            (d.name && cleanDoctorName(d.name) === cleanTarget)
+            (d.name && cleanDoctorName(d.name) === cleanDoc)
           );
-          const docSessions = allSessions.filter(s => s.doctor === doc || (docObj && s.doctorUid === docObj.uid));
+          const docSessions = allSessions.filter(s =>
+            s.doctor === doc ||
+            (s.doctor && cleanDoctorName(s.doctor) === cleanDoc) ||
+            (docObj && s.doctorUid === docObj.uid)
+          );
           const patientCount = docSessions.length;
           const creditedSessions = docSessions.reduce((acc, s) => {
             if (s.entryType === 'examination') return acc + 1;
@@ -1081,7 +1085,7 @@ export class FinanceManager {
                     <i class="fa-solid fa-user-doctor"></i>
                   </div>
                   <div>
-                    <div class="doc-stack-doc-name">د. ${cleanDoc}</div>
+                    <div class="doc-stack-doc-name">د. ${safeDoc}</div>
                     <div class="doc-stack-doc-sub">إحصائية اليوم</div>
                   </div>
                 </div>
