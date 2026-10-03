@@ -262,7 +262,7 @@ export default async function handler(req, res) {
 
   // ================= PATCH: Update Status or Reset Password =================
   if (req.method === 'PATCH') {
-    const { targetUid, name, active, password, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate } = req.body;
+    const { targetUid, name, active, password, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate, customProgramRates } = req.body || {};
 
     if ('role' in req.body) {
       return res.status(400).json({ error: 'تعديل الأدوار والصلاحيات غير مسموح به عبر هذه الواجهة.' });
@@ -316,7 +316,8 @@ export default async function handler(req, res) {
         hemiplegiaRate !== undefined ||
         quadriplegiaRate !== undefined ||
         pediatricRate !== undefined ||
-        specialSessionRate !== undefined
+        specialSessionRate !== undefined ||
+        customProgramRates !== undefined
       ) {
         if (targetData?.role !== 'doctor') {
           return res.status(400).json({ error: 'تعديل الشفت وأسعار الجلسات متاح فقط للأطباء المعالجين.' });
@@ -425,7 +426,8 @@ export default async function handler(req, res) {
           hemiplegiaRate: updates.hemiplegiaRate !== undefined ? updates.hemiplegiaRate : targetData.hemiplegiaRate,
           quadriplegiaRate: updates.quadriplegiaRate !== undefined ? updates.quadriplegiaRate : targetData.quadriplegiaRate,
           pediatricRate: updates.pediatricRate !== undefined ? updates.pediatricRate : targetData.pediatricRate,
-          specialSessionRate: updates.specialSessionRate !== undefined ? updates.specialSessionRate : targetData.specialSessionRate
+          specialSessionRate: updates.specialSessionRate !== undefined ? updates.specialSessionRate : targetData.specialSessionRate,
+          customProgramRates: updates.customProgramRates !== undefined ? updates.customProgramRates : targetData.customProgramRates
         });
       }
 

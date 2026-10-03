@@ -172,7 +172,7 @@ export class AuditAndAdminManager {
       r.addEventListener('change', () => {
         const targetUid = document.getElementById("shift-modal-target-uid")?.value;
         const userObj = this.users?.find(u => u.id === targetUid);
-        this.renderShiftModalProgramRates(userObj);
+        this.renderShiftModalProgramRates(userObj, {}, true);
       });
     });
 
@@ -797,7 +797,7 @@ export class AuditAndAdminManager {
     }).join('');
   }
 
-  renderShiftModalProgramRates(userObj, initialRates = {}) {
+  renderShiftModalProgramRates(userObj, initialRates = {}, isSeniorityToggle = false) {
     const container = document.getElementById('shift-modal-dynamic-rates-container');
     if (!container) return;
 
@@ -831,11 +831,19 @@ export class AuditAndAdminManager {
       const placeholder = defaultRate > 0 ? toArabicDigits(defaultRate) : '٠';
 
       let rateVal = 0;
-      if (pid === 'regular') rateVal = initialRates.regularRate !== undefined ? initialRates.regularRate : (userObj?.regularSessionRate || 0);
-      else if (pid === 'scoliosis') rateVal = initialRates.scoliosisRate !== undefined ? initialRates.scoliosisRate : (userObj?.scoliosisRate || 0);
-      else if (pid === 'hemiplegia') rateVal = initialRates.hemiplegiaRate !== undefined ? initialRates.hemiplegiaRate : (userObj?.hemiplegiaRate || 0);
-      else if (pid === 'quadriplegia') rateVal = initialRates.quadriplegiaRate !== undefined ? initialRates.quadriplegiaRate : (userObj?.quadriplegiaRate || 0);
-      else if (userObj?.customProgramRates?.[pid]) rateVal = userObj.customProgramRates[pid];
+      if (isSeniorityToggle) {
+        rateVal = defaultRate;
+      } else {
+        if (pid === 'regular') rateVal = initialRates.regularRate !== undefined ? initialRates.regularRate : (userObj?.regularSessionRate || 0);
+        else if (pid === 'scoliosis') rateVal = initialRates.scoliosisRate !== undefined ? initialRates.scoliosisRate : (userObj?.scoliosisRate || 0);
+        else if (pid === 'hemiplegia') rateVal = initialRates.hemiplegiaRate !== undefined ? initialRates.hemiplegiaRate : (userObj?.hemiplegiaRate || 0);
+        else if (pid === 'quadriplegia') rateVal = initialRates.quadriplegiaRate !== undefined ? initialRates.quadriplegiaRate : (userObj?.quadriplegiaRate || 0);
+        else if (userObj?.customProgramRates?.[pid]) rateVal = userObj.customProgramRates[pid];
+
+        if (rateVal === 0 && defaultRate > 0) {
+          rateVal = defaultRate;
+        }
+      }
 
       let inputId = `shift-modal-rate-${safeId}`;
       if (pid === 'regular') inputId = 'shift-modal-regular-rate';

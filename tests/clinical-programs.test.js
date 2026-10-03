@@ -795,6 +795,8 @@ assert.ok(dbJsContent12.includes('docObj.customProgramRates'), 'db.js resolveDoc
 // E. Verify api/admin/users.js handles customProgramRates in POST and PATCH
 const apiUsersContent12 = fs.readFileSync(path.join(rootDir, 'api/admin/users.js'), 'utf-8');
 assert.ok(apiUsersContent12.includes('customProgramRates'), 'api/admin/users.js must accept customProgramRates');
+assert.ok(apiUsersContent12.match(/PATCH[\s\S]*?customProgramRates[\s\S]*?=\s*req\.body/), 'api/admin/users.js PATCH destructuring must include customProgramRates to prevent ReferenceError');
+assert.ok(auditJsContent12.includes('renderShiftModalProgramRates(userObj, {}, true)'), 'audit.js must trigger quick price setting when toggling seniority level');
 
 // F. Verify css/views/admin.css dynamic rates styling
 const adminCssContent12 = fs.readFileSync(path.join(rootDir, 'css/views/admin.css'), 'utf-8');
