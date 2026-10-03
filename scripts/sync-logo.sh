@@ -30,7 +30,7 @@ rm -f "$SRC_IMG"
 # 4. Git commit and push
 echo "[4/4] Committing and deploying to production..."
 git add .
-git commit -m "feat(branding): update ASCPT application logo, PWA icons, splash screens, and bump version to v1.0.1"
+git commit -m "feat(branding): update ASCPT application logo, PWA icons, splash screens, and bump version to v1.0.2"
 git push
 
-echo "=== Done! New logo deployed and PWA cache invalidated successfully to v1.0.1 ==="
+echo "=== Done! New logo deployed and PWA cache invalidated successfully to v1.0.2 ==="

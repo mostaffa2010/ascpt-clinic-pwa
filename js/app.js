@@ -138,7 +138,7 @@ class App {
     this.applyClinicBranding();
     const adminVerEl = document.getElementById('admin-system-version-label');
     if (adminVerEl) {
-      adminVerEl.textContent = 'نظام ' + (CLINIC_CONFIG.abbreviation || 'ASCPT') + ' — الإصدار ' + (CLINIC_CONFIG.version || '2.0.0');
+      adminVerEl.textContent = 'نظام ' + (CLINIC_CONFIG.abbreviation || 'ASCPT') + ' — الإصدار ' + (CLINIC_CONFIG.version || '1.0.2');
     }
 
     // 2. ضبط عرض التاريخ والترحيب الذكي الديناميكي
@@ -532,7 +532,7 @@ class App {
     document.querySelectorAll('[data-clinic="phone"]').forEach(el => el.textContent = phone);
     document.querySelectorAll('[data-clinic="tagline"]').forEach(el => el.textContent = CLINIC_CONFIG.tagline || '');
     document.querySelectorAll('[data-clinic="version-badge"]').forEach(el => {
-      el.textContent = `نظام ${abbreviation} — الإصدار ${CLINIC_CONFIG.version || '2.0.0'}`;
+      el.textContent = `نظام ${abbreviation} — الإصدار ${CLINIC_CONFIG.version || '1.0.2'}`;
     });
   }
 
