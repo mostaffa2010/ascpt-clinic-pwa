@@ -1144,11 +1144,16 @@ class FirestoreDatabaseService {
     }
     if (!forceRefresh) {
       try {
-        const idbPatSessions = await idbCache.get('ascpt_patient_sessions_' + patientId);
-        if (Array.isArray(idbPatSessions) && idbPatSessions.length > 0) {
-          this._sessionsByPatientCache.set(patientId, { data: idbPatSessions, time: now });
-          idbPatSessions.forEach(s => this._sessionDocCache.set(s.id, s));
-          return [...idbPatSessions];
+        const idbEntry = await idbCache.get('ascpt_patient_sessions_' + patientId);
+        const idbList = Array.isArray(idbEntry) ? idbEntry : idbEntry?.data;
+        const idbTime = Array.isArray(idbEntry) ? null : idbEntry?.time;
+        const isFresh = idbTime && (now - idbTime < this.CACHE_TTL);
+        const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+
+        if (Array.isArray(idbList) && (isFresh || isOffline)) {
+          this._sessionsByPatientCache.set(patientId, { data: idbList, time: idbTime || now });
+          idbList.forEach(s => this._sessionDocCache.set(s.id, s));
+          return [...idbList];
         }
       } catch (_) {}
     }
@@ -1163,7 +1168,7 @@ class FirestoreDatabaseService {
       this._sessionsByPatientCache.set(patientId, { data: sorted, time: now });
       list.forEach(s => this._sessionDocCache.set(s.id, s));
       try {
-        await idbCache.set('ascpt_patient_sessions_' + patientId, sorted);
+        await idbCache.set('ascpt_patient_sessions_' + patientId, { data: sorted, time: now });
       } catch (_) {}
       return [...sorted];
     } catch (err) {
@@ -1453,12 +1458,21 @@ class FirestoreDatabaseService {
           mEntry.time = Date.now();
         }
       }
-      if (dataToSave.patientId && this._sessionsByPatientCache.has(dataToSave.patientId)) {
-        const pEntry = this._sessionsByPatientCache.get(dataToSave.patientId);
-        if (Array.isArray(pEntry.data)) {
-          const filtered = pEntry.data.filter(s => s.id !== sessionId);
-          pEntry.data = this._filterAndSortSessions([...filtered, dataToSave], null);
-          pEntry.time = Date.now();
+      if (dataToSave.patientId) {
+        if (this._sessionsByPatientCache.has(dataToSave.patientId)) {
+          const pEntry = this._sessionsByPatientCache.get(dataToSave.patientId);
+          if (Array.isArray(pEntry.data)) {
+            const filtered = pEntry.data.filter(s => s.id !== sessionId);
+            pEntry.data = this._filterAndSortSessions([...filtered, dataToSave], null);
+            pEntry.time = Date.now();
+            try {
+              idbCache.set('ascpt_patient_sessions_' + dataToSave.patientId, { data: pEntry.data, time: Date.now() });
+            } catch (_) {}
+          }
+        } else {
+          try {
+            idbCache.delete('ascpt_patient_sessions_' + dataToSave.patientId);
+          } catch (_) {}
         }
       }
       if (dataToSave.isHomeVisit || dataToSave.visitType === 'home') {
@@ -1526,6 +1540,9 @@ class FirestoreDatabaseService {
       this._sessionDocCache.set(sessionId, dataToSave);
       if (dataToSave.patientId) {
         this._sessionsByPatientCache.delete(dataToSave.patientId);
+        try {
+          idbCache.delete('ascpt_patient_sessions_' + dataToSave.patientId);
+        } catch (_) {}
       }
       if (dataToSave.isHomeVisit || dataToSave.visitType === 'home') {
         if (!this._homeVisitsCache) this._homeVisitsCache = [];
@@ -1597,6 +1614,12 @@ class FirestoreDatabaseService {
   async deleteSession(sessionId) {
     this.ensureConnected();
     try {
+      let patientId = null;
+      const cachedDoc = this._sessionDocCache.get(sessionId);
+      if (cachedDoc?.patientId) {
+        patientId = cachedDoc.patientId;
+      }
+
       await deleteDoc(doc(firestoreDb, 'sessions', sessionId));
       this._sessionDocCache.delete(sessionId);
       for (const entry of this._sessionsByDateCache.values()) {
@@ -1605,11 +1628,20 @@ class FirestoreDatabaseService {
           entry.time = Date.now();
         }
       }
-      for (const entry of this._sessionsByPatientCache.values()) {
+      for (const [pId, entry] of this._sessionsByPatientCache.entries()) {
         if (Array.isArray(entry.data) && entry.data.some(s => s.id === sessionId)) {
           entry.data = entry.data.filter(s => s.id !== sessionId);
           entry.time = Date.now();
+          try {
+            idbCache.delete('ascpt_patient_sessions_' + pId);
+          } catch (_) {}
         }
+      }
+      if (patientId) {
+        this._sessionsByPatientCache.delete(patientId);
+        try {
+          idbCache.delete('ascpt_patient_sessions_' + patientId);
+        } catch (_) {}
       }
       if (this._sessionsCache) {
         this._sessionsCache = this._sessionsCache.filter(s => s.id !== sessionId);
@@ -1630,6 +1662,13 @@ class FirestoreDatabaseService {
     this.ensureConnected();
     if (!Array.isArray(sessionIds) || sessionIds.length === 0) return true;
     try {
+      const idSet = new Set(sessionIds);
+      const affectedPatientIds = new Set();
+      sessionIds.forEach(id => {
+        const c = this._sessionDocCache.get(id);
+        if (c?.patientId) affectedPatientIds.add(c.patientId);
+      });
+
       const batch = writeBatch(firestoreDb);
       sessionIds.forEach(id => {
         batch.delete(doc(firestoreDb, 'sessions', id));
@@ -1637,19 +1676,25 @@ class FirestoreDatabaseService {
       });
       await batch.commit();
 
-      const idSet = new Set(sessionIds);
       for (const entry of this._sessionsByDateCache.values()) {
         if (Array.isArray(entry.data) && entry.data.some(s => idSet.has(s.id))) {
           entry.data = entry.data.filter(s => !idSet.has(s.id));
           entry.time = Date.now();
         }
       }
-      for (const entry of this._sessionsByPatientCache.values()) {
+      for (const [pId, entry] of this._sessionsByPatientCache.entries()) {
         if (Array.isArray(entry.data) && entry.data.some(s => idSet.has(s.id))) {
           entry.data = entry.data.filter(s => !idSet.has(s.id));
           entry.time = Date.now();
+          affectedPatientIds.add(pId);
         }
       }
+      affectedPatientIds.forEach(pId => {
+        this._sessionsByPatientCache.delete(pId);
+        try {
+          idbCache.delete('ascpt_patient_sessions_' + pId);
+        } catch (_) {}
+      });
       if (this._sessionsCache) {
         const idSet = new Set(sessionIds);
         this._sessionsCache = this._sessionsCache.filter(s => !idSet.has(s.id));

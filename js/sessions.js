@@ -2648,6 +2648,8 @@ export class SessionsManager {
 
     try {
       const sessionIds = matchingSessions.map(s => s.id);
+      const targetPatientId = group?.patientId || matchingSessions[0]?.patientId || (typeof patientIdOrRef === 'string' && patientIdOrRef.length > 5 ? patientIdOrRef : null);
+
       await db.deleteBatchSessions(sessionIds);
 
       await db.logAudit('حذف زيارات منزلية', `حذف جواب زيارات منزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}${refTxt}`, currentUser);
@@ -2655,6 +2657,13 @@ export class SessionsManager {
 
       await this.updateHomeVisitsBadge();
       await this.renderHomeVisitsList();
+
+      if (this.app?.patientsManager && targetPatientId) {
+        if (this.app.patientsManager.currentSheetPatient?.id === targetPatientId) {
+          const removedSet = new Set(sessionIds);
+          this.app.patientsManager.currentPatientSessions = (this.app.patientsManager.currentPatientSessions || []).filter(s => !removedSet.has(s.id));
+        }
+      }
 
       if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.render === 'function') {
         this.app.doctorDashboardManager.render().catch(() => {});
