@@ -719,10 +719,16 @@ export function sequencePatientSessionsChronologically(sessions = [], approvedTo
       cycleBuckets[matchedCycleIdx].push(s);
     });
 
-    // If synthetic 2-cycle fallback was used, and bucket 0 is empty (meaning no sessions existed before currentApprovalStartDate),
-    // normalize bucket 1 to start as cycle 1 so the sequence is not shifted forward to cycle 2 artificially.
-    if (cycles.length === 2 && cycles[0]._isSynthetic && cycleBuckets[0].length === 0) {
-      cycles[1].cycleNumber = 1;
+    // If earlier cycle buckets are empty (e.g. earlier sessions were deleted or approval was renewed with zero pre-sessions),
+    // normalize cycle numbers so the first populated cycle starts at Cycle 1 rather than shifting forward artificially.
+    if (cycleBuckets.length >= 2 && cycleBuckets[0].length === 0) {
+      const firstPopulatedIdx = cycleBuckets.findIndex(b => b.length > 0);
+      if (firstPopulatedIdx > 0) {
+        const shift = firstPopulatedIdx;
+        cycles.forEach((c, idx) => {
+          c.cycleNumber = Math.max(1, (idx - shift) + 1);
+        });
+      }
     }
 
     let globalOverall = 0;

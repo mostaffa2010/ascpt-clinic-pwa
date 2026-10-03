@@ -2514,36 +2514,45 @@ export class PatientsManager {
         const cType = p.contractType === 'direct' ? 'مباشر' : 'غير مباشر';
         const badgeTagClass = p.contractType === 'direct' ? 'pc-badge-direct' : 'pc-badge-indirect';
         const iconTagClass = p.contractType === 'direct' ? 'fa-building' : 'fa-handshake';
-        const approvedTotal = p.approvedSessions || 12;
+        const approvedTotal = parseInt(p.approvedSessions, 10) || 12;
         const hasExplicitRenewal = Boolean(p.lastRenewalDate || (Array.isArray(p.approvalCycles) && p.approvalCycles.length > 1));
-        const cycleStart = hasExplicitRenewal ? (p.currentApprovalStartDate || '') : '';
-        const cycleSessions = this.currentPatientSessions.filter(s => s.entryType !== 'examination' && (!cycleStart || (s.date || '').localeCompare(cycleStart) >= 0));
-        const currentCount = cycleSessions.length;
+        const activeCycleNum = p.approvalCycles?.length || (hasExplicitRenewal ? 2 : 1);
 
-        // Calculate smart cycle progress (Option A Rollover awareness)
-        let displayCount = currentCount;
-        let cycleText = '';
-        let isCompleted = false;
-        let isNearLimit = false;
+        const seqMap = sequencePatientSessionsChronologically(this.currentPatientSessions, approvedTotal, {
+          currentApprovalStartDate: hasExplicitRenewal ? p.currentApprovalStartDate : '',
+          approvalCycles: hasExplicitRenewal ? p.approvalCycles : null
+        });
 
-        if (hasExplicitRenewal) {
-          const activeCycleNum = p.approvalCycles?.length || 2;
-          const posInCycle = currentCount > 0 ? (((currentCount - 1) % approvedTotal) + 1) : 0;
-          displayCount = posInCycle;
-          cycleText = ` (دورة ${toArabicDigits(activeCycleNum)})`;
-          isCompleted = (displayCount === approvedTotal);
-          isNearLimit = (displayCount >= approvedTotal - 2 && !isCompleted);
-        } else if (currentCount > approvedTotal) {
-          const calculatedCycle = Math.floor((currentCount - 1) / approvedTotal) + 1;
-          const inCycleCount = ((currentCount - 1) % approvedTotal) + 1;
-          displayCount = inCycleCount;
-          cycleText = ` (دورة ${toArabicDigits(calculatedCycle)}) • إجمالي: ${toArabicDigits(currentCount)}`;
-          isCompleted = (inCycleCount === approvedTotal);
-          isNearLimit = (inCycleCount >= approvedTotal - 2 && !isCompleted);
-        } else {
-          isCompleted = (currentCount >= approvedTotal);
-          isNearLimit = (currentCount >= approvedTotal - 2 && !isCompleted);
+        // Resolve sessions in the active cycle using the unified sequence engine
+        const therapyInActiveCycle = therapySessions.filter(s => {
+          const seq = seqMap.get(s.id);
+          const cNum = seq ? seq.cycleNumber : (s.cycleNumber || 1);
+          return cNum === activeCycleNum;
+        });
+
+        let targetCycleNum = activeCycleNum;
+        let cycleSessionsCount = therapyInActiveCycle.length;
+
+        // If no sessions found in activeCycleNum but patient has sessions, show the latest populated cycle
+        if (cycleSessionsCount === 0 && therapySessions.length > 0) {
+          const highestCycle = Math.max(...therapySessions.map(s => {
+            const seq = seqMap.get(s.id);
+            return seq ? seq.cycleNumber : (s.cycleNumber || 1);
+          }));
+          const highestCycleSessions = therapySessions.filter(s => {
+            const seq = seqMap.get(s.id);
+            return (seq ? seq.cycleNumber : (s.cycleNumber || 1)) === highestCycle;
+          });
+          if (highestCycleSessions.length > 0) {
+            targetCycleNum = highestCycle;
+            cycleSessionsCount = highestCycleSessions.length;
+          }
         }
+
+        const displayCount = Math.min(cycleSessionsCount, approvedTotal);
+        const isCompleted = (displayCount === approvedTotal && cycleSessionsCount > 0);
+        const isNearLimit = (displayCount >= approvedTotal - 2 && !isCompleted && cycleSessionsCount > 0);
+        const cycleText = (hasExplicitRenewal || targetCycleNum > 1) ? ` (دورة ${toArabicDigits(targetCycleNum)})` : '';
 
         const safeComp = escapeHTML(p.insuranceCompany || 'تأمين');
         badgeEl.innerHTML = `<span class="pc-billing-tag ${badgeTagClass}" title="${safeComp} (${cType})"><i class="fa-solid ${iconTagClass}"></i> <span>${safeComp}</span></span>`;
@@ -4841,6 +4850,10 @@ export class PatientsManager {
         ? `تم بنجاح تسجيل جواب الزيارات المنزلية (${toArabicDigits(sessionsToCreate.length)} زيارة) للمريض ${p.name}`
         : `تم بنجاح تسجيل الجلسات المجمعة بالمركز (${toArabicDigits(sessionsToCreate.length)} جلسة) للمريض ${p.name}`
       );
+
+      if (this.currentSheetPatient?.id === p.id) {
+        await this.openPatientClinicalSheet(p.id);
+      }
 
       if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.render === 'function') {
         this.app.doctorDashboardManager.render().catch(() => {});
