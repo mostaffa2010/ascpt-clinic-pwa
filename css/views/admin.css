@@ -833,10 +833,39 @@
 }
 
 .admin-analytics-badge {
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   font-weight: var(--fw-bold);
-  padding: 4px 10px;
+  padding: 4px 12px;
   border-radius: var(--radius-full);
+}
+
+.admin-period-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(14, 165, 233, 0.1);
+  color: var(--primary);
+  border: 1px solid rgba(14, 165, 233, 0.3);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.admin-period-btn:hover,
+.admin-period-btn:focus-visible {
+  background: rgba(14, 165, 233, 0.2);
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+[data-theme="dark"] .admin-period-btn {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.3);
+  color: #38bdf8;
+}
+
+[data-theme="dark"] .admin-period-btn:hover {
+  background: rgba(56, 189, 248, 0.22);
 }
 
 .chart-legend-row {
@@ -901,6 +930,7 @@
   height: 180px;
   padding: 10px 4px 0 4px;
   border-bottom: 1.5px solid var(--border-color);
+  position: relative;
 }
 
 .chart-month-col {
@@ -910,25 +940,33 @@
   align-items: center;
   height: 100%;
   justify-content: flex-end;
+  position: relative;
 }
 
 .chart-bars-pair {
   display: flex;
   align-items: flex-end;
-  gap: 4px;
+  gap: 6px;
   width: 100%;
-  max-width: 44px;
+  max-width: 52px;
   height: 140px;
   justify-content: center;
+  position: relative;
 }
 
 .chart-bar {
   flex: 1;
   border-radius: 6px 6px 0 0;
-  min-height: 4px;
-  transition: height 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  min-height: 6px;
+  transition: height 0.5s cubic-bezier(0.16, 1, 0.3, 1), filter 0.2s ease, transform 0.2s ease;
   position: relative;
   cursor: pointer;
+}
+
+.chart-bar:hover,
+.chart-bar.active-bar {
+  filter: brightness(1.25);
+  transform: scaleY(1.02);
 }
 
 .chart-bar.bar-income {
@@ -937,6 +975,74 @@
 
 .chart-bar.bar-expense {
   background: linear-gradient(180deg, #f43f5e 0%, #e11d48 100%);
+}
+
+/* Interactive Badge / Tooltip on Bar Click/Hover */
+.chart-bar-badge {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  z-index: 40;
+  display: none;
+  animation: badgePop 0.15s ease-out;
+}
+
+[data-theme="dark"] .chart-bar-badge {
+  background: #0f172a;
+  border-color: #334155;
+}
+
+.chart-bar-badge strong {
+  display: block;
+  font-size: 0.82rem;
+  margin-top: 2px;
+}
+
+.chart-bar-badge.income-badge strong {
+  color: #0ea5e9;
+}
+
+.chart-bar-badge.expense-badge strong {
+  color: #f43f5e;
+}
+
+.chart-bar-badge::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-width: 5px;
+  border-style: solid;
+  border-color: var(--border-color) transparent transparent transparent;
+}
+
+.chart-bar:hover .chart-bar-badge,
+.chart-bar.active-bar .chart-bar-badge {
+  display: block;
+}
+
+@keyframes badgePop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
 }
 
 .chart-month-label {
@@ -963,64 +1069,131 @@
   gap: 6px;
 }
 
-/* Day of Week Chart */
-.days-chart-grid {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 6px;
-  height: 170px;
-  padding: 10px 4px 0 4px;
-  border-bottom: 1.5px solid var(--border-color);
+/* Day of Month Horizontal Scroll Chart */
+.days-chart-scroll-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
 }
 
+.days-chart-scroll-wrapper::-webkit-scrollbar {
+  height: 6px;
+}
+
+.days-chart-scroll-wrapper::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.days-chart-scroll-wrapper::-webkit-scrollbar-thumb {
+  background-color: var(--border-color);
+  border-radius: var(--radius-full);
+}
+
+.days-chart-grid-monthly,
+.days-chart-grid {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 100%;
+  height: 185px;
+  padding: 10px 6px 0 6px;
+  border-bottom: 1.5px solid var(--border-color);
+  box-sizing: border-box;
+}
+
+.chart-day-col,
 .day-bar-col {
-  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  height: 100%;
   justify-content: flex-end;
+  min-width: 46px;
+  max-width: 54px;
+  flex-shrink: 0;
+  height: 100%;
+  position: relative;
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 4px 2px;
+  transition: background-color 0.2s ease;
 }
 
+.chart-day-col:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.chart-day-col.is-today {
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px dashed var(--primary);
+}
+
+.chart-day-val,
 .day-bar-val {
   font-size: 0.72rem;
   font-weight: var(--fw-bold);
   color: var(--text-main);
   margin-bottom: 4px;
+  white-space: nowrap;
 }
 
+.chart-day-bar-wrapper,
 .day-bar-track {
   width: 100%;
-  max-width: 32px;
-  height: 125px;
+  max-width: 26px;
+  height: 110px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  background: rgba(148, 163, 184, 0.05);
+  border-radius: 6px;
+  margin-bottom: 6px;
 }
 
+.chart-day-bar,
 .day-bar-fill {
   width: 100%;
-  border-radius: 6px 6px 0 0;
+  border-radius: 5px 5px 0 0;
   min-height: 4px;
   background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
-  transition: height 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: height 0.5s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.chart-day-bar.peak-bar,
 .day-bar-fill.peak-day {
   background: linear-gradient(180deg, #10b981 0%, #059669 100%);
   box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
 }
 
+.chart-day-name,
 .day-bar-label {
-  margin-top: 8px;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: var(--fw-bold);
-  color: var(--text-muted);
+  color: var(--text-main);
+  white-space: nowrap;
+  line-height: 1.2;
 }
 
-.day-bar-label.peak-label {
-  color: #10b981;
+.chart-day-subdate {
+  font-size: 0.65rem;
+  font-weight: var(--fw-semibold);
+  color: var(--text-muted);
+  line-height: 1.1;
+  margin-top: 2px;
+  direction: ltr;
+}
+
+.chart-day-col.is-today .chart-day-name {
+  color: var(--primary);
+}
+
+.chart-day-col.is-today .chart-day-subdate {
+  color: var(--primary);
+  font-weight: var(--fw-bold);
 }
 
 .days-summary-footer {
@@ -1031,6 +1204,8 @@
   font-size: 0.8rem;
   font-weight: var(--fw-bold);
   color: var(--text-muted);
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* Doctor Workload List */
@@ -1105,4 +1280,107 @@
   font-size: 0.74rem;
   color: var(--text-muted);
   font-weight: var(--fw-semibold);
+}
+
+/* Modal: Admin Income vs Expenses Period Picker */
+.admin-period-modal-content {
+  max-width: 420px;
+  border-radius: 12px;
+  overflow: hidden;
+  padding: 0;
+}
+
+.admin-period-modal-header {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.admin-period-modal-body {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.admin-period-modal-footer {
+  padding: 12px 16px;
+  background-color: var(--bg-subtle);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--border-color);
+}
+
+.admin-period-quick-section {
+  margin-bottom: 16px;
+}
+
+.admin-period-custom-section {
+  border-top: 1px solid var(--border-color);
+  padding-top: 14px;
+}
+
+.admin-period-section-label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.admin-period-selected-count {
+  font-size: 0.76rem;
+  font-weight: var(--fw-extrabold);
+  color: var(--primary);
+}
+
+.admin-period-hint {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.admin-income-months-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.month-select-pill {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 0.78rem;
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+
+.month-select-pill:hover {
+  border-color: var(--primary);
+  background: rgba(14, 165, 233, 0.05);
+}
+
+.month-select-pill.selected {
+  border-color: var(--primary);
+  background: rgba(14, 165, 233, 0.15);
+  color: var(--primary);
+  font-weight: var(--fw-extrabold);
+}
+
+[data-theme="dark"] .month-select-pill {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .month-select-pill.selected {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: #38bdf8;
+  color: #38bdf8;
 }

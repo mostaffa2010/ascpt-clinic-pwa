@@ -1519,7 +1519,7 @@ class App {
     const input = document.getElementById(targetInputId);
     let initDate = new Date();
 
-    if (input && input.value) {
+    if (input && (input.value || input.dataset?.isoDate)) {
       const raw = toISODate(input.dataset?.isoDate || input.value);
       const parts = raw.split('-');
       if (parts.length === 3) {
@@ -1713,6 +1713,14 @@ class App {
       if (input) {
         input.value = toArabicDate(val);
         input.dataset.isoDate = val;
+        const span = input.querySelector('span');
+        if (span) {
+          const monthNames = [
+            'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+            'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
+          ];
+          span.textContent = `${monthNames[this.monthPickerSelectedMonth]} ${toArabicDigits(this.monthPickerSelectedYear)}`;
+        }
         input.dispatchEvent(new Event('change', { bubbles: true }));
       }
     }

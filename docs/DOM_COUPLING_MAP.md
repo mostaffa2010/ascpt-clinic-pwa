@@ -540,6 +540,15 @@
 - #container-admin-income-vs-expenses [موجود في index.html]
 - #container-admin-sessions-by-day [موجود في index.html]
 - #container-admin-doctor-workload [موجود في index.html]
+- #badge-admin-income-period [موجود في index.html]
+- #modal-admin-income-period [موجود في index.html]
+- #admin-income-period-quick-6 [موجود في index.html]
+- #admin-income-period-quick-3 [موجود في index.html]
+- #admin-income-period-quick-current [موجود في index.html]
+- #admin-income-months-grid [موجود في index.html]
+- #admin-income-period-selected-count [موجود في index.html]
+- #btn-admin-income-period-confirm [موجود في index.html]
+- #btn-admin-income-period-cancel [موجود في index.html]
 ```
 </details>
 

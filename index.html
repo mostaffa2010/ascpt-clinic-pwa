@@ -425,7 +425,7 @@
 
           <!-- Admin-Only Analytics Cockpit (Manager 3-Card Analytics) -->
           <div class="admin-only admin-analytics-cockpit" id="dashboard-admin-analytics">
-            <!-- Card 1: Income vs Expenses (Last 6 Months) -->
+            <!-- Card 1: Income vs Expenses -->
             <div class="card admin-analytics-card" id="card-admin-income-vs-expenses">
               <div class="card-header admin-analytics-header">
                 <div class="admin-analytics-title-group">
@@ -435,7 +435,9 @@
                     <span class="legend-item"><span class="legend-dot expense-dot"></span> مصروفات</span>
                   </div>
                 </div>
-                <span class="badge badge-direct admin-analytics-badge">آخر ٦ شهور</span>
+                <button type="button" class="badge badge-direct admin-analytics-badge admin-period-btn" id="badge-admin-income-period" title="تغيير فترة المقارنة">
+                  <span>آخر ٦ شهور</span> <i class="fa-solid fa-chevron-down"></i>
+                </button>
               </div>
               <div class="admin-analytics-body" id="container-admin-income-vs-expenses">
                 <div class="analytics-loading-placeholder">
@@ -445,16 +447,18 @@
               </div>
             </div>
 
-            <!-- Card 2: Actual Sessions by Day of the Week (Current Month) -->
+            <!-- Card 2: Actual Sessions by Day of the Month -->
             <div class="card admin-analytics-card" id="card-admin-sessions-by-day">
               <div class="card-header admin-analytics-header">
                 <div class="admin-analytics-title-group">
-                  <span class="card-title"><i class="fa-solid fa-calendar-week text-primary"></i> الجلسات الفعلية حسب أيام الأسبوع</span>
+                  <span class="card-title"><i class="fa-solid fa-calendar-day text-primary"></i> الجلسات الفعلية حسب أيام الشهر</span>
                   <div class="chart-legend-row">
                     <span class="legend-item"><span class="legend-dot session-dot"></span> جلسات منفذة فعلياً</span>
                   </div>
                 </div>
-                <span class="badge badge-direct admin-analytics-badge" id="badge-admin-day-month">الشهر الحالي</span>
+                <button type="button" class="badge badge-direct admin-analytics-badge admin-period-btn" id="badge-admin-day-month" title="تغيير الشهر">
+                  <span>الشهر الحالي</span> <i class="fa-solid fa-chevron-down"></i>
+                </button>
               </div>
               <div class="admin-analytics-body" id="container-admin-sessions-by-day">
                 <div class="analytics-loading-placeholder">
@@ -464,7 +468,7 @@
               </div>
             </div>
 
-            <!-- Card 3: Doctor Workload & Activity (Current Month) -->
+            <!-- Card 3: Doctor Workload & Activity (Month) -->
             <div class="card admin-analytics-card" id="card-admin-doctor-workload">
               <div class="card-header admin-analytics-header">
                 <div class="admin-analytics-title-group">
@@ -473,12 +477,14 @@
                     <span class="legend-item">جلسات • نسبة مئوية • مستحقات</span>
                   </div>
                 </div>
-                <span class="badge badge-direct admin-analytics-badge" id="badge-admin-doc-month">الشهر الحالي</span>
+                <button type="button" class="badge badge-direct admin-analytics-badge admin-period-btn" id="badge-admin-doc-month" title="تغيير الشهر">
+                  <span>الشهر الحالي</span> <i class="fa-solid fa-chevron-down"></i>
+                </button>
               </div>
               <div class="admin-analytics-body" id="container-admin-doctor-workload">
                 <div class="analytics-loading-placeholder">
                   <i class="fa-solid fa-spinner fa-spin"></i>
-                  <span>جاري حساب إنتاجية الأطباء...</span>
+                  <span>جاري تحليل نشاط الأطباء...</span>
                 </div>
               </div>
             </div>
@@ -5367,6 +5373,43 @@
         <button type="button" class="btn btn-outline btn-sm" data-close-modal="modal-custom-month-picker">إلغاء</button>
         <button type="button" class="btn btn-primary btn-sm" id="month-picker-confirm-btn">
           <i class="fa-solid fa-check"></i> اختيار هذا الشهر
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Admin Income vs Expenses Period Picker -->
+  <div class="modal-backdrop z-350" id="modal-admin-income-period">
+    <div class="modal-content admin-period-modal-content">
+      <div class="modal-header admin-period-modal-header">
+        <h3 class="modal-title"><i class="fa-solid fa-chart-column text-primary"></i> تحديد فترة المقارنة المالية</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-admin-income-period">&times;</button>
+      </div>
+      <div class="modal-body p-16 admin-period-modal-body">
+        <div class="admin-period-quick-section">
+          <label class="admin-period-section-label">فترات سريعة جاهزة:</label>
+          <div class="d-flex gap-8 flex-wrap">
+            <button type="button" class="btn btn-outline btn-sm period-preset-btn" id="admin-income-period-quick-6">آخر ٦ شهور</button>
+            <button type="button" class="btn btn-outline btn-sm period-preset-btn" id="admin-income-period-quick-3">آخر ٣ شهور</button>
+            <button type="button" class="btn btn-outline btn-sm period-preset-btn" id="admin-income-period-quick-current">الشهر الحالي</button>
+          </div>
+        </div>
+
+        <div class="admin-period-custom-section">
+          <div class="d-flex justify-between align-center mb-6">
+            <label class="admin-period-section-label m-0">أو حدد شهور معينة للمقارنة:</label>
+            <span class="admin-period-selected-count" id="admin-income-period-selected-count">تم اختيار ٦ من ٦</span>
+          </div>
+          <p class="admin-period-hint">يمكنك اختيار شهر واحد أو حتى ٦ شهور كحد أقصى للمقارنة المباشرة.</p>
+          <div class="admin-income-months-grid" id="admin-income-months-grid">
+            <!-- Populated dynamically with recent months -->
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer admin-period-modal-footer">
+        <button type="button" class="btn btn-outline btn-sm" data-close-modal="modal-admin-income-period" id="btn-admin-income-period-cancel">إلغاء</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-admin-income-period-confirm">
+          <i class="fa-solid fa-check"></i> تطبيق المقارنة
         </button>
       </div>
     </div>
