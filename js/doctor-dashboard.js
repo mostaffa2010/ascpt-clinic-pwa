@@ -113,7 +113,10 @@ export class DoctorDashboardManager {
 
   _isDocMatch(s, docUid, docName) {
     if (s.doctorUid && docUid && s.doctorUid === docUid) return true;
-    if (s.doctor && docName && (s.doctor.trim() === docName || s.doctor.includes(docName) || docName.includes(s.doctor))) return true;
+    if (s.doctor && docName) {
+      if (s.doctor.trim() === docName.trim()) return true;
+      if (cleanDoctorName(s.doctor) === cleanDoctorName(docName)) return true;
+    }
     return false;
   }
 

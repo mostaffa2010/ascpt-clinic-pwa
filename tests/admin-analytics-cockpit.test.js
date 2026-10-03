@@ -156,7 +156,49 @@ function mockCalculateDues(docObj, sess) {
 const naghamTotalDues = naghamSessions.reduce((acc, s) => acc + mockCalculateDues(naghamDoctor, s), 0);
 assert.equal(naghamTotalDues, 360, 'Dr. Nagham 9 regular sessions must equal 360 EGP (40 EGP/session), NOT 450 EGP');
 
-console.log('✓ Scenario 6 passed: Doctor Workload productivity cycle (Dr. Nagham 9 sessions = 360 EGP) verified.');
+// Test Doctor Name Disambiguation: Dr. Ahmed ('أحمد') must NEVER match Dr. Hosny Ahmed El-Gewely ('حسني أحمد الجويلي')
+const mockDoctorsList = [
+  { name: 'حسني أحمد الجويلي', uid: 'uid_hosny', isDirector: true },
+  { name: 'أحمد', uid: 'uid_ahmed', seniorityLevel: 'junior', regularSessionRate: 40 }
+];
+
+const mockMonthSessions = [
+  // 7 sessions for Dr. Ahmed
+  ...Array.from({ length: 7 }, (_, i) => ({
+    id: 's_ahmed_' + i,
+    doctor: 'د. أحمد',
+    doctorUid: 'uid_ahmed',
+    entryType: 'session',
+    sessionPricingType: 'regular',
+    bodyPartsCount: 1
+  })),
+  // 2 sessions for Dr. Hosny
+  { id: 's_hosny_1', doctor: 'د. حسني أحمد الجويلي', doctorUid: 'uid_hosny', entryType: 'session', bodyPartsCount: 1 },
+  { id: 's_hosny_2', doctor: 'د. حسني أحمد الجويلي', doctorUid: 'uid_hosny', entryType: 'session', bodyPartsCount: 1 },
+  // 1 examination for Dr. Hosny
+  { id: 's_hosny_exam', doctor: 'د. حسني أحمد الجويلي', doctorUid: 'uid_hosny', entryType: 'examination', bodyPartsCount: 0 }
+];
+
+const { cleanDoctorName } = await import('../js/utils.js');
+const targetDocName = 'أحمد';
+const cleanTargetDoc = cleanDoctorName(targetDocName);
+const resolvedDocObj = mockDoctorsList.find(d =>
+  (d.name && d.name.trim() === targetDocName) ||
+  (d.name && cleanDoctorName(d.name) === cleanTargetDoc)
+);
+assert.equal(resolvedDocObj.uid, 'uid_ahmed', 'Dr. Ahmed must resolve strictly to uid_ahmed, NEVER to Dr. Hosny');
+
+const ahmedDocSessions = mockMonthSessions.filter(s =>
+  (s.doctor === targetDocName || (s.doctor && s.doctor.trim() === targetDocName)) ||
+  (s.doctor && cleanDoctorName(s.doctor) === cleanTargetDoc) ||
+  (resolvedDocObj && s.doctorUid && s.doctorUid === resolvedDocObj.uid)
+);
+assert.equal(ahmedDocSessions.length, 7, 'Dr. Ahmed must have strictly 7 sessions (never 10 from Dr. Hosny collision)');
+
+const ahmedTotalDues = ahmedDocSessions.reduce((acc, s) => acc + mockCalculateDues(resolvedDocObj, s), 0);
+assert.equal(ahmedTotalDues, 280, 'Dr. Ahmed 7 sessions at 40 EGP must equal 280 EGP (never 360 EGP)');
+
+console.log('✓ Scenario 6 passed: Doctor Workload productivity cycle (Dr. Nagham 9 sessions = 360 EGP & Dr. Ahmed 7 sessions = 280 EGP with zero collision) verified.');
 
 console.log('===================================================================');
 console.log('✓ All 6 Admin Dashboard Analytics Cockpit Test Scenarios Passed (100%)!');

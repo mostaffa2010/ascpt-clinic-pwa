@@ -250,11 +250,16 @@ export class ExportManager {
 
       // بيانات إحصائية ورواتب الأطباء
       const doctorsData = doctors.map((doc, idx) => {
-        const docObj = docList.find(d =>
+        const cleanDoc = cleanDoctorName(doc);
+        const docObj = (docList || []).find(d =>
           (d.name && d.name.trim() === doc.trim()) ||
-          (d.name && (d.name.includes(doc) || doc.includes(d.name)))
+          (d.name && cleanDoctorName(d.name) === cleanDoc)
         );
-        const docSessions = allSessions.filter(s => s.doctor === doc || (docObj && s.doctorUid === docObj.uid));
+        const docSessions = allSessions.filter(s =>
+          s.doctor === doc ||
+          (s.doctor && cleanDoctorName(s.doctor) === cleanDoc) ||
+          (docObj && s.doctorUid && s.doctorUid === docObj.uid)
+        );
         const isExaminingDoc = isDoctorExamining(doc, docObj);
         const sessionsCount = docSessions.filter(s => {
           if (s.entryType === 'examination') return !isExaminingDoc;

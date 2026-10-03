@@ -1064,9 +1064,10 @@ class FirestoreDatabaseService {
     if (monthStr && this._sessionsByDateCache && this._sessionsByDateCache.has(monthStr)) {
       const monthCached = this._sessionsByDateCache.get(monthStr);
       if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
+        const cleanTargetDoc = cleanDoctorName(docName);
         const list = (monthCached.data || []).filter(s =>
           (docUid && s.doctorUid === docUid) ||
-          (docName && s.doctor && (s.doctor.trim() === docName.trim() || s.doctor.includes(docName) || docName.includes(s.doctor)))
+          (docName && s.doctor && (s.doctor.trim() === docName.trim() || cleanDoctorName(s.doctor) === cleanTargetDoc))
         );
         this._sessionsByDoctorCache.set(cacheKey, { data: list, time: now });
         return [...list];
@@ -1123,9 +1124,10 @@ class FirestoreDatabaseService {
         if (cached) return [...cached.data];
         console.warn('getSessionsForDoctor query notice:', err.message);
         const all = await this.getSessions(monthStr, forceRefresh);
+        const cleanTargetDoc = cleanDoctorName(docName);
         return (all || []).filter(s =>
           (docUid && s.doctorUid === docUid) ||
-          (docName && s.doctor && (s.doctor.trim() === docName.trim() || s.doctor.includes(docName) || docName.includes(s.doctor)))
+          (docName && s.doctor && (s.doctor.trim() === docName.trim() || cleanDoctorName(s.doctor) === cleanTargetDoc))
         );
       }
     });

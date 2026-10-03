@@ -1069,7 +1069,7 @@ export class FinanceManager {
             else generalCount += count;
           });
 
-          const cleanDoc = escapeHTML(cleanDoctorName(doc));
+          const safeDoc = escapeHTML(cleanDoc);
           const totalDailyPatients = allSessions.length;
           const pct = totalDailyPatients > 0 ? ((patientCount / totalDailyPatients) * 100).toFixed(1) : 0;
 
@@ -1894,7 +1894,7 @@ export class FinanceManager {
         return sDate === dayDateStr;
       });
 
-      const count = daySessions.length;
+      const count = daySessions.reduce((acc, s) => acc + (s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1), 0);
       totalMonthSessions += count;
 
       if (count > peakCount) {
@@ -2104,8 +2104,7 @@ export class FinanceManager {
       const cleanDoc = cleanDoctorName(docName);
       const docObj = (docList || []).find(d =>
         (d.name && d.name.trim() === docName) ||
-        (d.name && cleanDoctorName(d.name) === cleanDoc) ||
-        (d.name && (d.name.includes(docName) || docName.includes(d.name)))
+        (d.name && cleanDoctorName(d.name) === cleanDoc)
       );
 
       const isExaminingDoc = isDoctorExamining(docName, docObj);
@@ -2287,14 +2286,16 @@ export class FinanceManager {
     // Calculate Doctor Performance & Salaries upfront so it is available for tables, expenses & summary
     let totalAllDoctorsSalaries = 0;
     const doctorStats = doctors.map(doc => {
-      const docObj = docList.find(d =>
+      const cleanDoc = cleanDoctorName(doc);
+      const docObj = (docList || []).find(d =>
         (d.name && d.name.trim() === doc.trim()) ||
-        (d.name && (d.name.includes(doc) || doc.includes(d.name)))
+        (d.name && cleanDoctorName(d.name) === cleanDoc)
       );
 
       const docSessions = allSessions.filter(s =>
         (s.doctor === doc || (s.doctor && s.doctor.trim() === doc.trim())) ||
-        (docObj && s.doctorUid === docObj.uid)
+        (s.doctor && cleanDoctorName(s.doctor) === cleanDoc) ||
+        (docObj && s.doctorUid && s.doctorUid === docObj.uid)
       );
 
       const isExaminingDoc = isDoctorExamining(doc, docObj);
@@ -2589,11 +2590,16 @@ export class FinanceManager {
         `;
       } else {
         const cardsHTML = doctors.map((doc, index) => {
-          const docObj = docList.find(d =>
+          const cleanDoc = cleanDoctorName(doc);
+          const docObj = (docList || []).find(d =>
             (d.name && d.name.trim() === doc.trim()) ||
-            (d.name && (d.name.includes(doc) || doc.includes(d.name)))
+            (d.name && cleanDoctorName(d.name) === cleanDoc)
           );
-          const docSessions = allSessions.filter(s => s.doctor === doc || (docObj && s.doctorUid === docObj.uid));
+          const docSessions = allSessions.filter(s =>
+            s.doctor === doc ||
+            (s.doctor && cleanDoctorName(s.doctor) === cleanDoc) ||
+            (docObj && s.doctorUid && s.doctorUid === docObj.uid)
+          );
           const isExaminingDoc = isDoctorExamining(doc, docObj);
 
           const sessionsCount = docSessions.filter(s => {
@@ -2653,7 +2659,7 @@ export class FinanceManager {
             const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
             totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
           });
-          const cleanDoc = escapeHTML(cleanDoctorName(doc));
+          const safeDoc = escapeHTML(cleanDoc);
 
           return `
             <div class="hero-styled-card doc-stack-card ${index === 0 ? 'is-active-card' : 'is-peeking-card'}" data-stack-index="${index}">
@@ -2663,7 +2669,7 @@ export class FinanceManager {
                     <i class="fa-solid fa-user-doctor"></i>
                   </div>
                   <div>
-                    <div class="doc-stack-doc-name">${cleanDoc}</div>
+                    <div class="doc-stack-doc-name">${safeDoc}</div>
                     <div class="doc-stack-doc-sub">إحصائية وراتب الشهر</div>
                   </div>
                 </div>
