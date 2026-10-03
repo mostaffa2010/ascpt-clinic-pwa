@@ -2081,25 +2081,62 @@ class FirestoreDatabaseService {
   }
 
   // ================= 5. Audit Trail =================
-  async getAuditLogs(limitCount = 50, forceRefresh = false) {
+  async getAuditLogs(options = 10, forceRefresh = false) {
     this.ensureConnected();
+    let limitCount = 10;
+    let beforeTimestamp = null;
+    let targetDate = null;
+    let isRefresh = forceRefresh;
+
+    if (typeof options === 'number') {
+      limitCount = options;
+    } else if (typeof options === 'object' && options !== null) {
+      limitCount = options.limitCount || 10;
+      beforeTimestamp = options.beforeTimestamp || null;
+      targetDate = options.targetDate || null;
+      if (options.forceRefresh !== undefined) isRefresh = options.forceRefresh;
+    }
+
+    const isDefaultQuery = !beforeTimestamp && !targetDate;
     const now = Date.now();
-    if (!forceRefresh && this._auditCache && (now - this._auditLastFetch < this.CACHE_TTL)) {
+    if (isDefaultQuery && !isRefresh && this._auditCache && (now - this._auditLastFetch < this.CACHE_TTL)) {
       return [...this._auditCache].slice(0, limitCount);
     }
     try {
-      const q = query(
-        collection(firestoreDb, 'audit_logs'),
-        orderBy('timestampRaw', 'desc'),
-        limit(limitCount)
-      );
+      const queryConstraints = [];
+      const colRef = collection(firestoreDb, 'audit_logs');
+
+      if (targetDate) {
+        const parts = String(targetDate).split('-').map(Number);
+        if (parts.length === 3) {
+          const startOfDay = new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0).getTime();
+          const endOfDay = new Date(parts[0], parts[1] - 1, parts[2], 23, 59, 59, 999).getTime();
+
+          queryConstraints.push(where('timestampRaw', '>=', startOfDay));
+          if (beforeTimestamp) {
+            queryConstraints.push(where('timestampRaw', '<', beforeTimestamp));
+          } else {
+            queryConstraints.push(where('timestampRaw', '<=', endOfDay));
+          }
+        }
+      } else if (beforeTimestamp) {
+        queryConstraints.push(where('timestampRaw', '<', beforeTimestamp));
+      }
+
+      queryConstraints.push(orderBy('timestampRaw', 'desc'));
+      queryConstraints.push(limit(limitCount));
+
+      const q = query(colRef, ...queryConstraints);
       const snap = await getDocs(q);
       const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-      this._auditCache = list;
-      this._auditLastFetch = now;
-      return [...list];
+
+      if (isDefaultQuery && !beforeTimestamp) {
+        this._auditCache = list;
+        this._auditLastFetch = now;
+      }
+      return list;
     } catch (err) {
-      if (this._auditCache) return [...this._auditCache].slice(0, limitCount);
+      if (isDefaultQuery && this._auditCache) return [...this._auditCache].slice(0, limitCount);
       console.warn('Firestore getAuditLogs error:', err.message);
       return [];
     }

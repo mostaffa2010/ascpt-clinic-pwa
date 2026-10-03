@@ -332,6 +332,101 @@
   border-radius: var(--radius-full);
 }
 
+.audit-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px 0;
+}
+
+.audit-filter-input-wrap {
+  position: relative;
+  flex: 1;
+}
+
+.audit-filter-icon {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+.audit-date-input {
+  width: 100%;
+  height: 40px;
+  padding: 8px 36px 8px 12px;
+  font-size: 0.85rem;
+  font-weight: var(--fw-bold);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  color: var(--text-main);
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.audit-clear-btn {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  font-size: 0.82rem;
+  font-weight: var(--fw-bold);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-main);
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all var(--transition-fast);
+}
+
+.audit-clear-btn:hover {
+  background: var(--bg-main);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.btn-load-more-audit {
+  width: 100%;
+  border-radius: var(--radius-md);
+  margin-top: 10px;
+  padding: 10px 14px;
+  font-size: 0.84rem;
+  font-weight: var(--fw-bold);
+  color: var(--primary);
+  border: 1.5px solid var(--primary);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: all var(--transition-normal);
+}
+
+.btn-load-more-audit:hover {
+  background: rgba(14, 165, 233, 0.08);
+}
+
+.btn-load-more-audit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.audit-all-loaded-notice {
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: var(--fw-semibold);
+  padding: 12px 10px;
+  margin-top: 6px;
+}
+
 .audit-mobile-timeline {
   display: flex;
   flex-direction: column;

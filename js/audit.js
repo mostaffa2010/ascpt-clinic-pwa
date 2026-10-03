@@ -8,11 +8,16 @@ import { firebaseAuth } from './firebase-init.js';
 import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
-import { escapeHTML, initStackDeck, getShiftLabel, cleanDoctorName, formatDoctorName, toArabicDigits, toEnglishDigits, formatArabicNumber } from './utils.js';
+import { escapeHTML, initStackDeck, getShiftLabel, cleanDoctorName, formatDoctorName, toArabicDigits, toEnglishDigits, formatArabicNumber, toArabicDate, toISODate } from './utils.js';
 
 export class AuditAndAdminManager {
   constructor(app) {
     this.app = app;
+    this.auditLogs = [];
+    this.currentAuditDate = null;
+    this.hasMoreAudit = false;
+    this.isLoadingMoreAudit = false;
+    this.PAGE_SIZE = 10;
   }
 
   async init() {
@@ -172,6 +177,19 @@ export class AuditAndAdminManager {
     });
 
     this.renderNewUserProgramRates();
+
+    // Audit Date Filter & Clear Controls
+    const auditDateFilter = document.getElementById('audit-date-filter');
+    if (auditDateFilter) {
+      auditDateFilter.addEventListener('change', () => {
+        const isoDate = auditDateFilter.dataset?.isoDate || toISODate(auditDateFilter.value);
+        this.handleAuditDateFilter(isoDate);
+      });
+    }
+
+    document.getElementById('btn-clear-audit-date')?.addEventListener('click', () => {
+      this.clearAuditDateFilter();
+    });
   }
 
   async handleAddUser(e) {
@@ -1148,6 +1166,25 @@ export class AuditAndAdminManager {
     }
   }
 
+  async handleAuditDateFilter(isoDate) {
+    if (!isoDate) {
+      await this.clearAuditDateFilter();
+      return;
+    }
+    this.currentAuditDate = isoDate;
+    await this.loadAuditLogs(true);
+  }
+
+  async clearAuditDateFilter() {
+    const auditDateFilter = document.getElementById('audit-date-filter');
+    if (auditDateFilter) {
+      auditDateFilter.value = '';
+      if (auditDateFilter.dataset) auditDateFilter.dataset.isoDate = '';
+    }
+    this.currentAuditDate = null;
+    await this.loadAuditLogs(true);
+  }
+
   async loadAuditLogs(forceRefresh = false) {
     const mobLogs = document.getElementById('audit-log-mobile-cards');
     if (!mobLogs) return;
@@ -1155,83 +1192,164 @@ export class AuditAndAdminManager {
     // Automatic 60-day audit log purge in background
     try { await db.purgeOldAuditLogs(); } catch (_) {}
 
-    let logs = [];
+    mobLogs.innerHTML = `
+      <div style="text-align: center; padding: 25px; color: var(--text-muted);">
+        <i class="fa-solid fa-spinner fa-spin" style="font-size: 1.2rem; color: var(--primary);"></i>
+        <div style="margin-top: 8px; font-size: 0.85rem; font-weight: 600;">جاري تحميل حركات الرقابة...</div>
+      </div>
+    `;
+
     try {
-      logs = await db.getAuditLogs(50, forceRefresh);
+      const options = {
+        limitCount: this.PAGE_SIZE,
+        targetDate: this.currentAuditDate,
+        forceRefresh
+      };
+      const fetchedLogs = await db.getAuditLogs(options, forceRefresh);
+      this.auditLogs = Array.isArray(fetchedLogs) ? [...fetchedLogs] : [];
+      this.hasMoreAudit = this.auditLogs.length >= this.PAGE_SIZE;
     } catch (err) {
       console.warn('Error loading audit logs:', err.message);
+      this.auditLogs = [];
+      this.hasMoreAudit = false;
     }
+
+    this.renderAuditTimeline();
+  }
+
+  async loadMoreAuditLogs() {
+    if (this.isLoadingMoreAudit || !this.hasMoreAudit || this.auditLogs.length === 0) return;
+    const btn = document.getElementById('btn-load-more-audit');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `
+        <i class="fa-solid fa-spinner fa-spin"></i>
+        <span>جاري تحميل الحركات الأقدم...</span>
+      `;
+    }
+
+    this.isLoadingMoreAudit = true;
+    try {
+      const oldestLog = this.auditLogs[this.auditLogs.length - 1];
+      const oldestTimestamp = oldestLog?.timestampRaw;
+      if (!oldestTimestamp) {
+        this.hasMoreAudit = false;
+        this.renderAuditTimeline();
+        return;
+      }
+
+      const options = {
+        limitCount: this.PAGE_SIZE,
+        beforeTimestamp: oldestTimestamp,
+        targetDate: this.currentAuditDate
+      };
+
+      const olderLogs = await db.getAuditLogs(options, true);
+      if (Array.isArray(olderLogs) && olderLogs.length > 0) {
+        this.auditLogs.push(...olderLogs);
+        this.hasMoreAudit = olderLogs.length >= this.PAGE_SIZE;
+      } else {
+        this.hasMoreAudit = false;
+      }
+    } catch (err) {
+      console.warn('Error loading older audit logs:', err.message);
+      await this.app.showAlert('فشل تحميل الحركات الأقدم.', 'خطأ', 'danger');
+    } finally {
+      this.isLoadingMoreAudit = false;
+      this.renderAuditTimeline();
+    }
+  }
+
+  renderAuditTimeline() {
+    const mobLogs = document.getElementById('audit-log-mobile-cards');
+    if (!mobLogs) return;
 
     // Update KPI Stat
     const auditCountEl = document.getElementById('stat-admin-audit-count');
-    if (auditCountEl) auditCountEl.textContent = toArabicDigits(logs.length);
+    if (auditCountEl) auditCountEl.textContent = toArabicDigits(this.auditLogs.length);
 
-
-
-    // Mobile Timeline
-    if (mobLogs) {
-      if (logs.length === 0) {
-        mobLogs.innerHTML = `<div class="hero-styled-card" style="text-align: center; color: var(--text-muted); padding: 25px;">لا توجد حركات رقابة مسجلة حتى الآن.</div>`;
+    // Update Header Badge Info
+    const badgeInfo = document.getElementById('badge-admin-audit-info');
+    if (badgeInfo) {
+      if (this.currentAuditDate) {
+        badgeInfo.textContent = `تصفية: ${toArabicDate(this.currentAuditDate)}`;
       } else {
-        const hasMoreAudit = logs.length > 6;
-        mobLogs.innerHTML = `
-          <div class="audit-mobile-timeline">
-            ${logs.map((l, idx) => {
-              const safeName = escapeHTML(l.userName);
-              const safeRole = escapeHTML(l.userRole);
-              const roleLabel = escapeHTML(RolesManager.getRoleLabel(l.userRole));
-              const safeAction = escapeHTML(l.actionType);
-              const safeDesc = escapeHTML(l.description);
-              const safeTime = escapeHTML(l.timestamp);
+        badgeInfo.textContent = `أحدث الحركات • تنظيف تلقائي ٦٠ يوم`;
+      }
+    }
 
-              return `
-                <div class="audit-mobile-item ${idx >= 6 ? 'audit-item-collapsed' : ''}" style="${idx >= 6 ? 'display: none;' : ''}">
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                    <span class="badge badge-direct" style="font-size: 0.76rem; font-weight: 800; padding: 3px 8px; border-radius: 6px;">
-                      ${safeAction}
-                    </span>
-                    <span style="font-size: 0.74rem; color: var(--text-muted); font-weight: 600;">
-                      <i class="fa-regular fa-clock" style="font-size: 0.7rem;"></i> ${safeTime}
-                    </span>
-                  </div>
-                  <div style="font-weight: 700; font-size: 0.88rem; color: var(--text-main); margin: 6px 0;">
-                    ${safeDesc}
-                  </div>
-                  <div style="display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--text-muted);">
-                    <i class="fa-solid fa-user-pen" style="color: var(--primary);"></i>
-                    <span style="font-weight: 700; color: var(--text-main);">${safeName}</span>
-                    <span>•</span>
-                    <span class="badge badge-role-${safeRole}" style="font-size: 0.68rem; padding: 2px 6px;">${roleLabel}</span>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-            ${hasMoreAudit ? `
-              <button type="button" class="btn-toggle-audit-more btn btn-outline btn-sm" data-expanded="false" style="width: 100%; border-radius: 12px; margin-top: 6px; padding: 8px; font-size: 0.82rem; font-weight: 700; color: var(--primary); border-color: var(--primary); display: flex; align-items: center; justify-content: center; gap: 6px;">
-                <span>عرض باقي الحركات (${toArabicDigits(logs.length - 6)}+)</span>
-                <i class="fa-solid fa-chevron-down"></i>
-              </button>
-            ` : ''}
+    if (this.auditLogs.length === 0) {
+      if (this.currentAuditDate) {
+        mobLogs.innerHTML = `
+          <div class="hero-styled-card" style="text-align: center; color: var(--text-muted); padding: 25px;">
+            <i class="fa-regular fa-calendar-xmark" style="font-size: 1.5rem; margin-bottom: 8px; display: block; color: var(--text-muted);"></i>
+            لا توجد حركات رقابة مسجلة في تاريخ ${escapeHTML(toArabicDate(this.currentAuditDate))}.
           </div>
         `;
-
-        if (hasMoreAudit) {
-          mobLogs.querySelector('.btn-toggle-audit-more')?.addEventListener('click', (ev) => {
-            const btn = ev.currentTarget;
-            const isExp = btn.getAttribute('data-expanded') === 'true';
-            const hiddenLogs = mobLogs.querySelectorAll('.audit-item-collapsed');
-            if (isExp) {
-              hiddenLogs.forEach(r => r.style.display = 'none');
-              btn.setAttribute('data-expanded', 'false');
-              btn.innerHTML = `<span>عرض باقي الحركات (${toArabicDigits(logs.length - 6)}+)</span> <i class="fa-solid fa-chevron-down"></i>`;
-            } else {
-              hiddenLogs.forEach(r => r.style.display = 'block');
-              btn.setAttribute('data-expanded', 'true');
-              btn.innerHTML = `<span>عرض أقل</span> <i class="fa-solid fa-chevron-up"></i>`;
-            }
-          });
-        }
+      } else {
+        mobLogs.innerHTML = `
+          <div class="hero-styled-card" style="text-align: center; color: var(--text-muted); padding: 25px;">
+            لا توجد حركات رقابة مسجلة حتى الآن.
+          </div>
+        `;
       }
+      return;
+    }
+
+    const itemsHtml = this.auditLogs.map((l) => {
+      const safeName = escapeHTML(l.userName || 'مستخدم المركز');
+      const safeRole = escapeHTML(l.userRole || 'staff');
+      const roleLabel = escapeHTML(RolesManager.getRoleLabel(l.userRole));
+      const safeAction = escapeHTML(l.actionType || 'إجراء');
+      const safeDesc = escapeHTML(l.description || '');
+      const safeTime = escapeHTML(l.timestamp || '');
+
+      return `
+        <div class="audit-mobile-item">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span class="badge badge-direct" style="font-size: 0.76rem; font-weight: 800; padding: 3px 8px; border-radius: 6px;">
+              ${safeAction}
+            </span>
+            <span style="font-size: 0.74rem; color: var(--text-muted); font-weight: 600;">
+              <i class="fa-regular fa-clock" style="font-size: 0.7rem;"></i> ${safeTime}
+            </span>
+          </div>
+          <div style="font-weight: 700; font-size: 0.88rem; color: var(--text-main); margin: 6px 0;">
+            ${safeDesc}
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--text-muted);">
+            <i class="fa-solid fa-user-pen" style="color: var(--primary);"></i>
+            <span style="font-weight: 700; color: var(--text-main);">${safeName}</span>
+            <span>•</span>
+            <span class="badge badge-role-${safeRole}" style="font-size: 0.68rem; padding: 2px 6px;">${roleLabel}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const moreButtonHtml = this.hasMoreAudit ? `
+      <button type="button" id="btn-load-more-audit" class="btn-load-more-audit" aria-label="تحميل ١٠ حركات أقدم">
+        <i class="fa-solid fa-clock-rotate-left"></i>
+        <span>تحميل ١٠ حركات أقدم</span>
+      </button>
+    ` : (this.auditLogs.length > 0 ? `
+      <div class="audit-all-loaded-notice">
+        <i class="fa-solid fa-check-circle" style="color: var(--success); margin-left: 4px;"></i>
+        تم عرض جميع الحركات السابقة (${toArabicDigits(this.auditLogs.length)} حركة)
+      </div>
+    ` : '');
+
+    mobLogs.innerHTML = `
+      <div class="audit-mobile-timeline">
+        ${itemsHtml}
+        ${moreButtonHtml}
+      </div>
+    `;
+
+    if (this.hasMoreAudit) {
+      document.getElementById('btn-load-more-audit')?.addEventListener('click', () => {
+        this.loadMoreAuditLogs();
+      });
     }
   }
 

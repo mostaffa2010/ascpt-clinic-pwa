@@ -262,7 +262,11 @@
 ```text
 - #admin-users-mobile-cards [موجود في index.html]
 - #admin-users-tbody [ديناميكي في JS]
+- #audit-date-filter [موجود في index.html]
 - #audit-log-mobile-cards [موجود في index.html]
+- #badge-admin-audit-info [موجود في index.html]
+- #btn-clear-audit-date [موجود في index.html]
+- #btn-load-more-audit [ديناميكي في JS]
 - #audit-log-tbody [تمت إزالته لاعتماد الكروت بالكامل]
 - #btn-save-doctor-shift [موجود في index.html]
 - #form-add-user [موجود في index.html]

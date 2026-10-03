@@ -2389,7 +2389,17 @@
         <div class="card admin-card-spaced" id="card-admin-audit-log">
           <div class="card-header admin-audit-header">
             <span class="card-title"><i class="fa-solid fa-shield-halved"></i> سجل التعديلات والرقابة</span>
-            <span class="badge badge-direct admin-audit-badge">آخر ٥٠ حركة • تنظيف تلقائي ٦٠ يوم</span>
+            <span class="badge badge-direct admin-audit-badge" id="badge-admin-audit-info">أحدث الحركات • تنظيف تلقائي ٦٠ يوم</span>
+          </div>
+          <div class="audit-filter-bar">
+            <div class="audit-filter-input-wrap">
+              <i class="fa-solid fa-calendar-days audit-filter-icon"></i>
+              <input type="text" id="audit-date-filter" readonly class="form-control modern-input date-picker-clickable audit-date-input" data-open-calendar="audit-date-filter" placeholder="تصفية حسب التاريخ...">
+            </div>
+            <button type="button" id="btn-clear-audit-date" class="btn btn-outline btn-sm audit-clear-btn" title="عرض كل الحركات" aria-label="عرض كل الحركات">
+              <i class="fa-solid fa-rotate-right"></i>
+              <span>الكل</span>
+            </button>
           </div>
           <div id="audit-log-mobile-cards" class="mobile-only-cards-container"></div>
         </div>
