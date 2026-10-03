@@ -423,6 +423,67 @@
             </div>
           </div>
 
+          <!-- Admin-Only Analytics Cockpit (Manager 3-Card Analytics) -->
+          <div class="admin-only admin-analytics-cockpit" id="dashboard-admin-analytics">
+            <!-- Card 1: Income vs Expenses (Last 6 Months) -->
+            <div class="card admin-analytics-card" id="card-admin-income-vs-expenses">
+              <div class="card-header admin-analytics-header">
+                <div class="admin-analytics-title-group">
+                  <span class="card-title"><i class="fa-solid fa-chart-column text-primary"></i> الإيرادات مقابل المصروفات</span>
+                  <div class="chart-legend-row">
+                    <span class="legend-item"><span class="legend-dot income-dot"></span> إيرادات</span>
+                    <span class="legend-item"><span class="legend-dot expense-dot"></span> مصروفات</span>
+                  </div>
+                </div>
+                <span class="badge badge-direct admin-analytics-badge">آخر ٦ شهور</span>
+              </div>
+              <div class="admin-analytics-body" id="container-admin-income-vs-expenses">
+                <div class="analytics-loading-placeholder">
+                  <i class="fa-solid fa-spinner fa-spin"></i>
+                  <span>جاري تحميل المؤشرات المالية...</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 2: Actual Sessions by Day of the Week (Current Month) -->
+            <div class="card admin-analytics-card" id="card-admin-sessions-by-day">
+              <div class="card-header admin-analytics-header">
+                <div class="admin-analytics-title-group">
+                  <span class="card-title"><i class="fa-solid fa-calendar-week text-primary"></i> الجلسات الفعلية حسب أيام الأسبوع</span>
+                  <div class="chart-legend-row">
+                    <span class="legend-item"><span class="legend-dot session-dot"></span> جلسات منفذة فعلياً</span>
+                  </div>
+                </div>
+                <span class="badge badge-direct admin-analytics-badge" id="badge-admin-day-month">الشهر الحالي</span>
+              </div>
+              <div class="admin-analytics-body" id="container-admin-sessions-by-day">
+                <div class="analytics-loading-placeholder">
+                  <i class="fa-solid fa-spinner fa-spin"></i>
+                  <span>جاري تحليل جلسات الشهر...</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 3: Doctor Workload & Activity (Current Month) -->
+            <div class="card admin-analytics-card" id="card-admin-doctor-workload">
+              <div class="card-header admin-analytics-header">
+                <div class="admin-analytics-title-group">
+                  <span class="card-title"><i class="fa-solid fa-user-doctor text-primary"></i> نشاط وإنتاجية الأطباء</span>
+                  <div class="chart-legend-row">
+                    <span class="legend-item">جلسات • نسبة مئوية • مستحقات</span>
+                  </div>
+                </div>
+                <span class="badge badge-direct admin-analytics-badge" id="badge-admin-doc-month">الشهر الحالي</span>
+              </div>
+              <div class="admin-analytics-body" id="container-admin-doctor-workload">
+                <div class="analytics-loading-placeholder">
+                  <i class="fa-solid fa-spinner fa-spin"></i>
+                  <span>جاري حساب إنتاجية الأطباء...</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="card reception-only" id="card-dashboard-recent">
             <div class="card-header reception-card-header">
               <!-- Segmented Control Bar -->

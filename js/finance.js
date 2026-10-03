@@ -727,6 +727,9 @@ export class FinanceManager {
 
   async updateDashboardStats() {
     await this.loadDailyReport();
+    if (auth.getCurrentUser()?.role === 'admin') {
+      await this.loadAdminDashboardAnalytics();
+    }
   }
 
   // ================= 1. DAILY REPORT =================
@@ -1467,6 +1470,328 @@ export class FinanceManager {
         }).join('');
       }
     }
+    // Render Admin Analytics Cockpit (if user is admin)
+    if (auth.getCurrentUser()?.role === 'admin') {
+      this.loadAdminDashboardAnalytics().catch(err => console.warn('Admin analytics notice:', err.message));
+    }
+  }
+
+  // ================= 4. ADMIN DASHBOARD ANALYTICS (Manager 3-Card Analytics) =================
+  async loadAdminDashboardAnalytics(forceRefresh = false) {
+    const user = auth.getCurrentUser();
+    if (!user || user.role !== 'admin') return;
+
+    const cockpitContainer = document.getElementById('dashboard-admin-analytics');
+    if (!cockpitContainer) return;
+
+    try {
+      const now = new Date();
+      const currentMonthKey = getLocalDateStr(now).substring(0, 7);
+      const currentMonthLabel = now.toLocaleString('ar-EG', { month: 'long', year: 'numeric' });
+
+      const badgeDoc = document.getElementById('badge-admin-doc-month');
+      const badgeDay = document.getElementById('badge-admin-day-month');
+      if (badgeDoc) badgeDoc.textContent = currentMonthLabel;
+      if (badgeDay) badgeDay.textContent = currentMonthLabel;
+
+      const [rawMonthSessions, docList, allPatients] = await Promise.all([
+        db.getSessions(currentMonthKey, forceRefresh),
+        (typeof db.getDoctorsList === 'function') ? db.getDoctorsList(false) : [],
+        (typeof db.getPatients === 'function') ? db.getPatients() : []
+      ]);
+
+      const monthSessions = (rawMonthSessions || []).filter(s =>
+        s.status !== 'cancelled' && !s.isHomeVisit && s.visitType !== 'home'
+      );
+
+      this.renderAdminDayOfWeekChart(monthSessions);
+      await this.renderAdminDoctorWorkload(monthSessions, docList, allPatients);
+      await this.renderAdminIncomeExpenseChart(currentMonthKey);
+    } catch (err) {
+      console.warn('Error loading admin dashboard analytics:', err.message);
+    }
+  }
+
+  renderAdminDayOfWeekChart(monthSessions) {
+    const container = document.getElementById('container-admin-sessions-by-day');
+    if (!container) return;
+
+    const daysDef = [
+      { dayIdx: 6, label: 'السبت' },
+      { dayIdx: 0, label: 'الأحد' },
+      { dayIdx: 1, label: 'الإثنين' },
+      { dayIdx: 2, label: 'الثلاثاء' },
+      { dayIdx: 3, label: 'الأربعاء' },
+      { dayIdx: 4, label: 'الخميس' },
+      { dayIdx: 5, label: 'الجمعة' }
+    ];
+
+    const dayCounts = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+    let totalMonthSessions = 0;
+    (monthSessions || []).forEach(s => {
+      if (!s.date) return;
+      const parts = s.date.split('-').map(Number);
+      if (parts.length === 3) {
+        const d = new Date(parts[0], parts[1] - 1, parts[2]);
+        const dIdx = d.getDay();
+        const count = (s.bodyPartsCount || 1);
+        dayCounts[dIdx] += count;
+        totalMonthSessions += count;
+      }
+    });
+
+    const maxCount = Math.max(...Object.values(dayCounts), 1);
+    let peakIdx = -1;
+    let peakVal = 0;
+    daysDef.forEach(d => {
+      if (dayCounts[d.dayIdx] > peakVal) {
+        peakVal = dayCounts[d.dayIdx];
+        peakIdx = d.dayIdx;
+      }
+    });
+
+    if (totalMonthSessions === 0) {
+      container.innerHTML = `
+        <div class="analytics-empty-state">
+          <i class="fa-regular fa-calendar-xmark"></i>
+          <span>لا توجد جلسات مسجلة في هذا الشهر حتى الآن.</span>
+        </div>
+      `;
+      return;
+    }
+
+    const colsHtml = daysDef.map(d => {
+      const cnt = dayCounts[d.dayIdx];
+      const pct = Math.max(Math.round((cnt / maxCount) * 100), cnt > 0 ? 8 : 4);
+      const isPeak = (d.dayIdx === peakIdx && cnt > 0);
+      return `
+        <div class="day-bar-col">
+          <span class="day-bar-val">${toArabicDigits(cnt)}</span>
+          <div class="day-bar-track">
+            <div class="day-bar-fill ${isPeak ? 'peak-day' : ''}" style="height: ${pct}%;"></div>
+          </div>
+          <span class="day-bar-label ${isPeak ? 'peak-label' : ''}">${d.label}</span>
+        </div>
+      `;
+    }).join('');
+
+    const peakDayObj = daysDef.find(d => d.dayIdx === peakIdx);
+    const peakText = (peakDayObj && peakVal > 0)
+      ? `<span><i class="fa-solid fa-crown" style="color: #f59e0b; margin-left: 4px;"></i>الأكثر نشاطاً: <strong>يوم ${peakDayObj.label} (${toArabicDigits(peakVal)} جلسة)</strong></span>`
+      : '';
+
+    container.innerHTML = `
+      <div class="days-chart-grid">
+        ${colsHtml}
+      </div>
+      <div class="days-summary-footer">
+        <span>إجمالي جلسات الشهر: <strong>${toArabicDigits(totalMonthSessions)}</strong></span>
+        ${peakText}
+      </div>
+    `;
+  }
+
+  async renderAdminDoctorWorkload(monthSessions, docList, allPatients) {
+    const container = document.getElementById('container-admin-doctor-workload');
+    if (!container) return;
+
+    const patientMap = new Map();
+    (allPatients || []).forEach(p => {
+      if (p.id) patientMap.set(p.id, p);
+      if (p.name) patientMap.set(p.name.trim(), p);
+    });
+
+    let activeDoctors = Array.from(new Set((docList || []).map(d => (d.name || '').trim()))).filter(Boolean);
+    if (activeDoctors.length === 0) {
+      const rawDocs = await db.getDoctors();
+      rawDocs.forEach(d => { if (d && !activeDoctors.includes(d.trim())) activeDoctors.push(d.trim()); });
+    }
+
+    const totalClinicSessions = (monthSessions || []).filter(s => s.entryType !== 'examination').reduce((acc, s) => acc + (s.bodyPartsCount || 1), 0);
+
+    const doctorWorkload = activeDoctors.map(docName => {
+      const docObj = (docList || []).find(d =>
+        (d.name && d.name.trim() === docName) ||
+        (d.name && (d.name.includes(docName) || docName.includes(d.name)))
+      );
+
+      const docSessions = (monthSessions || []).filter(s =>
+        (s.doctor === docName || (s.doctor && s.doctor.trim() === docName)) ||
+        (docObj && s.doctorUid === docObj.uid)
+      );
+
+      const sessionsCount = docSessions.filter(s => s.entryType !== 'examination').reduce((acc, s) => acc + (s.bodyPartsCount || 1), 0);
+      const examsCount = docSessions.filter(s => s.entryType === 'examination').length;
+
+      let regCount = 0, scolCount = 0, hemiCount = 0, quadCount = 0, specCount = 0;
+      docSessions.forEach(s => {
+        if (s.entryType === 'examination') return;
+        const count = s.bodyPartsCount || 1;
+        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+        let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
+
+        if (!pType || pType === 'regular') {
+          if (patient) {
+            const pProg = (patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
+            if (pProg && pProg !== 'regular') pType = pProg;
+          }
+        }
+
+        if (!pType || pType === 'regular') {
+          const diag = ((patient?.clinicalSheet?.diagnosis || '') + ' ' + (patient?.affectedArea || '') + ' ' + (s.notes || '')).toLowerCase();
+          if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) pType = 'scoliosis';
+          else if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) pType = 'hemiplegia';
+          else if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) pType = 'quadriplegia';
+        }
+
+        if (pType === 'pediatric') pType = 'quadriplegia';
+
+        if (pType === 'scoliosis') scolCount += count;
+        else if (pType === 'hemiplegia') hemiCount += count;
+        else if (pType === 'quadriplegia') quadCount += count;
+        else if (pType === 'special' || pType === 'custom_special') specCount += count;
+        else regCount += count;
+      });
+
+      const regRate = db.resolveDoctorRate(docObj, 'regular');
+      const scolRate = db.resolveDoctorRate(docObj, 'scoliosis');
+      const hemiRate = db.resolveDoctorRate(docObj, 'hemiplegia');
+      const quadRate = db.resolveDoctorRate(docObj, 'quadriplegia');
+      const specRate = db.resolveDoctorRate(docObj, 'special');
+
+      const totalSalary = (regCount * regRate) +
+                          (scolCount * scolRate) +
+                          (hemiCount * hemiRate) +
+                          (quadCount * quadRate) +
+                          (specCount * specRate);
+
+      const pct = totalClinicSessions > 0 ? Math.round((sessionsCount / totalClinicSessions) * 100) : 0;
+
+      return {
+        docName,
+        sessionsCount,
+        examsCount,
+        totalSalary,
+        pct
+      };
+    });
+
+    doctorWorkload.sort((a, b) => b.sessionsCount - a.sessionsCount);
+
+    if (doctorWorkload.length === 0 || totalClinicSessions === 0) {
+      container.innerHTML = `
+        <div class="analytics-empty-state">
+          <i class="fa-solid fa-user-doctor"></i>
+          <span>لا توجد جلسات مسجلة للأطباء في هذا الشهر حتى الآن.</span>
+        </div>
+      `;
+      return;
+    }
+
+    const listHtml = doctorWorkload.map(d => {
+      const safeDoc = escapeHTML(formatDoctorName(d.docName));
+      const safeDues = formatCurrencyArabic(d.totalSalary);
+      const safeSessions = toArabicDigits(d.sessionsCount);
+      const safePct = toArabicDigits(d.pct);
+      const barWidth = Math.max(d.pct, d.sessionsCount > 0 ? 3 : 0);
+      return `
+        <div class="doctor-workload-item">
+          <div class="doc-workload-top">
+            <span class="doc-workload-name">
+              <i class="fa-solid fa-user-doctor"></i>
+              <span>${safeDoc}</span>
+            </span>
+            <span class="doc-workload-dues">${safeDues}</span>
+          </div>
+          <div class="doc-workload-progress-bar">
+            <div class="doc-workload-progress-fill" style="width: ${barWidth}%;"></div>
+          </div>
+          <div class="doc-workload-bottom">
+            <span>${safeSessions} جلسات</span>
+            <span>${safePct}٪ من إجمالي جلسات المركز</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.innerHTML = `<div class="doctor-workload-list">${listHtml}</div>`;
+  }
+
+  async renderAdminIncomeExpenseChart(_currentMonthKey) {
+    const container = document.getElementById('container-admin-income-vs-expenses');
+    if (!container) return;
+
+    const monthsData = [];
+    const arabicMonthNames = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    const d = new Date();
+
+    for (let i = 5; i >= 0; i--) {
+      const mDate = new Date(d.getFullYear(), d.getMonth() - i, 1);
+      const y = mDate.getFullYear();
+      const m = String(mDate.getMonth() + 1).padStart(2, '0');
+      const key = `${y}-${m}`;
+      const label = arabicMonthNames[mDate.getMonth()];
+      monthsData.push({ key, label, income: 0, expense: 0 });
+    }
+
+    await Promise.all(monthsData.map(async (m) => {
+      try {
+        const [sess, exp, setts] = await Promise.all([
+          db.getSessions(m.key),
+          db.getExpenses(m.key),
+          db.getInsuranceSettlements(null, m.key)
+        ]);
+        const validSessions = (sess || []).filter(s => s.status !== 'cancelled' && !s.isHomeVisit && s.visitType !== 'home');
+        const sessIncome = validSessions.reduce((acc, curr) => acc + (parseFloat(curr.amountPaid) || 0), 0);
+        const setNet = (setts || []).reduce((acc, s) => acc + (parseFloat(s.netAmount) || 0), 0);
+        m.income = sessIncome + setNet;
+        m.expense = (exp || []).reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
+      } catch (e) {
+        console.warn('Error loading month analytics:', m.key, e.message);
+      }
+    }));
+
+    const maxVal = Math.max(...monthsData.map(m => Math.max(m.income, m.expense)), 100);
+    let totalPeriodIncome = 0;
+    let totalPeriodExpense = 0;
+    monthsData.forEach(m => {
+      totalPeriodIncome += m.income;
+      totalPeriodExpense += m.expense;
+    });
+    const totalPeriodNet = totalPeriodIncome - totalPeriodExpense;
+
+    const colsHtml = monthsData.map(m => {
+      const incPct = Math.max(Math.round((m.income / maxVal) * 100), m.income > 0 ? 6 : 0);
+      const expPct = Math.max(Math.round((m.expense / maxVal) * 100), m.expense > 0 ? 6 : 0);
+      const incTitle = `إيراد ${m.label}: ${formatArabicNumber(m.income)} ج.م`;
+      const expTitle = `مصروفات ${m.label}: ${formatArabicNumber(m.expense)} ج.م`;
+
+      return `
+        <div class="chart-month-col">
+          <div class="chart-bars-pair">
+            <div class="chart-bar bar-income" style="height: ${incPct}%;" title="${escapeHTML(incTitle)}"></div>
+            <div class="chart-bar bar-expense" style="height: ${expPct}%;" title="${escapeHTML(expTitle)}"></div>
+          </div>
+          <span class="chart-month-label">${m.label}</span>
+        </div>
+      `;
+    }).join('');
+
+    const netColor = totalPeriodNet >= 0 ? 'var(--success)' : 'var(--danger)';
+    const netIcon = totalPeriodNet >= 0 ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down';
+
+    container.innerHTML = `
+      <div class="income-expense-chart">
+        ${colsHtml}
+      </div>
+      <div class="chart-summary-footer">
+        <span>صافي فترة الـ ٦ شهور:</span>
+        <span class="chart-summary-net" style="color: ${netColor};">
+          <i class="fa-solid ${netIcon}"></i>
+          <strong>${formatCurrencyArabic(totalPeriodNet)}</strong>
+        </span>
+      </div>
+    `;
   }
 
   // ================= 2. MONTHLY REPORT =================

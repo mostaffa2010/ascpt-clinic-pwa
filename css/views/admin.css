@@ -779,3 +779,330 @@
 [data-theme="dark"] .admin-program-card.is-inactive {
   background: #172033;
 }
+
+
+/* ----------------------------------------------------------------------------
+   8. Admin Dashboard Analytics Cockpit (Manager 3-Card Analytics)
+   ---------------------------------------------------------------------------- */
+.admin-analytics-cockpit {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.admin-analytics-card {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05);
+  transition: all var(--transition-normal);
+}
+
+[data-theme="dark"] .admin-analytics-card {
+  background: linear-gradient(145deg, #1e293b 0%, #172337 100%);
+  border: 1.5px solid var(--border-color);
+  box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.4);
+}
+
+.admin-analytics-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.admin-analytics-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.admin-analytics-title-group .card-title {
+  font-size: 0.96rem;
+  font-weight: var(--fw-extrabold);
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-analytics-badge {
+  font-size: 0.72rem;
+  font-weight: var(--fw-bold);
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+}
+
+.chart-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: var(--fw-semibold);
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.legend-dot.income-dot {
+  background: #0ea5e9;
+}
+
+.legend-dot.expense-dot {
+  background: #f43f5e;
+}
+
+.legend-dot.session-dot {
+  background: #0ea5e9;
+}
+
+.analytics-loading-placeholder,
+.analytics-empty-state {
+  text-align: center;
+  padding: 28px 10px;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-weight: var(--fw-semibold);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.analytics-loading-placeholder i,
+.analytics-empty-state i {
+  font-size: 1.3rem;
+  color: var(--primary);
+}
+
+/* Paired Bar Chart: Income vs Expenses */
+.income-expense-chart {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  height: 180px;
+  padding: 10px 4px 0 4px;
+  border-bottom: 1.5px solid var(--border-color);
+}
+
+.chart-month-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+}
+
+.chart-bars-pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  width: 100%;
+  max-width: 44px;
+  height: 140px;
+  justify-content: center;
+}
+
+.chart-bar {
+  flex: 1;
+  border-radius: 6px 6px 0 0;
+  min-height: 4px;
+  transition: height 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  cursor: pointer;
+}
+
+.chart-bar.bar-income {
+  background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
+}
+
+.chart-bar.bar-expense {
+  background: linear-gradient(180deg, #f43f5e 0%, #e11d48 100%);
+}
+
+.chart-month-label {
+  margin-top: 8px;
+  font-size: 0.72rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.chart-summary-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+  padding-top: 8px;
+  font-size: 0.8rem;
+  font-weight: var(--fw-bold);
+}
+
+.chart-summary-net {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Day of Week Chart */
+.days-chart-grid {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  height: 170px;
+  padding: 10px 4px 0 4px;
+  border-bottom: 1.5px solid var(--border-color);
+}
+
+.day-bar-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+}
+
+.day-bar-val {
+  font-size: 0.72rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-main);
+  margin-bottom: 4px;
+}
+
+.day-bar-track {
+  width: 100%;
+  max-width: 32px;
+  height: 125px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.day-bar-fill {
+  width: 100%;
+  border-radius: 6px 6px 0 0;
+  min-height: 4px;
+  background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
+  transition: height 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.day-bar-fill.peak-day {
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
+}
+
+.day-bar-label {
+  margin-top: 8px;
+  font-size: 0.74rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-muted);
+}
+
+.day-bar-label.peak-label {
+  color: #10b981;
+}
+
+.days-summary-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 0.8rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-muted);
+}
+
+/* Doctor Workload List */
+.doctor-workload-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.doctor-workload-item {
+  background: var(--bg-main);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  transition: all var(--transition-normal);
+}
+
+[data-theme="dark"] .doctor-workload-item {
+  background: rgba(15, 23, 42, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.doc-workload-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+
+.doc-workload-name {
+  font-size: 0.86rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.doc-workload-name i {
+  color: var(--primary);
+  font-size: 0.82rem;
+}
+
+.doc-workload-dues {
+  font-size: 0.84rem;
+  font-weight: var(--fw-extrabold);
+  color: #10b981;
+}
+
+.doc-workload-progress-bar {
+  width: 100%;
+  height: 8px;
+  background: var(--border-color);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  position: relative;
+}
+
+.doc-workload-progress-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: linear-gradient(90deg, #0ea5e9 0%, #38bdf8 100%);
+  transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.doc-workload-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-weight: var(--fw-semibold);
+}

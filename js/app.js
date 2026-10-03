@@ -206,6 +206,9 @@ class App {
       const curUser = auth.getCurrentUser();
       if (curUser && curUser.role === 'admin') {
         await this.auditManager.init();
+        if (this.currentView === 'dashboard') {
+          this.financeManager?.loadAdminDashboardAnalytics();
+        }
       }
     } catch (e) { console.warn('auditManager init notice:', e); }
     try {
@@ -643,7 +646,12 @@ class App {
       if (user?.role === 'doctor') {
         if (this.doctorDashboardManager) this.doctorDashboardManager.render();
       } else {
-        if (this.financeManager) this.financeManager.loadDailyReport();
+        if (this.financeManager) {
+          this.financeManager.loadDailyReport();
+          if (user?.role === 'admin') {
+            this.financeManager.loadAdminDashboardAnalytics();
+          }
+        }
         if (this.appointmentsManager) this.appointmentsManager.renderReceptionWaitingList();
       }
     }
@@ -2439,6 +2447,9 @@ class App {
         if (this.doctorDashboardManager) await this.doctorDashboardManager.render();
       } else {
         if (this.financeManager) await this.financeManager.loadDailyReport();
+        if (user?.role === 'admin' && typeof this.financeManager?.loadAdminDashboardAnalytics === 'function') {
+          await this.financeManager.loadAdminDashboardAnalytics(true);
+        }
         if (this.appointmentsManager) await this.appointmentsManager.renderReceptionWaitingList();
       }
     } else if (viewName === 'sessions') {

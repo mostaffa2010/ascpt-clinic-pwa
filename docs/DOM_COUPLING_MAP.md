@@ -531,6 +531,15 @@
 - #stat-insurance-count [موجود في index.html]
 - #stat-patients-today [موجود في index.html]
 - #view-finance [موجود في index.html]
+- #dashboard-admin-analytics [موجود في index.html]
+- #card-admin-income-vs-expenses [موجود في index.html]
+- #card-admin-sessions-by-day [موجود في index.html]
+- #card-admin-doctor-workload [موجود في index.html]
+- #badge-admin-day-month [موجود في index.html]
+- #badge-admin-doc-month [موجود في index.html]
+- #container-admin-income-vs-expenses [موجود في index.html]
+- #container-admin-sessions-by-day [موجود في index.html]
+- #container-admin-doctor-workload [موجود في index.html]
 ```
 </details>
 
