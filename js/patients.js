@@ -2385,7 +2385,15 @@ export class PatientsManager {
     // 0. Load Patient Past Sessions (Zero-Cost Scoped Patient Lookup)
     try {
       const pSessions = await db.getSessionsForPatient(p.id);
-      pSessions.sort((a, b) => new Date(b.date) - new Date(a.date));
+      pSessions.sort((a, b) => {
+        const dateA = toISODate(a.date) || a.date || '';
+        const dateB = toISODate(b.date) || b.date || '';
+        const dComp = dateB.localeCompare(dateA);
+        if (dComp !== 0) return dComp;
+        const timeA = a.createdAt || a.recordedAt || '';
+        const timeB = b.createdAt || b.recordedAt || '';
+        return timeB.localeCompare(timeA);
+      });
       this.currentPatientSessions = pSessions;
 
       const actualSessions = pSessions.filter(s => s.entryType !== 'examination');
@@ -3057,10 +3065,11 @@ export class PatientsManager {
 
         let dateLabel = s.date;
         try {
-          const d = new Date(s.date + 'T00:00:00');
+          const iso = toISODate(s.date) || s.date;
+          const d = new Date(iso + 'T00:00:00');
           if (!isNaN(d.getTime())) {
             const days = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-            dateLabel = `${days[d.getDay()]} ${s.date}`;
+            dateLabel = `${days[d.getDay()]} ${toArabicDate(iso)}`;
           }
         } catch (e) {}
 
@@ -4598,7 +4607,8 @@ export class PatientsManager {
     const startDateInput = document.getElementById('batch-hv-start-date');
 
     const totalCount = Math.min(50, Math.max(1, parseInt(countInput?.value, 10) || 12));
-    const startStr = startDateInput?.value || getLocalDateStr();
+    const rawStart = startDateInput?.dataset?.isoDate || startDateInput?.value || '';
+    const startStr = toISODate(rawStart) || getLocalDateStr();
 
     const pattern = this.batchHvSelectedPattern || 'sat_mon_wed';
     let allowedDays;
@@ -4675,7 +4685,8 @@ export class PatientsManager {
 
   addBatchHvSingleDate() {
     const input = document.getElementById('batch-hv-manual-date');
-    const val = toEnglishDigits(input?.value?.trim());
+    const rawVal = input?.dataset?.isoDate || input?.value?.trim() || '';
+    const val = toISODate(rawVal);
     if (!val) {
       this.app.showToast('من فضلك حدد تاريخاً لإضافته', 'warning');
       return;
@@ -4691,7 +4702,10 @@ export class PatientsManager {
       this.batchHvDates.push(val);
       this.batchHvDates.sort();
       this.renderBatchHvDates();
-      if (input) input.value = '';
+      if (input) {
+        input.value = '';
+        delete input.dataset.isoDate;
+      }
     } else {
       this.app.showToast('هذا التاريخ مضاف بالفعل في القائمة', 'info');
     }
@@ -4748,6 +4762,7 @@ export class PatientsManager {
     const batchPackageId = 'pkg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
     const newSessionDrafts = this.batchHvDates.map((dateStr) => {
       const sessionId = 'batch_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
+      const isoDate = toISODate(dateStr) || dateStr;
       return {
         id: sessionId,
         batchId: batchPackageId,
@@ -4757,7 +4772,7 @@ export class PatientsManager {
         patientName: p.name,
         doctor: doctorName,
         doctorUid: doctorUid,
-        date: dateStr,
+        date: isoDate,
         payType: isInsurance ? 'insurance' : (p.billing || 'cash'),
         billing: isInsurance ? 'insurance' : (p.billing || 'cash'),
         contractType: p.contractType || 'direct',
@@ -4778,7 +4793,9 @@ export class PatientsManager {
     // 3. Combine existing + new drafts and sequence chronologically (Option A)
     const combined = [...nonExamsExisting, ...newSessionDrafts];
     combined.sort((a, b) => {
-      const dComp = (a.date || '').localeCompare(b.date || '');
+      const dateA = toISODate(a.date) || (a.date || '');
+      const dateB = toISODate(b.date) || (b.date || '');
+      const dComp = dateA.localeCompare(dateB);
       if (dComp !== 0) return dComp;
       const tA = a.createdAt || a.recordedAt || '';
       const tB = b.createdAt || b.recordedAt || '';

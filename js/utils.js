@@ -677,7 +677,9 @@ export function sequencePatientSessionsChronologically(sessions = [], approvedTo
   );
 
   therapySessions.sort((a, b) => {
-    const dComp = (a.date || '').localeCompare(b.date || '');
+    const dateA = toISODate(a.date) || (a.date || '');
+    const dateB = toISODate(b.date) || (b.date || '');
+    const dComp = dateA.localeCompare(dateB);
     if (dComp !== 0) return dComp;
     const tA = a.createdAt || a.recordedAt || '';
     const tB = b.createdAt || b.recordedAt || '';
@@ -690,11 +692,13 @@ export function sequencePatientSessionsChronologically(sessions = [], approvedTo
 
   let cycles = [];
   if (cycleOptions && Array.isArray(cycleOptions.approvalCycles) && cycleOptions.approvalCycles.length > 0) {
-    cycles = [...cycleOptions.approvalCycles].filter(c => c && c.startDate).sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''));
+    cycles = [...cycleOptions.approvalCycles]
+      .filter(c => c && c.startDate)
+      .sort((a, b) => (toISODate(a.startDate) || '').localeCompare(toISODate(b.startDate) || ''));
   } else if (cycleOptions && cycleOptions.currentApprovalStartDate) {
     cycles = [
-      { cycleNumber: 1, startDate: '1970-01-01', approvedSessions: total },
-      { cycleNumber: 2, startDate: cycleOptions.currentApprovalStartDate, approvedSessions: total }
+      { cycleNumber: 1, startDate: '1970-01-01', approvedSessions: total, _isSynthetic: true },
+      { cycleNumber: 2, startDate: toISODate(cycleOptions.currentApprovalStartDate) || cycleOptions.currentApprovalStartDate, approvedSessions: total, _isSynthetic: true }
     ];
   }
 
@@ -703,15 +707,23 @@ export function sequencePatientSessionsChronologically(sessions = [], approvedTo
     const cycleBuckets = cycles.map(() => []);
 
     therapySessions.forEach(s => {
+      const sDate = toISODate(s.date) || (s.date || '');
       let matchedCycleIdx = 0;
       for (let i = cycles.length - 1; i >= 0; i--) {
-        if (!cycles[i].startDate || (s.date || '').localeCompare(cycles[i].startDate) >= 0) {
+        const cStart = toISODate(cycles[i].startDate) || (cycles[i].startDate || '');
+        if (!cStart || sDate.localeCompare(cStart) >= 0) {
           matchedCycleIdx = i;
           break;
         }
       }
       cycleBuckets[matchedCycleIdx].push(s);
     });
+
+    // If synthetic 2-cycle fallback was used, and bucket 0 is empty (meaning no sessions existed before currentApprovalStartDate),
+    // normalize bucket 1 to start as cycle 1 so the sequence is not shifted forward to cycle 2 artificially.
+    if (cycles.length === 2 && cycles[0]._isSynthetic && cycleBuckets[0].length === 0) {
+      cycles[1].cycleNumber = 1;
+    }
 
     let globalOverall = 0;
     cycles.forEach((c, cIdx) => {

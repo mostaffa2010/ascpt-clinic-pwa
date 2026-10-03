@@ -991,7 +991,58 @@ assert.equal(seqCycleMap.get('c2_1').cycleNumber, 2, 'Session on new cycle start
 assert.equal(seqCycleMap.get('c2_2').sessionNumber, 2, 'Next session in new cycle must be #2 of cycle 2');
 assert.equal(seqCycleMap.get('c2_2').cycleNumber, 2);
 
-console.log('✓ All 28 Batch Home Visits & Option A Chronological Sequencing assertions passed successfully!');
+// Scenario 4: Patient with currentApprovalStartDate matching first session (Zero pre-approval sessions)
+// Must sequence starting from Cycle 1, NOT Cycle 2
+const zeroPreSessions = [
+  { id: 'z_1', date: '2026-06-24', entryType: 'session' },
+  { id: 'z_2', date: '2026-06-26', entryType: 'session' }
+];
+const seqZeroPreMap = sequencePatientSessionsChronologically(zeroPreSessions, 12, { currentApprovalStartDate: '2026-06-24' });
+assert.equal(seqZeroPreMap.get('z_1').sessionNumber, 1, 'First session must be #1');
+assert.equal(seqZeroPreMap.get('z_1').cycleNumber, 1, 'First session must start at Cycle 1 when no pre-approval sessions exist');
+assert.equal(seqZeroPreMap.get('z_2').sessionNumber, 2);
+assert.equal(seqZeroPreMap.get('z_2').cycleNumber, 1);
+
+// Scenario 5: Multi-batch home visits (48 sessions over 4 letters) with non-ISO / DD-MM-YYYY date format
+// Session 48 has date '13-09-2026' (DD-MM-YYYY), while preceding sessions are YYYY-MM-DD
+const multiBatchSessions = [];
+const batch1Dates = ['2026-06-24', '2026-06-25', '2026-06-27', '2026-06-28', '2026-06-29', '2026-06-30', '2026-07-01', '2026-07-02', '2026-07-04', '2026-07-05', '2026-07-06', '2026-07-07'];
+const batch2Dates = ['2026-07-11', '2026-07-12', '2026-07-13', '2026-07-14', '2026-07-15', '2026-07-16', '2026-07-18', '2026-07-19', '2026-07-20', '2026-07-21', '2026-07-22', '2026-07-23'];
+const batch3Dates = ['2026-08-05', '2026-08-06', '2026-08-08', '2026-08-09', '2026-08-10', '2026-08-11', '2026-08-12', '2026-08-13', '2026-08-15', '2026-08-16', '2026-08-17', '2026-08-18'];
+const batch4Dates = ['2026-08-31', '2026-09-01', '2026-09-02', '2026-09-03', '2026-09-05', '2026-09-06', '2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10', '2026-09-12', '13-09-2026'];
+
+[...batch1Dates, ...batch2Dates, ...batch3Dates, ...batch4Dates].forEach((d, idx) => {
+  multiBatchSessions.push({ id: `mb_${idx + 1}`, date: d, entryType: 'session', isHomeVisit: true });
+});
+
+const seqMultiBatchMap = sequencePatientSessionsChronologically(multiBatchSessions, 12, { currentApprovalStartDate: '2026-06-24' });
+// Verify Cycle 1
+assert.equal(seqMultiBatchMap.get('mb_1').sessionNumber, 1, 'First session must be #1 of Cycle 1');
+assert.equal(seqMultiBatchMap.get('mb_1').cycleNumber, 1, 'First session must be in Cycle 1');
+assert.equal(seqMultiBatchMap.get('mb_12').sessionNumber, 12, '12th session must be #12 of Cycle 1');
+assert.equal(seqMultiBatchMap.get('mb_12').cycleNumber, 1, '12th session must be in Cycle 1');
+
+// Verify Cycle 2
+assert.equal(seqMultiBatchMap.get('mb_13').sessionNumber, 1, '13th session must be #1 of Cycle 2');
+assert.equal(seqMultiBatchMap.get('mb_13').cycleNumber, 2, '13th session must be in Cycle 2');
+assert.equal(seqMultiBatchMap.get('mb_24').sessionNumber, 12, '24th session must be #12 of Cycle 2');
+assert.equal(seqMultiBatchMap.get('mb_24').cycleNumber, 2, '24th session must be in Cycle 2');
+
+// Verify Cycle 3
+assert.equal(seqMultiBatchMap.get('mb_25').sessionNumber, 1, '25th session must be #1 of Cycle 3');
+assert.equal(seqMultiBatchMap.get('mb_25').cycleNumber, 3, '25th session must be in Cycle 3');
+assert.equal(seqMultiBatchMap.get('mb_36').sessionNumber, 12, '36th session must be #12 of Cycle 3');
+assert.equal(seqMultiBatchMap.get('mb_36').cycleNumber, 3, '36th session must be in Cycle 3');
+
+// Verify Cycle 4
+assert.equal(seqMultiBatchMap.get('mb_37').sessionNumber, 1, '37th session must be #1 of Cycle 4');
+assert.equal(seqMultiBatchMap.get('mb_37').cycleNumber, 4, '37th session must be in Cycle 4');
+assert.equal(seqMultiBatchMap.get('mb_47').sessionNumber, 11, '47th session must be #11 of Cycle 4');
+assert.equal(seqMultiBatchMap.get('mb_47').cycleNumber, 4, '47th session must be in Cycle 4');
+assert.equal(seqMultiBatchMap.get('mb_48').sessionNumber, 12, '48th session (13-09-2026) must be #12 of Cycle 4');
+assert.equal(seqMultiBatchMap.get('mb_48').cycleNumber, 4, '48th session must be in Cycle 4 (NOT Cycle 1 or 5)');
+
+console.log('✓ All 40 Batch Home Visits & Option A Chronological Sequencing assertions passed successfully!');
 
 // ============================================================================
 // 12. Doctor Dashboard Lifetime Patients Grouping & First Doctor Assignment

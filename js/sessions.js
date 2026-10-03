@@ -2422,7 +2422,9 @@ export class SessionsManager {
       // 2. Partition each patient's visits into distinct letter/cycle batches
       byPatient.forEach((patientSessions, _pKey) => {
         patientSessions.sort((a, b) => {
-          const dComp = (a.date || '').localeCompare(b.date || '');
+          const dateA = toISODate(a.date) || (a.date || '');
+          const dateB = toISODate(b.date) || (b.date || '');
+          const dComp = dateA.localeCompare(dateB);
           if (dComp !== 0) return dComp;
           const tA = a.createdAt || a.recordedAt || '';
           const tB = b.createdAt || b.recordedAt || '';
@@ -2511,7 +2513,11 @@ export class SessionsManager {
       // Render Mobile / Responsive Cards
       if (mobileCards) {
         mobileCards.innerHTML = displayedGroups.map((group) => {
-          const sList = group.sessions.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+          const sList = group.sessions.sort((a, b) => {
+            const dateA = toISODate(a.date) || (a.date || "");
+            const dateB = toISODate(b.date) || (b.date || "");
+            return dateA.localeCompare(dateB);
+          });
           const firstDate = sList[0]?.date || "-";
           const lastDate = sList[sList.length - 1]?.date || "-";
           const dateRange = (firstDate === lastDate) ? toArabicDate(firstDate) : `من ${toArabicDate(firstDate)} إلى ${toArabicDate(lastDate)}`;
