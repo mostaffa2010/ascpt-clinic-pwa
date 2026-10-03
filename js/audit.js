@@ -386,6 +386,14 @@ export class AuditAndAdminManager {
     }
   }
   openChangeShiftModal(userId, userName, currentShift, regularRate = 0, scoliosisRate = 0, hemiplegiaRate = 0, quadriplegiaRate = 0, seniorityLevel = 'junior', specialRate = 0) {
+    const userObj = this.users?.find(u => u.id === userId);
+    const effectiveSeniority = userObj?.seniorityLevel || seniorityLevel || 'junior';
+
+    const seniorityRadios = document.querySelectorAll('input[name="shift-modal-seniority"]');
+    seniorityRadios.forEach(r => {
+      r.checked = (r.value === effectiveSeniority);
+    });
+
     const modalNameEl = document.getElementById("shift-modal-doctor-name");
     const modalNameInput = document.getElementById("shift-modal-doctor-name-input");
     const modalUidInp = document.getElementById("shift-modal-target-uid");
@@ -398,23 +406,31 @@ export class AuditAndAdminManager {
     if (modalNameEl) modalNameEl.textContent = userName;
     if (modalNameInput) modalNameInput.value = cleanDoctorName(userName);
     if (modalUidInp) modalUidInp.value = userId;
-    if (regInp) regInp.value = regularRate > 0 ? toArabicDigits(regularRate) : '';
-    if (scolInp) scolInp.value = scoliosisRate > 0 ? toArabicDigits(scoliosisRate) : '';
-    if (hemiInp) hemiInp.value = hemiplegiaRate > 0 ? toArabicDigits(hemiplegiaRate) : '';
-    if (quadInp) quadInp.value = quadriplegiaRate > 0 ? toArabicDigits(quadriplegiaRate) : '';
-    if (specInp) specInp.value = specialRate > 0 ? toArabicDigits(specialRate) : '';
 
-    const userObj = this.users?.find(u => u.id === userId);
-    this.renderShiftModalProgramRates(userObj, { regularRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, seniorityLevel, specialRate });
+    const effReg = regularRate > 0 ? regularRate : (userObj?.regularSessionRate || 0);
+    const effScol = scolRate > 0 ? scolRate : (userObj?.scoliosisRate || 0);
+    const effHemi = hemiRate > 0 ? hemiRate : (userObj?.hemiplegiaRate || 0);
+    const effQuad = quadRate > 0 ? quadRate : (userObj?.quadriplegiaRate || 0);
+    const effSpec = specialRate > 0 ? specialRate : (userObj?.specialSessionRate || 0);
+
+    if (regInp) regInp.value = effReg > 0 ? toArabicDigits(effReg) : '';
+    if (scolInp) scolInp.value = effScol > 0 ? toArabicDigits(effScol) : '';
+    if (hemiInp) hemiInp.value = effHemi > 0 ? toArabicDigits(effHemi) : '';
+    if (quadInp) quadInp.value = effQuad > 0 ? toArabicDigits(effQuad) : '';
+    if (specInp) specInp.value = effSpec > 0 ? toArabicDigits(effSpec) : '';
+
+    this.renderShiftModalProgramRates(userObj, {
+      regularRate: effReg,
+      scoliosisRate: effScol,
+      hemiplegiaRate: effHemi,
+      quadriplegiaRate: effQuad,
+      seniorityLevel: effectiveSeniority,
+      specialRate: effSpec
+    });
 
     const radios = document.querySelectorAll('input[name="doctor-shift-choice"]');
     radios.forEach(r => {
       r.checked = (r.value === currentShift);
-    });
-
-    const seniorityRadios = document.querySelectorAll('input[name="shift-modal-seniority"]');
-    seniorityRadios.forEach(r => {
-      r.checked = (r.value === seniorityLevel);
     });
 
     this.app.openModal('modal-change-doctor-shift');
@@ -660,7 +676,7 @@ export class AuditAndAdminManager {
                     <div style="font-size: 0.76rem; color: var(--text-muted); font-weight: 700;">
                       <i class="fa-solid fa-calendar-days text-primary"></i> الشفت: <strong style="color: var(--text-main);">${escapeHTML(getShiftLabel(u.shift || 'sat_mon_wed'))}</strong>
                     </div>
-                    <button type="button" class="btn btn-outline btn-sm btn-change-doctor-shift" data-user-id="${escapeHTML(u.id)}" data-user-name="${safeName}" data-current-shift="${u.shift || 'sat_mon_wed'}" data-regular-rate="${typeof u.regularSessionRate === 'number' ? u.regularSessionRate : 0}" data-scoliosis-rate="${typeof u.scoliosisRate === 'number' ? u.scoliosisRate : 0}" data-hemiplegia-rate="${typeof u.hemiplegiaRate === 'number' ? u.hemiplegiaRate : 0}" data-quadriplegia-rate="${typeof u.quadriplegiaRate === 'number' ? u.quadriplegiaRate : (typeof u.pediatricRate === 'number' ? u.pediatricRate : 0)}" data-pediatric-rate="${typeof u.quadriplegiaRate === 'number' ? u.quadriplegiaRate : (typeof u.pediatricRate === 'number' ? u.pediatricRate : 0)}" style="padding: 3px 9px; font-size: 0.74rem; font-weight: 700;">
+                    <button type="button" class="btn btn-outline btn-sm btn-change-doctor-shift" data-user-id="${escapeHTML(u.id)}" data-user-name="${safeName}" data-current-shift="${u.shift || 'sat_mon_wed'}" data-regular-rate="${typeof u.regularSessionRate === 'number' ? u.regularSessionRate : 0}" data-scoliosis-rate="${typeof u.scoliosisRate === 'number' ? u.scoliosisRate : 0}" data-hemiplegia-rate="${typeof u.hemiplegiaRate === 'number' ? u.hemiplegiaRate : 0}" data-quadriplegia-rate="${typeof u.quadriplegiaRate === 'number' ? u.quadriplegiaRate : (typeof u.pediatricRate === 'number' ? u.pediatricRate : 0)}" data-pediatric-rate="${typeof u.quadriplegiaRate === 'number' ? u.quadriplegiaRate : (typeof u.pediatricRate === 'number' ? u.pediatricRate : 0)}" data-seniority="${u.seniorityLevel || 'junior'}" data-special-rate="${typeof u.specialSessionRate === 'number' ? u.specialSessionRate : 0}" style="padding: 3px 9px; font-size: 0.74rem; font-weight: 700;">
                       <i class="fa-solid fa-pencil"></i> تعديل
                     </button>
                   </div>
