@@ -863,3 +863,25 @@ export function toISODate(str) {
   }
   return eng;
 }
+
+/**
+ * Determines whether a doctor conducts clinical examinations (e.g. clinic consultant/director)
+ * or strictly physical therapy sessions.
+ * @param {string} doctorName
+ * @param {Object} [docObj]
+ * @returns {boolean}
+ */
+export function isDoctorExamining(doctorName, docObj = null) {
+  const cleanTarget = cleanDoctorName(doctorName || "").trim();
+  if (!cleanTarget) return false;
+
+  // The clinic director and examining consultant is Dr. Hosny Ahmed El-Gewely
+  // His identifying tokens are 'حسني' or 'الجويلي'
+  const isDirectorByName = cleanTarget === 'حسني أحمد الجويلي' ||
+                           cleanTarget.includes('حسني') ||
+                           cleanTarget.includes('الجويلي');
+
+  if (isDirectorByName) return true;
+  if (docObj?.isDirector || docObj?.canExamine || (docObj?.rates && parseFloat(docObj.rates.examinationRate) > 0)) return true;
+  return false;
+}

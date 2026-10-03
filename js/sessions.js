@@ -1,4 +1,5 @@
 import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, cleanDoctorName, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatArabicNumber } from './utils.js';
+import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Daily Sessions & Check-in Module
 // ========================================================
@@ -130,7 +131,26 @@ export class SessionsManager {
 
     // Mode Switcher (Session vs Examination)
     document.getElementById('btn-mode-session')?.addEventListener('click', () => this.setEntryMode('session'));
-    document.getElementById('btn-mode-exam')?.addEventListener('click', () => this.setEntryMode('examination'));
+    document.getElementById('btn-mode-exam')?.addEventListener('click', () => {
+      this.setEntryMode('examination');
+      const docSelect = document.getElementById('session-doctor-select');
+      const val = docSelect?.value;
+      const directorName = CLINIC_CONFIG?.director?.name || 'د. حسني أحمد الجويلي';
+      if (val && cleanDoctorName(val) !== cleanDoctorName(directorName)) {
+        this.setDoctorSelectValue(directorName);
+      }
+    });
+
+    document.getElementById('session-doctor-select')?.addEventListener('change', (e) => {
+      const docVal = e.target.value;
+      const directorName = CLINIC_CONFIG?.director?.name || 'د. حسني أحمد الجويلي';
+      if (this.entryMode === 'examination' && docVal && cleanDoctorName(docVal) !== cleanDoctorName(directorName)) {
+        this.setEntryMode('session');
+        if (typeof this.app?.showToast === 'function') {
+          this.app.showToast(`تم التبديل تلقائياً إلى (تسجيل جلسة) لأن ${docVal} لا يُجري كشوفات سريرية`, "info");
+        }
+      }
+    });
 
     // Custom Multi-Picker Trigger for Body Parts
     document.getElementById('btn-open-picker-body-parts')?.addEventListener('click', () => {
@@ -912,6 +932,13 @@ export class SessionsManager {
       docSelect.value = match.value;
     } else if (targetName) {
       docSelect.value = targetName;
+    }
+    const directorName = CLINIC_CONFIG?.director?.name || 'د. حسني أحمد الجويلي';
+    if (this.entryMode === 'examination' && (match?.value || targetName)) {
+      const chosen = match?.value || targetName;
+      if (cleanDoctorName(chosen) !== cleanDoctorName(directorName)) {
+        this.setEntryMode('session');
+      }
     }
     this.app?.updateCustomSelectDisplay('session-doctor-select');
   }
@@ -1849,7 +1876,7 @@ export class SessionsManager {
     const insF = document.getElementById('session-insurance-fields');
     if (insF) insF.style.display = 'none';
     this.resetPatientSelection();
-    this.setEntryMode(this.entryMode);
+    this.setEntryMode('session');
     this.collapseSessionForm();
   }
 

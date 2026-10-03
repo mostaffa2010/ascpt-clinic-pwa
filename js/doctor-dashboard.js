@@ -1,4 +1,5 @@
-import { escapeHTML, getLocalDateStr, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, cleanDoctorName, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic } from './utils.js';
+import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Doctor Personal Clinical Dashboard
 // Phase 3.1: Decoupled Realtime Operational & Analytics Lifecycles
@@ -434,11 +435,15 @@ export class DoctorDashboardManager {
       if (p.name) patientLookup.set(p.name.trim(), p);
     });
 
+    const directorName = CLINIC_CONFIG?.director?.name || 'د. حسني أحمد الجويلي';
+    const isExaminingDoc = cleanDoctorName(docInfo.name || user.name || '') === cleanDoctorName(directorName) ||
+                           docInfo.isDirector || docInfo.canExamine || (docInfo.rates && parseFloat(docInfo.rates.examinationRate) > 0);
+
     monthSessions.forEach((s) => {
-      if (s.entryType === 'examination') return;
+      if (s.entryType === 'examination' && isExaminingDoc) return;
       if (s.isHomeVisit || s.visitType === 'home') return;
       if (s.isPreSettled || (s.date && s.date < '2026-09-01')) return;
-      const count = s.bodyPartsCount || 1;
+      const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
 
       const p = patientLookup.get(s.patientId) || patientLookup.get((s.patientName || '').trim());
       let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();

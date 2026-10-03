@@ -5,6 +5,7 @@
 import { CLINIC_CONFIG } from './clinic-config.js';
 import { db } from './db.js';
 import { toArabicDigits } from './utils.js';
+import { isDoctorExamining } from './finance.js';
 
 /**
  * Sanitizes a value for safe inclusion inside a quoted CSV field:
@@ -254,16 +255,20 @@ export class ExportManager {
           (d.name && (d.name.includes(doc) || doc.includes(d.name)))
         );
         const docSessions = allSessions.filter(s => s.doctor === doc || (docObj && s.doctorUid === docObj.uid));
-        const sessionsCount = docSessions.filter(s => s.entryType !== 'examination').reduce((acc, s) => acc + (s.bodyPartsCount || 1), 0);
-        const examsCount = docSessions.filter(s => s.entryType === 'examination').length;
+        const isExaminingDoc = isDoctorExamining(doc, docObj);
+        const sessionsCount = docSessions.filter(s => {
+          if (s.entryType === 'examination') return !isExaminingDoc;
+          return true;
+        }).reduce((acc, s) => acc + (s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1), 0);
+        const examsCount = isExaminingDoc ? docSessions.filter(s => s.entryType === 'examination').length : 0;
 
         const cashPatients = (new Set(docSessions.filter(s => s.payType === 'cash').map(s => s.patientId || s.patientName))).size;
         const insPatients = (new Set(docSessions.filter(s => s.payType !== 'cash').map(s => s.patientId || s.patientName))).size;
 
         let regCount = 0, scolCount = 0, hemiCount = 0, quadCount = 0, specCount = 0;
         docSessions.forEach(s => {
-          if (s.entryType === 'examination') return;
-          const count = s.bodyPartsCount || 1;
+          if (s.entryType === 'examination' && isExaminingDoc) return;
+          const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
           const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
           let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
 

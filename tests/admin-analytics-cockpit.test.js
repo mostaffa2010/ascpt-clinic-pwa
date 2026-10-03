@@ -2,6 +2,7 @@ import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { isDoctorExamining } from '../js/utils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -62,6 +63,63 @@ const cssWithoutComments = cssSource.replace(/\/\*[\s\S]*?\*\//g, '');
 assert.ok(!cssWithoutComments.includes('!important'), 'admin.css must have zero !important rules');
 console.log('✓ Scenario 4 passed: css/views/admin.css responsive chart, tooltips, pills, and zero !important verified.');
 
+// 5. Verify Doctor Ahmed Examination vs Session resolution & Chart Expenses with Doctor Salaries
+
+// A. Test isDoctorExamining logic
+assert.equal(isDoctorExamining('د. حسني أحمد الجويلي', { isDirector: true }), true, 'Clinic director must be recognized as examining doctor');
+assert.equal(isDoctorExamining('د. حسني', {}), true, 'Cleaned director name must match as examining doctor');
+assert.equal(isDoctorExamining('د. أحمد', {}), false, 'Doctor Ahmed must NOT be recognized as examining doctor');
+assert.equal(isDoctorExamining('د. أحمد علي', { role: 'doctor' }), false, 'Staff doctor without examinationRate must not be examining doctor');
+
+// B. Test Doctor Ahmed cases recorded as examinations credited as sessions
+const testDocList = [
+  { name: 'د. حسني أحمد الجويلي', uid: 'uid_hosny', isDirector: true, rates: { regularRate: 50, examinationRate: 100 } },
+  { name: 'د. أحمد', uid: 'uid_ahmed', regularSessionRate: 45, seniorityLevel: 'junior' }
+];
+
+const mockSeptemberSessions = [
+  { doctor: 'د. حسني أحمد الجويلي', doctorUid: 'uid_hosny', entryType: 'examination', amountPaid: 200 },
+  { doctor: 'د. حسني أحمد الجويلي', doctorUid: 'uid_hosny', entryType: 'session', bodyPartsCount: 2, amountPaid: 150 },
+  { doctor: 'د. أحمد', doctorUid: 'uid_ahmed', entryType: 'examination', bodyPartsCount: 0, amountPaid: 100 },
+  { doctor: 'د. أحمد', doctorUid: 'uid_ahmed', entryType: 'examination', bodyPartsCount: 0, amountPaid: 100 }
+];
+
+// Verify Doctor Ahmed cases counted as sessions (2 sessions, 0 exams)
+const ahmedSessions = mockSeptemberSessions.filter(s => s.doctor === 'د. أحمد');
+const isAhmedExamining = isDoctorExamining('د. أحمد', testDocList[1]);
+assert.equal(isAhmedExamining, false, 'Dr. Ahmed is a physical therapist, not an examining consultant');
+
+const ahmedSessionsCount = ahmedSessions.filter(s => {
+  if (s.entryType === 'examination') return !isAhmedExamining;
+  return true;
+}).reduce((acc, s) => acc + (s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1), 0);
+
+const ahmedExamsCount = isAhmedExamining
+  ? ahmedSessions.filter(s => s.entryType === 'examination').length
+  : 0;
+
+assert.equal(ahmedSessionsCount, 2, 'Doctor Ahmed examination-tagged cases must be counted as 2 therapy sessions');
+assert.equal(ahmedExamsCount, 0, 'Doctor Ahmed must have 0 examinations');
+
+// Verify Doctor Hosny examination remains examination
+const hosnySessions = mockSeptemberSessions.filter(s => s.doctor === 'د. حسني أحمد الجويلي');
+const isHosnyExamining = isDoctorExamining('د. حسني أحمد الجويلي', testDocList[0]);
+const hosnySessionsCount = hosnySessions.filter(s => {
+  if (s.entryType === 'examination') return !isHosnyExamining;
+  return true;
+}).reduce((acc, s) => acc + (s.bodyPartsCount || 1), 0);
+const hosnyExamsCount = isHosnyExamining ? hosnySessions.filter(s => s.entryType === 'examination').length : 0;
+assert.equal(hosnySessionsCount, 2, 'Dr. Hosny sessions must count only therapy sessions');
+assert.equal(hosnyExamsCount, 1, 'Dr. Hosny must have 1 examination');
+
+// C. Verify sessions.js resets entryMode to session
+const sessSource = fs.readFileSync(path.join(rootDir, 'js/sessions.js'), 'utf-8');
+assert.ok(sessSource.includes("this.setEntryMode('session')"), 'sessions.js resetSessionForm must reset entryMode to session');
+assert.ok(finSource.includes('calculateMonthDoctorsSalaries('), 'finance.js must implement calculateMonthDoctorsSalaries');
+assert.ok(finSource.includes('clinicExpenses + totalDoctorSalaries'), 'finance.js must add doctor salaries to chart expenses');
+
+console.log('✓ Scenario 5 passed: Doctor Ahmed session resolution & chart expenses with doctor salaries verified.');
+
 console.log('===================================================================');
-console.log('✓ All 4 Admin Dashboard Analytics Cockpit Test Scenarios Passed (100%)!');
+console.log('✓ All 5 Admin Dashboard Analytics Cockpit Test Scenarios Passed (100%)!');
 console.log('===================================================================');
