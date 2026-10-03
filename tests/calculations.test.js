@@ -1973,4 +1973,32 @@ assert.equal(hassanMap.get('h_1').sessionNumber, 1, '1st session must be #1 of C
 assert.equal(hassanMap.get('h_12').cycleNumber, 1, '12th session must be in Cycle 1');
 assert.equal(hassanMap.get('h_12').sessionNumber, 12, '12th session must be #12 of Cycle 1');
 
+
+// Test 23.5: 48 sessions in 4 batches of 12 must resolve active cycle to Cycle 4 (12 of 12)
+const all48HassanSessions = Array.from({ length: 48 }, (_, i) => ({
+  id: `h_full_${i + 1}`,
+  date: `2026-06-${String(1 + Math.floor(i / 2)).padStart(2, '0')}`,
+  entryType: 'session',
+  isHomeVisit: true
+}));
+const seq48Map = sequencePatientSessionsChronologically(all48HassanSessions, 12, {
+  currentApprovalStartDate: '',
+  approvalCycles: null
+});
+const highestSessionCycle = all48HassanSessions.length > 0 ? Math.max(...all48HassanSessions.map(s => {
+  const seq = seq48Map.get(s.id);
+  return seq ? seq.cycleNumber : (s.cycleNumber || 1);
+})) : 1;
+const explicitCycleCount = Array.isArray(hassanPatient.approvalCycles) && hassanPatient.approvalCycles.length > 0 ? hassanPatient.approvalCycles.length : 1;
+const targetCycleNum = Math.max(explicitCycleCount, highestSessionCycle);
+const therapyInActiveCycle = all48HassanSessions.filter(s => {
+  const seq = seq48Map.get(s.id);
+  const cNum = seq ? seq.cycleNumber : (s.cycleNumber || 1);
+  return cNum === targetCycleNum;
+});
+
+assert.equal(highestSessionCycle, 4, '48 sessions must reach Cycle 4');
+assert.equal(targetCycleNum, 4, 'Active target cycle must be 4');
+assert.equal(therapyInActiveCycle.length, 12, 'Cycle 4 must contain exactly 12 sessions');
+
 console.log('✓ All Dynamic Approval Cycles & Deletion Rollback assertions passed successfully!');

@@ -2222,6 +2222,30 @@ export class PatientsManager {
         });
       }
 
+      // Check highest cycle reached naturally by actual therapy sessions
+      let highestSessionCycle = 1;
+      try {
+        const allSessions = (await db.getSessionsForPatient(patient.id)).filter(
+          s => (s.entryType === 'session' || !s.entryType) && s.status !== 'cancelled'
+        );
+        const seqMap = sequencePatientSessionsChronologically(allSessions, patient.approvedSessions || 12, {
+          currentApprovalStartDate: patient.currentApprovalStartDate,
+          approvalCycles: existingCycles
+        });
+        highestSessionCycle = allSessions.length > 0 ? Math.max(...allSessions.map(s => (seqMap.get(s.id)?.cycleNumber || s.cycleNumber || 1))) : 1;
+      } catch (_) {}
+
+      while (existingCycles.length < highestSessionCycle) {
+        const cNum = existingCycles.length + 1;
+        existingCycles.push({
+          cycleNumber: cNum,
+          startDate: patient.currentApprovalStartDate || renewDate,
+          approvedSessions: patient.approvedSessions || 12,
+          approvedBodyParts: patient.approvedBodyParts || 1,
+          approvalNo: patient.insuranceApprovalNo || ''
+        });
+      }
+
       const nextCycleNumber = existingCycles.length + 1;
       const newCycleEntry = {
         cycleNumber: nextCycleNumber,
@@ -2522,39 +2546,33 @@ export class PatientsManager {
         const iconTagClass = p.contractType === 'direct' ? 'fa-building' : 'fa-handshake';
         const approvedTotal = parseInt(p.approvedSessions, 10) || 12;
         const hasExplicitRenewal = Boolean(p.lastRenewalDate || (Array.isArray(p.approvalCycles) && p.approvalCycles.length > 1));
-        const activeCycleNum = p.approvalCycles?.length || (hasExplicitRenewal ? 2 : 1);
 
         const seqMap = sequencePatientSessionsChronologically(this.currentPatientSessions, approvedTotal, {
           currentApprovalStartDate: hasExplicitRenewal ? p.currentApprovalStartDate : '',
           approvalCycles: hasExplicitRenewal ? p.approvalCycles : null
         });
 
-        // Resolve sessions in the active cycle using the unified sequence engine
+        // Determine the actual active cycle:
+        // Highest cycle reached by actual sessions, OR explicit renewal cycle count if greater
+        const highestSessionCycle = therapySessions.length > 0 ? Math.max(...therapySessions.map(s => {
+          const seq = seqMap.get(s.id);
+          return seq ? seq.cycleNumber : (s.cycleNumber || 1);
+        })) : 1;
+
+        const explicitCycleCount = Array.isArray(p.approvalCycles) && p.approvalCycles.length > 0
+          ? p.approvalCycles.length
+          : (hasExplicitRenewal ? 2 : 1);
+
+        const targetCycleNum = Math.max(explicitCycleCount, highestSessionCycle);
+
+        // Resolve sessions in the target active cycle
         const therapyInActiveCycle = therapySessions.filter(s => {
           const seq = seqMap.get(s.id);
           const cNum = seq ? seq.cycleNumber : (s.cycleNumber || 1);
-          return cNum === activeCycleNum;
+          return cNum === targetCycleNum;
         });
 
-        let targetCycleNum = activeCycleNum;
-        let cycleSessionsCount = therapyInActiveCycle.length;
-
-        // If no sessions found in activeCycleNum but patient has sessions, show the latest populated cycle
-        if (cycleSessionsCount === 0 && therapySessions.length > 0) {
-          const highestCycle = Math.max(...therapySessions.map(s => {
-            const seq = seqMap.get(s.id);
-            return seq ? seq.cycleNumber : (s.cycleNumber || 1);
-          }));
-          const highestCycleSessions = therapySessions.filter(s => {
-            const seq = seqMap.get(s.id);
-            return (seq ? seq.cycleNumber : (s.cycleNumber || 1)) === highestCycle;
-          });
-          if (highestCycleSessions.length > 0) {
-            targetCycleNum = highestCycle;
-            cycleSessionsCount = highestCycleSessions.length;
-          }
-        }
-
+        const cycleSessionsCount = therapyInActiveCycle.length;
         const displayCount = Math.min(cycleSessionsCount, approvedTotal);
         const isCompleted = (displayCount === approvedTotal && cycleSessionsCount > 0);
         const isNearLimit = (displayCount >= approvedTotal - 2 && !isCompleted && cycleSessionsCount > 0);
