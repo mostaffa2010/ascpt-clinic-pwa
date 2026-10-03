@@ -24,6 +24,7 @@ import {
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS } from './clinic-config.js';
+import { cleanDoctorName } from './utils.js';
 
 function cleanFirestoreData(obj) {
   if (!obj || typeof obj !== 'object') return obj;
@@ -2058,7 +2059,16 @@ class FirestoreDatabaseService {
               hemiplegiaRate: typeof u.hemiplegiaRate === 'number' ? u.hemiplegiaRate : 0,
               quadriplegiaRate: typeof u.quadriplegiaRate === 'number' ? u.quadriplegiaRate : (typeof u.pediatricRate === 'number' ? u.pediatricRate : 0),
               pediatricRate: typeof u.quadriplegiaRate === 'number' ? u.quadriplegiaRate : (typeof u.pediatricRate === 'number' ? u.pediatricRate : 0),
-              specialSessionRate: typeof u.specialSessionRate === 'number' ? u.specialSessionRate : 0
+              specialSessionRate: typeof u.specialSessionRate === 'number' ? u.specialSessionRate : 0,
+              customProgramRates: (u.customProgramRates && typeof u.customProgramRates === 'object') ? u.customProgramRates : {},
+              rates: {
+                regularRate: typeof u.regularSessionRate === 'number' ? u.regularSessionRate : 0,
+                scoliosisRate: typeof u.scoliosisRate === 'number' ? u.scoliosisRate : 0,
+                hemiplegiaRate: typeof u.hemiplegiaRate === 'number' ? u.hemiplegiaRate : 0,
+                quadriplegiaRate: typeof u.quadriplegiaRate === 'number' ? u.quadriplegiaRate : (typeof u.pediatricRate === 'number' ? u.pediatricRate : 0),
+                specialProgramRate: typeof u.specialSessionRate === 'number' ? u.specialSessionRate : 0,
+                examinationRate: typeof u.examinationRate === 'number' ? u.examinationRate : 0
+              }
             });
           }
         });
@@ -2885,34 +2895,56 @@ class FirestoreDatabaseService {
    */
   resolveDoctorRate(docObj, programIdOrCode) {
     if (!docObj) docObj = {};
-    const cleanCode = (programIdOrCode || 'regular').trim().toLowerCase();
+    const rawCode = (programIdOrCode || 'regular').trim();
+    const cleanCode = rawCode.toLowerCase();
 
-    // 1. First Priority: Check explicit custom rates on doctor profile
-    if (docObj.customProgramRates && typeof docObj.customProgramRates[cleanCode] === 'number' && docObj.customProgramRates[cleanCode] > 0) {
-      return docObj.customProgramRates[cleanCode];
+    // 1. Resolve clinical program from catalog first to get canonical ID
+    const prog = this.getClinicalProgramById(cleanCode) || this.getClinicalProgramById(rawCode);
+    const canonicalId = prog ? (prog.id || cleanCode).toLowerCase() : cleanCode;
+
+    // 2. First Priority: Check explicit custom rates on doctor profile (customProgramRates)
+    if (docObj.customProgramRates && typeof docObj.customProgramRates === 'object') {
+      if (typeof docObj.customProgramRates[canonicalId] === 'number' && docObj.customProgramRates[canonicalId] > 0) {
+        return docObj.customProgramRates[canonicalId];
+      }
+      if (typeof docObj.customProgramRates[cleanCode] === 'number' && docObj.customProgramRates[cleanCode] > 0) {
+        return docObj.customProgramRates[cleanCode];
+      }
     }
+
+    // 3. Check explicit built-in rate fields on docObj
     let customRate = 0;
-    if (cleanCode === 'regular') {
+    if (canonicalId === 'regular') {
       if (typeof docObj.regularSessionRate === 'number' && docObj.regularSessionRate > 0) {
         customRate = docObj.regularSessionRate;
+      } else if (docObj.rates && typeof docObj.rates.regularRate === 'number' && docObj.rates.regularRate > 0) {
+        customRate = docObj.rates.regularRate;
       }
-    } else if (cleanCode === 'scoliosis') {
+    } else if (canonicalId === 'scoliosis') {
       if (typeof docObj.scoliosisRate === 'number' && docObj.scoliosisRate > 0) {
         customRate = docObj.scoliosisRate;
+      } else if (docObj.rates && typeof docObj.rates.scoliosisRate === 'number' && docObj.rates.scoliosisRate > 0) {
+        customRate = docObj.rates.scoliosisRate;
       }
-    } else if (cleanCode === 'hemiplegia') {
+    } else if (canonicalId === 'hemiplegia') {
       if (typeof docObj.hemiplegiaRate === 'number' && docObj.hemiplegiaRate > 0) {
         customRate = docObj.hemiplegiaRate;
+      } else if (docObj.rates && typeof docObj.rates.hemiplegiaRate === 'number' && docObj.rates.hemiplegiaRate > 0) {
+        customRate = docObj.rates.hemiplegiaRate;
       }
-    } else if (cleanCode === 'quadriplegia' || cleanCode === 'pediatric') {
+    } else if (canonicalId === 'quadriplegia' || canonicalId === 'pediatric') {
       if (typeof docObj.quadriplegiaRate === 'number' && docObj.quadriplegiaRate > 0) {
         customRate = docObj.quadriplegiaRate;
       } else if (typeof docObj.pediatricRate === 'number' && docObj.pediatricRate > 0) {
         customRate = docObj.pediatricRate;
+      } else if (docObj.rates && typeof docObj.rates.quadriplegiaRate === 'number' && docObj.rates.quadriplegiaRate > 0) {
+        customRate = docObj.rates.quadriplegiaRate;
       }
-    } else if (cleanCode === 'special' || cleanCode === 'custom_special') {
+    } else if (canonicalId === 'special' || canonicalId === 'custom_special') {
       if (typeof docObj.specialSessionRate === 'number' && docObj.specialSessionRate > 0) {
         customRate = docObj.specialSessionRate;
+      } else if (docObj.rates && typeof docObj.rates.specialProgramRate === 'number' && docObj.rates.specialProgramRate > 0) {
+        customRate = docObj.rates.specialProgramRate;
       }
     }
 
@@ -2920,8 +2952,7 @@ class FirestoreDatabaseService {
       return customRate;
     }
 
-    // 2. Default Fallback: Fetch program from clinical catalog and resolve by doctor seniorityLevel
-    const prog = this.getClinicalProgramById(cleanCode);
+    // 4. Default Fallback: Fetch program from clinical catalog and resolve by doctor seniorityLevel
     if (prog) {
       const isSenior = (docObj.seniorityLevel === 'senior' || docObj.seniority === 'senior');
       if (isSenior) {
@@ -2948,14 +2979,87 @@ class FirestoreDatabaseService {
       }
     }
 
-    // Fallback for special if program not found
-    if (cleanCode === 'special' || cleanCode === 'custom_special') {
-      if (typeof docObj.specialSessionRate === 'number' && docObj.specialSessionRate > 0) {
-        return docObj.specialSessionRate;
-      }
+    // 5. Ultimate Fallback for known built-in programs if catalog didn't specify rates
+    const isSenior = (docObj.seniorityLevel === 'senior' || docObj.seniority === 'senior');
+    if (canonicalId === 'regular') return isSenior ? 50 : 40;
+    if (canonicalId === 'scoliosis') return 80;
+    if (canonicalId === 'hemiplegia') return 60;
+    if (canonicalId === 'quadriplegia' || canonicalId === 'pediatric') return 60;
+    if (canonicalId === 'special' || canonicalId === 'custom_special') {
+      return (typeof docObj.specialSessionRate === 'number' && docObj.specialSessionRate > 0) ? docObj.specialSessionRate : 0;
     }
 
     return 0;
+  }
+
+  /**
+   * Resolves the clinical program identifier for a session using session, patient, and clinical records.
+   * @param {Object} session - The session object
+   * @param {Object} [patient] - The patient object
+   * @returns {string} The canonical program ID (e.g. 'regular', 'scoliosis', 'hemiplegia', 'quadriplegia', or custom ID)
+   */
+  resolveSessionProgram(session, patient) {
+    if (!session) return 'regular';
+    let pType = (session.programId || session.sessionPricingType || session.programType || session.program || '').toLowerCase().trim();
+
+    if (pType === 'pediatric' || pType === 'أطفال') pType = 'quadriplegia';
+
+    if (pType && pType !== 'regular' && pType !== 'عادي' && pType !== 'عظام') {
+      const match = this.getClinicalProgramById(pType);
+      return match ? match.id : pType;
+    }
+
+    if (patient) {
+      const patientProg = (patient.clinicalProgram || patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
+      if (patientProg && patientProg !== 'regular' && patientProg !== 'عادي' && patientProg !== 'عظام') {
+        const match = this.getClinicalProgramById(patientProg);
+        return match ? match.id : patientProg;
+      }
+
+      const diag = (((patient?.clinicalSheet?.diagnosis || "") + " " + (patient?.affectedArea || "") + " " + (session?.notes || ""))).toLowerCase();
+      if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) {
+        return 'scoliosis';
+      }
+      if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) {
+        return 'hemiplegia';
+      }
+      if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) {
+        return 'quadriplegia';
+      }
+    }
+
+    if (session.isSpecial) return 'special';
+    return 'regular';
+  }
+
+  /**
+   * Calculates the doctor dues for a single session.
+   * @param {Object} docObj - The doctor profile object
+   * @param {Object} session - The session object
+   * @param {Object} [patient] - The patient object
+   * @returns {number} The dues amount in EGP
+   */
+  calculateDoctorSessionDues(docObj, session, patient) {
+    if (!session) return 0;
+    if (session.status === 'cancelled') return 0;
+
+    const directorName = CLINIC_CONFIG?.director?.name || 'د. حسني أحمد الجويلي';
+    const isExaminingDoc = cleanDoctorName(docObj?.name || '') === cleanDoctorName(directorName) ||
+                           docObj?.isDirector || docObj?.canExamine || (docObj?.rates && parseFloat(docObj.rates.examinationRate) > 0);
+
+    if (session.entryType === 'examination') {
+      if (isExaminingDoc) {
+        return typeof docObj?.examinationRate === 'number'
+          ? docObj.examinationRate
+          : (docObj?.rates && typeof docObj.rates.examinationRate === 'number' ? docObj.rates.examinationRate : 0);
+      }
+      return 0;
+    }
+
+    const count = session.bodyPartsCount || (Array.isArray(session.bodyParts) && session.bodyParts.length) || 1;
+    const progId = this.resolveSessionProgram(session, patient);
+    const rate = this.resolveDoctorRate(docObj, progId);
+    return count * rate;
   }
 
   async saveClinicalProgram(programData) {

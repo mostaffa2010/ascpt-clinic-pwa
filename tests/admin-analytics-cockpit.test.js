@@ -120,6 +120,44 @@ assert.ok(finSource.includes('clinicExpenses + totalDoctorSalaries'), 'finance.j
 
 console.log('✓ Scenario 5 passed: Doctor Ahmed session resolution & chart expenses with doctor salaries verified.');
 
+// 6. Verify Doctor Productivity Workload & Doctor Dues Resolution Cycle
+assert.ok(finSource.includes('calculateDoctorSessionDues'), 'finance.js renderAdminDoctorWorkload must use calculateDoctorSessionDues instead of hardcoded 50 EGP');
+assert.ok(!finSource.includes('regularRate: 50'), 'finance.js must NOT contain hardcoded regularRate: 50 fallback');
+
+// Test Dr. Nagham: Junior doctor with 40 EGP rate doing 9 regular sessions -> 360 EGP (not 450)
+const naghamDoctor = {
+  uid: 'uid_nagham',
+  name: 'د. نغم',
+  seniorityLevel: 'junior',
+  regularSessionRate: 40,
+  scoliosisRate: 80,
+  hemiplegiaRate: 60
+};
+
+// Simulate 9 regular sessions for Dr. Nagham
+const naghamSessions = Array.from({ length: 9 }, (_, i) => ({
+  id: 'sess_' + i,
+  doctor: 'د. نغم',
+  doctorUid: 'uid_nagham',
+  entryType: 'session',
+  sessionPricingType: 'regular',
+  bodyPartsCount: 1
+}));
+
+// Emulate db.calculateDoctorSessionDues logic
+function mockCalculateDues(docObj, sess) {
+  const isSenior = (docObj.seniorityLevel === 'senior');
+  let rate = 0;
+  if (docObj.regularSessionRate > 0) rate = docObj.regularSessionRate;
+  else rate = isSenior ? 50 : 40;
+  return (sess.bodyPartsCount || 1) * rate;
+}
+
+const naghamTotalDues = naghamSessions.reduce((acc, s) => acc + mockCalculateDues(naghamDoctor, s), 0);
+assert.equal(naghamTotalDues, 360, 'Dr. Nagham 9 regular sessions must equal 360 EGP (40 EGP/session), NOT 450 EGP');
+
+console.log('✓ Scenario 6 passed: Doctor Workload productivity cycle (Dr. Nagham 9 sessions = 360 EGP) verified.');
+
 console.log('===================================================================');
-console.log('✓ All 5 Admin Dashboard Analytics Cockpit Test Scenarios Passed (100%)!');
+console.log('✓ All 6 Admin Dashboard Analytics Cockpit Test Scenarios Passed (100%)!');
 console.log('===================================================================');

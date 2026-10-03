@@ -11,6 +11,11 @@ import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
 
 export class FinanceManager {
+  invalidateCache() {
+    this._cachedDocList = null;
+    this._cachedPatients = null;
+  }
+
   constructor(app) {
     this.app = app;
     this.reportMode = 'daily'; // 'daily' | 'monthly'
@@ -1724,9 +1729,10 @@ export class FinanceManager {
     try {
       const [rawMonthSessions, docList, allPatients] = await Promise.all([
         db.getSessions(monthKey),
-        (typeof db.getDoctorsList === 'function') ? db.getDoctorsList(false) : (this._cachedDocList || []),
+        (typeof db.getDoctorsList === 'function') ? await db.getDoctorsList(true) : (this._cachedDocList || []),
         (typeof db.getPatients === 'function') ? db.getPatients() : (this._cachedPatients || [])
       ]);
+      this._cachedDocList = docList;
       const monthSessions = (rawMonthSessions || []).filter(s =>
         s.status !== 'cancelled' && !s.isHomeVisit && s.visitType !== 'home'
       );
@@ -1816,51 +1822,28 @@ export class FinanceManager {
         (docObj && s.doctorUid === docObj.uid)
       );
 
-      let regCount = 0, scolCount = 0, hemiCount = 0, quadCount = 0, specCount = 0;
-
-      docSessions.forEach(s => {
-        if (s.entryType === 'examination' && isExaminingDoc) return;
-        const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
-
-        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-        let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
-
-        if (!pType || pType === 'regular') {
-          if (patient) {
-            const pProg = (patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
-            if (pProg && pProg !== 'regular') pType = pProg;
-          }
-        }
-
-        if (!pType || pType === 'regular') {
-          const diag = ((patient?.clinicalSheet?.diagnosis || '') + ' ' + (patient?.affectedArea || '') + ' ' + (s.notes || '')).toLowerCase();
-          if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) pType = 'scoliosis';
-          else if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) pType = 'hemiplegia';
-          else if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) pType = 'quadriplegia';
-        }
-
-        if (pType === 'pediatric') pType = 'quadriplegia';
-
-        if (pType === 'scoliosis') scolCount += count;
-        else if (pType === 'hemiplegia') hemiCount += count;
-        else if (pType === 'quadriplegia') quadCount += count;
-        else if (pType === 'special' || pType === 'custom_special') specCount += count;
-        else regCount += count;
-      });
-
       const regRate = db.resolveDoctorRate(docObj, 'regular');
       const scolRate = db.resolveDoctorRate(docObj, 'scoliosis');
       const hemiRate = db.resolveDoctorRate(docObj, 'hemiplegia');
       const quadRate = db.resolveDoctorRate(docObj, 'quadriplegia');
       const specRate = db.resolveDoctorRate(docObj, 'special');
 
-      const totalSalary = (regCount * regRate) +
-                          (scolCount * scolRate) +
-                          (hemiCount * hemiRate) +
-                          (quadCount * quadRate) +
-                          (specCount * specRate);
+      let docTotalSalary = 0;
+      docSessions.forEach(s => {
+        if (s.entryType === 'examination') {
+          if (isExaminingDoc) {
+            const examRate = (docObj && typeof docObj.examinationRate === 'number')
+              ? docObj.examinationRate
+              : (docObj?.rates && typeof docObj.rates.examinationRate === 'number' ? docObj.rates.examinationRate : 0);
+            docTotalSalary += examRate;
+          }
+          return;
+        }
+        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+        docTotalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
+      });
 
-      totalSalaries += totalSalary;
+      totalSalaries += docTotalSalary;
     });
 
     return totalSalaries;
@@ -2118,8 +2101,10 @@ export class FinanceManager {
     ).reduce((acc, s) => acc + (s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1), 0);
 
     const doctorWorkload = activeDoctors.map(docName => {
+      const cleanDoc = cleanDoctorName(docName);
       const docObj = (docList || []).find(d =>
         (d.name && d.name.trim() === docName) ||
+        (d.name && cleanDoctorName(d.name) === cleanDoc) ||
         (d.name && (d.name.includes(docName) || docName.includes(d.name)))
       );
 
@@ -2127,6 +2112,7 @@ export class FinanceManager {
 
       const docSessions = (monthSessions || []).filter(s =>
         (s.doctor === docName || (s.doctor && s.doctor.trim() === docName)) ||
+        (s.doctor && cleanDoctorName(s.doctor) === cleanDoc) ||
         (docObj && s.doctorUid === docObj.uid)
       );
 
@@ -2139,36 +2125,20 @@ export class FinanceManager {
         ? docSessions.filter(s => s.entryType === 'examination').length
         : 0;
 
-      let regCount = 0, scolCount = 0, hemiCount = 0, quadCount = 0, specCount = 0;
+      let totalSalary = 0;
       docSessions.forEach(s => {
-        if (s.entryType === 'examination' && isExaminingDoc) return;
-        const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
+        if (s.entryType === 'examination') {
+          if (isExaminingDoc) {
+            const examRate = (docObj && typeof docObj.examinationRate === 'number')
+              ? docObj.examinationRate
+              : (docObj?.rates && typeof docObj.rates.examinationRate === 'number' ? docObj.rates.examinationRate : 0);
+            totalSalary += examRate;
+          }
+          return;
+        }
         const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-        const prog = (s.sessionPricingType || s.programType || s.program || patient?.clinicalProgram || patient?.programType || '').toLowerCase();
-
-        if (prog.includes('scoliosis') || prog.includes('جنف') || prog.includes('اعوجاج')) scolCount += count;
-        else if (prog.includes('quadriplegia') || prog.includes('رباعي') || prog.includes('أطفال')) quadCount += count;
-        else if (prog.includes('hemiplegia') || prog.includes('نصفي')) hemiCount += count;
-        else if (prog.includes('special') || prog.includes('خاص')) specCount += count;
-        else regCount += count;
+        totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
       });
-
-      const rates = docObj?.rates || {
-        regularRate: 50,
-        scoliosisRate: 60,
-        hemiplegiaRate: 60,
-        quadriplegiaRate: 60,
-        specialProgramRate: 60,
-        examinationRate: 0
-      };
-
-      const totalSalary =
-        (regCount * (parseFloat(rates.regularRate) || 50)) +
-        (scolCount * (parseFloat(rates.scoliosisRate) || 60)) +
-        (hemiCount * (parseFloat(rates.hemiplegiaRate) || 60)) +
-        (quadCount * (parseFloat(rates.quadriplegiaRate) || 60)) +
-        (specCount * (parseFloat(rates.specialProgramRate) || 60)) +
-        (examsCount * (parseFloat(rates.examinationRate) || 0));
 
       const pct = totalClinicSessions > 0 ? Math.round((sessionsCount / totalClinicSessions) * 100) : 0;
 
@@ -2387,17 +2357,20 @@ export class FinanceManager {
         else regCount += count;
       });
 
-      const regRate = db.resolveDoctorRate(docObj, 'regular');
-      const scolRate = db.resolveDoctorRate(docObj, 'scoliosis');
-      const hemiRate = db.resolveDoctorRate(docObj, 'hemiplegia');
-      const quadRate = db.resolveDoctorRate(docObj, 'quadriplegia');
-      const specRate = db.resolveDoctorRate(docObj, 'special');
-
-      const totalSalary = (regCount * regRate) +
-                          (scolCount * scolRate) +
-                          (hemiCount * hemiRate) +
-                          (quadCount * quadRate) +
-                          (specCount * specRate);
+      let totalSalary = 0;
+      docSessions.forEach(s => {
+        if (s.entryType === 'examination') {
+          if (isExaminingDoc) {
+            const examRate = (docObj && typeof docObj.examinationRate === 'number')
+              ? docObj.examinationRate
+              : (docObj?.rates && typeof docObj.rates.examinationRate === 'number' ? docObj.rates.examinationRate : 0);
+            totalSalary += examRate;
+          }
+          return;
+        }
+        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+        totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
+      });
 
       totalAllDoctorsSalaries += totalSalary;
 
@@ -2666,13 +2639,20 @@ export class FinanceManager {
             else regCount += count;
           });
 
-          const regRate = db.resolveDoctorRate(docObj, 'regular');
-          const scolRate = db.resolveDoctorRate(docObj, 'scoliosis');
-          const hemiRate = db.resolveDoctorRate(docObj, 'hemiplegia');
-          const quadRate = db.resolveDoctorRate(docObj, 'quadriplegia');
-          const specRate = db.resolveDoctorRate(docObj, 'special');
-
-          const totalSalary = (regCount * regRate) + (scolCount * scolRate) + (hemiCount * hemiRate) + (quadCount * quadRate) + (specCount * specRate);
+          let totalSalary = 0;
+          docSessions.forEach(s => {
+            if (s.entryType === 'examination') {
+              if (isExaminingDoc) {
+                const examRate = (docObj && typeof docObj.examinationRate === 'number')
+                  ? docObj.examinationRate
+                  : (docObj?.rates && typeof docObj.rates.examinationRate === 'number' ? docObj.rates.examinationRate : 0);
+                totalSalary += examRate;
+              }
+              return;
+            }
+            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+            totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
+          });
           const cleanDoc = escapeHTML(cleanDoctorName(doc));
 
           return `

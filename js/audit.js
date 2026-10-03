@@ -487,6 +487,14 @@ export class AuditAndAdminManager {
       this.app.showToast('تم تحديث بيانات وشفت وأسعار جلسات الطبيب بنجاح');
       if (typeof db.invalidateUsersCache === 'function') db.invalidateUsersCache();
       if (db.invalidateAllCaches) db.invalidateAllCaches();
+      if (this.app.financeManager) {
+        if (typeof this.app.financeManager.invalidateCache === 'function') {
+          this.app.financeManager.invalidateCache();
+        }
+        if (this.app.currentView === 'dashboard') {
+          this.app.financeManager.reloadAdminDoctorWorkload?.();
+        }
+      }
       await this.loadUsers(true);
       await this.app.populateDoctorDropdowns?.();
       await this.loadAuditLogs();

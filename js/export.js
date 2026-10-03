@@ -301,7 +301,20 @@ export class ExportManager {
         const quadRate = db.resolveDoctorRate(docObj, 'quadriplegia');
         const specRate = db.resolveDoctorRate(docObj, 'special');
 
-        const totalSalary = (regCount * regRate) + (scolCount * scolRate) + (hemiCount * hemiRate) + (quadCount * quadRate) + (specCount * specRate);
+        let totalSalary = 0;
+        docSessions.forEach(s => {
+          if (s.entryType === 'examination') {
+            if (isExaminingDoc) {
+              const examRate = (docObj && typeof docObj.examinationRate === 'number')
+                ? docObj.examinationRate
+                : (docObj?.rates && typeof docObj.rates.examinationRate === 'number' ? docObj.rates.examinationRate : 0);
+              totalSalary += examRate;
+            }
+            return;
+          }
+          const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+          totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
+        });
 
         return {
           'م': idx + 1,
