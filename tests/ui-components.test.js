@@ -528,6 +528,15 @@ checkScopeSafety(sessionsAst, new Set());
 assert(undeclaredInSessions.length === 0, `[SCOPE SAFETY FAILURE] Undeclared variables found in sessions.js: ${undeclaredInSessions.join(", ")}`);
 console.log("✓ 28. AST Scope Safety Guardrail: Verified zero undeclared variables in js/sessions.js.");
 
+// 29. Strict Guardrail: Reset to Dashboard on Logout & Login Parity
+const appJsAfterFix = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+const authJsAfterFix = fs.readFileSync(path.join(rootDir, 'js/auth.js'), 'utf-8');
+assert(appJsAfterFix.includes('resetToDashboard()'), 'app.js must implement resetToDashboard()');
+assert(appJsAfterFix.includes("!sessionStorage.getItem('ascpt_active_view')"), 'app.js must reset to dashboard on login if active view was cleared');
+assert(authJsAfterFix.includes('resetToDashboard'), 'auth.js must invoke resetToDashboard() on logout and unauth');
+assert(authJsAfterFix.includes("sessionStorage.removeItem('ascpt_active_view')"), 'auth.js must clear ascpt_active_view from sessionStorage on logout');
+console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboard and session cleanup parity.');
+
 console.log('===================================================================');
 console.log('✓ All ASCPT UI Component Compliance Guardrail Checks Passed (100%)!');
 console.log('===================================================================');

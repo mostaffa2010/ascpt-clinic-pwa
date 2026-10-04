@@ -230,9 +230,14 @@ class AuthService {
       } else {
         this.currentUser = null;
         localStorage.removeItem('ascpt_has_session');
-      sessionStorage.removeItem('ascpt_welcome_shown');
-    this.setCachedUser(null);
+        sessionStorage.removeItem('ascpt_welcome_shown');
+        sessionStorage.removeItem('ascpt_active_view');
+        sessionStorage.removeItem('ascpt_active_patient_id');
+        this.setCachedUser(null);
         document.body.classList.add('not-authenticated');
+        if (window.app && typeof window.app.resetToDashboard === 'function') {
+          window.app.resetToDashboard();
+        }
         this.updateUI();
         this.showLoginModal();
         if (this.onUserChanged) this.onUserChanged(null);
@@ -386,6 +391,8 @@ class AuthService {
   async logout() {
     localStorage.removeItem('ascpt_has_session');
     sessionStorage.removeItem('ascpt_welcome_shown');
+    sessionStorage.removeItem('ascpt_active_view');
+    sessionStorage.removeItem('ascpt_active_patient_id');
     this.setCachedUser(null);
     try {
       if (firebaseAuth) {
@@ -402,7 +409,11 @@ class AuthService {
     });
     if (window.app) {
       window.app._openModalStack = [];
-      window.app.currentView = 'dashboard';
+      if (typeof window.app.resetToDashboard === 'function') {
+        window.app.resetToDashboard();
+      } else {
+        window.app.currentView = 'dashboard';
+      }
       if (window.app.patientsManager?.unsubscribeRealtimeSync) {
         window.app.patientsManager.unsubscribeRealtimeSync();
       }

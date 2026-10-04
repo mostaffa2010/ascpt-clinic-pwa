@@ -192,6 +192,11 @@ class App {
           this.checkBackupReminderToast(user);
           this.notificationsManager?.onUserAuthenticated(user);
           this.updateProfileNavAvatar?.(user);
+
+          // إذا لم تكن هناك شاشة محفوظة سابقاً في الجلسة، يتم توجيه المستخدم تلقائياً للشاشة الرئيسية
+          if (!sessionStorage.getItem('ascpt_active_view')) {
+            this.resetToDashboard();
+          }
         }
         await this.refreshAll();
       });
@@ -309,6 +314,46 @@ class App {
     }
 
     console.log('ASCPT Clinic Management System fully initialized.');
+  }
+
+  resetToDashboard() {
+    this.currentView = 'dashboard';
+    try {
+      sessionStorage.removeItem('ascpt_active_view');
+      sessionStorage.removeItem('ascpt_active_patient_id');
+      const cleanUrl = window.location.pathname;
+      history.replaceState({ view: 'dashboard', depth: 1 }, '', cleanUrl);
+    } catch (_) {}
+
+    // 1. تفعيل قسم الشاشة الرئيسية وإلغاء تفعيل أي أقسام أخرى
+    document.querySelectorAll('.view-section').forEach(sec => sec.classList.remove('active'));
+    const dashboardSection = document.getElementById('view-dashboard');
+    if (dashboardSection) dashboardSection.classList.add('active');
+
+    // 2. تحديث كلاسات الـ body الخاصة بالرئيسية
+    document.body.classList.add('view-is-dashboard');
+    document.body.classList.remove('view-is-patient-sheet');
+
+    // 3. تحديث حالة أزرار القائمة الجانبية (Desktop)
+    document.querySelectorAll('.sidebar-nav .nav-link').forEach(btn => {
+      const btnView = btn.getAttribute('data-view');
+      btn.classList.toggle('active', btnView === 'dashboard');
+    });
+
+    // 4. تحديث حالة أزرار شريط التنقل السفلي (Mobile)
+    document.querySelectorAll('.bottom-nav .b-nav-item').forEach(btn => {
+      const btnView = btn.getAttribute('data-view');
+      btn.classList.toggle('active', btnView === 'dashboard');
+    });
+
+    // ضمان إتاحة تبويبي الإشعارات وحسابي في شريط التنقل السفلي لجميع الأدوار
+    document.querySelectorAll('.bottom-nav [data-view="notifications"], .bottom-nav [data-view="profile"]').forEach(item => {
+      item.classList.remove('d-none');
+      item.style.removeProperty('display');
+    });
+
+    // تمرير الشاشة للأعلى
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
   async restoreActiveView() {
@@ -589,7 +634,12 @@ class App {
       }
     }
 
-    if (this.currentView === viewName && !isBackNavigation) return;
+    if (this.currentView === viewName && !isBackNavigation) {
+      const targetSection = document.getElementById(`view-${viewName}`);
+      if (!targetSection || targetSection.classList.contains('active')) {
+        return;
+      }
+    }
 
     const previousView = this.currentView;
 
