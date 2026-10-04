@@ -1,5 +1,5 @@
 import { CLINIC_CONFIG } from './clinic-config.js';
-import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, sanitizePatientCycles, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, sanitizePatientCycles, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic, cleanDoctorName } from './utils.js';
 // ========================================================
 // ASCPT - Patients Management Module
 // ========================================================
@@ -3069,31 +3069,43 @@ export class PatientsManager {
 
       listEl.innerHTML = sessions.map((s, idx) => {
         const isExam = (s.entryType === 'examination');
-        let sessionBadgeHTML = '';
+        const isHome = Boolean(s.isHomeVisit || s.visitType === 'home');
+
+        let sessionTitleText = '';
+        let titleIcon = 'fa-solid fa-calendar-check';
+        let avatarClass = 'session';
+
         if (isExam) {
-          sessionBadgeHTML = `<span class="badge badge-examination"><i class="fa-solid fa-stethoscope"></i> كشف واستشارة</span>`;
+          sessionTitleText = 'كشف واستشارة';
+          titleIcon = 'fa-solid fa-stethoscope';
+          avatarClass = 'exam';
         } else {
           const seqInfo = seqMap.get(s.id);
           const sessNum = seqInfo?.sessionNumber || s.sessionNumber || 1;
           const cycleNum = seqInfo?.cycleNumber || s.cycleNumber || 1;
           const cycleSuffix = cycleNum > 1 ? ` (دورة ${toArabicDigits(cycleNum)})` : '';
 
-          if (s.isHomeVisit || s.visitType === 'home') {
-            sessionBadgeHTML = `<span class="stc-num-badge" style="background: rgba(5, 150, 105, 0.12); color: #059669; border: 1px solid rgba(5, 150, 105, 0.3);"><i class="fa-solid fa-house-chimney-medical"></i> زيارة منزلية #${toArabicDigits(sessNum)}${cycleSuffix}</span>`;
+          if (isHome) {
+            sessionTitleText = `زيارة منزلية #${toArabicDigits(sessNum)}${cycleSuffix}`;
+            titleIcon = 'fa-solid fa-house-chimney-medical';
+            avatarClass = 'home-visit';
           } else {
-            sessionBadgeHTML = `<span class="stc-num-badge">الجلسة #${toArabicDigits(sessNum)}${cycleSuffix}</span>`;
+            sessionTitleText = `الجلسة #${toArabicDigits(sessNum)}${cycleSuffix}`;
+            titleIcon = 'fa-solid fa-calendar-check';
+            avatarClass = 'session';
           }
         }
 
         const isLatest = (idx === 0);
 
-        let payBadge = '';
+        let billingBadge = '';
+        const safeAmount = formatCurrencyArabic(s.amountPaid || 0);
         if (s.payType === 'cash') {
-          payBadge = `<span class="badge badge-cash" style="font-size: 0.74rem; padding: 3px 8px;"><i class="fa-solid fa-money-bill-wave"></i> نقدي (${formatCurrencyArabic(s.amountPaid || 0)})</span>`;
+          billingBadge = `<span class="pc-billing-tag pc-badge-cash"><i class="fa-solid fa-money-bill-wave"></i> نقدي (${safeAmount})</span>`;
         } else if (s.contractType === 'direct') {
-          payBadge = `<span class="badge badge-direct" style="font-size: 0.74rem; padding: 3px 8px;"><i class="fa-solid fa-file-contract"></i> ${escapeHTML(s.insuranceName || 'تأمين')} (مباشر) • ${formatCurrencyArabic(s.amountPaid || 0)}</span>`;
+          billingBadge = `<span class="pc-billing-tag pc-badge-direct" title="${escapeHTML(s.insuranceName || 'تأمين')}"><i class="fa-solid fa-file-contract"></i> ${escapeHTML(s.insuranceName || 'تأمين')} (مباشر) • ${safeAmount}</span>`;
         } else {
-          payBadge = `<span class="badge badge-indirect" style="font-size: 0.74rem; padding: 3px 8px;"><i class="fa-solid fa-handshake"></i> ${escapeHTML(s.insuranceName || 'تأمين')} (غير مباشر) • ${formatCurrencyArabic(s.amountPaid || 0)}</span>`;
+          billingBadge = `<span class="pc-billing-tag pc-badge-indirect" title="${escapeHTML(s.insuranceName || 'تأمين')}"><i class="fa-solid fa-handshake"></i> ${escapeHTML(s.insuranceName || 'تأمين')} (غير مباشر) • ${safeAmount}</span>`;
         }
 
         let dateLabel = s.date;
@@ -3106,54 +3118,68 @@ export class PatientsManager {
           }
         } catch (e) {}
 
-        let partBadgeHTML = '';
-        if (isExam) {
-          partBadgeHTML = `<span class="stc-part-pill pill-examination"><i class="fa-solid fa-stethoscope"></i> فحص وتقييم</span>`;
-        } else {
-          const parts = Array.isArray(s.bodyParts) ? s.bodyParts.join('، ') : (s.bodyParts || 'غير محدد');
-          partBadgeHTML = `<span class="stc-part-pill"><i class="fa-solid fa-location-crosshairs"></i> ${escapeHTML(parts)}</span>`;
-        }
+        const partsText = isExam
+          ? 'فحص وتقييم سريري'
+          : (Array.isArray(s.bodyParts) ? s.bodyParts.join(' ▪ ') : (s.bodyParts || 'غير محدد').replace(/ • /g, ' ▪ ').replace(/، /g, ' ▪ '));
+
+        const safeDoc = escapeHTML(cleanDoctorName(s.doctor) || 'طبيب المركز');
 
         return `
-          <div class="session-timeline-card ${isLatest ? 'is-latest' : ''}">
-            <div class="stc-header">
-              <div class="stc-left-meta">
-                ${sessionBadgeHTML}
-                ${isLatest ? '<span class="badge badge-success" style="font-size: 0.68rem; padding: 2px 7px;"><i class="fa-solid fa-sparkles"></i> الأحدث</span>' : ''}
-                <div class="stc-datetime">
-                  <i class="fa-regular fa-calendar text-primary"></i>
-                  <span>${toArabicDigits(dateLabel)}</span>
-                  ${s.recordedAt ? `<span class="stc-time">• <i class="fa-regular fa-clock"></i> ${toArabicDigits(s.recordedAt)}</span>` : ''}
-                </div>
+          <div class="hero-styled-card hero-patient-card session-timeline-card ${isLatest ? 'is-latest' : ''}" data-session-id="${escapeHTML(s.id)}">
+            <!-- 1. Header: Session Title & Icon on Right, Billing Capsule on Left -->
+            <div class="pc-row-name-company">
+              <div class="pc-name-avatar-wrap">
+                <span class="pc-avatar-icon ${avatarClass}">
+                  <i class="${titleIcon}"></i>
+                </span>
+                <span class="pc-name-title">${sessionTitleText}</span>
+                ${isLatest ? `<span class="badge badge-success session-latest-badge"><i class="fa-solid fa-sparkles"></i> الأحدث</span>` : ''}
               </div>
-              <div class="stc-pay">
-                ${payBadge}
+              <div class="pc-billing-wrap">
+                ${billingBadge}
               </div>
             </div>
 
-            <div class="stc-body">
-              <div class="stc-doctor">
-                <i class="fa-solid fa-user-doctor text-primary"></i>
-                <span>${isExam ? 'طبيب الكشف:' : 'الطبيب المعالج:'} <strong>${escapeHTML(s.doctor)}</strong></span>
-              </div>
-              <div class="stc-part">
-                ${partBadgeHTML}
-              </div>
+            <!-- 2. Demographics Line: Date, Time, Doctor, Special indicator -->
+            <div class="pc-demographics-line">
+              <span class="pc-demo-item"><i class="fa-regular fa-calendar text-primary"></i> <span>${toArabicDigits(dateLabel)}</span></span>
+              ${s.recordedAt ? `
+                <span class="pc-demo-sep">•</span>
+                <span class="pc-demo-item"><i class="fa-regular fa-clock"></i> <span>${toArabicDigits(s.recordedAt)}</span></span>
+              ` : ''}
+              <span class="pc-demo-sep">•</span>
+              <span class="pc-demo-item"><i class="fa-solid fa-user-doctor text-primary"></i> <span>د. ${safeDoc}</span></span>
+              ${(!isExam && (s.isSpecial || s.sessionPricingType === "special")) ? `
+                <span class="pc-demo-sep">•</span>
+                <span class="pc-demo-item" style="color: #f59e0b; font-weight: 800;"><i class="fa-solid fa-star"></i> <span>خاصة</span></span>
+              ` : ''}
+            </div>
+
+            <!-- 3. Diagnosis / Treated Area Presentation: Clean Condition Strip -->
+            <div class="pc-condition-strip">
+              <i class="${isExam ? 'fa-solid fa-stethoscope' : 'fa-solid fa-bone'}"></i>
+              <span class="pc-condition-text">${escapeHTML(partsText)}</span>
             </div>
 
             ${s.notes ? `
-              <div class="stc-notes">
-                <i class="fa-regular fa-comment-dots text-primary" style="margin-top: 2px;"></i>
-                <span>${escapeHTML(s.notes)}</span>
+              <div class="pc-condition-strip" style="background: rgba(255, 255, 255, 0.02); font-size: 0.78rem;">
+                <i class="fa-regular fa-comment-dots" style="color: var(--text-muted);"></i>
+                <span class="pc-condition-text" style="color: var(--text-muted);">${escapeHTML(s.notes)}</span>
               </div>
             ` : ''}
 
-            <div class="stc-footer" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <small><i class="fa-solid fa-user-check"></i> المسجل: ${escapeHTML(s.recordedBy || 'موظف الاستقبال')}</small>
+            <!-- 4. Utility Actions Row: Recorder on Right, Safe Delete on Left -->
+            <div class="pc-footer-row pc-utility-row">
+              <div class="pc-utility-info">
+                <span class="stc-recorded-by"><i class="fa-solid fa-user-check"></i> المسجل: ${escapeHTML(s.recordedBy || 'موظف الاستقبال')}</span>
+              </div>
+
               ${canDelete ? `
-                <button type="button" class="btn btn-outline btn-sm btn-icon-action btn-delete-history-session" onclick="patientsManager.deletePatientSession('${escapeHTML(s.id)}')" style="color: var(--danger); border-color: rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.06);" title="حذف هذه الجلسة" aria-label="حذف هذه الجلسة">
-                  <i class="fa-solid fa-trash"></i>
-                </button>
+                <div class="pc-utility-danger">
+                  <button type="button" class="btn-pc-squircle btn-pc-del btn-delete-history-session" onclick="patientsManager.deletePatientSession('${escapeHTML(s.id)}')" title="حذف هذه الجلسة" aria-label="حذف هذه الجلسة">
+                    <i class="fa-solid fa-trash-can"></i>
+                  </button>
+                </div>
               ` : ''}
             </div>
           </div>

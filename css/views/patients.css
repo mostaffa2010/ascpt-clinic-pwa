@@ -1900,172 +1900,115 @@ body.view-is-patient-sheet .bottom-nav {
 
 
 /* ==========================================================================
-   PATIENT SESSIONS TIMELINE CARDS (v1.4.38)
+   PATIENT SESSIONS TIMELINE CARDS (Unified with .hero-patient-card)
    ========================================================================== */
 
 .session-timeline-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .session-timeline-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  border-right: 4px solid #94a3b8;
   border-radius: 14px;
   padding: 12px 14px;
+  margin-bottom: 2px;
+  transition: border-color var(--transition-fast);
+  position: relative;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  transition: all var(--transition-normal);
-  position: relative;
-  box-shadow: 0 2px 8px -1px rgba(15, 23, 42, 0.04);
+  gap: 7px;
+  box-sizing: border-box;
 }
 
-.session-timeline-card:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+/* Light Mode Base (Clean Flat Matte Surface) */
+:root:not([data-theme="dark"]) .session-timeline-card {
+  background: #ffffff;
+  border: 1px solid var(--border-color, #e2e8f0);
+  box-shadow: none;
 }
 
-/* Latest session highlight */
+/* Dark Mode Base (Clean Flat Matte Surface) */
+[data-theme="dark"] .session-timeline-card {
+  background: #0d1424;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  box-shadow: none;
+}
+
+/* Latest Session Highlight */
 .session-timeline-card.is-latest {
-  border-right: 4px solid var(--primary);
-  background: linear-gradient(180deg, rgba(2, 132, 199, 0.04) 0%, var(--bg-surface) 100%);
-  border-color: rgba(2, 132, 199, 0.3);
+  border-color: rgba(2, 132, 199, 0.45);
 }
+
 [data-theme="dark"] .session-timeline-card.is-latest {
-  background: linear-gradient(180deg, rgba(56, 189, 248, 0.08) 0%, #1e293b 100%);
-  border-color: rgba(56, 189, 248, 0.35);
-  border-right-color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.45);
 }
 
-/* Top Header of Card */
-.stc-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding-bottom: 6px;
-  border-bottom: 1px dashed var(--border-color);
+/* Session Avatar Icons in Light and Dark Mode */
+.pc-avatar-icon.session {
+  background: rgba(14, 165, 233, 0.12);
+  color: #38bdf8;
+  border: 1px solid rgba(14, 165, 233, 0.25);
 }
 
-.stc-left-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+:root:not([data-theme="dark"]) .pc-avatar-icon.session {
+  background: #f0f9ff;
+  color: #0284c7;
+  border-color: #bae6fd;
 }
 
-.stc-num-badge {
+.pc-avatar-icon.exam {
+  background: rgba(245, 158, 11, 0.12);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.25);
+}
+
+:root:not([data-theme="dark"]) .pc-avatar-icon.exam {
+  background: #fef3c7;
+  color: #d97706;
+  border-color: #fde68a;
+}
+
+.pc-avatar-icon.home-visit {
+  background: rgba(5, 150, 105, 0.12);
+  color: #059669;
+  border: 1px solid rgba(5, 150, 105, 0.25);
+}
+
+:root:not([data-theme="dark"]) .pc-avatar-icon.home-visit {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+/* Latest Session Pill Badge */
+.session-latest-badge {
+  font-size: 0.68rem;
+  padding: 2px 7px;
   font-weight: var(--fw-extrabold);
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 1.2;
+}
+
+/* Recorded By Info in Card Footer */
+.stc-recorded-by {
   font-size: 0.78rem;
-  padding: 2px 8px;
-  border-radius: var(--radius-xs);
-  background: var(--bg-subtle);
   color: var(--text-muted);
-  border: 1px solid var(--border-color);
-  display: inline-flex;
-  align-items: center;
-}
-
-.session-timeline-card.is-latest .stc-num-badge {
-  background: var(--primary);
-  color: #ffffff;
-  border-color: var(--primary);
-}
-
-.stc-datetime {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.82rem;
-  font-weight: var(--fw-bold);
-  color: var(--text-main);
-}
-
-.stc-time {
-  font-size: 0.74rem;
-  font-weight: var(--fw-semibold);
-  color: var(--text-muted);
-}
-
-/* Mid Details */
-.stc-body {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.stc-doctor {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.82rem;
-  color: var(--text-main);
-}
-
-.stc-doctor strong {
-  color: var(--text-main);
-  font-weight: var(--fw-extrabold);
-}
-
-.stc-part-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.78rem;
-  font-weight: var(--fw-bold);
+  font-weight: var(--fw-medium);
+}
+
+.stc-recorded-by i {
   color: var(--primary);
-  background: var(--primary-light);
-  padding: 2px 9px;
-  border-radius: var(--radius-full);
-  border: 1px solid rgba(2, 132, 199, 0.2);
-}
-
-[data-theme="dark"] .stc-part-pill {
-  background: rgba(56, 189, 248, 0.12);
-  border-color: rgba(56, 189, 248, 0.3);
-  color: #38bdf8;
-}
-
-.stc-part-pill.pill-examination {
-  background-color: rgba(245, 158, 11, 0.1);
-  color: #b45309;
-  border: 1px solid rgba(245, 158, 11, 0.3);
-}
-
-[data-theme="dark"] .stc-part-pill.pill-examination {
-  background-color: rgba(245, 158, 11, 0.2);
-  color: #fde047;
-  border-color: rgba(245, 158, 11, 0.45);
-}
-
-/* Notes & Footer */
-.stc-notes {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  background: var(--bg-subtle);
-  padding: 6px 10px;
-  border-radius: var(--radius-base);
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  line-height: 1.4;
-  border: 1px solid var(--border-color);
-}
-
-.stc-footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  font-size: 0.72rem;
-  color: var(--text-muted);
-  padding-top: 2px;
+  font-size: 0.74rem;
 }
 
 /* Empty State */
