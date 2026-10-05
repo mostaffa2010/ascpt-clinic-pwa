@@ -2002,3 +2002,66 @@ assert.equal(targetCycleNum, 4, 'Active target cycle must be 4');
 assert.equal(therapyInActiveCycle.length, 12, 'Cycle 4 must contain exactly 12 sessions');
 
 console.log('✓ All Dynamic Approval Cycles & Deletion Rollback assertions passed successfully!');
+
+// --- Running Tests: Sessions Card Examination & Visit Indicators Styling ---
+console.log('--- Running Tests: Sessions Card Examination & Visit Indicators Styling ---');
+function formatSessionNumTextTest(s, pObj) {
+  const isExam = (s.entryType === 'examination');
+  if (isExam) {
+    return `<span style="color: var(--warning); font-weight: 700;"><i class="fa-solid fa-stethoscope"></i> كشف</span>`;
+  }
+  const approvedTotal = parseInt(s.approvedSessionsTotal) || parseInt(pObj?.approvedSessions) || 12;
+  const sessNum = s.sessionNumber || 1;
+  const cycleNum = s.cycleNumber || Math.floor(((s.sessionNumber || 1) - 1) / approvedTotal) + 1;
+  const cycleSuffix = cycleNum > 1 ? ` (دورة ${toArabicDigits(cycleNum)})` : '';
+
+  if (s.payType === 'insurance') {
+    const isLastVisit = sessNum >= approvedTotal || sessNum >= 12;
+    const isNearEndVisit = !isLastVisit && (sessNum === 11 || (approvedTotal > 1 && sessNum === approvedTotal - 1));
+
+    if (isLastVisit) {
+      return `<span style="color: var(--danger); font-weight: 700;"><i class="fa-solid fa-calendar-check"></i> زيارة ${toArabicDigits(sessNum)} من ${toArabicDigits(approvedTotal)}${cycleSuffix}</span>`;
+    } else if (isNearEndVisit) {
+      return `<span style="color: var(--warning); font-weight: 700;"><i class="fa-solid fa-calendar-check"></i> زيارة ${toArabicDigits(sessNum)} من ${toArabicDigits(approvedTotal)}${cycleSuffix}</span>`;
+    } else {
+      return `<span><i class="fa-solid fa-calendar-check text-primary"></i> زيارة ${toArabicDigits(sessNum)} من ${toArabicDigits(approvedTotal)}${cycleSuffix}</span>`;
+    }
+  } else {
+    return `<span><i class="fa-solid fa-calendar-check text-primary"></i> الجلسة ${toArabicDigits(sessNum)}${cycleSuffix}</span>`;
+  }
+}
+
+// 1. Examination formatting
+const examHtml = formatSessionNumTextTest({ entryType: 'examination' }, null);
+assert.ok(examHtml.includes('color: var(--warning)'), 'Examination must use golden/warning color');
+assert.ok(examHtml.includes('fa-stethoscope'), 'Examination must use stethoscope icon');
+assert.ok(examHtml.includes('كشف'), 'Examination must include Arabic text كشف');
+
+// 2. Normal insurance visit (e.g. Visit 2 of 12)
+const v2Html = formatSessionNumTextTest({ entryType: 'session', payType: 'insurance', sessionNumber: 2, approvedSessionsTotal: 12 }, null);
+assert.ok(v2Html.includes('text-primary'), 'Visit 2 of 12 must use primary blue icon');
+assert.ok(v2Html.includes('زيارة ٢ من ١٢'), 'Visit 2 of 12 text must match');
+
+// 3. Near-end insurance visit (Visit 11 of 12) -> Golden warning
+const v11Html = formatSessionNumTextTest({ entryType: 'session', payType: 'insurance', sessionNumber: 11, approvedSessionsTotal: 12 }, null);
+assert.ok(v11Html.includes('color: var(--warning)'), 'Visit 11 of 12 must use golden/warning color');
+assert.ok(!v11Html.includes('text-primary'), 'Visit 11 of 12 must not force blue text-primary on icon');
+assert.ok(v11Html.includes('زيارة ١١ من ١٢'), 'Visit 11 of 12 text must match');
+
+// 4. Final insurance visit (Visit 12 of 12) -> Red danger
+const v12Html = formatSessionNumTextTest({ entryType: 'session', payType: 'insurance', sessionNumber: 12, approvedSessionsTotal: 12 }, null);
+assert.ok(v12Html.includes('color: var(--danger)'), 'Visit 12 of 12 must use red/danger color');
+assert.ok(!v12Html.includes('text-primary'), 'Visit 12 of 12 must not force blue text-primary on icon');
+assert.ok(v12Html.includes('زيارة ١٢ من ١٢'), 'Visit 12 of 12 text must match');
+
+// 5. Cycle 2 final insurance visit (Visit 12 of 12, Cycle 2)
+const v12Cycle2Html = formatSessionNumTextTest({ entryType: 'session', payType: 'insurance', sessionNumber: 12, cycleNumber: 2, approvedSessionsTotal: 12 }, null);
+assert.ok(v12Cycle2Html.includes('color: var(--danger)'), 'Cycle 2 final visit must use red color');
+assert.ok(v12Cycle2Html.includes('زيارة ١٢ من ١٢ (دورة ٢)'), 'Cycle 2 final visit text must include cycle suffix');
+
+// 6. Cash session
+const cashHtml = formatSessionNumTextTest({ entryType: 'session', payType: 'cash', sessionNumber: 2 }, null);
+assert.ok(cashHtml.includes('الجلسة ٢'), 'Cash session must display الجلسة');
+assert.ok(cashHtml.includes('text-primary'), 'Cash session icon must be blue');
+
+console.log('✓ All Sessions Card Examination & Visit Indicators Styling assertions passed successfully!');

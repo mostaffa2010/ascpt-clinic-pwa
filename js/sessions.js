@@ -2076,7 +2076,7 @@ export class SessionsManager {
 
         let sessionNumText = "";
         if (isExam) {
-          sessionNumText = `<span style="color: var(--primary); font-weight: 700;"><i class="fa-solid fa-stethoscope"></i> كشف</span>`;
+          sessionNumText = `<span style="color: var(--warning); font-weight: 700;"><i class="fa-solid fa-stethoscope"></i> كشف</span>`;
         } else {
           const approvedTotal = parseInt(s.approvedSessionsTotal) || parseInt(pObj?.approvedSessions) || 12;
           const sessNum = s.sessionNumber || 1;
@@ -2084,7 +2084,16 @@ export class SessionsManager {
           const cycleSuffix = cycleNum > 1 ? ` (دورة ${toArabicDigits(cycleNum)})` : "";
 
           if (s.payType === "insurance") {
-            sessionNumText = `<span><i class="fa-solid fa-calendar-check text-primary"></i> زيارة ${toArabicDigits(sessNum)} من ${toArabicDigits(approvedTotal)}${cycleSuffix}</span>`;
+            const isLastVisit = sessNum >= approvedTotal || sessNum >= 12;
+            const isNearEndVisit = !isLastVisit && (sessNum === 11 || (approvedTotal > 1 && sessNum === approvedTotal - 1));
+
+            if (isLastVisit) {
+              sessionNumText = `<span style="color: var(--danger); font-weight: 700;"><i class="fa-solid fa-calendar-check"></i> زيارة ${toArabicDigits(sessNum)} من ${toArabicDigits(approvedTotal)}${cycleSuffix}</span>`;
+            } else if (isNearEndVisit) {
+              sessionNumText = `<span style="color: var(--warning); font-weight: 700;"><i class="fa-solid fa-calendar-check"></i> زيارة ${toArabicDigits(sessNum)} من ${toArabicDigits(approvedTotal)}${cycleSuffix}</span>`;
+            } else {
+              sessionNumText = `<span><i class="fa-solid fa-calendar-check text-primary"></i> زيارة ${toArabicDigits(sessNum)} من ${toArabicDigits(approvedTotal)}${cycleSuffix}</span>`;
+            }
           } else {
             sessionNumText = `<span><i class="fa-solid fa-calendar-check text-primary"></i> الجلسة ${toArabicDigits(sessNum)}${cycleSuffix}</span>`;
           }
