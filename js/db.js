@@ -1355,8 +1355,28 @@ class FirestoreDatabaseService {
 
       if (isFirstSnapshot) {
         isFirstSnapshot = false;
+        let localVersion = null;
+        try {
+          localVersion = await idbCache.get('ascpt_sessions_cached_version');
+        } catch (_) {}
+
         this._lastSeenSessionsVersion = currentVersion;
-        try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+
+        // Retroactive Invalidation Guard:
+        // If localVersion is missing (first run of sync engine on this device)
+        // or differs from cloud version, invalidate old stale IDB doctor cache and force-refresh!
+        if (localVersion === null || localVersion !== currentVersion) {
+          try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+          this.invalidateDoctorSessionsCache(docUid, docName, currentMonth);
+          if (typeof onDeltaChange === 'function') {
+            onDeltaChange({
+              action: 'retroactive_refresh',
+              month: currentMonth,
+              version: currentVersion
+            });
+          }
+          return;
+        }
         return;
       }
 
