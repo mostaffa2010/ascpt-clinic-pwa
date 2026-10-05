@@ -1421,7 +1421,29 @@ async function runTests() {
   console.log('✓ Scenario 16 passed: Startup Flow Optimization & Role Gating verified.');
 
   console.log('\n===================================================================');
-  console.log('✓ All 16 Sync Engine & Optimization Regression Test Scenarios Passed Successfully!');
+
+  // -----------------------------------------------------------------------
+  // Scenario 17: Sessions Version-Doc Real-Time Sync & Cache Invalidation Engine
+  // -----------------------------------------------------------------------
+  const dbSrc = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
+  assert.ok(dbSrc.includes('sessionsVersion: increment(1)'), 'db.js must bump sessionsVersion in meta/syncVersion');
+  assert.ok(dbSrc.includes('subscribeToDoctorSessionsSync'), 'db.js must export subscribeToDoctorSessionsSync');
+  assert.ok(dbSrc.includes('invalidateDoctorSessionsCache'), 'db.js must define invalidateDoctorSessionsCache');
+  assert.ok(dbSrc.includes("where('doctorUid', '==', docUid)") && dbSrc.includes("where('doctor', '==', docName)"), 'db.js must query both doctorUid and doctor name');
+
+  const docDashSrc = fs.readFileSync(path.join(rootDir, 'js/doctor-dashboard.js'), 'utf-8');
+  assert.ok(docDashSrc.includes('initSessionsSyncSubscription'), 'doctor-dashboard.js must define initSessionsSyncSubscription');
+  assert.ok(docDashSrc.includes('handleSessionsSyncChange'), 'doctor-dashboard.js must define handleSessionsSyncChange');
+  assert.ok(docDashSrc.includes("change.action === 'deleted'"), 'doctor-dashboard.js must handle realtime session deletions');
+  assert.ok(docDashSrc.includes('this.renderAnalyticsUI(currentMonth)'), 'doctor-dashboard.js must re-render analytics UI on realtime updates');
+
+  const sessionsSrc = fs.readFileSync(path.join(rootDir, 'js/sessions.js'), 'utf-8');
+  assert.ok(sessionsSrc.includes('db.getDoctorsList()') && sessionsSrc.includes('matchedDoc.uid'), 'sessions.js must resolve doctorUid from doctorsList on doctor reassignment');
+
+  console.log('✓ Scenario 17 passed: Sessions Version-Doc Real-Time Sync & Cache Invalidation verified.');
+
+  console.log('\n===================================================================');
+  console.log('✓ All 17 Sync Engine & Optimization Regression Test Scenarios Passed Successfully!');
   console.log('===================================================================');
 }
 

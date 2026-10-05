@@ -1214,7 +1214,20 @@ export class SessionsManager {
       return;
     }
     const selectedDoctorOpt = docSelectEl?.options[docSelectEl.selectedIndex];
-    const doctorUid = selectedDoctorOpt?.getAttribute('data-uid') || patient?.doctorUid || '';
+    let doctorUid = selectedDoctorOpt?.getAttribute('data-uid') || '';
+    if (!doctorUid && doctor) {
+      const docList = await db.getDoctorsList();
+      const matchedDoc = docList.find(d =>
+        (d.name && d.name.trim() === doctor) ||
+        (cleanDoctorName(d.name) === cleanDoctorName(doctor))
+      );
+      if (matchedDoc) {
+        doctorUid = matchedDoc.uid;
+      }
+    }
+    if (!doctorUid && patient?.doctor && cleanDoctorName(doctor) === cleanDoctorName(patient.doctor)) {
+      doctorUid = patient.doctorUid || '';
+    }
     
     // Body parts selection (Required for session, skipped for examination)
     let selectedParts = [];

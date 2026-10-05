@@ -24,7 +24,7 @@ import {
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS } from './clinic-config.js';
-import { cleanDoctorName } from './utils.js';
+import { cleanDoctorName, formatDoctorName } from './utils.js';
 
 function cleanFirestoreData(obj) {
   if (!obj || typeof obj !== 'object') return obj;
@@ -214,6 +214,9 @@ class FirestoreDatabaseService {
     this._appointmentsLastFetch = 0;
     this._auditCache = null;
     this._auditLastFetch = 0;
+    if (this._sessionsByDoctorCache) {
+      this._sessionsByDoctorCache.clear();
+    }
     this._shiftOverridesCache = null;
     this._shiftOverridesLastFetch = 0;
     this._claimsCache = null;
@@ -235,9 +238,11 @@ class FirestoreDatabaseService {
 
     // Advanced Scoped Caches for Zero-Cost Reads
     this._sessionsByDateCache = new Map();
-    this._sessionsByDoctorCache = new Map();
     this._todaySessionsListeners = new Map();
     this._sessionsByPatientCache = new Map();
+    this._sessionsByDoctorCache = new Map();
+    this._lastSeenSessionsVersion = null;
+    this._suppressNextOwnSessionsVersionEvent = false;
     this._expensesByDateCache = new Map();
     this._sessionDocCache = new Map();
     this._homeVisitsByMonthCache = new Map();
@@ -1088,26 +1093,46 @@ class FirestoreDatabaseService {
 
     return this._runInflight('getSessionsForDoctor_' + cacheKey + '_' + Boolean(forceRefresh), async () => {
       try {
-        let list = [];
+        const sessionsMap = new Map();
         if (docUid) {
-          const q = query(
-            collection(firestoreDb, 'sessions'),
-            where('doctorUid', '==', docUid)
-          );
-          const snap = await getDocs(q);
-          list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+          try {
+            const q = query(
+              collection(firestoreDb, 'sessions'),
+              where('doctorUid', '==', docUid)
+            );
+            const snap = await getDocs(q);
+            snap.docs.forEach(d => sessionsMap.set(d.id, { ...d.data(), id: d.id }));
+          } catch (e) {
+            console.warn('getSessionsForDoctor doctorUid query notice:', e.message);
+          }
         }
 
-        if (list.length === 0 && docName) {
+        if (docName) {
           try {
             const qDoc = query(
               collection(firestoreDb, 'sessions'),
               where('doctor', '==', docName)
             );
             const snapDoc = await getDocs(qDoc);
-            list = snapDoc.docs.map(d => ({ ...d.data(), id: d.id }));
+            snapDoc.docs.forEach(d => sessionsMap.set(d.id, { ...d.data(), id: d.id }));
           } catch (_) {}
+
+          const cleanDoc = cleanDoctorName(docName);
+          const fmtDoc = formatDoctorName(docName);
+          const variations = [cleanDoc, fmtDoc].filter(v => v && v !== docName);
+          for (const vName of variations) {
+            try {
+              const qVar = query(
+                collection(firestoreDb, 'sessions'),
+                where('doctor', '==', vName)
+              );
+              const snapVar = await getDocs(qVar);
+              snapVar.docs.forEach(d => sessionsMap.set(d.id, { ...d.data(), id: d.id }));
+            } catch (_) {}
+          }
         }
+
+        let list = Array.from(sessionsMap.values());
 
         if (monthStr) {
           list = list.filter(s => s.date && s.date.startsWith(monthStr));
@@ -1287,6 +1312,80 @@ class FirestoreDatabaseService {
     });
   }
 
+  invalidateDoctorSessionsCache(docUid = null, docName = null, monthStr = null) {
+    if (this._sessionsByDoctorCache) {
+      this._sessionsByDoctorCache.clear();
+    }
+    if (monthStr) {
+      if (docUid) {
+        try { idbCache.delete("ascpt_doc_sessions_doc_" + docUid + "_" + monthStr); } catch (_) {}
+      }
+      if (docName) {
+        try { idbCache.delete("ascpt_doc_sessions_doc_" + docName + "_" + monthStr); } catch (_) {}
+      }
+    }
+  }
+
+  updateCachedDoctorSessions(cacheKey, data) {
+    if (this._sessionsByDoctorCache) {
+      this._sessionsByDoctorCache.set(cacheKey, { data: [...data], time: Date.now() });
+    }
+    try {
+      idbCache.set('ascpt_doc_sessions_' + cacheKey, data);
+    } catch (_) {}
+  }
+
+  // Real-time zero-cost sync for doctor sessions via meta/syncVersion trigger doc
+  subscribeToDoctorSessionsSync(docUid, docName, currentMonth, onDeltaChange) {
+    this.ensureConnected();
+    const versionDocRef = doc(firestoreDb, 'meta', 'syncVersion');
+    let isFirstSnapshot = true;
+
+    return onSnapshot(versionDocRef, async (snap) => {
+      const data = snap.exists() ? snap.data() : null;
+      const currentVersion = (data && typeof data.sessionsVersion === 'number') ? data.sessionsVersion : 0;
+
+      // 1. Skip writer's own echo (already patched in-memory synchronously)
+      if (this._suppressNextOwnSessionsVersionEvent) {
+        this._suppressNextOwnSessionsVersionEvent = false;
+        this._lastSeenSessionsVersion = currentVersion;
+        try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+        return;
+      }
+
+      if (isFirstSnapshot) {
+        isFirstSnapshot = false;
+        this._lastSeenSessionsVersion = currentVersion;
+        try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+        return;
+      }
+
+      if (this._lastSeenSessionsVersion === currentVersion) {
+        return;
+      }
+
+      this._lastSeenSessionsVersion = currentVersion;
+      try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+
+      // Invalidate memory cache so any fresh query reads fresh data
+      if (this._sessionsByDoctorCache) {
+        this._sessionsByDoctorCache.clear();
+      }
+
+      if (typeof onDeltaChange === 'function') {
+        onDeltaChange({
+          action: data?.lastChangedSessionAction || 'updated',
+          sessionId: data?.lastChangedSessionId || null,
+          month: data?.lastChangedSessionMonth || null,
+          doctorUid: data?.lastChangedSessionDoctorUid || null,
+          doctorName: data?.lastChangedSessionDoctorName || null,
+          date: data?.lastChangedSessionDate || null,
+          version: currentVersion
+        });
+      }
+    });
+  }
+
   // Fast Single Session Lookup
   async getSessionById(sessionId) {
     if (!sessionId) return null;
@@ -1437,11 +1536,34 @@ class FirestoreDatabaseService {
     try {
       await setDoc(doc(firestoreDb, 'sessions', sessionId), dataToSave, { merge: true });
 
+      const sDate = dataToSave.date || '';
+      const sMonth = sDate && sDate.length >= 7 ? sDate.substring(0, 7) : '';
+      const sDocUid = dataToSave.doctorUid || '';
+      const sDocName = dataToSave.doctor || '';
+      this.invalidateDoctorSessionsCache(sDocUid, sDocName, sMonth);
+
+      try {
+        this._suppressNextOwnSessionsVersionEvent = true;
+        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          sessionsVersion: increment(1),
+          lastChangedSessionId: sessionId,
+          lastChangedSessionAction: isEdit ? 'updated' : 'created',
+          lastChangedSessionDoctorUid: sDocUid,
+          lastChangedSessionDoctorName: sDocName,
+          lastChangedSessionDate: sDate,
+          lastChangedSessionMonth: sMonth,
+          lastChangedSessionTimestamp: Date.now()
+        }, { merge: true });
+        if (typeof this._lastSeenSessionsVersion === 'number') {
+          this._lastSeenSessionsVersion++;
+          try { idbCache.set('ascpt_sessions_cached_version', this._lastSeenSessionsVersion); } catch (_) {}
+        }
+      } catch (verErr) {
+        console.warn('Failed to increment sessionsVersion:', verErr);
+      }
+
       // Update local and scoped caches in place (0 reads)
       this._sessionDocCache.set(sessionId, dataToSave);
-
-      const sDate = dataToSave.date;
-      const sMonth = sDate && sDate.length >= 7 ? sDate.substring(0, 7) : null;
       if (sDate && this._sessionsByDateCache.has(sDate)) {
         const dEntry = this._sessionsByDateCache.get(sDate);
         if (Array.isArray(dEntry.data)) {
@@ -1571,6 +1693,17 @@ class FirestoreDatabaseService {
     try {
       await batch.commit();
       this._sessionsLastFetch = Date.now();
+      this.invalidateDoctorSessionsCache();
+      try {
+        this._suppressNextOwnSessionsVersionEvent = true;
+        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          sessionsVersion: increment(1),
+          lastChangedSessionAction: 'batch_saved',
+          lastChangedSessionTimestamp: Date.now()
+        }, { merge: true });
+      } catch (verErr) {
+        console.warn('Failed to increment sessionsVersion for batch:', verErr);
+      }
       if (this._homeVisitsCache) {
         try {
           idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache);
@@ -1615,12 +1748,43 @@ class FirestoreDatabaseService {
     this.ensureConnected();
     try {
       let patientId = null;
+      let sDocUid = '';
+      let sDocName = '';
+      let sDate = '';
+      let sMonth = '';
       const cachedDoc = this._sessionDocCache.get(sessionId);
-      if (cachedDoc?.patientId) {
-        patientId = cachedDoc.patientId;
+      if (cachedDoc) {
+        if (cachedDoc.patientId) patientId = cachedDoc.patientId;
+        if (cachedDoc.doctorUid) sDocUid = cachedDoc.doctorUid;
+        if (cachedDoc.doctor) sDocName = cachedDoc.doctor;
+        if (cachedDoc.date) {
+          sDate = cachedDoc.date;
+          sMonth = sDate.substring(0, 7);
+        }
       }
 
       await deleteDoc(doc(firestoreDb, 'sessions', sessionId));
+      this.invalidateDoctorSessionsCache(sDocUid, sDocName, sMonth);
+
+      try {
+        this._suppressNextOwnSessionsVersionEvent = true;
+        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          sessionsVersion: increment(1),
+          lastChangedSessionId: sessionId,
+          lastChangedSessionAction: 'deleted',
+          lastChangedSessionDoctorUid: sDocUid,
+          lastChangedSessionDoctorName: sDocName,
+          lastChangedSessionDate: sDate,
+          lastChangedSessionMonth: sMonth,
+          lastChangedSessionTimestamp: Date.now()
+        }, { merge: true });
+        if (typeof this._lastSeenSessionsVersion === 'number') {
+          this._lastSeenSessionsVersion++;
+          try { idbCache.set('ascpt_sessions_cached_version', this._lastSeenSessionsVersion); } catch (_) {}
+        }
+      } catch (verErr) {
+        console.warn('Failed to increment sessionsVersion on delete:', verErr);
+      }
       this._sessionDocCache.delete(sessionId);
       for (const entry of this._sessionsByDateCache.values()) {
         if (Array.isArray(entry.data) && entry.data.some(s => s.id === sessionId)) {
@@ -1675,6 +1839,18 @@ class FirestoreDatabaseService {
         this._sessionDocCache.delete(id);
       });
       await batch.commit();
+
+      this.invalidateDoctorSessionsCache();
+      try {
+        this._suppressNextOwnSessionsVersionEvent = true;
+        await setDoc(doc(firestoreDb, "meta", "syncVersion"), {
+          sessionsVersion: increment(1),
+          lastChangedSessionAction: "batch_deleted",
+          lastChangedSessionTimestamp: Date.now()
+        }, { merge: true });
+      } catch (verErr) {
+        console.warn("Failed to increment sessionsVersion on batch delete:", verErr);
+      }
 
       for (const entry of this._sessionsByDateCache.values()) {
         if (Array.isArray(entry.data) && entry.data.some(s => idSet.has(s.id))) {

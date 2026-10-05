@@ -18,6 +18,8 @@ export class DoctorDashboardManager {
     this._analyticsMonth = null;
     this.unsubscribeTodaySessions = null;
     this._subscribedDate = null;
+    this.unsubscribeSessionsSync = null;
+    this._syncSubscribedMonth = null;
 
     // Realtime Operational Layer State
     this.todayDocSessions = [];
@@ -44,6 +46,11 @@ export class DoctorDashboardManager {
       try { this.unsubscribeTodaySessions(); } catch (_) {}
       this.unsubscribeTodaySessions = null;
       this._subscribedDate = null;
+    }
+    if (typeof this.unsubscribeSessionsSync === 'function') {
+      try { this.unsubscribeSessionsSync(); } catch (_) {}
+      this.unsubscribeSessionsSync = null;
+      this._syncSubscribedMonth = null;
     }
   }
 
@@ -172,6 +179,10 @@ export class DoctorDashboardManager {
     const todayCountEl = document.getElementById('stat-doc-today-count');
     if (todayCountEl) todayCountEl.textContent = `${toArabicDigits(todaySessions.length)} زيارة • ${toArabicDigits(todayCredited)} جلسة`;
 
+    // Synchronously recalculate and render Month Analytics UI (Cards 2, 3, 4, 5) with zero cloud reads!
+    const currentMonth = this._analyticsMonth || todayStr.substring(0, 7);
+    this.renderAnalyticsUI(currentMonth);
+
     // Only update cards if the doctor is currently viewing 'today' operational queue
     if (this.currentFilter === 'today') {
       this.renderTodayTable(todayDocSessions);
@@ -264,6 +275,139 @@ export class DoctorDashboardManager {
         </div>
       `;
     }).join('');
+  }
+
+  // ================= 1.أ. Realtime Version-Doc Sync Subscription =================
+  initSessionsSyncSubscription(docUid, docName, currentMonth) {
+    if (!db.subscribeToDoctorSessionsSync) return;
+    if (this._syncSubscribedMonth === currentMonth && typeof this.unsubscribeSessionsSync === 'function') {
+      return;
+    }
+    if (typeof this.unsubscribeSessionsSync === 'function') {
+      try { this.unsubscribeSessionsSync(); } catch (_) {}
+    }
+    this._syncSubscribedMonth = currentMonth;
+    this.unsubscribeSessionsSync = db.subscribeToDoctorSessionsSync(docUid, docName, currentMonth, (change) => {
+      this.handleSessionsSyncChange(change);
+    });
+  }
+
+  handleSessionsSyncChange(change) {
+    const user = auth.getCurrentUser();
+    if (!user || user.role !== 'doctor') return;
+    const docUid = user.uid || user.id;
+    const docName = user.name;
+    const todayStr = getLocalDateStr();
+    const currentMonth = this._analyticsMonth || todayStr.substring(0, 7);
+
+    if (!change || !change.action) return;
+
+    // Ignore changes for unrelated months if month is explicitly specified
+    if (change.month && change.month !== currentMonth && change.action !== 'deleted') {
+      return;
+    }
+
+    // 1. Session Deletion Event (Immediate 0-read in-memory removal)
+    if (change.action === 'deleted' && change.sessionId) {
+      const removedId = change.sessionId;
+      let changed = false;
+
+      if (Array.isArray(this.docSessions) && this.docSessions.some(s => s.id === removedId)) {
+        this.docSessions = this.docSessions.filter(s => s.id !== removedId);
+        changed = true;
+      }
+      if (Array.isArray(this.monthDocSessions) && this.monthDocSessions.some(s => s.id === removedId)) {
+        this.monthDocSessions = this.monthDocSessions.filter(s => s.id !== removedId);
+        changed = true;
+      }
+      if (Array.isArray(this.todayDocSessions) && this.todayDocSessions.some(s => s.id === removedId)) {
+        this.todayDocSessions = this.todayDocSessions.filter(s => s.id !== removedId);
+        changed = true;
+      }
+
+      if (changed) {
+        const cacheKey = `doc_${docUid || docName}_${currentMonth}`;
+        if (typeof db.updateCachedDoctorSessions === 'function') {
+          db.updateCachedDoctorSessions(cacheKey, this.monthDocSessions || []);
+        }
+        this.renderAnalyticsUI(currentMonth);
+        if (this.currentFilter === 'today') {
+          this.renderTodayTable(this.todayDocSessions);
+        } else {
+          this.renderTable();
+        }
+      }
+      return;
+    }
+
+    // 2. Session Created / Updated Event (Targeted 1-read delta fetch)
+    if ((change.action === 'created' || change.action === 'updated') && change.sessionId) {
+      const cleanDoc = cleanDoctorName(docName);
+      const isTargetDoctor = !change.doctorUid || change.doctorUid === docUid || (change.doctorName && cleanDoctorName(change.doctorName) === cleanDoc);
+
+      if (isTargetDoctor || (Array.isArray(this.docSessions) && this.docSessions.some(s => s.id === change.sessionId))) {
+        db.getSessionById(change.sessionId).then(sDoc => {
+          if (!sDoc) {
+            if (Array.isArray(this.docSessions) && this.docSessions.some(s => s.id === change.sessionId)) {
+              this.docSessions = this.docSessions.filter(s => s.id !== change.sessionId);
+              this.renderAnalyticsUI(currentMonth);
+              this.renderTable();
+            }
+            return;
+          }
+
+          const isMine = this._isDocMatch(sDoc, docUid, docName);
+          const inCurrentMonth = sDoc.date && sDoc.date.startsWith(currentMonth);
+          let updated = false;
+
+          if (isMine && inCurrentMonth) {
+            if (!Array.isArray(this.docSessions)) this.docSessions = [];
+            const idx = this.docSessions.findIndex(s => s.id === sDoc.id);
+            if (idx !== -1) {
+              this.docSessions[idx] = sDoc;
+            } else {
+              this.docSessions.push(sDoc);
+            }
+
+            if (!Array.isArray(this.monthDocSessions)) this.monthDocSessions = [];
+            const mIdx = this.monthDocSessions.findIndex(s => s.id === sDoc.id);
+            if (mIdx !== -1) {
+              this.monthDocSessions[mIdx] = sDoc;
+            } else {
+              this.monthDocSessions.push(sDoc);
+            }
+            updated = true;
+          } else {
+            // Reassigned to another doctor or changed date outside month
+            if (Array.isArray(this.docSessions) && this.docSessions.some(s => s.id === sDoc.id)) {
+              this.docSessions = this.docSessions.filter(s => s.id !== sDoc.id);
+              updated = true;
+            }
+            if (Array.isArray(this.monthDocSessions) && this.monthDocSessions.some(s => s.id === sDoc.id)) {
+              this.monthDocSessions = this.monthDocSessions.filter(s => s.id !== sDoc.id);
+              updated = true;
+            }
+          }
+
+          if (updated) {
+            const cacheKey = `doc_${docUid || docName}_${currentMonth}`;
+            if (typeof db.updateCachedDoctorSessions === 'function') {
+              db.updateCachedDoctorSessions(cacheKey, this.monthDocSessions || []);
+            }
+            this.renderAnalyticsUI(currentMonth);
+            if (this.currentFilter !== 'today') {
+              this.renderTable();
+            }
+          }
+        }).catch(err => {
+          console.warn('handleSessionsSyncChange fetch notice:', err);
+        });
+      }
+      return;
+    }
+
+    // 3. Batch change or unknown action -> reload analytics with forceRefresh
+    this.loadAnalytics(currentMonth, true).catch(() => {});
   }
 
   // ================= 2. Historical & Analytics Layer (Decoupled) =================
@@ -623,6 +767,7 @@ export class DoctorDashboardManager {
 
       // 1. Initialize Realtime Operational Layer
       this.initRealtimeSubscription(todayStr);
+      this.initSessionsSyncSubscription(docUid, docName, currentMonth);
 
       if (this.app?.appointmentsManager) {
         this.app.appointmentsManager.renderForDoctor(docUid).catch((e) => console.warn('appointments schedule notice:', e));
