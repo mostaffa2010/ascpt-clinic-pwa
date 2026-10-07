@@ -287,7 +287,7 @@
       <div class="sidebar-user-box">
         <div class="sidebar-user-card">
           <!-- Top Row: User Avatar, Name & Role Badge (Clickable for Profile v1.4.80) -->
-          <div id="sidebar-user-profile-trigger" class="sidebar-user-trigger" onclick="if(window.app && typeof window.app.openUserProfileModal==='function') window.app.openUserProfileModal();" title="الملف الشخصي وإعدادات الحساب (اضغط للعرض)">
+          <div id="sidebar-user-profile-trigger" class="sidebar-user-trigger" onclick="if(window.app && typeof window.app.switchView==='function') window.app.switchView('profile');" title="الملف الشخصي وإعدادات الحساب (اضغط للعرض)">
             <div class="sidebar-avatar-circle">
               <i class="fa-solid fa-user-doctor"></i>
             </div>
