@@ -594,56 +594,86 @@
 @media screen and (min-width: 768px) {
   #daily-doctors-mobile-deck,
   #monthly-doctors-mobile-cards {
-    display: block;
-    width: 100%;
+    display: block !important;
+    width: 100% !important;
   }
 
   #daily-doctors-mobile-deck .doc-stack-wrapper,
   #monthly-doctors-mobile-cards .doc-stack-wrapper {
-    display: block;
-    width: 100%;
+    display: block !important;
+    width: 100% !important;
+    margin: 0 0 16px 0 !important;
   }
 
   #daily-doctors-mobile-deck .doc-stack-container,
   #monthly-doctors-mobile-cards .doc-stack-container {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 16px;
-    min-height: auto;
-    perspective: none;
-    padding: 4px 0 10px 0;
-    position: static;
-    width: 100%;
-    box-sizing: border-box;
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important;
+    gap: 16px !important;
+    min-height: auto !important;
+    height: auto !important;
+    perspective: none !important;
+    padding: 4px 0 10px 0 !important;
+    position: static !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
   }
 
   #daily-doctors-mobile-deck .doc-stack-card,
-  #monthly-doctors-mobile-cards .doc-stack-card {
-    position: relative;
-    top: auto;
-    left: auto;
-    right: auto;
-    bottom: auto;
-    height: auto;
-    transform: none;
-    opacity: 1;
-    visibility: visible;
-    z-index: var(--z-elevate);
-    pointer-events: auto;
-    will-change: auto;
-    box-shadow: var(--shadow-sm);
-    border-color: var(--border-color);
-    cursor: default;
-    transition: box-shadow var(--transition-normal), border-color var(--transition-normal);
-    margin-bottom: 0;
-    width: 100%;
-    box-sizing: border-box;
+  #monthly-doctors-mobile-cards .doc-stack-card,
+  #daily-doctors-mobile-deck .doc-stack-wrapper .doc-stack-card,
+  #monthly-doctors-mobile-cards .doc-stack-wrapper .doc-stack-card {
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    height: auto !important;
+    min-height: 180px !important;
+    transform: none !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    z-index: var(--z-elevate) !important;
+    pointer-events: auto !important;
+    will-change: auto !important;
+    box-shadow: var(--shadow-sm) !important;
+    border: 1.5px solid var(--border-color) !important;
+    background: var(--bg-surface) !important;
+    cursor: default !important;
+    transition: box-shadow var(--transition-normal), border-color var(--transition-normal) !important;
+    margin-bottom: 0 !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Override mobile swipe stack states on desktop/laptop */
+  #daily-doctors-mobile-deck .doc-stack-card.is-active-card,
+  #daily-doctors-mobile-deck .doc-stack-card.is-peeking-card,
+  #daily-doctors-mobile-deck .doc-stack-card.is-hidden-card,
+  #daily-doctors-mobile-deck .doc-stack-card.is-passed-card,
+  #monthly-doctors-mobile-cards .doc-stack-card.is-active-card,
+  #monthly-doctors-mobile-cards .doc-stack-card.is-peeking-card,
+  #monthly-doctors-mobile-cards .doc-stack-card.is-hidden-card,
+  #monthly-doctors-mobile-cards .doc-stack-card.is-passed-card {
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    transform: none !important;
+    cursor: default !important;
+  }
+
+  [data-theme="dark"] #daily-doctors-mobile-deck .doc-stack-card,
+  [data-theme="dark"] #monthly-doctors-mobile-cards .doc-stack-card,
+  [data-theme="dark"] #daily-doctors-mobile-deck .doc-stack-card.is-peeking-card,
+  [data-theme="dark"] #monthly-doctors-mobile-cards .doc-stack-card.is-peeking-card {
+    background: var(--bg-surface) !important;
+    border-color: var(--border-color) !important;
   }
 
   #daily-doctors-mobile-deck .doc-stack-card:hover,
   #monthly-doctors-mobile-cards .doc-stack-card:hover {
-    border-color: rgba(2, 132, 199, 0.4);
-    box-shadow: var(--shadow-md);
+    border-color: rgba(2, 132, 199, 0.4) !important;
+    box-shadow: var(--shadow-md) !important;
   }
 
   #daily-doctors-mobile-deck .doc-stack-nav-bar,
@@ -652,7 +682,7 @@
   #monthly-doctors-mobile-cards #btn-toggle-monthly-doc-stack,
   #daily-doctors-mobile-deck #daily-doc-stack-counter,
   #monthly-doctors-mobile-cards #monthly-doc-stack-counter {
-    display: none;
+    display: none !important;
   }
 }
 
