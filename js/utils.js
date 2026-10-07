@@ -978,3 +978,124 @@ export function sanitizePatientCycles(patient, sessions = []) {
 
   return modified;
 }
+
+/**
+ * Resolves a timestamp in milliseconds from a date string, number, or Firestore Timestamp object.
+ * @param {*} val
+ * @returns {number}
+ */
+export function getTimestampMs(val) {
+  if (!val) return 0;
+  if (typeof val === 'number') return val;
+  if (typeof val.toMillis === 'function') return val.toMillis();
+  if (typeof val.toDate === 'function') return val.toDate().getTime();
+  if (typeof val === 'object' && typeof val.seconds === 'number') {
+    return val.seconds * 1000 + ((val.nanoseconds || 0) / 1e6);
+  }
+  if (typeof val === 'string') {
+    const t = Date.parse(val);
+    if (!isNaN(t)) return t;
+  }
+  return 0;
+}
+
+/**
+ * Returns rank order numeric weight for a doctor:
+ * 1 = Manager/Director (مدير المركز / admin)
+ * 2 = Specialist (أخصائي / senior)
+ * 3 = General Practitioner (ممارس / junior)
+ * 4 = Other / unknown
+ * @param {Object} doc - Doctor object or profile
+ * @returns {number}
+ */
+export function getDoctorRankWeight(doc) {
+  if (!doc) return 4;
+  const role = doc.role || '';
+  const seniority = (doc.seniorityLevel || doc.seniority || '').toLowerCase().trim();
+  const cleanName = cleanDoctorName(doc.name || '');
+
+  // 1. Manager / Director: admin role, director uid/flag, or clinic director name match
+  if (role === 'admin' || role === 'director' || doc.uid === 'director' || doc.isDirector ||
+      cleanName.includes('حسني') || cleanName.includes('الجويلي')) {
+    return 1;
+  }
+
+  // 2. Specialist: seniorityLevel === 'senior' or Arabic 'أخصائي'
+  if (seniority === 'senior' || seniority === 'أخصائي' || seniority === 'اخصائي') {
+    return 2;
+  }
+
+  // 3. Practitioner: seniorityLevel === 'junior' or standard doctor
+  return 3;
+}
+
+/**
+ * Sorts a list of doctor objects by clinical rank:
+ * 1. Manager/Director (المدير)
+ * 2. Specialist (الأخصائي)
+ * 3. Practitioner (الممارس)
+ * Tie-breaker for identical rank: creation date ascending (earliest added to system first).
+ * @param {Array<Object>} doctorObjects
+ * @returns {Array<Object>}
+ */
+export function sortDoctorsByRank(doctorObjects = []) {
+  if (!Array.isArray(doctorObjects) || doctorObjects.length <= 1) return doctorObjects;
+
+  return [...doctorObjects].sort((a, b) => {
+    const rankA = getDoctorRankWeight(a);
+    const rankB = getDoctorRankWeight(b);
+    if (rankA !== rankB) return rankA - rankB;
+
+    // Tie-breaker: creation date ascending (oldest added first)
+    const timeA = getTimestampMs(a.createdAt || a.createdAtRaw || a.recordedAt);
+    const timeB = getTimestampMs(b.createdAt || b.createdAtRaw || b.recordedAt);
+    if (timeA && timeB && timeA !== timeB) {
+      return timeA - timeB;
+    }
+    if (timeA && !timeB) return -1;
+    if (!timeA && timeB) return 1;
+
+    // Secondary fallback: stable name compare
+    return (a.name || '').localeCompare(b.name || '', 'ar');
+  });
+}
+
+/**
+ * Sorts an array of doctor name strings by clinical rank and creation date using docList / doctorObjects.
+ * @param {Array<string>} doctorNames
+ * @param {Array<Object>} [doctorObjects=[]]
+ * @returns {Array<string>}
+ */
+export function sortDoctorNamesByRank(doctorNames = [], doctorObjects = []) {
+  if (!Array.isArray(doctorNames) || doctorNames.length <= 1) return doctorNames;
+
+  const docMap = new Map();
+  (doctorObjects || []).forEach(d => {
+    if (d && d.name) {
+      docMap.set(d.name.trim(), d);
+      docMap.set(cleanDoctorName(d.name), d);
+    }
+  });
+
+  return [...doctorNames].sort((nameA, nameB) => {
+    const cleanA = cleanDoctorName(nameA);
+    const cleanB = cleanDoctorName(nameB);
+    const objA = docMap.get(nameA.trim()) || docMap.get(cleanA) || { name: nameA };
+    const objB = docMap.get(nameB.trim()) || docMap.get(cleanB) || { name: nameB };
+
+    const rankA = getDoctorRankWeight(objA);
+    const rankB = getDoctorRankWeight(objB);
+    if (rankA !== rankB) return rankA - rankB;
+
+    const timeA = getTimestampMs(objA.createdAt || objA.createdAtRaw || objA.recordedAt);
+    const timeB = getTimestampMs(objB.createdAt || objB.createdAtRaw || objB.recordedAt);
+    if (timeA && timeB && timeA !== timeB) {
+      return timeA - timeB;
+    }
+    if (timeA && !timeB) return -1;
+    if (!timeA && timeB) return 1;
+
+    return (nameA || '').localeCompare(nameB || '', 'ar');
+  });
+}
+

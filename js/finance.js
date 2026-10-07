@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, initStackDeck, isDoctorOnDuty, toArabicDigits, toEnglishDigits, toArabicDate, toISODate, formatArabicNumber, formatCurrencyArabic, isDoctorExamining } from './utils.js';
+import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, initStackDeck, isDoctorOnDuty, toArabicDigits, toEnglishDigits, toArabicDate, toISODate, formatArabicNumber, formatCurrencyArabic, isDoctorExamining, sortDoctorNamesByRank } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 
 export { isDoctorExamining };
@@ -771,7 +771,7 @@ export class FinanceManager {
       }
     });
 
-    const doctors = Array.from(doctorNamesSet);
+    const doctors = sortDoctorNamesByRank(Array.from(doctorNamesSet), doctorObjects);
 
     let filteredSessions = allSessions;
     if (this.selectedDoctor !== 'all') {
@@ -2269,8 +2269,9 @@ export class FinanceManager {
     );
     const allExpenses = await db.getExpenses(this.currentMonth);
     const rawDoctors = await db.getDoctors();
-    const doctors = Array.from(new Set(rawDoctors.map(d => (d || '').trim().replace(/\s+/g, ' ')))).filter(Boolean);
     const docList = (typeof db.getDoctorsList === 'function') ? await db.getDoctorsList(false) : [];
+    const unsortedDoctors = Array.from(new Set(rawDoctors.map(d => (d || '').trim().replace(/\s+/g, ' ')))).filter(Boolean);
+    const doctors = sortDoctorNamesByRank(unsortedDoctors, docList);
     const allPatients = (typeof db.getPatients === 'function') ? await db.getPatients() : [];
     const patientMap = new Map();
     allPatients.forEach(p => {

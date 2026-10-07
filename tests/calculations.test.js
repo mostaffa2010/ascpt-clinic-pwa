@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getDayShiftKey, isDoctorOnDuty, getShiftLabel, getLatestTherapySession, sequencePatientSessionsChronologically, sanitizePatientCycles } from '../js/utils.js';
+import { getDayShiftKey, isDoctorOnDuty, getShiftLabel, getLatestTherapySession, sequencePatientSessionsChronologically, sanitizePatientCycles, sortDoctorsByRank, sortDoctorNamesByRank, getDoctorRankWeight } from '../js/utils.js';
 
 console.log('--- Running ASCPT Unit Tests: Calculations & Shift Engine ---');
 
@@ -2065,3 +2065,43 @@ assert.ok(cashHtml.includes('الجلسة ٢'), 'Cash session must display ال�
 assert.ok(cashHtml.includes('text-primary'), 'Cash session icon must be blue');
 
 console.log('✓ All Sessions Card Examination & Visit Indicators Styling assertions passed successfully!');
+
+// 26. Doctor Ranking and Creation Order Engine Tests
+console.log('--- Running Tests: Doctor Ranking & System Seniority Hierarchy Engine ---');
+
+const testDocs = [
+  { name: 'د. سارة محمود', role: 'doctor', seniorityLevel: 'junior', createdAt: '2026-03-01T10:00:00Z' },
+  { name: 'د. حسني أحمد الجويلي', role: 'admin', seniorityLevel: 'senior', createdAt: '2025-01-01T10:00:00Z' },
+  { name: 'د. أحمد علي', role: 'doctor', seniorityLevel: 'senior', createdAt: '2026-02-15T10:00:00Z' },
+  { name: 'د. منى إبراهيم', role: 'doctor', seniorityLevel: 'junior', createdAt: '2025-12-01T10:00:00Z' },
+  { name: 'د. كريم نبيل', role: 'doctor', seniorityLevel: 'senior', createdAt: '2026-01-10T10:00:00Z' }
+];
+
+const sortedDocs = sortDoctorsByRank(testDocs);
+
+// 1. Director must be first (index 0)
+assert.equal(sortedDocs[0].name, 'د. حسني أحمد الجويلي', 'Clinic director/manager must always be first');
+assert.equal(getDoctorRankWeight(sortedDocs[0]), 1, 'Director rank weight must be 1');
+
+// 2. Specialists must be before Practitioners, ordered by creation date (earliest added first)
+// Dr. Karim added 2026-01-10 vs Dr. Ahmed added 2026-02-15 -> Karim before Ahmed
+assert.equal(sortedDocs[1].name, 'د. كريم نبيل', 'Specialist added first (Karim) must come before Specialist added later');
+assert.equal(sortedDocs[2].name, 'د. أحمد علي', 'Specialist added later (Ahmed) must come second among specialists');
+
+// 3. Practitioners must be after Specialists, ordered by creation date (earliest added first)
+// Dr. Mona added 2025-12-01 vs Dr. Sara added 2026-03-01 -> Mona before Sara
+assert.equal(sortedDocs[3].name, 'د. منى إبراهيم', 'Practitioner added first (Mona) must come before Practitioner added later');
+assert.equal(sortedDocs[4].name, 'د. سارة محمود', 'Practitioner added later (Sara) must come after');
+
+// 4. Test sortDoctorNamesByRank string sorting parity
+const docNames = ['د. سارة محمود', 'د. كريم نبيل', 'د. منى إبراهيم', 'د. حسني أحمد الجويلي', 'د. أحمد علي'];
+const sortedNames = sortDoctorNamesByRank(docNames, testDocs);
+assert.deepEqual(sortedNames, [
+  'د. حسني أحمد الجويلي',
+  'د. كريم نبيل',
+  'د. أحمد علي',
+  'د. منى إبراهيم',
+  'د. سارة محمود'
+], 'sortDoctorNamesByRank must produce identical hierarchical order');
+
+console.log('✓ All 5 Doctor Ranking & Creation Order Engine assertions passed successfully!');
