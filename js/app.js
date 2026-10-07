@@ -2247,7 +2247,7 @@ class App {
     });
   }
 
-  showConfirm(message, title = 'تأكيد الإجراء') {
+  showConfirm(message, title = 'تأكيد الإجراء', confirmText = 'تأكيد', cancelText = 'إلغاء', confirmClass = 'btn btn-danger', iconType = 'warning') {
     return new Promise((resolve) => {
       this.dialogResolve = resolve;
       const inputEl = document.getElementById('dialog-input');
@@ -2264,17 +2264,20 @@ class App {
       if (titleEl) titleEl.textContent = title;
       if (msgEl) msgEl.textContent = message;
       if (btnCancel) {
+        btnCancel.textContent = cancelText;
         btnCancel.classList.remove('d-none');
         btnCancel.style.removeProperty('display');
       }
       if (btnConfirm) {
-        btnConfirm.textContent = 'تأكيد';
-        btnConfirm.className = 'btn btn-danger';
+        btnConfirm.textContent = confirmText;
+        btnConfirm.className = confirmClass;
       }
 
       if (iconEl) {
-        iconEl.className = 'custom-dialog-icon warning';
-        iconEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+        iconEl.className = "custom-dialog-icon " + (iconType || "warning");
+        iconEl.innerHTML = iconType === 'warning'
+          ? '<i class="fa-solid fa-triangle-exclamation"></i>'
+          : (iconType === 'danger' ? '<i class="fa-solid fa-circle-exclamation"></i>' : '<i class="fa-solid fa-circle-info"></i>');
       }
 
       this.openModal('modal-custom-dialog');

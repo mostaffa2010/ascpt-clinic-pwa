@@ -1276,27 +1276,51 @@ export class SessionsManager {
 
     const sessionDateVal = toISODate(document.getElementById('session-date')?.value) || this.currentSessionDate;
     const isEdit = Boolean(this.editingSessionId);
+    let isOverrideDuplicate = false;
 
-    // Duplicate Prevention: Block saving a second session for the same patient on the same date
-    if (!isEdit && this.entryMode === 'session') {
+    // Duplicate Prevention & Confirmation Override (Sessions & Examinations)
+    if (!isEdit) {
       try {
+        const isExam = (this.entryMode === 'examination');
+        const itemLabel = isExam ? 'كشف' : 'جلسة';
         const existingOnDate = (await db.getSessions(sessionDateVal) || []).filter(s =>
           s.patientId === this.selectedPatientId &&
           !s.isHomeVisit && s.visitType !== 'home' &&
-          (s.entryType === 'session' || !s.entryType) &&
+          (isExam ? s.entryType === 'examination' : (s.entryType === 'session' || !s.entryType)) &&
           s.status !== 'cancelled'
         );
         if (existingOnDate.length > 0) {
           const ex = existingOnDate[0];
-          const docTxt = ex.doctor ? `مع ${ex.doctor}` : 'بالفعل';
-          await this.app.showAlert(
-            `عذراً، تم تسجيل وإتمام جلسة هذا اليوم للمريض (${patientName}) بالفعل ${docTxt}. يمنع النظام تسجيل جلسة ثانية لنفس المريض في نفس اليوم منعاً للازدواجية.`,
-            'جلسة مسجلة مسبقاً',
+          const docTxt = ex.doctor ? `مع (${ex.doctor})` : '';
+          const timeTxt = ex.recordedAt ? ` في تمام الساعة (${toArabicDigits(ex.recordedAt)})` : '';
+          const partsTxt = (!isExam && Array.isArray(ex.bodyParts) && ex.bodyParts.length > 0) ? ` [${ex.bodyParts.join('، ')}]` : '';
+          const formattedDate = toArabicDate(sessionDateVal);
+
+          const warningMsg = `المريض (${patientName}) مسجل له ${itemLabel} بالفعل في هذا التاريخ (${formattedDate}) ${docTxt}${timeTxt}${partsTxt}.
+
+هل ترغب في التراجع وإلغاء التسجيل، أم المتابعة لتسجيل ${itemLabel} إضافي لنفس المريض اليوم؟`;
+
+          const proceed = await this.app.showConfirm(
+            warningMsg,
+            `⚠️ تنبيه: ${itemLabel} مكرر لنفس المريض اليوم`,
+            `متابعة وتسجيل ${itemLabel} إضافي ⚠️`,
+            'تراجع وإلغاء التسجيل',
+            'btn btn-warning',
             'warning'
           );
-          return;
+
+          if (!proceed) {
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.innerHTML = isExam ? '<i class="fa-solid fa-stethoscope"></i> حفظ الكشف' : '<i class="fa-solid fa-check"></i> حفظ الجلسة';
+            }
+            return;
+          }
+          isOverrideDuplicate = true;
         }
-      } catch (_) {}
+      } catch (dupErr) {
+        console.warn('Duplicate record check notice:', dupErr);
+      }
     }
 
     // Calculate session number for patient's approval cycle (Option A rollover & explicit cycle start dates)
@@ -1443,16 +1467,17 @@ export class SessionsManager {
     
     let auditAction = isEdit ? 'تعديل جلسة' : 'تسجيل جلسة';
     let auditDesc = '';
+    const overrideNote = isOverrideDuplicate ? ' [حركة إضافية بنفس التاريخ بموافقة المستخدم]' : '';
     if (this.entryMode === 'examination') {
       auditAction = isEdit ? 'تعديل كشف' : 'تسجيل كشف';
       auditDesc = isEdit
         ? `تعديل بيانات كشف المريض ${patientName} بتاريخ ${sessionDateVal} (${this.examType === 'contract' ? 'كشف تعاقد: ' + insuranceName : 'كشف نقدي'} - مسدد: ${amountPaid} ج.م)`
-        : `تسجيل كشف للمريض ${patientName} مع ${doctor} بتاريخ ${sessionDateVal} (${this.examType === 'contract' ? 'كشف تعاقد: ' + insuranceName : 'كشف نقدي'} - مسدد: ${amountPaid} ج.م)`;
+        : `تسجيل كشف للمريض ${patientName} مع ${doctor} بتاريخ ${sessionDateVal} (${this.examType === 'contract' ? 'كشف تعاقد: ' + insuranceName : 'كشف نقدي'} - مسدد: ${amountPaid} ج.م)${overrideNote}`;
     } else {
       const specialNote = isSpecial ? ' [جلسة خاصة]' : '';
       auditDesc = isEdit
         ? `تعديل بيانات جلسة${specialNote} للمريض ${patientName} بتاريخ ${sessionDateVal} (مسدد: ${amountPaid} ج.م)`
-        : `تسجيل جلسة${specialNote} للمريض ${patientName} مع ${doctor} بتاريخ ${sessionDateVal} (${selectedParts.length} أعضاء: ${selectedParts.join('، ')} - مسدد: ${amountPaid} ج.م)`;
+        : `تسجيل جلسة${specialNote} للمريض ${patientName} مع ${doctor} بتاريخ ${sessionDateVal} (${selectedParts.length} أعضاء: ${selectedParts.join('، ')} - مسدد: ${amountPaid} ج.م)${overrideNote}`;
     }
 
     try { await db.logAudit(auditAction, auditDesc, currentUser); } catch (_) {}
