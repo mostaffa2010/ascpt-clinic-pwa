@@ -514,6 +514,7 @@ class App {
 
     const heroAvatarEl = document.getElementById('view-profile-avatar-letter');
     const navAvatarEl = document.getElementById('b-nav-avatar-letter');
+    const sidebarAvatarEl = document.querySelector('.sidebar-avatar-circle');
     const displayName = u.name || 'مستخدم النظام';
     const initialLetter = displayName.trim().charAt(0).toUpperCase() || 'م';
 
@@ -524,12 +525,18 @@ class App {
       if (navAvatarEl) {
         navAvatarEl.innerHTML = `<img src="${avatarData}" alt="حسابي" class="b-nav-avatar-img">`;
       }
+      if (sidebarAvatarEl) {
+        sidebarAvatarEl.innerHTML = `<img src="${avatarData}" alt="المستخدم" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`;
+      }
     } else {
       if (heroAvatarEl) {
         heroAvatarEl.textContent = initialLetter;
       }
       if (navAvatarEl) {
         navAvatarEl.textContent = initialLetter;
+      }
+      if (sidebarAvatarEl) {
+        sidebarAvatarEl.innerHTML = '<i class="fa-solid fa-user-doctor"></i>';
       }
     }
   }
@@ -607,7 +614,6 @@ class App {
       }
     };
     document.getElementById('btn-logout-mobile')?.addEventListener('click', handleLogout);
-    document.getElementById('btn-logout-desktop')?.addEventListener('click', handleLogout);
 
     // معالجة اللمس على الأجهزة المحمولة لمنع بقاء تأثير الفوكس (Sticky Touch Focus)
     document.addEventListener('touchend', (e) => {
@@ -674,6 +680,17 @@ class App {
       const isActive = (btnView === viewName) || (btnView === 'profile' && viewName === 'settings');
       btn.classList.toggle('active', isActive);
     });
+
+    // Update active state on Desktop sidebar user box
+    const isProfileActive = (viewName === 'profile' || viewName === 'settings');
+    const sidebarUserCard = document.querySelector('.sidebar-user-card');
+    const sidebarTrigger = document.getElementById('sidebar-user-profile-trigger');
+    if (sidebarUserCard) {
+      sidebarUserCard.classList.toggle('is-profile-active', isProfileActive);
+    }
+    if (sidebarTrigger) {
+      sidebarTrigger.classList.toggle('active', isProfileActive);
+    }
 
     // Update active state on Mobile bottom nav
     document.querySelectorAll('.bottom-nav .b-nav-item').forEach(btn => {
@@ -854,48 +871,12 @@ class App {
     // Close Auth Modal buttons
     // ================= User Profile Feature (v1.4.71) =================
     const openUserProfileModal = () => {
-      try {
-        const user = auth.getCurrentUser() || window.__ASCPT_INITIAL_USER;
-        if (!user) {
-          auth.showLoginModal();
-          return;
-        }
-
-        const nameEl = document.getElementById('profile-modal-user-name');
-        const roleEl = document.getElementById('profile-modal-user-role');
-        const emailEl = document.getElementById('profile-modal-user-email');
-        const avatarIcon = document.getElementById('profile-modal-avatar-icon');
-
-        if (nameEl) nameEl.textContent = user.name || 'مستخدم النظام';
-        if (emailEl) emailEl.textContent = user.email || '-';
-        if (roleEl) {
-          const rMap = { admin: 'مدير المركز', doctor: 'طبيب معالج', receptionist: 'سكرتارية / استقبال' };
-          const label = (typeof RolesManager !== 'undefined' && RolesManager.getRoleLabel)
-            ? RolesManager.getRoleLabel(user.role)
-            : (rMap[user.role] || user.role || 'طبيب');
-          roleEl.textContent = label;
-          roleEl.className = `badge badge-role-${user.role || 'doctor'}`;
-        }
-        if (avatarIcon) {
-          if (user.role === 'doctor') avatarIcon.className = 'fa-solid fa-user-doctor';
-          else if (user.role === 'admin') avatarIcon.className = 'fa-solid fa-shield-halved';
-          else avatarIcon.className = 'fa-solid fa-user-tie';
-        }
-
-        // Admin Panel Button inside profile
-        const btnAdminProfile = document.getElementById('btn-profile-admin-panel');
-        if (btnAdminProfile) {
-          btnAdminProfile.classList.add('d-flex');
-          btnAdminProfile.classList.toggle('d-none', user.role !== 'admin');
-          btnAdminProfile.style.removeProperty('display');
-        }
-
-        this.notificationsManager?.checkCurrentPermissionState();
-        this.openModal('modal-user-profile');
-      } catch (err) {
-        console.error('Error opening user profile modal:', err);
-        this.openModal('modal-user-profile');
+      const user = auth.getCurrentUser() || window.__ASCPT_INITIAL_USER;
+      if (!user) {
+        auth.showLoginModal();
+        return;
       }
+      this.switchView('profile');
     };
     this.openUserProfileModal = openUserProfileModal;
 
@@ -1034,7 +1015,7 @@ class App {
 
     document.getElementById('sidebar-user-profile-trigger')?.addEventListener('click', (e) => {
       e.preventDefault();
-      openUserProfileModal();
+      this.switchView('profile');
     });
 
     document.getElementById('btn-close-user-profile-modal')?.addEventListener('click', () => {

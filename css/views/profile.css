@@ -458,3 +458,62 @@
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
+/* ==========================================================================
+   Desktop & Large Screens Optimization
+   ========================================================================== */
+@media screen and (min-width: 768px) {
+  .profile-view-container {
+    max-width: 640px;
+    padding: 24px 16px 48px;
+    gap: 16px;
+  }
+
+  .settings-view-container {
+    max-width: 640px;
+    padding: 16px 16px 48px;
+    gap: 18px;
+  }
+
+  .profile-card-hero {
+    padding: 32px 24px;
+    gap: 12px;
+  }
+
+  .profile-hero-avatar {
+    width: 96px;
+    height: 96px;
+    font-size: 2.6rem;
+  }
+
+  .profile-avatar-camera-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 0.88rem;
+  }
+
+  .profile-hero-name {
+    font-size: 1.4rem;
+  }
+
+  .profile-hero-role {
+    font-size: 1rem;
+  }
+
+  .profile-hero-email {
+    font-size: 0.92rem;
+  }
+
+  .profile-setting-item {
+    padding: 16px 20px;
+  }
+
+  .profile-setting-label {
+    font-size: 0.98rem;
+  }
+
+  .profile-setting-sub {
+    font-size: 0.82rem;
+  }
+}
+
+

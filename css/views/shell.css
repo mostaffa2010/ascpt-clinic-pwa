@@ -232,6 +232,8 @@
   font-weight: var(--fw-bold);
   color: var(--text-main);
   background: var(--bg-surface);
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 .btn-shell-logout {
@@ -248,6 +250,8 @@
   color: var(--danger);
   border-color: var(--danger);
   background: var(--bg-surface);
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 /* ----------------------------------------------------------------------------
@@ -577,5 +581,17 @@
   -webkit-user-select: none;
   user-select: none;
   pointer-events: none;
+}
+
+.sidebar-user-card.is-profile-active,
+#sidebar-user-profile-trigger.active {
+  border-color: var(--primary);
+  background: var(--primary-alpha-10);
+  box-shadow: 0 0 0 1px var(--primary-alpha-20);
+}
+
+.sidebar-user-card.is-profile-active .sidebar-chevron {
+  color: var(--primary);
+  transform: translateX(-3px);
 }
 
