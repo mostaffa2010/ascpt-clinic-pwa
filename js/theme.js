@@ -9,6 +9,7 @@ export class ThemeManager {
     this.app = app;
     this.mql = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     this.mode = 'auto'; // 'auto' | 'dark' | 'light'
+    this._initialized = false;
     this.init();
   }
 
@@ -23,6 +24,10 @@ export class ThemeManager {
     // Apply the effective theme immediately without toast on boot
     this.applyTheme(this.getEffectiveTheme(), false);
     this.updateSegmentedUI();
+
+    // Guard: Prevent attaching duplicate event listeners if init() is called multiple times
+    if (this._initialized) return;
+    this._initialized = true;
 
     // Attach live change listener so toggling dark mode in phone settings instantly switches theme when in auto mode
     if (this.mql) {
@@ -44,7 +49,10 @@ export class ThemeManager {
     // Event delegation / direct listeners for 3-option segmented control
     const segmentBtns = document.querySelectorAll('.theme-segment-btn[data-theme-mode]');
     segmentBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
+      if (btn.dataset.themeBound === 'true') return;
+      btn.dataset.themeBound = 'true';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
         const selectedMode = btn.getAttribute('data-theme-mode');
         if (selectedMode) {
           this.setThemeMode(selectedMode, true);
@@ -57,7 +65,12 @@ export class ThemeManager {
       '#btn-toggle-theme, #btn-toggle-theme-desktop, #btn-profile-toggle-theme, #btn-view-toggle-theme'
     );
     toggleBtns.forEach(btn => {
-      btn.addEventListener('click', () => this.toggleTheme());
+      if (btn.dataset.themeBound === 'true') return;
+      btn.dataset.themeBound = 'true';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        this.toggleTheme();
+      });
     });
   }
 
@@ -97,7 +110,7 @@ export class ThemeManager {
     if (vpSub) {
       if (this.mode === 'auto') {
         const isDark = this.mql && this.mql.matches;
-        vpSub.textContent = `تلقائي حسب نظام الهاتف (${isDark ? 'الداكن حالياً' : 'الفاتح حالياً'})`;
+        vpSub.textContent = `تلقائي حسب نظام الجهاز (${isDark ? 'الداكن حالياً' : 'الفاتح حالياً'})`;
       } else if (this.mode === 'dark') {
         vpSub.textContent = 'الوضع الداكن مفعل دائماً';
       } else {
@@ -120,6 +133,9 @@ export class ThemeManager {
         icon.className = 'fa-solid fa-sun text-warning';
         icon.style.removeProperty('color');
       });
+      document.querySelectorAll('#btn-toggle-theme, #btn-toggle-theme-desktop').forEach(btn => {
+        btn.setAttribute('title', 'التحويل إلى الوضع الفاتح');
+      });
       if (pIcon) {
         pIcon.className = 'fa-solid fa-sun text-warning';
         pIcon.style.removeProperty('color');
@@ -131,12 +147,15 @@ export class ThemeManager {
       }
       if (vpLabel) vpLabel.textContent = 'مظهر التطبيق';
     } else {
-      document.documentElement.removeAttribute('data-theme');
+      document.documentElement.setAttribute('data-theme', 'light');
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute('content', '#0284c7');
       document.querySelectorAll('#btn-toggle-theme i, #btn-toggle-theme-desktop i').forEach(icon => {
         icon.className = 'fa-solid fa-moon';
         icon.style.removeProperty('color');
+      });
+      document.querySelectorAll('#btn-toggle-theme, #btn-toggle-theme-desktop').forEach(btn => {
+        btn.setAttribute('title', 'التحويل إلى الوضع الليلي (الداكن)');
       });
       if (pIcon) {
         pIcon.className = 'fa-solid fa-moon';
@@ -152,7 +171,7 @@ export class ThemeManager {
 
     if (showFeedback && this.app?.showToast) {
       if (this.mode === 'auto') {
-        this.app.showToast('تم ضبط المظهر: تلقائي حسب الهاتف 📱');
+        this.app.showToast('تم ضبط المظهر: تلقائي حسب النظام 🌓');
       } else if (this.mode === 'dark') {
         this.app.showToast('تم تفعيل الوضع الداكن 🌙');
       } else {

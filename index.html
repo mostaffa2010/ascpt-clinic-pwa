@@ -46,7 +46,7 @@
             const meta = document.querySelector("meta[name='theme-color']");
             if (meta) meta.setAttribute("content", "#0b1120");
           } else {
-            document.documentElement.removeAttribute("data-theme");
+            document.documentElement.setAttribute("data-theme", "light");
           }
         } catch (e) {}
 

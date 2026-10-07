@@ -232,6 +232,8 @@
   font-weight: var(--fw-bold);
   color: var(--text-main);
   background: var(--bg-surface);
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 .btn-shell-logout {
@@ -248,6 +250,8 @@
   color: var(--danger);
   border-color: var(--danger);
   background: var(--bg-surface);
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 /* ----------------------------------------------------------------------------
