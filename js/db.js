@@ -24,7 +24,7 @@ import {
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS } from './clinic-config.js';
-import { cleanDoctorName, formatDoctorName } from './utils.js';
+import { cleanDoctorName, formatDoctorName, sortDoctorsByRank } from './utils.js';
 
 function cleanFirestoreData(obj) {
   if (!obj || typeof obj !== 'object') return obj;
@@ -2297,6 +2297,8 @@ class FirestoreDatabaseService {
               role: u.role,
               shift: u.shift || (u.role === 'doctor' ? 'sat_mon_wed' : 'all'),
               seniorityLevel: u.seniorityLevel || 'junior',
+              createdAt: u.createdAt || null,
+              createdAtRaw: u.createdAtRaw || null,
               regularSessionRate: typeof u.regularSessionRate === 'number' ? u.regularSessionRate : 0,
               scoliosisRate: typeof u.scoliosisRate === 'number' ? u.scoliosisRate : 0,
               hemiplegiaRate: typeof u.hemiplegiaRate === 'number' ? u.hemiplegiaRate : 0,
@@ -2321,7 +2323,7 @@ class FirestoreDatabaseService {
         doctorMap.set('director', { uid: 'director', name: dirNorm, role: 'admin', shift: 'all' });
       }
 
-      return Array.from(doctorMap.values());
+      return sortDoctorsByRank(Array.from(doctorMap.values()));
     } catch (err) {
       console.error('Firestore getDoctorsList error:', err);
       return CLINIC_CONFIG.director?.name ? [{ uid: 'director', name: CLINIC_CONFIG.director.name.trim().replace(/\s+/g, ' '), role: 'admin', shift: 'all' }] : [];
