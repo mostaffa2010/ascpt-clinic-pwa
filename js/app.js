@@ -614,7 +614,6 @@ class App {
       }
     };
     document.getElementById('btn-logout-mobile')?.addEventListener('click', handleLogout);
-    document.getElementById('btn-logout-desktop')?.addEventListener('click', handleLogout);
 
     // معالجة اللمس على الأجهزة المحمولة لمنع بقاء تأثير الفوكس (Sticky Touch Focus)
     document.addEventListener('touchend', (e) => {

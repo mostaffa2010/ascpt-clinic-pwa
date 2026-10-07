@@ -56,7 +56,6 @@
 - #btn-download-backup [موجود في index.html]
 - #btn-forgot-password [موجود في index.html]
 - #btn-login-text [موجود في index.html]
-- #btn-logout-desktop [موجود في index.html]
 - #btn-logout-mobile [ديناميكي في JS]
 - #btn-multi-picker-add-new [موجود في index.html]
 - #btn-multi-picker-confirm [موجود في index.html]
