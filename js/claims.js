@@ -1,5 +1,5 @@
 import { CLINIC_CONFIG } from './clinic-config.js';
-import { escapeHTML, getLocalDateStr, normalizeArabic, toArabicDigits, toEnglishDigits, toArabicDate, toISODate, formatArabicNumber, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, normalizeArabic, formatDoctorName, toArabicDigits, toEnglishDigits, toArabicDate, toISODate, formatArabicNumber, formatCurrencyArabic } from './utils.js';
 // ========================================================
 // ASCPT - Insurance Claims & Attendance Cards Module
 // نظام مطالبات شركات التأمين وبطاقات التردد
@@ -679,7 +679,7 @@ export class ClaimsManager {
         const safeId = escapeHTML(item.claimItemId || p.id);
         const safeName = escapeHTML(p.name);
         const safePhone = escapeHTML(p.phone);
-        const safeDoc = escapeHTML(p.doctor);
+        const safeDoc = escapeHTML(formatDoctorName(p.doctor));
         const rowChecked = item.isChecked ? 'checked' : '';
         const rowTotal = (item.sessionCount * item.sessionRate) + item.evalFee;
 
@@ -1135,7 +1135,7 @@ export class ClaimsManager {
         idx + 1,
         item.patient.name,
         item.patient.phone,
-        item.patient.doctor,
+        item.patient.doctor ? formatDoctorName(item.patient.doctor) : '-',
         item.evalFee,
         item.sessionCount,
         item.sessionRate,
@@ -1404,7 +1404,7 @@ export class ClaimsManager {
         attendedSessions: (item.attendedSessions || []).map(s => ({
           id: s.id,
           date: s.date,
-          doctor: s.doctor,
+          doctor: s.doctor ? formatDoctorName(s.doctor) : '',
           recordedAt: s.recordedAt || '',
           isHomeVisit: Boolean(s.isHomeVisit || s.visitType === 'home'),
           sessionNumber: s.sessionNumber || null,

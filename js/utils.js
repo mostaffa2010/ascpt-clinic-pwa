@@ -784,23 +784,37 @@ export function sequencePatientSessionsChronologically(sessions = [], approvedTo
  * @returns {string}
  */
 export function cleanDoctorName(name) {
+  if (name && typeof name === "object" && name.name) name = name.name;
   if (!name || typeof name !== "string") return "";
   let s = name.trim();
-  while (/^(دكتورة|دكتور|د\.|د\/|د\s)\s*/.test(s)) {
-    s = s.replace(/^(دكتورة|دكتور|د\.|د\/|د\s)\s*/, "").trim();
+  while (/^(أ\.د\.|أ\.د\/|أستاذ دكتور|دكتورة|دكتور|د\.|د\/|د\s)\s*/.test(s)) {
+    s = s.replace(/^(أ\.د\.|أ\.د\/|أستاذ دكتور|دكتورة|دكتور|د\.|د\/|د\s)\s*/, "").trim();
   }
   return s;
 }
 
 /**
- * Formats a physician name with a single, consistent "د." prefix.
- * @param {string} name
+ * Formats a physician name with a single, consistent "د." prefix by default.
+ * @param {string|Object} name
+ * @param {string} [fallback="طبيب المركز"]
  * @returns {string}
  */
-export function formatDoctorName(name) {
-  const cleaned = cleanDoctorName(name);
-  if (!cleaned || cleaned === "طبيب المركز" || cleaned === "طبيب" || cleaned === "طبيبة") {
-    return "طبيب المركز";
+export function formatDoctorName(name, fallback = "طبيب المركز") {
+  if (name && typeof name === "object" && name.name) name = name.name;
+  if (!name || typeof name !== "string") return fallback;
+  const raw = name.trim();
+  if (raw === "-" || raw === "غير محدد") return raw;
+  if (raw === "كل الأطباء" || raw === "جميع الأطباء" || raw === "الكل") return raw;
+
+  const cleaned = cleanDoctorName(raw);
+  if (!cleaned || cleaned === "-" || cleaned === "غير محدد") {
+    return cleaned || fallback;
+  }
+  if (cleaned === "طبيب المركز" || cleaned === "طبيب" || cleaned === "طبيبة" || cleaned === "الطبيب المعالج" || cleaned === "الطبيب") {
+    return fallback;
+  }
+  if (cleaned === "كل الأطباء" || cleaned === "جميع الأطباء" || cleaned === "الكل") {
+    return cleaned;
   }
   return `د. ${cleaned}`;
 }

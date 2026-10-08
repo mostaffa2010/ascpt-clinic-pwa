@@ -6,7 +6,7 @@ import { CLINIC_CONFIG } from './clinic-config.js';
 // Master recurring bookings persist automatically across weeks until completed/discharged.
 // Single-day exceptions (e.g. patient apologies for today) are tracked without breaking future weeks.
 
-import { escapeHTML, initStackDeck, getDoctorColor, getLocalDateStr, isDoctorOnDuty, getShiftLabel, getDayShiftKey, toEnglishDigits, toArabicDigits, toArabicDate, toISODate } from './utils.js';
+import { escapeHTML, initStackDeck, getDoctorColor, getLocalDateStr, isDoctorOnDuty, getShiftLabel, getDayShiftKey, cleanDoctorName, formatDoctorName, toEnglishDigits, toArabicDigits, toArabicDate, toISODate } from './utils.js';
 import { db } from './db.js';
 import { auth } from './auth.js';
 
@@ -452,7 +452,7 @@ export class AppointmentsManager {
     const slotLabel = slotObj ? slotObj.label : slotKey;
     const docSelect = document.getElementById('appt-doctor-select');
     const docName = docSelect?.options[docSelect.selectedIndex]?.text?.split('(')[0]?.trim() || 'طبيب المركز';
-    el.textContent = `سيتم تثبيت الموعد الدوري أسبوعياً كل (${daysStr}) الساعة ${slotLabel} مع ${docName}`;
+    el.textContent = `سيتم تثبيت الموعد الدوري أسبوعياً كل (${daysStr}) الساعة ${slotLabel} مع ${formatDoctorName(docName)}`;
   }
 
   getPatternFromDays(days) {
@@ -792,7 +792,7 @@ export class AppointmentsManager {
           window.app.notificationsManager.sendNotification({
             type: 'session_completed',
             title: `أنهى الطبيب الجلسة: ${safePatientName}`,
-            body: `المريض ${safePatientName} أنهى جلسته مع د. ${docName}. يرجى تسجيل الجلسة والمحاسبة بالاستقبال.`,
+            body: `المريض ${safePatientName} أنهى جلسته مع ${formatDoctorName(docName)}. يرجى تسجيل الجلسة والمحاسبة بالاستقبال.`,
             target: { role: 'receptionist' },
             data: { screen: 'dashboard', date: today, patientId: safePatientId }
           });
@@ -1242,10 +1242,10 @@ export class AppointmentsManager {
                 <div class="weekly-cell-appts" style="display: flex; flex-direction: column; gap: 4px; flex: 1;">
                   ${cellAppts.map(a => {
                     const docObj = (this.doctors || []).find(d => d.uid === a.doctorUid);
-                    const cleanDoc = (a.doctorName || docObj?.name || 'طبيب').replace(/^د\.\s*/, '');
+                    const formattedDoc = formatDoctorName(a.doctorName || docObj?.name);
                     const docColor = getDoctorColor(a.doctorUid || a.doctorName || 'default');
                     return `
-                      <div class="weekly-appt-chip" data-appt-action-id="${escapeHTML(a.id)}" title="المريض: ${escapeHTML(a.patientName)} • الطبيب: د. ${escapeHTML(cleanDoc)}">
+                      <div class="weekly-appt-chip" data-appt-action-id="${escapeHTML(a.id)}" title="المريض: ${escapeHTML(a.patientName)} • الطبيب: ${escapeHTML(formattedDoc)}">
                         <span style="width: 7px; height: 7px; border-radius: 50%; background: ${docColor.color}; flex-shrink: 0;"></span>
                         <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;">${escapeHTML(a.patientName)}</span>
                       </div>
@@ -1323,11 +1323,11 @@ export class AppointmentsManager {
                 (a.doctorName && (d.name === a.doctorName || a.doctorName.includes(d.name) || d.name.includes(a.doctorName)))
               );
               const docName = a.doctorName || docObj?.name || 'طبيب المركز';
-              const cleanDoc = docName.replace(/^د\.\s*/, '');
+              const formattedDoc = formatDoctorName(docName);
               const docColor = getDoctorColor(a.doctorUid || docName);
               docGroupsMap.set(docKey, {
                 doc: docObj,
-                cleanDoc,
+                formattedDoc,
                 docColor,
                 cellAppts: []
               });
@@ -1352,11 +1352,11 @@ export class AppointmentsManager {
               <div class="appt-slot-body">
                 ${activeDocAppts.length > 0 ? `
                   <div class="appt-chips-wrap">
-                    ${activeDocAppts.map(({ cleanDoc, cellAppts, docColor }) => `
+                    ${activeDocAppts.map(({ formattedDoc, cellAppts, docColor }) => `
                       <div class="appt-active-doc-group">
                         <div class="appt-slot-doc-name" style="color: ${docColor.color}; font-weight: 800; font-size: 0.82rem; margin-bottom: 5px;">
                           <span style="width: 8px; height: 8px; border-radius: 50%; background: ${docColor.color}; display: inline-block; margin-left: 5px;"></span>
-                          د. ${escapeHTML(cleanDoc)}:
+                          ${escapeHTML(formattedDoc)}:
                         </div>
                         <div class="appt-doc-chips-list" style="display: flex; flex-wrap: wrap; gap: 6px;">
                           ${cellAppts.map((a) => {
@@ -1440,7 +1440,7 @@ export class AppointmentsManager {
       subEl.textContent = `${pBilling}${daysStr ? ` • أيام: ${daysStr}` : ''}${pPhone ? ` • هاتف: ${toArabicDigits(pPhone)}` : ''}`;
     }
 
-    if (docEl) docEl.textContent = a.doctorName || docObj?.name || '-';
+    if (docEl) docEl.textContent = formatDoctorName(a.doctorName || docObj?.name, '-');
     if (timeEl) {
       const slotObj = (this.slots || []).find(s => s.key === a.timeSlot);
       timeEl.textContent = toArabicDigits(slotObj?.label || a.timeSlot || '-');
@@ -1744,10 +1744,10 @@ export class AppointmentsManager {
     const docSelect = document.getElementById('appt-doctor-select');
     if (docSelect) {
       docSelect.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + (this.doctors || []).map((d) => {
-        const clean = (d.name || '').replace(/^د\.\s*/, '');
+        const formatted = formatDoctorName(d.name);
         const isSel = (doctorUid && d.uid === doctorUid) ? 'selected' : '';
         const shiftLabel = getShiftLabel(d.shift || 'sat_mon_wed');
-        return `<option value="${escapeHTML(d.uid)}" ${isSel}>د. ${escapeHTML(clean)} (شفت: ${escapeHTML(shiftLabel)})</option>`;
+        return `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(formatted)}" ${isSel}>${escapeHTML(formatted)} (شفت: ${escapeHTML(shiftLabel)})</option>`;
       }).join('');
 
       docSelect.value = doctorUid || (this.doctors[0] ? this.doctors[0].uid : '');
@@ -1950,7 +1950,7 @@ export class AppointmentsManager {
 
       await db.addAppointment({
         doctorUid: chosenUid,
-        doctorName: chosenName,
+        doctorName: formatDoctorName(chosenName),
         timeSlot: chosenSlot,
         daysOfWeek: [...this.selectedDaysForNewAppt],
         daysPattern,
@@ -1971,7 +1971,7 @@ export class AppointmentsManager {
           window.app.notificationsManager.sendNotification({
             type: 'appointment_booked',
             title: `حجز موعد جديد: ${this.selectedPatientName}`,
-            body: `موعد دوري أسبوعياً (${daysText}) مع د. ${(chosenName || '').replace(/^د\.\s*/, '')}`,
+            body: `موعد دوري أسبوعياً (${daysText}) مع ${formatDoctorName(chosenName)}`,
             target: { doctorUid: chosenUid, doctorName: chosenName },
             data: { screen: 'appointments', date: this.selectedDate || getLocalDateStr() }
           });
@@ -2034,14 +2034,14 @@ export class AppointmentsManager {
     const daysStr = formatRecurringDays(appt.daysOfWeek);
     const infoEl = document.getElementById('move-appt-current-info');
     if (infoEl) {
-      infoEl.textContent = `الموعد الحالي: د. ${appt.doctorName || '-'} — الساعة ${slotLabel}${daysStr ? ` (${daysStr})` : ''}`;
+      infoEl.textContent = `الموعد الحالي: ${formatDoctorName(appt.doctorName, '-')} — الساعة ${slotLabel}${daysStr ? ` (${daysStr})` : ''}`;
     }
 
     const docSel = document.getElementById('move-appt-doctor');
     if (docSel) {
       docSel.innerHTML = this.doctors.map((d) => `
-        <option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(d.name)}" ${d.uid === appt.doctorUid ? 'selected' : ''}>
-          ${escapeHTML(d.name)}
+        <option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(formatDoctorName(d.name))}" ${d.uid === appt.doctorUid ? 'selected' : ''}>
+          ${escapeHTML(formatDoctorName(d.name))}
         </option>
       `).join('');
     }
@@ -2101,7 +2101,7 @@ export class AppointmentsManager {
     try {
       await db.updateAppointment(apptId, {
         doctorUid: targetDoctorUid,
-        doctorName: targetDoctorName,
+        doctorName: formatDoctorName(targetDoctorName),
         timeSlot: targetSlotKey,
         daysOfWeek: [...this.selectedDaysForMoveAppt],
         daysPattern,
@@ -2277,9 +2277,9 @@ export class AppointmentsManager {
     const docSelect = document.getElementById('coverage-doc-select');
     if (docSelect) {
       docSelect.innerHTML = `<option value="">-- اضغط لاختيار الطبيب --</option>` + (this.doctors || []).map(d => {
-        const clean = (d.name || '').replace(/^د\.\s*/, '');
+        const docName = formatDoctorName(d.name || '');
         const shiftLabel = getShiftLabel(d.shift || 'sat_mon_wed');
-        return `<option value="${escapeHTML(d.uid)}">د. ${escapeHTML(clean)} (شفت: ${escapeHTML(shiftLabel)})</option>`;
+        return `<option value="${escapeHTML(d.uid)}">${escapeHTML(docName)} (شفت: ${escapeHTML(shiftLabel)})</option>`;
       }).join('');
       if (this.app?.updateCustomSelectDisplay) {
         this.app.updateCustomSelectDisplay('coverage-doc-select');
@@ -2310,7 +2310,7 @@ export class AppointmentsManager {
       }
 
       listEl.innerHTML = overrides.map(o => {
-        const safeName = escapeHTML(o.doctorName || 'طبيب');
+        const safeName = escapeHTML(formatDoctorName(o.doctorName));
         const safeBy = escapeHTML(o.createdBy || 'الإدارة');
         const safeNote = escapeHTML(o.notes || '');
         const safeId = escapeHTML(o.id);
@@ -2321,7 +2321,7 @@ export class AppointmentsManager {
                 <i class="fa-solid fa-user-check"></i>
               </div>
               <div style="min-width: 0;">
-                <div style="font-weight: 800; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">د. ${safeName}</div>
+                <div style="font-weight: 800; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeName}</div>
                 <div style="font-size: 0.7rem; color: var(--text-muted);">${safeNote ? `${safeNote} • ` : ''}المسجل: ${safeBy}</div>
               </div>
             </div>
@@ -2355,14 +2355,14 @@ export class AppointmentsManager {
     try {
       await db.addShiftOverride({
         doctorUid: docUid,
-        doctorName: docName,
+        doctorName: formatDoctorName(docName),
         date: dateVal,
         notes: notesVal,
         type: 'coverage',
         createdBy: currentUser?.name || 'الاستقبال'
       });
 
-      this.app.showToast(`تم تفعيل تغطية الشيفت للدكتور ${docName} بتاريخ ${dateVal}`);
+      this.app.showToast(`تم تفعيل تغطية الشيفت للدكتور ${cleanDoctorName(docName)} بتاريخ ${dateVal}`);
       await this.renderCoverageActiveList();
       await this.refreshVisibleGrids();
     } catch (err) {
@@ -2414,15 +2414,15 @@ export class AppointmentsManager {
 
     const infoEl = document.getElementById('copy-appt-current-info');
     if (infoEl) {
-      infoEl.textContent = `الموعد الأصلي: د. ${appt.doctorName || '-'} • الساعة ${slotLabel} (${origDate})`;
+      infoEl.textContent = `الموعد الأصلي: ${formatDoctorName(appt.doctorName, '-')} • الساعة ${slotLabel} (${origDate})`;
     }
 
     // Populate Doctors Dropdown
     const docSel = document.getElementById('copy-appt-doctor');
     if (docSel) {
       docSel.innerHTML = (this.doctors || []).map(d => `
-        <option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(d.name)}" ${d.uid === appt.doctorUid ? 'selected' : ''}>
-          ${escapeHTML(d.name)}
+        <option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(formatDoctorName(d.name))}" ${d.uid === appt.doctorUid ? 'selected' : ''}>
+          ${escapeHTML(formatDoctorName(d.name))}
         </option>
       `).join('');
     }
@@ -2539,7 +2539,7 @@ export class AppointmentsManager {
 
         await db.addAppointment({
           doctorUid: chosenDocUid,
-          doctorName: chosenDocName,
+          doctorName: formatDoctorName(chosenDocName),
           timeSlot: chosenSlot,
           patientId: this.copyingAppt.patientId,
           patientName: this.copyingAppt.patientName,
@@ -2561,8 +2561,8 @@ export class AppointmentsManager {
             window.app.notificationsManager.sendNotification({
               type: 'appointment_booked',
               title: `تكرار موعد: ${this.copyingAppt.patientName}`,
-              body: `تم نسخ الموعد إلى (${createdCount} أيام) مع د. ${(chosenDocName || '').replace(/^د\.\s*/, '')}`,
-              target: { doctorUid: chosenDocUid, doctorName: chosenDocName },
+              body: `تم نسخ الموعد إلى (${createdCount} أيام) مع ${formatDoctorName(chosenDocName)}`,
+              target: { doctorUid: chosenDocUid, doctorName: formatDoctorName(chosenDocName) },
               data: { screen: 'appointments' }
             });
           } catch (notifErr) {
@@ -2611,7 +2611,7 @@ export class AppointmentsManager {
         activeDoctors.forEach(d => {
           const docCount = allTodayAppts.filter(a => a.doctorUid === d.uid || (a.doctorName && a.doctorName.includes(d.name))).length;
           const isSel = currentFilter === d.uid;
-          optionsHtml += `<option value="${escapeHTML(d.uid)}" ${isSel ? 'selected' : ''}>د. ${escapeHTML(d.name.replace(/^د\.\s*/, ''))} (${toArabicDigits(docCount)})</option>`;
+          optionsHtml += `<option value="${escapeHTML(d.uid)}" ${isSel ? 'selected' : ''}>${escapeHTML(formatDoctorName(d.name))} (${toArabicDigits(docCount)})</option>`;
         });
         filterSelect.innerHTML = optionsHtml;
         if (this.app?.updateCustomSelectDisplay) {
@@ -2682,7 +2682,7 @@ export class AppointmentsManager {
         let cardsHtml = visibleAppts.map(a => {
           const slotObj = (this.slots || []).find(s => s.key === a.timeSlot);
           const timeDisplay = slotObj ? slotObj.label : (a.time || a.timeSlot || 'موعد اليوم');
-          const docName = a.doctorName || (this.doctors.find(d => d.uid === a.doctorUid)?.name) || 'طبيب المركز';
+          const docName = formatDoctorName(a.doctorName || (this.doctors.find(d => d.uid === a.doctorUid)?.name));
 
           let statusBadge = '';
           let actionBtn = '';
@@ -2728,7 +2728,7 @@ export class AppointmentsManager {
                   ${statusBadge}
                 </div>
                 <div class="waiting-card-row2">
-                  <span><i class="fa-solid fa-user-doctor"></i> د. ${escapeHTML(docName.replace(/^د\.\s*/, ''))}</span>
+                  <span><i class="fa-solid fa-user-doctor"></i> ${escapeHTML(docName)}</span>
                   <span class="waiting-card-dot">•</span>
                   <span><i class="fa-regular fa-clock"></i> ${escapeHTML(toArabicDigits(timeDisplay))}</span>
                   ${a.notes ? `<span class="waiting-card-dot">•</span> <span class="waiting-card-notes"><i class="fa-regular fa-comment-dots"></i> ${escapeHTML(a.notes)}</span>` : ''}
@@ -2815,14 +2815,14 @@ export class AppointmentsManager {
       appt.dailyStatuses = dailyStatuses;
       if (!isRecurring) appt.status = 'waiting';
 
-      const docName = appt.doctorName || (this.doctors.find(d => d.uid === appt.doctorUid)?.name) || '';
+      const docName = formatDoctorName(appt.doctorName || (this.doctors.find(d => d.uid === appt.doctorUid)?.name));
       // Dispatch Push Notification to the doctor
       if (window.app?.notificationsManager) {
         try {
           window.app.notificationsManager.sendNotification({
             type: 'patient_checkin',
             title: `حضور مريض: ${appt.patientName}`,
-            body: `المريض ${appt.patientName} وصل الاستقبال وفي انتظار جلسته معك (د. ${docName.replace(/^د\.\s*/, '')}).`,
+            body: `المريض ${appt.patientName} وصل الاستقبال وفي انتظار جلسته معك (${docName}).`,
             target: { doctorUid: appt.doctorUid || '', doctorName: docName },
             data: { screen: 'dashboard', patientId: appt.patientId }
           });
@@ -2859,7 +2859,7 @@ export class AppointmentsManager {
     const docSel = document.getElementById('walkin-doctor-select');
     if (docSel) {
       docSel.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + (this.doctors || []).map(d =>
-        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(d.name)}">${escapeHTML(d.name)}</option>`
+        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(formatDoctorName(d.name))}">${escapeHTML(formatDoctorName(d.name))}</option>`
       ).join('');
       this.app?.updateCustomSelectDisplay('walkin-doctor-select');
     }
@@ -2932,12 +2932,13 @@ export class AppointmentsManager {
       const today = getLocalDateStr();
       const patientObj = (this.patients || []).find(p => p.id === patientId);
 
+      const formattedDocName = formatDoctorName(doctorName);
       const walkInAppt = {
         patientId,
         patientName,
         phone: patientObj?.phone || '',
-        doctor: doctorName,
-        doctorName,
+        doctor: formattedDocName,
+        doctorName: formattedDocName,
         doctorUid,
         date: today,
         timeSlot: slotKey,
@@ -2962,7 +2963,7 @@ export class AppointmentsManager {
             type: 'patient_checkin',
             title: `حضور مباشر: ${patientName}`,
             body: `المريض ${patientName} حضر في الاستقبال بدون حجز مسبق وفي انتظارك.`,
-            target: { doctorUid, doctorName },
+            target: { doctorUid, doctorName: formattedDocName },
             data: { screen: 'dashboard', patientId }
           });
         } catch (notifErr) {

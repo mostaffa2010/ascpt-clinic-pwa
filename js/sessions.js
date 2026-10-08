@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, sanitizePatientCycles, cleanDoctorName, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatArabicNumber } from './utils.js';
+import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, sanitizePatientCycles, cleanDoctorName, formatDoctorName, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatArabicNumber } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Daily Sessions & Check-in Module
@@ -439,7 +439,7 @@ export class SessionsManager {
       const safeId = escapeHTML(p.id);
       const safeName = escapeHTML(p.name);
       const safePhone = escapeHTML(p.phone);
-      const safeDoctor = escapeHTML(p.doctor);
+      const safeDoctor = escapeHTML(formatDoctorName(p.doctor));
 
       return `
         <div class="picker-item" data-patient-id="${safeId}">
@@ -842,7 +842,7 @@ export class SessionsManager {
         const parts = patient.approvedBodyParts || 1;
         billingTxt = `تأمين: ${patient.insuranceCompany || 'شركة'} (${cTypeLabel}) • رصيد الجواب: ${visits} زيارة (${parts} أعضاء)`;
       }
-      subEl.textContent = `الهاتف: ${patient.phone} | الطبيب: ${patient.doctor} | ${billingTxt}`;
+      subEl.textContent = `الهاتف: ${patient.phone} | الطبيب: ${formatDoctorName(patient.doctor)} | ${billingTxt}`;
     }
 
     this.selectedPatient = patient;
@@ -873,7 +873,7 @@ export class SessionsManager {
           );
           if (existing.length > 0) {
             const ex = existing[0];
-            const docTxt = ex.doctor ? `مع ${ex.doctor}` : '';
+            const docTxt = ex.doctor ? `مع ${formatDoctorName(ex.doctor)}` : '';
             this.app.showToast(`⚠️ تنبيه: تم تسجيل جلسة هذا اليوم للمريض (${patient.name}) بالفعل ${docTxt}`, 'warning');
           }
         } catch (_) {}
@@ -1291,7 +1291,7 @@ export class SessionsManager {
         );
         if (existingOnDate.length > 0) {
           const ex = existingOnDate[0];
-          const docTxt = ex.doctor ? `مع (${ex.doctor})` : '';
+          const docTxt = ex.doctor ? `مع (${formatDoctorName(ex.doctor)})` : '';
           const timeTxt = ex.recordedAt ? ` في تمام الساعة (${toArabicDigits(ex.recordedAt)})` : '';
           const partsTxt = (!isExam && Array.isArray(ex.bodyParts) && ex.bodyParts.length > 0) ? ` [${ex.bodyParts.join('، ')}]` : '';
           const formattedDate = toArabicDate(sessionDateVal);
@@ -1361,6 +1361,7 @@ export class SessionsManager {
     const isSpecial = (this.entryMode === 'session') && Boolean(document.getElementById('session-is-special')?.checked);
     const progRadio = document.querySelector('input[name="session-program-type"]:checked');
     const selectedProgram = progRadio ? progRadio.value : 'regular';
+    const formattedDoctor = formatDoctorName(doctor);
 
     const sessionData = {
       id: this.editingSessionId || null,
@@ -1372,7 +1373,7 @@ export class SessionsManager {
       date: sessionDateVal,
       patientId: this.selectedPatientId,
       patientName,
-      doctor,
+      doctor: formattedDoctor,
       doctorUid,
       bodyParts: this.entryMode === 'examination' ? [] : selectedParts,
       bodyPartsCount: this.entryMode === 'examination' ? 0 : selectedParts.length,
@@ -1395,10 +1396,10 @@ export class SessionsManager {
       try {
         await db.savePatient({
           ...patient,
-          doctor: doctor,
+          doctor: formattedDoctor,
           doctorUid: doctorUid || ''
         }, currentUser);
-        patient.doctor = doctor;
+        patient.doctor = formattedDoctor;
         patient.doctorUid = doctorUid || '';
       } catch (docAssignErr) {
         console.warn('Assign first doctor to patient notice:', docAssignErr);
@@ -1448,14 +1449,14 @@ export class SessionsManager {
         const progLabel = selectedProgram === 'scoliosis' ? 'Scoliosis' : (selectedProgram === 'hemiplegia' ? 'تأهيل عصبي' : (selectedProgram === 'quadriplegia' ? 'تأهيل شلل' : 'علاج طبيعي عام'));
         const partsText = selectedParts.length > 0 ? selectedParts.join('، ') : '';
         const titleText = this.entryMode === 'examination' ? `حضور كشف: ${patientName}` : `حضور مريض: ${patientName}`;
-        const cleanDoctorName = (doctor || '').replace(/^د\.\s*/, '');
-        const bodyText = `${this.entryMode === 'examination' ? 'كشف سريري' : 'جلسة ' + progLabel}${partsText ? ' (' + partsText + ')' : ''} مع د. ${cleanDoctorName}`;
+        const formattedDoc = formatDoctorName(doctor);
+        const bodyText = `${this.entryMode === 'examination' ? 'كشف سريري' : 'جلسة ' + progLabel}${partsText ? ' (' + partsText + ')' : ''} مع ${formattedDoc}`;
 
         window.app?.notificationsManager?.sendNotification({
           type: 'patient_checkin',
           title: titleText,
           body: bodyText,
-          target: { doctorUid: doctorUid || '', doctorName: doctor },
+          target: { doctorUid: doctorUid || '', doctorName: formattedDoc },
           data: { screen: 'doctor-dashboard', patientId: this.selectedPatientId }
         });
       } catch (notifErr) {
@@ -1468,16 +1469,17 @@ export class SessionsManager {
     let auditAction = isEdit ? 'تعديل جلسة' : 'تسجيل جلسة';
     let auditDesc = '';
     const overrideNote = isOverrideDuplicate ? ' [حركة إضافية بنفس التاريخ بموافقة المستخدم]' : '';
+    const auditDoc = formatDoctorName(doctor);
     if (this.entryMode === 'examination') {
       auditAction = isEdit ? 'تعديل كشف' : 'تسجيل كشف';
       auditDesc = isEdit
         ? `تعديل بيانات كشف المريض ${patientName} بتاريخ ${sessionDateVal} (${this.examType === 'contract' ? 'كشف تعاقد: ' + insuranceName : 'كشف نقدي'} - مسدد: ${amountPaid} ج.م)`
-        : `تسجيل كشف للمريض ${patientName} مع ${doctor} بتاريخ ${sessionDateVal} (${this.examType === 'contract' ? 'كشف تعاقد: ' + insuranceName : 'كشف نقدي'} - مسدد: ${amountPaid} ج.م)${overrideNote}`;
+        : `تسجيل كشف للمريض ${patientName} مع ${auditDoc} بتاريخ ${sessionDateVal} (${this.examType === 'contract' ? 'كشف تعاقد: ' + insuranceName : 'كشف نقدي'} - مسدد: ${amountPaid} ج.م)${overrideNote}`;
     } else {
       const specialNote = isSpecial ? ' [جلسة خاصة]' : '';
       auditDesc = isEdit
         ? `تعديل بيانات جلسة${specialNote} للمريض ${patientName} بتاريخ ${sessionDateVal} (مسدد: ${amountPaid} ج.م)`
-        : `تسجيل جلسة${specialNote} للمريض ${patientName} مع ${doctor} بتاريخ ${sessionDateVal} (${selectedParts.length} أعضاء: ${selectedParts.join('، ')} - مسدد: ${amountPaid} ج.م)${overrideNote}`;
+        : `تسجيل جلسة${specialNote} للمريض ${patientName} مع ${auditDoc} بتاريخ ${sessionDateVal} (${selectedParts.length} أعضاء: ${selectedParts.join('، ')} - مسدد: ${amountPaid} ج.م)${overrideNote}`;
     }
 
     try { await db.logAudit(auditAction, auditDesc, currentUser); } catch (_) {}
@@ -1982,7 +1984,7 @@ export class SessionsManager {
     if (this._lastSeenSessionIds && isReceptionOrAdmin) {
       sessions.forEach(s => {
         if (!this._lastSeenSessionIds.has(s.id) && s.autoCreatedByDoctor) {
-          const docName = s.doctor || 'الطبيب المعالج';
+          const docName = formatDoctorName(s.doctor, 'الطبيب المعالج');
           if (typeof this.app?.showToast === 'function') {
             this.app.showToast(`🔔 قام ${docName} بتسجيل جلسة للمريض: ${s.patientName}`, 'info');
           }
@@ -1991,7 +1993,7 @@ export class SessionsManager {
 
       this._lastSeenSessionsMap?.forEach((oldS, oldId) => {
         if (!currentIds.has(oldId) && oldS.autoCreatedByDoctor) {
-          const docName = oldS.doctor || 'الطبيب';
+          const docName = formatDoctorName(oldS.doctor, 'الطبيب');
           if (typeof this.app?.showToast === 'function') {
             this.app.showToast(`⚠️ قام ${docName} بإلغاء تسجيل جلسة المريض: ${oldS.patientName}`, 'warning');
           }
@@ -2085,7 +2087,7 @@ export class SessionsManager {
         const safeId = escapeHTML(s.id);
         const safePid = escapeHTML(s.patientId || "");
         const safePatient = escapeHTML(s.patientName);
-        const safeDoc = escapeHTML(cleanDoctorName(s.doctor) || 'طبيب المركز');
+        const safeDoc = escapeHTML(formatDoctorName(s.doctor));
         const safeIns = escapeHTML(s.insuranceName || "تعاقد");
         const safeAmount = formatArabicNumber(s.amountPaid);
         const safeRecAt = escapeHTML(toArabicDigits(s.recordedAt));
@@ -2104,7 +2106,7 @@ export class SessionsManager {
             : `<span class="pc-billing-tag pc-badge-direct" title="${safeIns}"><i class="fa-solid fa-file-contract"></i> كشف ${safeIns}</span>`;
         } else {
           if (s.payType === "cash") {
-            billingBadge = `<span class="pc-billing-tag pc-badge-cash"><i class="fa-solid fa-money-bill-wave"></i> نقدي</span>`;
+            billingBadge = `<span class="pc-billing-tag pc-badge-cash"><i class="fa-solid fa-money-bill-wave"></i> نقدي</span>`
           } else if (s.contractType === "direct") {
             billingBadge = `<span class="pc-billing-tag pc-badge-direct" title="${safeIns}"><i class="fa-solid fa-file-contract"></i> ${safeIns}</span>`;
           } else {
@@ -2159,7 +2161,7 @@ export class SessionsManager {
 
             <!-- 2. Demographics Line: Doctor, Time, Session Number & Special indicator -->
             <div class="pc-demographics-line">
-              <span class="pc-demo-item"><i class="fa-solid fa-user-doctor text-primary"></i> <span>د. ${safeDoc}</span></span>
+              <span class="pc-demo-item"><i class="fa-solid fa-user-doctor text-primary"></i> <span>${safeDoc}</span></span>
               <span class="pc-demo-sep">•</span>
               <span class="pc-demo-item"><i class="fa-regular fa-clock"></i> <span>${safeRecAt}</span></span>
               <span class="pc-demo-sep">•</span>
@@ -2441,7 +2443,7 @@ export class SessionsManager {
           groupId,
           patientId: first.patientId,
           patientName: first.patientName,
-          doctor: first.doctor || 'طبيب المركز',
+          doctor: formatDoctorName(first.doctor),
           doctorUid: first.doctorUid || '',
           insuranceName: first.insuranceName || (first.payType === 'cash' ? 'نقدي' : 'تأمين'),
           contractType: first.contractType || 'direct',
@@ -2575,7 +2577,7 @@ export class SessionsManager {
 
           const safePid = escapeHTML(group.patientId || "");
           const safeName = escapeHTML(group.patientName || "");
-          const safeDoc = escapeHTML(cleanDoctorName(group.doctor) || "طبيب المركز");
+          const safeDoc = escapeHTML(formatDoctorName(group.doctor));
           const cTypeLabel = group.contractType === "indirect" ? "غير مباشر" : "مباشر";
 
           return `
@@ -2596,7 +2598,7 @@ export class SessionsManager {
 
               <!-- 2. Demographics Line: Doctor, Cycle, Letter Reference & Status -->
               <div class="pc-demographics-line">
-                <span class="pc-demo-item"><i class="fa-solid fa-user-doctor text-primary"></i> <span>د. ${safeDoc}</span></span>
+                <span class="pc-demo-item"><i class="fa-solid fa-user-doctor text-primary"></i> <span>${safeDoc}</span></span>
                 <span class="pc-demo-sep">•</span>
                 <span class="pc-demo-item"><i class="fa-solid fa-rotate-right"></i> <span>دورة ${group.cycleNumber || 1}</span></span>
                 ${group.letterRef ? `<span class="pc-demo-sep">•</span><span class="pc-demo-item"><span>خطاب #${escapeHTML(group.letterRef)}</span></span>` : ""}

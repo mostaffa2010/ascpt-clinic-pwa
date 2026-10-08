@@ -403,7 +403,7 @@ export class AuditAndAdminManager {
     const quadInp = document.getElementById('shift-modal-quadriplegia-rate') || document.getElementById('shift-modal-pediatric-rate');
     const specInp = document.getElementById('shift-modal-special-rate');
 
-    if (modalNameEl) modalNameEl.textContent = userName;
+    if (modalNameEl) modalNameEl.textContent = formatDoctorName(userName);
     if (modalNameInput) modalNameInput.value = cleanDoctorName(userName);
     if (modalUidInp) modalUidInp.value = userId;
 

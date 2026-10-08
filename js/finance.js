@@ -1073,7 +1073,7 @@ export class FinanceManager {
             else generalCount += count;
           });
 
-          const safeDoc = escapeHTML(cleanDoc);
+          const safeDoc = escapeHTML(formatDoctorName(doc));
           const totalDailyPatients = allSessions.length;
           const pct = totalDailyPatients > 0 ? ((patientCount / totalDailyPatients) * 100).toFixed(1) : 0;
 
@@ -1085,7 +1085,7 @@ export class FinanceManager {
                     <i class="fa-solid fa-user-doctor"></i>
                   </div>
                   <div>
-                    <div class="doc-stack-doc-name">د. ${safeDoc}</div>
+                    <div class="doc-stack-doc-name">${safeDoc}</div>
                     <div class="doc-stack-doc-sub">إحصائية اليوم</div>
                   </div>
                 </div>
@@ -1192,7 +1192,7 @@ export class FinanceManager {
 
           // Doctors
           const docNames = Array.from(new Set(items.map(s => s.doctor).filter(Boolean)));
-          const doctorText = docNames.join(' • ') || 'طبيب المركز';
+          const doctorText = docNames.map(d => formatDoctorName(d)).join(' • ') || 'طبيب المركز';
 
           // Body parts treated
           const partsSet = new Set();
@@ -1396,7 +1396,7 @@ export class FinanceManager {
           const safeId = escapeHTML(s.id);
           const safePid = escapeHTML(s.patientId || '');
           const safePatient = escapeHTML(s.patientName);
-          const safeDoc = escapeHTML((s.doctor || '').replace(/^د\.\s*/, ''));
+          const safeDoc = escapeHTML(formatDoctorName(s.doctor));
           const safeIns = escapeHTML(s.insuranceName || 'تعاقد');
           const safeAmount = formatArabicNumber(s.amountPaid);
           const safeRecAt = escapeHTML(toArabicDigits(s.recordedAt || ''));
@@ -1450,7 +1450,7 @@ export class FinanceManager {
 
               <!-- 2. Demographics Line: Doctor, Time, Session Count -->
               <div class="pc-demographics-line">
-                <span class="pc-demo-item"><i class="fa-solid fa-user-doctor text-primary"></i> <span>د. ${safeDoc}</span></span>
+                <span class="pc-demo-item"><i class="fa-solid fa-user-doctor text-primary"></i> <span>${safeDoc}</span></span>
                 <span class="pc-demo-sep">•</span>
                 <span class="pc-demo-item"><i class="fa-regular fa-clock"></i> <span>${safeRecAt}</span></span>
                 <span class="pc-demo-sep">•</span>
@@ -2664,7 +2664,7 @@ export class FinanceManager {
             const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
             totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
           });
-          const safeDoc = escapeHTML(cleanDoc);
+          const safeDoc = escapeHTML(formatDoctorName(doc));
 
           return `
             <div class="hero-styled-card doc-stack-card ${index === 0 ? 'is-active-card' : 'is-peeking-card'}" data-stack-index="${index}">

@@ -4,7 +4,7 @@
 
 import { CLINIC_CONFIG } from './clinic-config.js';
 import { db } from './db.js';
-import { toArabicDigits } from './utils.js';
+import { toArabicDigits, formatDoctorName } from './utils.js';
 import { isDoctorExamining } from './finance.js';
 
 /**
@@ -135,7 +135,7 @@ export class ExportManager {
         const sessionsData = allSessions.map((s, idx) => ({
           'م': idx + 1,
           'اسم المريض': s.patientName,
-          'الطبيب المعالج': s.doctor,
+          'الطبيب المعالج': formatDoctorName(s.doctor),
           'نظام الحساب': s.payType === 'cash' ? 'نقدي' : 'تأمين',
           'شركة التأمين': s.insuranceName || '-',
           'نوع التعاقد': s.payType === 'insurance' ? (s.contractType === 'direct' ? 'مباشر' : 'غير مباشر') : '-',
@@ -168,7 +168,7 @@ export class ExportManager {
         const docCounts = {};
         allSessions.forEach(s => { docCounts[s.doctor] = (docCounts[s.doctor] || 0) + 1; });
         Object.keys(docCounts).forEach(doc => {
-          summaryData.push({ 'البيان': `مرضى ${doc}`, 'القيمة': `${docCounts[doc]} مريض` });
+          summaryData.push({ 'البيان': `مرضى ${formatDoctorName(doc)}`, 'القيمة': `${docCounts[doc]} مريض` });
         });
 
         const wb = XLSX.utils.book_new();
@@ -212,7 +212,7 @@ export class ExportManager {
       allSessions.forEach((s, idx) => {
         const parts = Array.isArray(s.bodyParts) ? s.bodyParts.join(' - ') : '';
         const contract = s.contractType === 'direct' ? 'مباشر' : (s.contractType === 'indirect' ? 'غير مباشر' : '-');
-        csv += `${idx + 1},"${csvSafe(s.patientName)}","${csvSafe(s.doctor)}",${s.payType === 'cash' ? 'نقدي' : 'تأمين'},"${csvSafe(s.insuranceName || '-')}","${csvSafe(contract)}","${csvSafe(parts)}",${s.amountPaid},"${csvSafe(s.recordedBy)}","${csvSafe(s.recordedAt)}"\r\n`;
+        csv += `${idx + 1},"${csvSafe(s.patientName)}","${csvSafe(formatDoctorName(s.doctor))}",${s.payType === 'cash' ? 'نقدي' : 'تأمين'},"${csvSafe(s.insuranceName || '-')}","${csvSafe(contract)}","${csvSafe(parts)}",${s.amountPaid},"${csvSafe(s.recordedBy)}","${csvSafe(s.recordedAt)}"\r\n`;
       });
 
       this.downloadCSV(csv, `تقرير_${CLINIC_CONFIG.abbreviation}_اليومي_${dateStr}.csv`);
@@ -323,7 +323,7 @@ export class ExportManager {
 
         return {
           'م': idx + 1,
-          'الطبيب المعالج': doc,
+          'الطبيب المعالج': formatDoctorName(doc),
           'جلسات / كشوفات': `${sessionsCount} / ${examsCount}`,
           'مرضى (نقدي / شركات)': `${cashPatients} / ${insPatients}`,
           'نوع الجلسات (عادية / scoliosis / hemiplegia / quadriplegia)': `${regCount + specCount} / ${scolCount} / ${hemiCount} / ${quadCount}`,

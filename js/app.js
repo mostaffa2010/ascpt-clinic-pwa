@@ -405,8 +405,7 @@ class App {
           } else if (user.role === 'admin') {
             heroFull.textContent = `${gText}، ${user.name} (إدارة المركز)`;
           } else {
-            const cleanName = (user.name || '').replace(/^د\.\s*/, '');
-            heroFull.textContent = `${gText}، د. ${cleanName}`;
+            heroFull.textContent = `${gText}، ${formatDoctorName(user.name)}`;
           }
         } else {
           heroFull.textContent = `${gText}، مرحباً بك`;
@@ -416,8 +415,7 @@ class App {
       const docGreetEl = document.getElementById('doc-hero-greeting');
       if (docGreetEl) {
         if (user) {
-          const cleanName = (user.name || '').replace(/^د\.\s*/, '');
-          docGreetEl.textContent = `${gText}، د. ${cleanName}`;
+          docGreetEl.textContent = `${gText}، ${formatDoctorName(user.name)}`;
         } else {
           docGreetEl.textContent = `${gText}، يا دكتور`;
         }
@@ -2421,26 +2419,32 @@ class App {
     const pDoc = document.getElementById('p-doctor');
     if (pDoc) {
       const prev = pDoc.value;
-      pDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d =>
-        `<option value="${escapeHTML(d.name)}" data-uid="${escapeHTML(d.uid)}">${escapeHTML(formatDoctorName(d.name))}</option>`
-      ).join('');
-      pDoc.value = (prev && doctorObjects.some(d => d.name === prev)) ? prev : '';
+      pDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d => {
+        const fName = formatDoctorName(d.name);
+        return `<option value="${escapeHTML(fName)}" data-uid="${escapeHTML(d.uid)}">${escapeHTML(fName)}</option>`;
+      }).join('');
+      pDoc.value = (prev && doctorObjects.some(d => d.name === prev || formatDoctorName(d.name) === prev))
+        ? formatDoctorName(prev)
+        : '';
     }
 
     const sessDoc = document.getElementById('session-doctor-select');
     if (sessDoc) {
       const prev = sessDoc.value;
-      sessDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d =>
-        `<option value="${escapeHTML(d.name)}" data-uid="${escapeHTML(d.uid)}">${escapeHTML(formatDoctorName(d.name))}</option>`
-      ).join('');
-      sessDoc.value = (prev && doctorObjects.some(d => d.name === prev)) ? prev : '';
+      sessDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d => {
+        const fName = formatDoctorName(d.name);
+        return `<option value="${escapeHTML(fName)}" data-uid="${escapeHTML(d.uid)}">${escapeHTML(fName)}</option>`;
+      }).join('');
+      sessDoc.value = (prev && doctorObjects.some(d => d.name === prev || formatDoctorName(d.name) === prev))
+        ? formatDoctorName(prev)
+        : '';
     }
 
     const apptDoc = document.getElementById('appt-doctor-select');
     if (apptDoc) {
       const prev = apptDoc.value;
       apptDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d =>
-        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(d.name)}">${escapeHTML(formatDoctorName(d.name))}</option>`
+        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(formatDoctorName(d.name))}">${escapeHTML(formatDoctorName(d.name))}</option>`
       ).join('');
       apptDoc.value = (prev && doctorObjects.some(d => d.uid === prev)) ? prev : '';
     }
@@ -2452,7 +2456,7 @@ class App {
     if (batchDoc) {
       const prev = batchDoc.value;
       batchDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d =>
-        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(d.name)}">${escapeHTML(formatDoctorName(d.name))}</option>`
+        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(formatDoctorName(d.name))}">${escapeHTML(formatDoctorName(d.name))}</option>`
       ).join('');
       batchDoc.value = (prev && doctorObjects.some(d => d.uid === prev)) ? prev : '';
     }
@@ -2461,7 +2465,7 @@ class App {
     if (walkinDoc) {
       const prev = walkinDoc.value;
       walkinDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d =>
-        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(d.name)}">${escapeHTML(formatDoctorName(d.name))}</option>`
+        `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(formatDoctorName(d.name))}">${escapeHTML(formatDoctorName(d.name))}</option>`
       ).join('');
       walkinDoc.value = (prev && doctorObjects.some(d => d.uid === prev)) ? prev : '';
     }
@@ -2522,8 +2526,9 @@ class App {
       if (docName) {
         const docSel = document.getElementById('session-doctor-select');
         if (docSel) {
+          const formattedName = formatDoctorName(docName);
           const match = Array.from(docSel.options).find(o =>
-            o.value === docName || o.textContent.includes(docName) || docName.includes(o.textContent)
+            o.value === docName || o.value === formattedName || o.textContent.includes(docName) || docName.includes(o.textContent)
           );
           if (match) {
             docSel.value = match.value;
@@ -2534,7 +2539,7 @@ class App {
       this.sessionsManager.sourceAppointmentId = apptId;
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (this.showToast) {
-        this.showToast(`تم تجهيز نموذج تسجيل الجلسة للمريض (${patientName}) مع د. ${docName.replace(/^د\.\s*/, '')}`, 'info');
+        this.showToast(`تم تجهيز نموذج تسجيل الجلسة للمريض (${patientName}) مع ${formatDoctorName(docName)}`, 'info');
       }
     }
   }

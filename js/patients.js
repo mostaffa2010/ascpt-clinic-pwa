@@ -1,5 +1,5 @@
 import { CLINIC_CONFIG } from './clinic-config.js';
-import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, sanitizePatientCycles, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic, cleanDoctorName } from './utils.js';
+import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, sanitizePatientCycles, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic, cleanDoctorName, formatDoctorName } from './utils.js';
 // ========================================================
 // ASCPT - Patients Management Module
 // ========================================================
@@ -1330,7 +1330,7 @@ export class PatientsManager {
     const safeAddress = escapeHTML(p.address || '');
     const safeCity = escapeHTML(safeAddress && safeAddress !== '-' ? safeAddress : 'غير محدد');
     const mobileAreaInfo = this.getPatientTreatedAreaDisplay(p);
-    const safeDoctor = escapeHTML(p.doctor || '');
+    const safeDoctor = escapeHTML(p.doctor ? formatDoctorName(p.doctor) : '');
 
     const isFemale = (p.gender === 'female');
     const genderClass = isFemale ? 'gender-female' : 'gender-male';
@@ -1556,7 +1556,8 @@ export class PatientsManager {
     const btnRenew = document.getElementById('btn-wa-tpl-renew');
     const btnDirect = document.getElementById('btn-wa-tpl-direct');
 
-    const apptMsg = `السلام عليكم ورحمة الله وبركاته أستاذ/ة ${name}،\nنذكركم بموعد جلستكم القادمة مع ${doctor || 'الطبيب المعالج'} ب${CLINIC_CONFIG.brandName}.\nنتمنى لكم دوام الصحة والعافية.`;
+    const formattedDoctor = doctor ? formatDoctorName(doctor) : 'الطبيب المعالج';
+    const apptMsg = `السلام عليكم ورحمة الله وبركاته أستاذ/ة ${name}،\nنذكركم بموعد جلستكم القادمة مع ${formattedDoctor} ب${CLINIC_CONFIG.brandName}.\nنتمنى لكم دوام الصحة والعافية.`;
     const renewMsg = `السلام عليكم ورحمة الله وبركاته أستاذ/ة ${name}،\nنود إعلامكم باقتراب انتهاء الجلسات المعتمدة من شركة التأمين ب${CLINIC_CONFIG.shortName}، يرجى إحضار أصل تجديد الموافقة لمواصلة الخطة العلاجية دون انقطاع.\nشكراً لتعاونكم معنا.`;
 
     const openWhatsAppDirect = (msg) => {
@@ -2050,7 +2051,7 @@ export class PatientsManager {
     const programType = document.querySelector('input[name="p-program-type"]:checked')?.value || 'regular';
 
     const existingP = id ? this.patients.find(p => p.id === id) : null;
-    const doctor = existingP?.doctor || '';
+    const doctor = existingP?.doctor ? formatDoctorName(existingP.doctor) : '';
     const doctorUid = existingP?.doctorUid || '';
     const partsText = selectedParts.join('، ');
 
@@ -2498,7 +2499,7 @@ export class PatientsManager {
       const sortedChronological = [...this.currentPatientSessions].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
       const firstSessionWithDoctor = sortedChronological.find(s => s.doctor && s.doctor.trim().length > 0);
       if (firstSessionWithDoctor) {
-        p.doctor = firstSessionWithDoctor.doctor;
+        p.doctor = formatDoctorName(firstSessionWithDoctor.doctor);
         p.doctorUid = firstSessionWithDoctor.doctorUid || '';
         if (db && typeof db.savePatient === 'function') {
           db.savePatient(p, auth.getCurrentUser()).catch(() => {});
@@ -2507,7 +2508,7 @@ export class PatientsManager {
     }
 
     const docEl = document.getElementById('sheet-patient-doctor');
-    if (docEl) docEl.textContent = p.doctor || 'طبيب المركز';
+    if (docEl) docEl.textContent = formatDoctorName(p.doctor);
 
     const phoneLink = document.getElementById('sheet-patient-phone-link');
     if (phoneLink) {
@@ -2689,7 +2690,7 @@ export class PatientsManager {
       plannedSessions: document.getElementById('sheet-sessions-count').value.trim(),
       doctorNotes: document.getElementById('sheet-doctor-notes').value.trim(),
       lastUpdated: new Date().toLocaleString('en-US'),
-      updatedBy: currentUser?.name || 'الطبيب المعالج'
+      updatedBy: (currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب المعالج'))
     };
 
     const selectedProg = document.querySelector('input[name="sheet-program-type"]:checked')?.value || 'regular';
@@ -2713,9 +2714,10 @@ export class PatientsManager {
       console.warn('Sync program to sessions notice:', sSyncErr);
     }
 
+    const auditActor = currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب');
     await db.logAudit(
       'تحديث الشيت الطبي',
-      `قام ${currentUser?.name || 'الطبيب'} بتحديث الشيت الطبي وخطة العلاج للمريض: ${this.currentSheetPatient.name}`,
+      `قام ${auditActor} بتحديث الشيت الطبي وخطة العلاج للمريض: ${this.currentSheetPatient.name}`,
       currentUser
     );
 
@@ -3122,7 +3124,7 @@ export class PatientsManager {
           ? 'فحص وتقييم سريري'
           : (Array.isArray(s.bodyParts) ? s.bodyParts.join(' ▪ ') : (s.bodyParts || 'غير محدد').replace(/ • /g, ' ▪ ').replace(/، /g, ' ▪ '));
 
-        const safeDoc = escapeHTML(cleanDoctorName(s.doctor) || 'طبيب المركز');
+        const safeDoc = escapeHTML(formatDoctorName(s.doctor));
 
         return `
           <div class="hero-styled-card hero-patient-card session-timeline-card ${isLatest ? 'is-latest' : ''}" data-session-id="${escapeHTML(s.id)}">
@@ -3148,7 +3150,7 @@ export class PatientsManager {
                 <span class="pc-demo-item"><i class="fa-regular fa-clock"></i> <span>${toArabicDigits(s.recordedAt)}</span></span>
               ` : ''}
               <span class="pc-demo-sep">•</span>
-              <span class="pc-demo-item"><i class="fa-solid fa-user-doctor text-primary"></i> <span>د. ${safeDoc}</span></span>
+              <span class="pc-demo-item"><i class="fa-solid fa-user-doctor text-primary"></i> <span>${safeDoc}</span></span>
               ${(!isExam && (s.isSpecial || s.sessionPricingType === "special")) ? `
                 <span class="pc-demo-sep">•</span>
                 <span class="pc-demo-item" style="color: #f59e0b; font-weight: 800;"><i class="fa-solid fa-star"></i> <span>خاصة</span></span>
@@ -3218,7 +3220,7 @@ export class PatientsManager {
     document.getElementById('p-print-age').textContent = p.age ? `${toArabicDigits(p.age)} سنة` : '-';
     document.getElementById('p-print-phone').textContent = p.phone ? toArabicDigits(p.phone) : '-';
     document.getElementById('p-print-address').textContent = p.address ? toArabicDigits(p.address) : '-';
-    document.getElementById('p-print-doctor').textContent = p.doctor || p.doctorName || '-';
+    document.getElementById('p-print-doctor').textContent = formatDoctorName(p.doctor || p.doctorName, '-');
     document.getElementById('p-print-billing').textContent = (p.billing === 'cash' || p.payType === 'cash')
       ? 'سداد نقدي' 
       : `${p.insuranceCompany || p.insuranceName || 'تأمين'} (${p.contractType === 'direct' ? 'تعاقد مباشر' : 'تعاقد غير مباشر'})`;
@@ -4269,7 +4271,7 @@ export class PatientsManager {
         category: catVal,
         title: titleVal,
         dataUrl,
-        createdBy: currentUser?.name || 'الطبيب المعالج',
+        createdBy: (currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب المعالج')),
         createdByUid: currentUser?.uid || ''
       });
 
@@ -4610,7 +4612,7 @@ export class PatientsManager {
     if (docSelect) {
       const doctorObjects = await db.getDoctorsList();
       docSelect.innerHTML = '<option value="">-- اضغط لاختيار الطبيب المعالج --</option>' + (doctorObjects || []).map((d) => {
-        const cleanName = (d.name || '').trim();
+        const cleanName = formatDoctorName(d.name || '');
         const isSel = (p.doctorId && d.uid === p.doctorId) ? 'selected' : '';
         return `<option value="${escapeHTML(d.uid)}" data-name="${escapeHTML(cleanName)}" ${isSel}>${escapeHTML(cleanName)}</option>`;
       }).join('');
@@ -4781,7 +4783,7 @@ export class PatientsManager {
     const docSelect = document.getElementById('batch-hv-doctor');
     const doctorUid = docSelect?.value;
     const selectedOpt = docSelect && docSelect.selectedIndex >= 0 ? docSelect.options[docSelect.selectedIndex] : null;
-    const doctorName = selectedOpt ? (selectedOpt.getAttribute('data-name') || selectedOpt.text || '').trim() : '';
+    const doctorName = selectedOpt ? formatDoctorName(selectedOpt.getAttribute('data-name') || selectedOpt.text || '') : '';
 
     if (!doctorUid) {
       this.app.showAlert('من فضلك اختر الطبيب المعالج الذي أجرى الزيارات.', 'بيانات ناقصة', 'warning');
@@ -4829,7 +4831,7 @@ export class PatientsManager {
         status: 'active',
         patientId: p.id,
         patientName: p.name,
-        doctor: doctorName,
+        doctor: formatDoctorName(doctorName),
         doctorUid: doctorUid,
         date: isoDate,
         payType: isInsurance ? 'insurance' : (p.billing || 'cash'),

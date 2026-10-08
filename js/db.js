@@ -2293,7 +2293,7 @@ class FirestoreDatabaseService {
           if (norm && uid && !doctorMap.has(uid)) {
             doctorMap.set(uid, {
               uid,
-              name: norm,
+              name: formatDoctorName(norm),
               role: u.role,
               shift: u.shift || (u.role === 'doctor' ? 'sat_mon_wed' : 'all'),
               seniorityLevel: u.seniorityLevel || 'junior',
@@ -2320,13 +2320,13 @@ class FirestoreDatabaseService {
 
       if (doctorMap.size === 0 && CLINIC_CONFIG.director?.name) {
         const dirNorm = CLINIC_CONFIG.director.name.trim().replace(/\s+/g, ' ');
-        doctorMap.set('director', { uid: 'director', name: dirNorm, role: 'admin', shift: 'all' });
+        doctorMap.set('director', { uid: 'director', name: formatDoctorName(dirNorm), role: 'admin', shift: 'all' });
       }
 
       return sortDoctorsByRank(Array.from(doctorMap.values()));
     } catch (err) {
       console.error('Firestore getDoctorsList error:', err);
-      return CLINIC_CONFIG.director?.name ? [{ uid: 'director', name: CLINIC_CONFIG.director.name.trim().replace(/\s+/g, ' '), role: 'admin', shift: 'all' }] : [];
+      return CLINIC_CONFIG.director?.name ? [{ uid: 'director', name: formatDoctorName(CLINIC_CONFIG.director.name), role: 'admin', shift: 'all' }] : [];
     }
   }
 

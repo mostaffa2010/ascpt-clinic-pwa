@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, cleanDoctorName, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Doctor Personal Clinical Dashboard
@@ -473,7 +473,10 @@ export class DoctorDashboardManager {
 
     this.docPatients = (allPatients || []).filter(p => {
       if (p.doctorUid) return p.doctorUid === docUid;
-      return p.doctor && (p.doctor.includes(docName) || docName.includes(p.doctor));
+      if (!p.doctor) return false;
+      const cleanP = cleanDoctorName(p.doctor);
+      const cleanD = cleanDoctorName(docName);
+      return cleanP.includes(cleanD) || cleanD.includes(cleanP);
     });
 
     this._analyticsLoaded = true;
@@ -758,7 +761,7 @@ export class DoctorDashboardManager {
       const docName = user.name;
       const subEl = document.getElementById('doctor-dashboard-sub');
       if (subEl) {
-        subEl.innerHTML = `مرحباً بك يا <strong>${escapeHTML(docName)}</strong> • متابعة حالاتك الطبية وجلساتك السريرية`;
+        subEl.innerHTML = `مرحباً بك يا <strong>${escapeHTML(formatDoctorName(docName))}</strong> • متابعة حالاتك الطبية وجلساتك السريرية`;
       }
 
       const todayStr = getLocalDateStr();

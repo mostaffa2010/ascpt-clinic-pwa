@@ -19,7 +19,7 @@ import {
 import { firestoreDb, isConfigured } from './firebase-init.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 import { auth } from './auth.js';
-import { escapeHTML, toArabicDigits } from './utils.js';
+import { escapeHTML, toArabicDigits, formatDoctorName } from './utils.js';
 
 function urlB64ToUint8Array(base64String) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -639,10 +639,13 @@ export class NotificationsManager {
     }
 
     try {
+      const greetingName = (user.role === 'doctor' || (user.name && user.name.startsWith('د.')))
+        ? formatDoctorName(user.name)
+        : (user.name || 'بك');
       const res = await this.sendNotification({
         type: 'test_notification',
         title: '🔔 تجربة الإشعارات — ASCPT',
-        body: `مرحباً د. ${(user.name || '').replace(/^د\.\s*/, '')}، نظام الإشعارات الفورية يعمل بنجاح على هذا الهاتف!`,
+        body: `مرحباً ${greetingName}، نظام الإشعارات الفورية يعمل بنجاح على هذا الهاتف!`,
         target: { recipientUid: user.uid },
         data: { screen: 'dashboard' }
       });
