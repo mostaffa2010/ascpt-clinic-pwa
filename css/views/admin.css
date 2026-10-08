@@ -1070,6 +1070,11 @@
 }
 
 /* Day of Month Horizontal Scroll Chart */
+.days-chart-outer-container {
+  position: relative;
+  width: 100%;
+}
+
 .days-chart-scroll-wrapper {
   width: 100%;
   overflow-x: auto;
@@ -1079,19 +1084,104 @@
   padding-bottom: 8px;
   scrollbar-width: thin;
   scrollbar-color: var(--border-color) transparent;
+  cursor: grab;
+  user-select: none;
+}
+
+.days-chart-scroll-wrapper.is-dragging {
+  cursor: grabbing;
+  scroll-behavior: auto;
 }
 
 .days-chart-scroll-wrapper::-webkit-scrollbar {
-  height: 6px;
+  height: 7px;
 }
 
 .days-chart-scroll-wrapper::-webkit-scrollbar-track {
-  background: transparent;
+  background: rgba(148, 163, 184, 0.08);
+  border-radius: var(--radius-full);
 }
 
 .days-chart-scroll-wrapper::-webkit-scrollbar-thumb {
   background-color: var(--border-color);
   border-radius: var(--radius-full);
+  transition: background-color 0.2s ease;
+}
+
+.days-chart-scroll-wrapper:hover::-webkit-scrollbar-thumb {
+  background-color: var(--primary);
+}
+
+/* Floating Navigation Arrow Buttons for Desktop & Mobile */
+.days-nav-btn {
+  position: absolute;
+  top: 45%;
+  transform: translateY(-50%);
+  z-index: 10;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  font-size: 0.95rem;
+}
+
+.days-nav-btn:hover:not(:disabled) {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+  transform: translateY(-50%) scale(1.1);
+  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
+}
+
+.days-nav-btn:active:not(:disabled) {
+  transform: translateY(-50%) scale(0.92);
+}
+
+.days-nav-btn:disabled {
+  cursor: not-allowed;
+}
+
+.days-nav-prev {
+  right: -10px;
+}
+
+.days-nav-next {
+  left: -10px;
+}
+
+[data-theme="dark"] .days-nav-btn {
+  background: #1e293b;
+  border-color: rgba(255, 255, 255, 0.15);
+  color: #f1f5f9;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme="dark"] .days-nav-btn:hover:not(:disabled) {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+@media (max-width: 640px) {
+  .days-nav-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 0.8rem;
+  }
+  .days-nav-prev {
+    right: -4px;
+  }
+  .days-nav-next {
+    left: -4px;
+  }
 }
 
 .days-chart-grid-monthly,

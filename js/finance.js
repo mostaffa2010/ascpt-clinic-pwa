@@ -1941,10 +1941,20 @@ export class FinanceManager {
       : '';
 
     container.innerHTML = `
-      <div class="days-chart-scroll-wrapper" id="admin-days-scroll-wrapper">
-        <div class="days-chart-grid-monthly days-chart-grid">
-          ${colsHtml}
+      <div class="days-chart-outer-container">
+        <button type="button" class="days-nav-btn days-nav-prev" id="btn-admin-days-prev" aria-label="الأيام السابقة" title="عرض الأيام السابقة (بداية الشهر)">
+          <i class="fa-solid fa-chevron-right"></i>
+        </button>
+
+        <div class="days-chart-scroll-wrapper" id="admin-days-scroll-wrapper">
+          <div class="days-chart-grid-monthly days-chart-grid">
+            ${colsHtml}
+          </div>
         </div>
+
+        <button type="button" class="days-nav-btn days-nav-next" id="btn-admin-days-next" aria-label="الأيام التالية" title="عرض الأيام التالية (نهاية الشهر)">
+          <i class="fa-solid fa-chevron-left"></i>
+        </button>
       </div>
       <div class="days-summary-footer">
         <span>إجمالي جلسات الشهر: <strong>${toArabicDigits(totalMonthSessions)}</strong></span>
@@ -1958,6 +1968,146 @@ export class FinanceManager {
         todayCol.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
       }, 100);
     }
+
+    this.initDaysChartInteractiveScroll(container);
+  }
+
+  initDaysChartInteractiveScroll(container) {
+    if (!container) return;
+    const wrapper = container.querySelector('#admin-days-scroll-wrapper');
+    const prevBtn = container.querySelector('#btn-admin-days-prev');
+    const nextBtn = container.querySelector('#btn-admin-days-next');
+    if (!wrapper) return;
+
+    if (typeof this._cleanupDaysChartScroll === 'function') {
+      try { this._cleanupDaysChartScroll(); } catch (_) {}
+      this._cleanupDaysChartScroll = null;
+    }
+
+    const updateNavState = () => {
+      const maxScroll = wrapper.scrollWidth - wrapper.clientWidth;
+      if (maxScroll <= 10) {
+        if (prevBtn) prevBtn.style.display = 'none';
+        if (nextBtn) nextBtn.style.display = 'none';
+        return;
+      }
+      if (prevBtn) prevBtn.style.display = 'flex';
+      if (nextBtn) nextBtn.style.display = 'flex';
+
+      const current = Math.abs(wrapper.scrollLeft);
+      if (prevBtn) {
+        prevBtn.disabled = current <= 5;
+        prevBtn.style.opacity = current <= 5 ? '0.35' : '0.95';
+      }
+      if (nextBtn) {
+        nextBtn.disabled = current >= (maxScroll - 5);
+        nextBtn.style.opacity = current >= (maxScroll - 5) ? '0.35' : '0.95';
+      }
+    };
+
+    const scrollChart = (delta) => {
+      const prev = wrapper.scrollLeft;
+      wrapper.scrollBy({ left: delta, behavior: 'smooth' });
+      setTimeout(() => {
+        if (wrapper.scrollLeft === prev) {
+          wrapper.scrollBy({ left: -delta, behavior: 'smooth' });
+        }
+        updateNavState();
+      }, 60);
+    };
+
+    // 1. Navigation Buttons (Arrows)
+    if (prevBtn) {
+      prevBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const step = Math.max(wrapper.clientWidth * 0.65, 280);
+        scrollChart(step);
+      });
+    }
+
+    if (nextBtn) {
+      nextBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const step = Math.max(wrapper.clientWidth * 0.65, 280);
+        scrollChart(-step);
+      });
+    }
+
+    // 2. Mouse Wheel Horizontal Scrolling
+    const onWheel = (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        const prev = wrapper.scrollLeft;
+        wrapper.scrollLeft -= e.deltaY;
+        if (wrapper.scrollLeft === prev) {
+          wrapper.scrollLeft += e.deltaY;
+        }
+        updateNavState();
+      }
+    };
+    wrapper.addEventListener('wheel', onWheel, { passive: false });
+
+    // 3. Click & Drag to Scroll (Mouse Drag)
+    let isDown = false;
+    let startX = 0;
+    let scrollStart = 0;
+    let hasDragged = false;
+
+    const onMouseDown = (e) => {
+      if (e.button !== 0) return;
+      isDown = true;
+      hasDragged = false;
+      wrapper.classList.add('is-dragging');
+      startX = e.pageX;
+      scrollStart = wrapper.scrollLeft;
+    };
+
+    const onMouseMove = (e) => {
+      if (!isDown) return;
+      const walk = e.pageX - startX;
+      if (Math.abs(walk) > 4) {
+        hasDragged = true;
+      }
+      wrapper.scrollLeft = scrollStart + walk;
+      updateNavState();
+    };
+
+    const onMouseUp = () => {
+      if (isDown) {
+        isDown = false;
+        wrapper.classList.remove('is-dragging');
+        updateNavState();
+      }
+    };
+
+    const onClickCapture = (e) => {
+      if (hasDragged) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    wrapper.addEventListener('mousedown', onMouseDown);
+    wrapper.addEventListener('click', onClickCapture, true);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+
+    const onScroll = () => {
+      updateNavState();
+    };
+    wrapper.addEventListener('scroll', onScroll, { passive: true });
+
+    setTimeout(updateNavState, 150);
+    setTimeout(updateNavState, 450);
+
+    this._cleanupDaysChartScroll = () => {
+      wrapper.removeEventListener('wheel', onWheel);
+      wrapper.removeEventListener('mousedown', onMouseDown);
+      wrapper.removeEventListener('click', onClickCapture, true);
+      wrapper.removeEventListener('scroll', onScroll);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
   }
 
   async renderAdminIncomeExpenseChart(selectedMonthsParam) {
