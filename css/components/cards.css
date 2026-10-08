@@ -101,34 +101,36 @@
   padding-right: 0;
 }
 
-/* Stack Card: High specificity to strictly override any base .hero-styled-card relative positioning */
-.doc-stack-wrapper .doc-stack-container .doc-stack-card,
-.doc-stack-container .doc-stack-card,
-.hero-styled-card.doc-stack-card,
-.doc-stack-card {
-  position: absolute !important;
-  top: 0 !important;
-  left: 28px !important;
-  right: 0 !important;
-  height: 100% !important;
-  margin-bottom: 0 !important;
-  border-radius: 20px;
-  box-sizing: border-box;
-  cursor: pointer;
-  contain: none !important;
-  content-visibility: visible !important;
-  /* 100% GPU-only transitions: transforms and opacity */
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-              opacity 0.24s ease,
-              box-shadow 0.24s ease;
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  transform: translate3d(0, 0, 0);
-  overflow: hidden;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  touch-action: pan-y;
+/* Stack Card: Scoped to mobile screens (< 768px) for swipe deck behavior */
+@media screen and (max-width: 767.98px) {
+  .doc-stack-wrapper .doc-stack-container .doc-stack-card,
+  .doc-stack-container .doc-stack-card,
+  .hero-styled-card.doc-stack-card,
+  .doc-stack-card {
+    position: absolute !important;
+    top: 0 !important;
+    left: 28px !important;
+    right: 0 !important;
+    height: 100% !important;
+    margin-bottom: 0 !important;
+    border-radius: 20px;
+    box-sizing: border-box;
+    cursor: pointer;
+    contain: none !important;
+    content-visibility: visible !important;
+    /* 100% GPU-only transitions: transforms and opacity */
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.24s ease,
+                box-shadow 0.24s ease;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    transform: translate3d(0, 0, 0);
+    overflow: hidden;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    touch-action: pan-y;
+  }
 }
 
 .doc-stack-wrapper .doc-stack-card.is-active-card,
@@ -262,6 +264,107 @@
   width: 24px;
   background: var(--primary);
   box-shadow: 0 2px 8px rgba(2, 132, 199, 0.4);
+}
+
+/* ==========================================================================
+   Desktop / Laptop Multi-Column Responsive Grid View for Stack Decks (>= 768px)
+   Unifies #admin-users-mobile-cards, #daily-doctors-mobile-deck, #monthly-doctors-mobile-cards, etc.
+   ========================================================================== */
+@media screen and (min-width: 768px) {
+  #admin-users-mobile-cards,
+  #daily-doctors-mobile-deck,
+  #monthly-doctors-mobile-cards,
+  .mobile-only-cards-container:has(.doc-stack-wrapper),
+  .doc-stack-wrapper {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 0 16px 0 !important;
+  }
+
+  .doc-stack-container {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important;
+    gap: 16px !important;
+    min-height: auto !important;
+    height: auto !important;
+    perspective: none !important;
+    padding: 4px 0 10px 0 !important;
+    position: static !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .doc-stack-wrapper .doc-stack-container .doc-stack-card,
+  .doc-stack-container .doc-stack-card,
+  .hero-styled-card.doc-stack-card,
+  .doc-stack-card {
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    height: auto !important;
+    min-height: 180px !important;
+    transform: none !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    z-index: var(--z-elevate, 1) !important;
+    pointer-events: auto !important;
+    will-change: auto !important;
+    box-shadow: var(--shadow-sm) !important;
+    border: 1.5px solid var(--border-color) !important;
+    background: var(--bg-surface) !important;
+    cursor: default !important;
+    transition: box-shadow var(--transition-normal, 0.2s ease), border-color var(--transition-normal, 0.2s ease) !important;
+    margin-bottom: 0 !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .doc-stack-wrapper .doc-stack-card.is-active-card,
+  .doc-stack-container .doc-stack-card.is-active-card,
+  .doc-stack-wrapper .doc-stack-card.is-peeking-card,
+  .doc-stack-container .doc-stack-card.is-peeking-card,
+  .doc-stack-card.is-active-card,
+  .doc-stack-card.is-peeking-card,
+  .doc-stack-card.is-hidden-card,
+  .doc-stack-card.is-passed-card {
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    transform: none !important;
+    cursor: default !important;
+    box-shadow: var(--shadow-sm) !important;
+    border: 1.5px solid var(--border-color) !important;
+    background: var(--bg-surface) !important;
+  }
+
+  [data-theme="dark"] .doc-stack-card,
+  [data-theme="dark"] .doc-stack-wrapper .doc-stack-card.is-active-card,
+  [data-theme="dark"] .doc-stack-container .doc-stack-card.is-active-card,
+  [data-theme="dark"] .doc-stack-wrapper .doc-stack-card.is-peeking-card,
+  [data-theme="dark"] .doc-stack-container .doc-stack-card.is-peeking-card {
+    background: var(--bg-surface) !important;
+    border-color: var(--border-color) !important;
+  }
+
+  .doc-stack-card:hover,
+  .doc-stack-wrapper .doc-stack-card:hover,
+  .doc-stack-container .doc-stack-card:hover {
+    border-color: rgba(2, 132, 199, 0.4) !important;
+    box-shadow: var(--shadow-md) !important;
+  }
+
+  .doc-stack-nav-bar,
+  .doc-stack-header-bar,
+  .doc-stack-dots,
+  .doc-stack-counter,
+  .btn-doc-stack-toggle,
+  #admin-stack-counter,
+  #btn-toggle-admin-stack,
+  #admin-stack-nav-bar {
+    display: none !important;
+  }
 }
 
 /* ----------------------------------------------------------------------------
