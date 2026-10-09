@@ -35,6 +35,7 @@ export class SessionsManager {
     this.newlyAddedSessionId = null;
     this.unsubscribeSessions = null;
     this._subscribedDate = null;
+    this._unsubscribeSyncBus = null;
     this.activeSessionsTab = 'clinic'; // 'clinic' | 'home_visits'
     this.allHomeVisits = [];
     this.homeVisitsSearchQuery = "";
@@ -51,6 +52,23 @@ export class SessionsManager {
     this.renderAllInsuranceChips();
     this.renderBodyPartsChips();
     this.renderSessionProgramsList();
+
+    // Subscribe to unified sessions delta sync (Home Visits & global triggers)
+    if (typeof db.subscribeToSessionsSync === 'function') {
+      if (typeof this._unsubscribeSyncBus === 'function') {
+        try { this._unsubscribeSyncBus(); } catch (_) {}
+      }
+      this._unsubscribeSyncBus = db.subscribeToSessionsSync((change) => {
+        if (!change) return;
+        if (change.isHomeVisit) {
+          this.updateHomeVisitsBadge().catch(() => {});
+          if (this.activeSessionsTab === 'home_visits') {
+            this.renderHomeVisitsList().catch(() => {});
+          }
+        }
+      });
+    }
+
     // Phase 2: Lazy loading - loadTodaySessions is called on-demand by refreshCurrentView/switchView
     if (this.app?.currentView === 'sessions') {
       await this.loadTodaySessions();

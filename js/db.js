@@ -247,6 +247,8 @@ class FirestoreDatabaseService {
     this._sessionsByDoctorCache = new Map();
     this._lastSeenSessionsVersion = null;
     this._suppressNextOwnSessionsVersionEvent = false;
+    this._sessionsListeners = new Set();
+    this._sessionsUnsubscribe = null;
     this._expensesByDateCache = new Map();
     this._sessionDocCache = new Map();
     this._homeVisitsByMonthCache = new Map();
@@ -971,7 +973,7 @@ class FirestoreDatabaseService {
         }
       }
 
-      // Check persistent IndexedDB disk cache (0 Firestore reads across tab/device reloads)
+      // Check persistent IndexedDB disk cache for day (0 Firestore reads across tab/device reloads)
       if (!forceRefresh) {
         try {
           const idbData = await idbCache.get('ascpt_sessions_date_' + filterDate);
@@ -979,6 +981,22 @@ class FirestoreDatabaseService {
             const sorted = this._filterAndSortSessions(idbData, filterDate);
             this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
             sorted.forEach(s => this._sessionDocCache.set(s.id, s));
+            return [...sorted];
+          }
+        } catch (_) {}
+      }
+
+      // Zero-Cost: If parent month is cached in persistent IndexedDB, extract day sessions with 0 reads!
+      if (!forceRefresh) {
+        try {
+          const idbMonthData = await idbCache.get('ascpt_sessions_month_' + monthKey);
+          if (Array.isArray(idbMonthData) && idbMonthData.length > 0) {
+            this._sessionsByDateCache.set(monthKey, { data: idbMonthData, time: now });
+            const list = idbMonthData.filter(s => s.date === filterDate);
+            const sorted = this._filterAndSortSessions(list, filterDate);
+            this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
+            sorted.forEach(s => this._sessionDocCache.set(s.id, s));
+            try { await idbCache.set('ascpt_sessions_date_' + filterDate, sorted); } catch (_) {}
             return [...sorted];
           }
         } catch (_) {}
@@ -1013,6 +1031,20 @@ class FirestoreDatabaseService {
       if (!forceRefresh && cached && (now - cached.time < this.MONTH_CACHE_TTL)) {
         return [...cached.data];
       }
+
+      // Check persistent IndexedDB disk cache for month (0 Firestore reads across tab/device reloads)
+      if (!forceRefresh) {
+        try {
+          const idbMonthData = await idbCache.get('ascpt_sessions_month_' + filterDate);
+          if (Array.isArray(idbMonthData)) {
+            const sorted = this._filterAndSortSessions(idbMonthData, filterDate);
+            this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
+            sorted.forEach(s => this._sessionDocCache.set(s.id, s));
+            return [...sorted];
+          }
+        } catch (_) {}
+      }
+
       return this._runInflight('getSessions_' + filterDate + '_' + Boolean(forceRefresh), async () => {
         try {
           const q = query(
@@ -1025,6 +1057,9 @@ class FirestoreDatabaseService {
           const sorted = this._filterAndSortSessions(list, filterDate);
           this._sessionsByDateCache.set(filterDate, { data: sorted, time: Date.now() });
           list.forEach(s => this._sessionDocCache.set(s.id, s));
+          try {
+            await idbCache.set('ascpt_sessions_month_' + filterDate, sorted);
+          } catch (_) {}
           return [...sorted];
         } catch (err) {
           if (cached) return [...cached.data];
@@ -1091,6 +1126,25 @@ class FirestoreDatabaseService {
           this._sessionsByDoctorCache.set(cacheKey, { data: idbDocSessions, time: now });
           idbDocSessions.forEach(s => this._sessionDocCache.set(s.id, s));
           return [...idbDocSessions];
+        }
+      } catch (_) {}
+    }
+
+    // Zero-Cost Check: If parent month is in persistent IndexedDB, filter locally in 0 reads!
+    if (!forceRefresh && monthStr) {
+      try {
+        const idbMonthData = await idbCache.get('ascpt_sessions_month_' + monthStr);
+        if (Array.isArray(idbMonthData) && idbMonthData.length > 0) {
+          const cleanTargetDoc = cleanDoctorName(docName);
+          const list = idbMonthData.filter(s =>
+            (docUid && s.doctorUid === docUid) ||
+            (docName && s.doctor && (s.doctor.trim() === docName.trim() || cleanDoctorName(s.doctor) === cleanTargetDoc))
+          );
+          const sorted = this._filterAndSortSessions(list, null);
+          this._sessionsByDoctorCache.set(cacheKey, { data: sorted, time: now });
+          sorted.forEach(s => this._sessionDocCache.set(s.id, s));
+          try { await idbCache.set('ascpt_doc_sessions_' + cacheKey, sorted); } catch (_) {}
+          return [...sorted];
         }
       } catch (_) {}
     }
@@ -1339,85 +1393,351 @@ class FirestoreDatabaseService {
     } catch (_) {}
   }
 
-  // Real-time zero-cost sync for doctor sessions via meta/syncVersion trigger doc
-  subscribeToDoctorSessionsSync(docUid, docName, currentMonth, onDeltaChange) {
-    this.ensureConnected();
-    const versionDocRef = doc(firestoreDb, 'meta', 'syncVersion');
-    let isFirstSnapshot = true;
+  // ================= Real-time Unified Sessions Delta Sync =================
+  subscribeToSessionsSync(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._sessionsListeners) {
+      this._sessionsListeners = new Set();
+    }
+    if (typeof callback === 'function') {
+      this._sessionsListeners.add(callback);
+    }
 
-    return onSnapshot(versionDocRef, async (snap) => {
-      const data = snap.exists() ? snap.data() : null;
-      const currentVersion = (data && typeof data.sessionsVersion === 'number') ? data.sessionsVersion : 0;
+    if (!this._sessionsUnsubscribe) {
+      let isFirstSnapshot = true;
+      try {
+        const versionDocRef = doc(firestoreDb, 'meta', 'syncVersion');
+        this._sessionsUnsubscribe = onSnapshot(versionDocRef, async (snap) => {
+          const data = snap.exists() ? snap.data() : null;
+          const currentVersion = (data && typeof data.sessionsVersion === 'number') ? data.sessionsVersion : 0;
 
-      // 1. Skip writer's own echo for external fetches, but notify local listeners for UI consistency
-      if (this._suppressNextOwnSessionsVersionEvent) {
-        this._suppressNextOwnSessionsVersionEvent = false;
-        this._lastSeenSessionsVersion = currentVersion;
-        try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
-        if (typeof onDeltaChange === 'function') {
-          onDeltaChange({
-            action: data?.lastChangedSessionAction || 'updated',
-            sessionId: data?.lastChangedSessionId || null,
-            month: data?.lastChangedSessionMonth || null,
-            doctorUid: data?.lastChangedSessionDoctorUid || null,
-            doctorName: data?.lastChangedSessionDoctorName || null,
-            date: data?.lastChangedSessionDate || null,
-            version: currentVersion,
-            isLocalEcho: true
-          });
-        }
-        return;
-      }
+          // 1. Skip writer's own echo for external fetches, but notify local listeners for UI consistency
+          if (this._suppressNextOwnSessionsVersionEvent) {
+            this._suppressNextOwnSessionsVersionEvent = false;
+            this._lastSeenSessionsVersion = currentVersion;
+            try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+            this._dispatchSessionsChange({
+              action: data?.lastChangedSessionAction || 'updated',
+              sessionId: data?.lastChangedSessionId || null,
+              month: data?.lastChangedSessionMonth || null,
+              doctorUid: data?.lastChangedSessionDoctorUid || null,
+              doctorName: data?.lastChangedSessionDoctorName || null,
+              date: data?.lastChangedSessionDate || null,
+              isHomeVisit: Boolean(data?.lastChangedSessionIsHomeVisit),
+              version: currentVersion,
+              isLocalEcho: true
+            });
+            return;
+          }
 
-      if (isFirstSnapshot) {
-        isFirstSnapshot = false;
-        let localVersion = null;
-        try {
-          localVersion = await idbCache.get('ascpt_sessions_cached_version');
-        } catch (_) {}
+          if (isFirstSnapshot) {
+            isFirstSnapshot = false;
+            let localVersion = null;
+            try {
+              localVersion = await idbCache.get('ascpt_sessions_cached_version');
+            } catch (_) {}
 
-        this._lastSeenSessionsVersion = currentVersion;
+            this._lastSeenSessionsVersion = currentVersion;
 
-        // Retroactive Invalidation Guard:
-        // If localVersion is missing (first run of sync engine on this device)
-        // or differs from cloud version, invalidate old stale IDB doctor cache and force-refresh!
-        if (localVersion === null || localVersion !== currentVersion) {
+            // Retroactive Invalidation Guard:
+            // If localVersion is missing or differs from cloud version, trigger refresh
+            if (localVersion === null || localVersion !== currentVersion) {
+              try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+              this.invalidateDoctorSessionsCache();
+              this._dispatchSessionsChange({
+                action: 'retroactive_refresh',
+                version: currentVersion
+              });
+              return;
+            }
+            return;
+          }
+
+          if (this._lastSeenSessionsVersion === currentVersion) {
+            return;
+          }
+
+          this._lastSeenSessionsVersion = currentVersion;
           try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
-          this.invalidateDoctorSessionsCache(docUid, docName, currentMonth);
-          if (typeof onDeltaChange === 'function') {
-            onDeltaChange({
-              action: 'retroactive_refresh',
-              month: currentMonth,
-              version: currentVersion
+
+          const action = data ? data.lastChangedSessionAction : null;
+          const targetId = data ? data.lastChangedSessionId : null;
+          const sDate = data ? data.lastChangedSessionDate : null;
+          const sMonth = data ? data.lastChangedSessionMonth : null;
+          const sDocUid = data ? data.lastChangedSessionDoctorUid : null;
+          const sDocName = data ? data.lastChangedSessionDoctorName : null;
+          const isHomeVisit = Boolean(data?.lastChangedSessionIsHomeVisit);
+
+          if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
+            await this._applySessionDelta(action, targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion);
+          } else {
+            // Gap / batch / unknown: Invalidate in-memory caches to allow on-demand fresh queries
+            if (this._sessionsByDateCache) this._sessionsByDateCache.clear();
+            if (this._sessionsByDoctorCache) this._sessionsByDoctorCache.clear();
+            this._sessionsCache = null;
+            this._dispatchSessionsChange({
+              action: action || 'reload',
+              version: currentVersion,
+              date: sDate,
+              month: sMonth,
+              doctorUid: sDocUid,
+              doctorName: sDocName
             });
           }
-          return;
+        }, (err) => {
+          console.warn('subscribeToSessionsSync notice:', err);
+        });
+      } catch (err) {
+        console.warn('Failed to subscribeToSessionsSync:', err);
+      }
+    }
+
+    return () => {
+      if (this._sessionsListeners) {
+        this._sessionsListeners.delete(callback);
+        if (this._sessionsListeners.size === 0 && this._sessionsUnsubscribe) {
+          try { this._sessionsUnsubscribe(); } catch (_) {}
+          this._sessionsUnsubscribe = null;
         }
-        return;
+      }
+    };
+  }
+
+  async _applySessionDelta(action, targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion, fullDoc = null, notify = true) {
+    const now = Date.now();
+    this._lastSeenSessionsVersion = currentVersion;
+    try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+
+    if (action === 'deleted') {
+      // 0 READS: Remove from caches & IDB
+      this._sessionDocCache.delete(targetId);
+
+      // 1. Evict from day cache & IDB
+      if (sDate && this._sessionsByDateCache.has(sDate)) {
+        const dEntry = this._sessionsByDateCache.get(sDate);
+        if (Array.isArray(dEntry.data)) {
+          dEntry.data = dEntry.data.filter(s => s.id !== targetId);
+          dEntry.time = now;
+          try { idbCache.set('ascpt_sessions_date_' + sDate, dEntry.data); } catch (_) {}
+        }
+      } else if (sDate) {
+        try {
+          const idbDay = await idbCache.get('ascpt_sessions_date_' + sDate);
+          if (Array.isArray(idbDay)) {
+            const filtered = idbDay.filter(s => s.id !== targetId);
+            idbCache.set('ascpt_sessions_date_' + sDate, filtered);
+          }
+        } catch (_) {}
       }
 
-      if (this._lastSeenSessionsVersion === currentVersion) {
-        return;
+      // 2. Evict from month cache & IDB
+      if (sMonth && this._sessionsByDateCache.has(sMonth)) {
+        const mEntry = this._sessionsByDateCache.get(sMonth);
+        if (Array.isArray(mEntry.data)) {
+          mEntry.data = mEntry.data.filter(s => s.id !== targetId);
+          mEntry.time = now;
+          try { idbCache.set('ascpt_sessions_month_' + sMonth, mEntry.data); } catch (_) {}
+        }
+      } else if (sMonth) {
+        try {
+          const idbMonth = await idbCache.get('ascpt_sessions_month_' + sMonth);
+          if (Array.isArray(idbMonth)) {
+            const filtered = idbMonth.filter(s => s.id !== targetId);
+            idbCache.set('ascpt_sessions_month_' + sMonth, filtered);
+          }
+        } catch (_) {}
       }
 
-      this._lastSeenSessionsVersion = currentVersion;
-      try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+      // 3. Fallback: Sweep all cached date/month entries
+      for (const [key, entry] of this._sessionsByDateCache.entries()) {
+        if (Array.isArray(entry.data) && entry.data.some(s => s.id === targetId)) {
+          entry.data = entry.data.filter(s => s.id !== targetId);
+          entry.time = now;
+          if (key.length === 10) {
+            try { idbCache.set('ascpt_sessions_date_' + key, entry.data); } catch (_) {}
+          } else if (key.length === 7) {
+            try { idbCache.set('ascpt_sessions_month_' + key, entry.data); } catch (_) {}
+          }
+        }
+      }
 
-      // Invalidate memory cache so any fresh query reads fresh data
+      // 4. Evict from Home Visits cache & IDB
+      if (this._homeVisitsCache) {
+        this._homeVisitsCache = this._homeVisitsCache.filter(s => s.id !== targetId);
+        try { idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache); } catch (_) {}
+      } else {
+        try {
+          const idbHV = await idbCache.get('ascpt_cached_home_visits');
+          if (Array.isArray(idbHV) && idbHV.some(s => s.id === targetId)) {
+            const filtered = idbHV.filter(s => s.id !== targetId);
+            idbCache.set('ascpt_cached_home_visits', filtered);
+          }
+        } catch (_) {}
+      }
+
+      // 5. Evict from Doctor caches & IDB
       if (this._sessionsByDoctorCache) {
-        this._sessionsByDoctorCache.clear();
+        for (const [key, entry] of this._sessionsByDoctorCache.entries()) {
+          if (Array.isArray(entry.data) && entry.data.some(s => s.id === targetId)) {
+            entry.data = entry.data.filter(s => s.id !== targetId);
+            entry.time = now;
+            try { idbCache.set('ascpt_doc_sessions_' + key, entry.data); } catch (_) {}
+          }
+        }
       }
 
-      if (typeof onDeltaChange === 'function') {
-        onDeltaChange({
-          action: data?.lastChangedSessionAction || 'updated',
-          sessionId: data?.lastChangedSessionId || null,
-          month: data?.lastChangedSessionMonth || null,
-          doctorUid: data?.lastChangedSessionDoctorUid || null,
-          doctorName: data?.lastChangedSessionDoctorName || null,
-          date: data?.lastChangedSessionDate || null,
+      if (this._sessionsCache) {
+        this._sessionsCache = this._sessionsCache.filter(s => s.id !== targetId);
+      }
+
+      if (notify) {
+        this._dispatchSessionsChange({
+          action: 'deleted',
+          sessionId: targetId,
+          date: sDate,
+          month: sMonth,
+          doctorUid: sDocUid,
+          doctorName: sDocName,
+          isHomeVisit: Boolean(isHomeVisit),
           version: currentVersion
         });
+      }
+      return;
+    }
+
+    // Created or Updated:
+    let docData = fullDoc;
+    if (!docData) {
+      try {
+        const snap = await getDoc(doc(firestoreDb, 'sessions', targetId));
+        if (snap.exists()) {
+          docData = { id: snap.id, ...snap.data() };
+        } else {
+          return this._applySessionDelta('deleted', targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion, null, notify);
+        }
+      } catch (err) {
+        console.warn('subscribeToSessionsSync delta-fetch notice:', err);
+        return;
+      }
+    }
+
+    this._sessionDocCache.set(targetId, docData);
+    const expDate = docData.date || sDate;
+    const expMonth = expDate && expDate.length >= 7 ? expDate.substring(0, 7) : sMonth;
+    const docIsHomeVisit = Boolean(docData.isHomeVisit || docData.visitType === 'home' || isHomeVisit);
+    const docUid = docData.doctorUid || sDocUid;
+    const docName = docData.doctor || sDocName;
+
+    // 1. Patch day cache & IDB
+    if (expDate && this._sessionsByDateCache.has(expDate)) {
+      const dEntry = this._sessionsByDateCache.get(expDate);
+      if (Array.isArray(dEntry.data)) {
+        const filtered = dEntry.data.filter(s => s.id !== targetId);
+        dEntry.data = this._filterAndSortSessions([...filtered, docData], expDate);
+        dEntry.time = now;
+        try { idbCache.set('ascpt_sessions_date_' + expDate, dEntry.data); } catch (_) {}
+      }
+    } else if (expDate) {
+      try {
+        const idbDay = await idbCache.get('ascpt_sessions_date_' + expDate);
+        if (Array.isArray(idbDay)) {
+          const filtered = idbDay.filter(s => s.id !== targetId);
+          const sorted = this._filterAndSortSessions([...filtered, docData], expDate);
+          idbCache.set('ascpt_sessions_date_' + expDate, sorted);
+        }
+      } catch (_) {}
+    }
+
+    // 2. Patch month cache & IDB
+    if (expMonth && this._sessionsByDateCache.has(expMonth)) {
+      const mEntry = this._sessionsByDateCache.get(expMonth);
+      if (Array.isArray(mEntry.data)) {
+        const filtered = mEntry.data.filter(s => s.id !== targetId);
+        mEntry.data = this._filterAndSortSessions([...filtered, docData], expMonth);
+        mEntry.time = now;
+        try { idbCache.set('ascpt_sessions_month_' + expMonth, mEntry.data); } catch (_) {}
+      }
+    } else if (expMonth) {
+      try {
+        const idbMonth = await idbCache.get('ascpt_sessions_month_' + expMonth);
+        if (Array.isArray(idbMonth)) {
+          const filtered = idbMonth.filter(s => s.id !== targetId);
+          const sorted = this._filterAndSortSessions([...filtered, docData], expMonth);
+          idbCache.set('ascpt_sessions_month_' + expMonth, sorted);
+        }
+      } catch (_) {}
+    }
+
+    // 3. Patch Home Visits cache & IDB
+    if (docIsHomeVisit) {
+      if (this._homeVisitsCache) {
+        const filtered = this._homeVisitsCache.filter(s => s.id !== targetId);
+        this._homeVisitsCache = this._filterAndSortSessions([...filtered, docData], null);
+        try { idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache); } catch (_) {}
+      } else {
+        try {
+          const idbHV = await idbCache.get('ascpt_cached_home_visits');
+          if (Array.isArray(idbHV)) {
+            const filtered = idbHV.filter(s => s.id !== targetId);
+            const sorted = this._filterAndSortSessions([...filtered, docData], null);
+            idbCache.set('ascpt_cached_home_visits', sorted);
+          }
+        } catch (_) {}
+      }
+    }
+
+    // 4. Patch Doctor caches & IDB
+    if (this._sessionsByDoctorCache) {
+      for (const [key, entry] of this._sessionsByDoctorCache.entries()) {
+        const matchesDoc = (docUid && key.includes(docUid)) || (docName && key.includes(cleanDoctorName(docName)));
+        const matchesMonth = !expMonth || key.includes(expMonth) || key.endsWith('_all');
+        if (matchesDoc && matchesMonth && Array.isArray(entry.data)) {
+          const filtered = entry.data.filter(s => s.id !== targetId);
+          entry.data = this._filterAndSortSessions([...filtered, docData], null);
+          entry.time = now;
+          try { idbCache.set('ascpt_doc_sessions_' + key, entry.data); } catch (_) {}
+        }
+      }
+    }
+
+    if (this._sessionsCache) {
+      const filtered = this._sessionsCache.filter(s => s.id !== targetId);
+      this._sessionsCache = this._filterAndSortSessions([...filtered, docData], null);
+    }
+
+    if (notify) {
+      this._dispatchSessionsChange({
+        action,
+        session: docData,
+        sessionId: targetId,
+        date: expDate,
+        month: expMonth,
+        doctorUid: docUid,
+        doctorName: docName,
+        isHomeVisit: docIsHomeVisit,
+        version: currentVersion
+      });
+    }
+  }
+
+  _dispatchSessionsChange(payload) {
+    if (this._sessionsListeners) {
+      this._sessionsListeners.forEach(cb => {
+        try {
+          if (typeof cb === 'function') cb(payload);
+        } catch (cbErr) {
+          console.warn('Sessions sync callback notice:', cbErr);
+        }
+      });
+    }
+  }
+
+  // Real-time zero-cost sync for doctor sessions via unified meta/syncVersion
+  subscribeToDoctorSessionsSync(docUid, docName, currentMonth, onDeltaChange) {
+    this.ensureConnected();
+    return this.subscribeToSessionsSync((change) => {
+      if (typeof onDeltaChange === 'function') {
+        onDeltaChange(change);
       }
     });
   }
@@ -1461,55 +1781,40 @@ class FirestoreDatabaseService {
       };
       this._todaySessionsListeners.set(targetDate, listenerEntry);
 
-      try {
-        const q = query(
-          collection(firestoreDb, 'sessions'),
-          where('date', '==', targetDate)
-        );
-        listenerEntry.unsubscribe = onSnapshot(q, (snap) => {
-          const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-          const sorted = this._filterAndSortSessions(list, targetDate);
-          this._sessionsByDateCache.set(targetDate, { data: sorted, time: Date.now() });
-          try { idbCache.set('ascpt_sessions_date_' + targetDate, sorted); } catch (_) {}
-
-          // Zero-Cost Month Cache Patching (Opportunity 1):
-          // Update cached month in-memory instead of deleting it, preventing cascade refetch
-          // of all monthly sessions across all connected doctor devices!
-          if (targetDate && targetDate.length >= 7) {
-            const targetMonth = targetDate.substring(0, 7);
-            const cachedMonth = this._sessionsByDateCache.get(targetMonth);
-            if (cachedMonth && Array.isArray(cachedMonth.data)) {
-              const otherDays = cachedMonth.data.filter(s => s.date !== targetDate);
-              const mergedMonth = this._filterAndSortSessions([...otherDays, ...list], targetMonth);
-              this._sessionsByDateCache.set(targetMonth, { data: mergedMonth, time: Date.now() });
-            }
+      // 1. Initial fetch from in-memory / IndexedDB / cloud (0 reads when pre-cached)
+      this.getSessions(targetDate).then(list => {
+        listenerEntry.lastData = list;
+        listenerEntry.callbacks.forEach(cb => {
+          try {
+            if (typeof cb === 'function') cb(list);
+          } catch (cbErr) {
+            console.warn('subscribeToTodaySessions initial dispatch notice:', cbErr);
           }
-
-          // Also update full sessions cache if loaded
-          if (this._sessionsCache && Array.isArray(this._sessionsCache)) {
-            const otherDays = this._sessionsCache.filter(s => s.date !== targetDate);
-            this._sessionsCache = this._filterAndSortSessions([...otherDays, ...list], null);
-            this._sessionsLastFetch = Date.now();
-          }
-          list.forEach(s => this._sessionDocCache.set(s.id, s));
-          listenerEntry.lastData = sorted;
-
-          // Dispatch to all registered callbacks sharing this single Firestore listener
-          listenerEntry.callbacks.forEach(cb => {
-            try {
-              if (typeof cb === 'function') cb(sorted);
-            } catch (cbErr) {
-              console.warn('subscribeToTodaySessions callback notice:', cbErr);
-            }
-          });
-        }, (err) => {
-          console.warn('subscribeToTodaySessions notice:', err);
         });
-      } catch (err) {
-        console.warn('Failed to subscribeToTodaySessions:', err);
-        this._todaySessionsListeners.delete(targetDate);
-        return () => {};
-      }
+      }).catch(err => {
+        console.warn('subscribeToTodaySessions initial fetch notice:', err);
+      });
+
+      // 2. Delegate to unified zero-waste sessions delta listener
+      listenerEntry.unsubscribe = this.subscribeToSessionsSync(async (change) => {
+        const affectsTargetDate = !change.date || change.date === targetDate;
+        const isEvictionOrReload = change.action === 'deleted' || change.action === 'retroactive_refresh' || change.action === 'reload' || change.action === 'batch_saved' || change.action === 'batch_deleted';
+        if (affectsTargetDate || isEvictionOrReload) {
+          try {
+            const updated = await this.getSessions(targetDate);
+            listenerEntry.lastData = updated;
+            listenerEntry.callbacks.forEach(cb => {
+              try {
+                if (typeof cb === 'function') cb(updated);
+              } catch (cbErr) {
+                console.warn('subscribeToTodaySessions callback notice:', cbErr);
+              }
+            });
+          } catch (err) {
+            console.warn('subscribeToTodaySessions delta refresh notice:', err);
+          }
+        }
+      });
     }
 
     if (typeof callback === 'function') {
@@ -1588,7 +1893,18 @@ class FirestoreDatabaseService {
           lastChangedSessionDoctorName: sDocName,
           lastChangedSessionDate: sDate,
           lastChangedSessionMonth: sMonth,
-          lastChangedSessionTimestamp: Date.now()
+          lastChangedSessionIsHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
+          lastChangedSessionTimestamp: Date.now(),
+          recentChangedSessions: arrayUnion({
+            id: sessionId,
+            action: isEdit ? 'updated' : 'created',
+            doctorUid: sDocUid,
+            doctorName: sDocName,
+            date: sDate,
+            month: sMonth,
+            isHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
+            ts: Date.now()
+          })
         }, { merge: true });
         if (typeof this._lastSeenSessionsVersion === 'number') {
           this._lastSeenSessionsVersion++;
@@ -1606,7 +1922,16 @@ class FirestoreDatabaseService {
           const filtered = dEntry.data.filter(s => s.id !== sessionId);
           dEntry.data = this._filterAndSortSessions([...filtered, dataToSave], sDate);
           dEntry.time = Date.now();
+          try { idbCache.set('ascpt_sessions_date_' + sDate, dEntry.data); } catch (_) {}
         }
+      } else if (sDate) {
+        try {
+          const idbDay = await idbCache.get('ascpt_sessions_date_' + sDate);
+          if (Array.isArray(idbDay)) {
+            const filtered = idbDay.filter(s => s.id !== sessionId);
+            idbCache.set('ascpt_sessions_date_' + sDate, this._filterAndSortSessions([...filtered, dataToSave], sDate));
+          }
+        } catch (_) {}
       }
       if (sMonth && this._sessionsByDateCache.has(sMonth)) {
         const mEntry = this._sessionsByDateCache.get(sMonth);
@@ -1614,7 +1939,16 @@ class FirestoreDatabaseService {
           const filtered = mEntry.data.filter(s => s.id !== sessionId);
           mEntry.data = this._filterAndSortSessions([...filtered, dataToSave], sMonth);
           mEntry.time = Date.now();
+          try { idbCache.set('ascpt_sessions_month_' + sMonth, mEntry.data); } catch (_) {}
         }
+      } else if (sMonth) {
+        try {
+          const idbMonth = await idbCache.get('ascpt_sessions_month_' + sMonth);
+          if (Array.isArray(idbMonth)) {
+            const filtered = idbMonth.filter(s => s.id !== sessionId);
+            idbCache.set('ascpt_sessions_month_' + sMonth, this._filterAndSortSessions([...filtered, dataToSave], sMonth));
+          }
+        } catch (_) {}
       }
       if (dataToSave.patientId) {
         if (this._sessionsByPatientCache.has(dataToSave.patientId)) {
@@ -1759,6 +2093,7 @@ class FirestoreDatabaseService {
           const filtered = dEntry.data.filter(s => !newIds.has(s.id));
           dEntry.data = this._filterAndSortSessions([...filtered, ...newForDate], dStr);
           dEntry.time = Date.now();
+          try { idbCache.set('ascpt_sessions_date_' + dStr, dEntry.data); } catch (_) {}
         }
       });
 
@@ -1770,6 +2105,7 @@ class FirestoreDatabaseService {
           const filtered = mEntry.data.filter(s => !newIds.has(s.id));
           mEntry.data = this._filterAndSortSessions([...filtered, ...newForMonth], mStr);
           mEntry.time = Date.now();
+          try { idbCache.set('ascpt_sessions_month_' + mStr, mEntry.data); } catch (_) {}
         }
       });
 
@@ -1794,6 +2130,7 @@ class FirestoreDatabaseService {
           cachedDoc = await this.getSessionById(sessionId);
         } catch (_) {}
       }
+      let isHomeVisit = false;
       if (cachedDoc) {
         if (cachedDoc.patientId) patientId = cachedDoc.patientId;
         if (cachedDoc.doctorUid) sDocUid = cachedDoc.doctorUid;
@@ -1802,6 +2139,7 @@ class FirestoreDatabaseService {
           sDate = cachedDoc.date;
           sMonth = sDate.substring(0, 7);
         }
+        isHomeVisit = Boolean(cachedDoc.isHomeVisit || cachedDoc.visitType === 'home');
       }
 
       await deleteDoc(doc(firestoreDb, 'sessions', sessionId));
@@ -1817,7 +2155,18 @@ class FirestoreDatabaseService {
           lastChangedSessionDoctorName: sDocName,
           lastChangedSessionDate: sDate,
           lastChangedSessionMonth: sMonth,
-          lastChangedSessionTimestamp: Date.now()
+          lastChangedSessionIsHomeVisit: isHomeVisit,
+          lastChangedSessionTimestamp: Date.now(),
+          recentChangedSessions: arrayUnion({
+            id: sessionId,
+            action: 'deleted',
+            doctorUid: sDocUid,
+            doctorName: sDocName,
+            date: sDate,
+            month: sMonth,
+            isHomeVisit: isHomeVisit,
+            ts: Date.now()
+          })
         }, { merge: true });
         if (typeof this._lastSeenSessionsVersion === 'number') {
           this._lastSeenSessionsVersion++;
@@ -1827,10 +2176,45 @@ class FirestoreDatabaseService {
         console.warn('Failed to increment sessionsVersion on delete:', verErr);
       }
       this._sessionDocCache.delete(sessionId);
-      for (const entry of this._sessionsByDateCache.values()) {
+      if (sDate && this._sessionsByDateCache.has(sDate)) {
+        const dEntry = this._sessionsByDateCache.get(sDate);
+        if (Array.isArray(dEntry.data)) {
+          dEntry.data = dEntry.data.filter(s => s.id !== sessionId);
+          dEntry.time = Date.now();
+          try { idbCache.set('ascpt_sessions_date_' + sDate, dEntry.data); } catch (_) {}
+        }
+      } else if (sDate) {
+        try {
+          const idbDay = await idbCache.get('ascpt_sessions_date_' + sDate);
+          if (Array.isArray(idbDay)) {
+            idbCache.set('ascpt_sessions_date_' + sDate, idbDay.filter(s => s.id !== sessionId));
+          }
+        } catch (_) {}
+      }
+      if (sMonth && this._sessionsByDateCache.has(sMonth)) {
+        const mEntry = this._sessionsByDateCache.get(sMonth);
+        if (Array.isArray(mEntry.data)) {
+          mEntry.data = mEntry.data.filter(s => s.id !== sessionId);
+          mEntry.time = Date.now();
+          try { idbCache.set('ascpt_sessions_month_' + sMonth, mEntry.data); } catch (_) {}
+        }
+      } else if (sMonth) {
+        try {
+          const idbMonth = await idbCache.get('ascpt_sessions_month_' + sMonth);
+          if (Array.isArray(idbMonth)) {
+            idbCache.set('ascpt_sessions_month_' + sMonth, idbMonth.filter(s => s.id !== sessionId));
+          }
+        } catch (_) {}
+      }
+      for (const [key, entry] of this._sessionsByDateCache.entries()) {
         if (Array.isArray(entry.data) && entry.data.some(s => s.id === sessionId)) {
           entry.data = entry.data.filter(s => s.id !== sessionId);
           entry.time = Date.now();
+          if (key.length === 10) {
+            try { idbCache.set('ascpt_sessions_date_' + key, entry.data); } catch (_) {}
+          } else if (key.length === 7) {
+            try { idbCache.set('ascpt_sessions_month_' + key, entry.data); } catch (_) {}
+          }
         }
       }
       for (const [pId, entry] of this._sessionsByPatientCache.entries()) {
@@ -1854,6 +2238,7 @@ class FirestoreDatabaseService {
       }
       if (this._homeVisitsCache) {
         this._homeVisitsCache = this._homeVisitsCache.filter(s => s.id !== sessionId);
+        try { idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache); } catch (_) {}
       }
       return true;
     } catch (err) {
@@ -1893,10 +2278,15 @@ class FirestoreDatabaseService {
         console.warn("Failed to increment sessionsVersion on batch delete:", verErr);
       }
 
-      for (const entry of this._sessionsByDateCache.values()) {
+      for (const [key, entry] of this._sessionsByDateCache.entries()) {
         if (Array.isArray(entry.data) && entry.data.some(s => idSet.has(s.id))) {
           entry.data = entry.data.filter(s => !idSet.has(s.id));
           entry.time = Date.now();
+          if (key.length === 10) {
+            try { idbCache.set('ascpt_sessions_date_' + key, entry.data); } catch (_) {}
+          } else if (key.length === 7) {
+            try { idbCache.set('ascpt_sessions_month_' + key, entry.data); } catch (_) {}
+          }
         }
       }
       for (const [pId, entry] of this._sessionsByPatientCache.entries()) {
