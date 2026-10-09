@@ -138,7 +138,7 @@ export default async function handler(req, res) {
 
   // ================= POST: Create Staff User (Doctor or Receptionist ONLY) =================
   if (req.method === 'POST') {
-    const { name, email, password, role, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate, customProgramRates } = req.body;
+    const { name, email, password, role, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate, customProgramRates, canExamine, examinationRate } = req.body;
 
     if (!name || typeof name !== "string" || name.trim().length < 2 || name.trim().length > 100) {
       return res.status(400).json({ error: "اسم الموظف مطلوب ويجب أن يكون بين 2 و 100 حرف." });
@@ -200,6 +200,8 @@ export default async function handler(req, res) {
         quadriplegiaRate: Math.max(0, parseFloat(quadriplegiaRate ?? pediatricRate) || 0),
         pediatricRate: Math.max(0, parseFloat(quadriplegiaRate ?? pediatricRate) || 0),
         specialSessionRate: specRate,
+        canExamine: role === 'doctor' ? Boolean(canExamine) : false,
+        examinationRate: role === 'doctor' ? Math.max(0, parseFloat(examinationRate) || 0) : 0,
         customProgramRates: (customProgramRates && typeof customProgramRates === 'object') ? customProgramRates : {},
         active: true,
         createdAt: FieldValue.serverTimestamp(),
@@ -262,7 +264,7 @@ export default async function handler(req, res) {
 
   // ================= PATCH: Update Status or Reset Password =================
   if (req.method === 'PATCH') {
-    const { targetUid, name, active, password, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate, customProgramRates } = req.body || {};
+    const { targetUid, name, active, password, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate, customProgramRates, canExamine, examinationRate } = req.body || {};
 
     if ('role' in req.body) {
       return res.status(400).json({ error: 'تعديل الأدوار والصلاحيات غير مسموح به عبر هذه الواجهة.' });
@@ -317,7 +319,9 @@ export default async function handler(req, res) {
         quadriplegiaRate !== undefined ||
         pediatricRate !== undefined ||
         specialSessionRate !== undefined ||
-        customProgramRates !== undefined
+        customProgramRates !== undefined ||
+        canExamine !== undefined ||
+        examinationRate !== undefined
       ) {
         if (targetData?.role !== 'doctor') {
           return res.status(400).json({ error: 'تعديل الشفت وأسعار الجلسات متاح فقط للأطباء المعالجين.' });
@@ -402,6 +406,17 @@ export default async function handler(req, res) {
           updates.customProgramRates = (customProgramRates && typeof customProgramRates === 'object') ? customProgramRates : {};
         }
 
+        if (canExamine !== undefined) {
+          updates.canExamine = Boolean(canExamine);
+          auditParts.push(canExamine ? 'مصرح بالكشف' : 'جلسات فقط (بدون كشف)');
+        }
+
+        if (examinationRate !== undefined) {
+          const exRate = Math.max(0, parseFloat(examinationRate) || 0);
+          updates.examinationRate = exRate;
+          auditParts.push(`كشف: ${exRate} ج.م`);
+        }
+
         await firestore.collection('users').doc(targetUid).update(updates);
 
         await firestore.collection('audit_logs').add({
@@ -427,7 +442,9 @@ export default async function handler(req, res) {
           quadriplegiaRate: updates.quadriplegiaRate !== undefined ? updates.quadriplegiaRate : targetData.quadriplegiaRate,
           pediatricRate: updates.pediatricRate !== undefined ? updates.pediatricRate : targetData.pediatricRate,
           specialSessionRate: updates.specialSessionRate !== undefined ? updates.specialSessionRate : targetData.specialSessionRate,
-          customProgramRates: updates.customProgramRates !== undefined ? updates.customProgramRates : targetData.customProgramRates
+          customProgramRates: updates.customProgramRates !== undefined ? updates.customProgramRates : targetData.customProgramRates,
+          canExamine: updates.canExamine !== undefined ? updates.canExamine : targetData.canExamine,
+          examinationRate: updates.examinationRate !== undefined ? updates.examinationRate : targetData.examinationRate
         });
       }
 

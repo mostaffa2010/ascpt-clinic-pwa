@@ -52,6 +52,18 @@ export class AuditAndAdminManager {
       toggleDoctorFields();
     }
 
+    const newUserCanExamine = document.getElementById('newuser-can-examine');
+    const newUserExamRateWrap = document.getElementById('newuser-examination-rate-wrap');
+    newUserCanExamine?.addEventListener('change', () => {
+      newUserExamRateWrap?.classList.toggle('d-none', !newUserCanExamine.checked);
+    });
+
+    const shiftCanExamine = document.getElementById('shift-modal-can-examine');
+    const shiftExamRateWrap = document.getElementById('shift-modal-examination-rate-wrap');
+    shiftCanExamine?.addEventListener('change', () => {
+      shiftExamRateWrap?.classList.toggle('d-none', !shiftCanExamine.checked);
+    });
+
     document.getElementById('btn-save-doctor-shift')?.addEventListener('click', () => {
       this.handleSaveDoctorShift();
     });
@@ -225,6 +237,10 @@ export class AuditAndAdminManager {
     const quadriplegiaRate = (role === 'doctor') ? (parseFloat(toEnglishDigits(quadRateInput?.value)) || 0) : null;
     const pediatricRate = quadriplegiaRate;
     const specialSessionRate = (role === 'doctor') ? (parseFloat(toEnglishDigits(specRateInput?.value)) || 0) : null;
+    const canExamineInput = document.getElementById('newuser-can-examine');
+    const examRateInput = document.getElementById('newuser-examination-rate');
+    const canExamine = (role === 'doctor') ? (canExamineInput?.checked || false) : false;
+    const examinationRate = (role === 'doctor' && canExamine) ? (parseFloat(toEnglishDigits(examRateInput?.value)) || 0) : null;
 
     const customProgramRates = {};
     if (role === 'doctor') {
@@ -279,7 +295,7 @@ export class AuditAndAdminManager {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${idToken}`
         },
-        body: JSON.stringify({ name, email, password, role, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate, customProgramRates })
+        body: JSON.stringify({ name, email, password, role, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate, customProgramRates, canExamine, examinationRate })
       });
 
       const result = await response.json();
@@ -292,6 +308,9 @@ export class AuditAndAdminManager {
       if (nameInput) nameInput.value = '';
       if (emailInput) emailInput.value = '';
       if (passwordInput) passwordInput.value = '';
+      if (canExamineInput) canExamineInput.checked = false;
+      if (examRateInput) examRateInput.value = '';
+      document.getElementById('newuser-examination-rate-wrap')?.classList.add('d-none');
 
       this.app.showToast(`تم إنشاء وتوثيق حساب ${name} بنجاح كـ (${RolesManager.getRoleLabel(role)})`);
 
@@ -419,6 +438,17 @@ export class AuditAndAdminManager {
     if (quadInp) quadInp.value = effQuad > 0 ? toArabicDigits(effQuad) : '';
     if (specInp) specInp.value = effSpec > 0 ? toArabicDigits(effSpec) : '';
 
+    const canExamineCheck = document.getElementById('shift-modal-can-examine');
+    const examRateInput = document.getElementById('shift-modal-examination-rate');
+    const examRateWrap = document.getElementById('shift-modal-examination-rate-wrap');
+
+    const canExamine = userObj?.canExamine === true || userObj?.isDirector === true || (typeof userObj?.examinationRate === 'number' && userObj.examinationRate > 0) || (typeof userObj?.rates?.examinationRate === 'number' && userObj.rates.examinationRate > 0);
+    const effExamRate = typeof userObj?.examinationRate === 'number' && userObj.examinationRate > 0 ? userObj.examinationRate : (userObj?.rates?.examinationRate || 0);
+
+    if (canExamineCheck) canExamineCheck.checked = canExamine;
+    if (examRateWrap) examRateWrap.classList.toggle('d-none', !canExamine);
+    if (examRateInput) examRateInput.value = effExamRate > 0 ? toArabicDigits(effExamRate) : '';
+
     this.renderShiftModalProgramRates(userObj, {
       regularRate: effReg,
       scoliosisRate: effScol,
@@ -464,6 +494,11 @@ export class AuditAndAdminManager {
     const pediatricRate = quadriplegiaRate;
     const specialSessionRate = Math.max(0, parseFloat(toEnglishDigits(specInp?.value)) || 0);
 
+    const canExamineCheck = document.getElementById('shift-modal-can-examine');
+    const examRateInput = document.getElementById('shift-modal-examination-rate');
+    const canExamine = canExamineCheck ? canExamineCheck.checked : false;
+    const examinationRate = canExamine ? Math.max(0, parseFloat(toEnglishDigits(examRateInput?.value)) || 0) : 0;
+
     const customProgramRates = {};
     const shiftRatesContainer = document.getElementById('shift-modal-dynamic-rates-container');
     if (shiftRatesContainer) {
@@ -494,7 +529,7 @@ export class AuditAndAdminManager {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${idToken}`
         },
-        body: JSON.stringify({ targetUid, name: docName, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate, customProgramRates })
+        body: JSON.stringify({ targetUid, name: docName, shift, seniorityLevel, regularSessionRate, scoliosisRate, hemiplegiaRate, quadriplegiaRate, pediatricRate, specialSessionRate, customProgramRates, canExamine, examinationRate })
       });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || 'فشل تحديث بيانات الطبيب.');
@@ -593,7 +628,7 @@ export class AuditAndAdminManager {
                     <i class="fa-solid ${sIcon}"></i> <span>${escapeHTML(sLabel)}</span>
                   </div>
                   <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">
-                    عام: <strong style="color: var(--text-main);">${regRate > 0 ? `${formatArabicNumber(regRate)} ج.م` : `تلقائي (${seniority === 'senior' ? 'أخصائي' : 'ممارس'})`}</strong>${scolRate > 0 || hemiRate > 0 ? ` • تخصصي: <strong style="color: #b45309;">${formatArabicNumber(scolRate || hemiRate)} ج.م</strong>` : ''}
+                    عام: <strong style="color: var(--text-main);">${regRate > 0 ? `${formatArabicNumber(regRate)} ج.م` : `تلقائي (${seniority === 'senior' ? 'أخصائي' : 'ممارس'})`}</strong>${scolRate > 0 || hemiRate > 0 ? ` • تخصصي: <strong style="color: #b45309;">${formatArabicNumber(scolRate || hemiRate)} ج.م</strong>` : ''}${(u.canExamine || u.isDirector || (typeof u.examinationRate === 'number' && u.examinationRate > 0)) ? ` • <strong style="color: var(--primary);">كشف طبي</strong>` : ''}
                   </div>
                 </div>
                 <i class="fa-solid fa-pencil" style="font-size: 0.68rem; opacity: 0.7; color: var(--primary);"></i>
@@ -681,7 +716,7 @@ export class AuditAndAdminManager {
                     </button>
                   </div>
                   <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 5px; border-top: 1px dashed var(--border-color); padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    الأجر: <strong style="color: var(--text-main);">${typeof u.regularSessionRate === 'number' && u.regularSessionRate > 0 ? `${u.regularSessionRate} ج.م (مخصص)` : `تلقائي (${u.seniorityLevel === 'senior' ? 'أخصائي' : 'ممارس'})`}</strong>
+                    الأجر: <strong style="color: var(--text-main);">${typeof u.regularSessionRate === 'number' && u.regularSessionRate > 0 ? `${u.regularSessionRate} ج.م (مخصص)` : `تلقائي (${u.seniorityLevel === 'senior' ? 'أخصائي' : 'ممارس'})`}</strong>${(u.canExamine || u.isDirector || (typeof u.examinationRate === 'number' && u.examinationRate > 0)) ? ` • <strong style="color: var(--primary);">كشف طبي</strong>` : ''}
                   </div>
                 </div>
               ` : (u.role === 'admin' ? `

@@ -159,7 +159,7 @@
   <!-- Google Fonts: Cairo -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- Font Awesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -2407,6 +2407,16 @@
                     <div class="admin-rate-field-group">
                       <label class="admin-rate-label">Hemiplegia (ج.م):</label>
                       <input type="text" id="newuser-hemiplegia-rate" data-program-id="hemiplegia" class="form-control admin-rate-input newuser-prog-rate-input" placeholder="٠" inputmode="decimal">
+                    </div>
+                  </div>
+                  <div class="admin-exam-privilege-box">
+                    <label class="admin-exam-toggle-label" for="newuser-can-examine">
+                      <span><i class="fa-solid fa-stethoscope text-primary"></i> صلاحية إجراء الكشف الطبي</span>
+                      <input type="checkbox" id="newuser-can-examine">
+                    </label>
+                    <div id="newuser-examination-rate-wrap" class="admin-rate-field-group d-none">
+                      <label class="admin-rate-label">أتعاب الكشف الطبي (ج.م):</label>
+                      <input type="text" id="newuser-examination-rate" class="form-control admin-rate-input" placeholder="٥٠" inputmode="decimal">
                     </div>
                   </div>
                   <input type="hidden" id="newuser-quadriplegia-rate" value="0">
@@ -4841,6 +4851,16 @@
             <div class="admin-rate-field-group">
               <label class="label-sub-bold">Hemiplegia (ج.م):</label>
               <input type="text" id="shift-modal-hemiplegia-rate" data-program-id="hemiplegia" class="form-control btn-h38-700 shift-modal-prog-rate-input" placeholder="٠" inputmode="decimal">
+            </div>
+          </div>
+          <div class="admin-exam-privilege-box">
+            <label class="admin-exam-toggle-label" for="shift-modal-can-examine">
+              <span><i class="fa-solid fa-stethoscope text-primary"></i> صلاحية إجراء الكشف الطبي</span>
+              <input type="checkbox" id="shift-modal-can-examine">
+            </label>
+            <div id="shift-modal-examination-rate-wrap" class="admin-rate-field-group d-none">
+              <label class="label-sub-bold" for="shift-modal-examination-rate">أتعاب الكشف الطبي (ج.م):</label>
+              <input type="text" id="shift-modal-examination-rate" class="form-control btn-h38-700" placeholder="٥٠" inputmode="decimal">
             </div>
           </div>
           <input type="hidden" id="shift-modal-quadriplegia-rate" value="0">
