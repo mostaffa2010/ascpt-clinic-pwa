@@ -2376,6 +2376,72 @@ export class PatientsManager {
     }
   }
 
+  openPatientClinicalSheet(patientId, fallbackName = null) {
+    return this.openPatientSheet(patientId, fallbackName);
+  }
+
+  resolvePatientActiveDoctor(patient, sessions = []) {
+    if (!Array.isArray(sessions) || sessions.length === 0) {
+      const fallback = (patient?.doctor && patient.doctor !== 'طبيب المركز') ? formatDoctorName(patient.doctor) : '';
+      return {
+        doctorName: fallback,
+        doctorUid: patient?.doctorUid || '',
+        label: fallback || 'لم يسجل طبيب بعد',
+        type: 'fallback',
+        lastTreatingDoctor: fallback,
+        examiningDoctor: patient?.examiningDoctor || '',
+        tooltip: fallback ? `الطبيب: ${fallback}` : ''
+      };
+    }
+
+    // Sessions are sorted descending (most recent first at index 0)
+    // 1. Latest physical therapy session (non-examination)
+    const therapySession = sessions.find(s => s.entryType !== 'examination' && s.doctor && s.doctor.trim().length > 0 && s.doctor !== 'طبيب المركز');
+
+    // 2. Examination session (clinical consultation / examination)
+    const examSession = sessions.find(s => s.entryType === 'examination' && s.doctor && s.doctor.trim().length > 0 && s.doctor !== 'طبيب المركز');
+
+    if (therapySession) {
+      const tDocName = formatDoctorName(therapySession.doctor);
+      const eDocName = examSession ? formatDoctorName(examSession.doctor) : (patient?.examiningDoctor || '');
+      return {
+        doctorName: tDocName,
+        doctorUid: therapySession.doctorUid || '',
+        label: `آخر معالج: ${tDocName}`,
+        type: 'treating',
+        lastTreatingDoctor: tDocName,
+        examiningDoctor: eDocName,
+        tooltip: (eDocName && eDocName !== tDocName)
+          ? `آخر طبيب معالج: ${tDocName} • كشف بواسطة: ${eDocName}`
+          : `آخر طبيب معالج أجرى جلسة: ${tDocName}`
+      };
+    }
+
+    if (examSession) {
+      const eDocName = formatDoctorName(examSession.doctor);
+      return {
+        doctorName: eDocName,
+        doctorUid: examSession.doctorUid || '',
+        label: `كشف: ${eDocName}`,
+        type: 'examination',
+        lastTreatingDoctor: '',
+        examiningDoctor: eDocName,
+        tooltip: `طبيب الكشف والمناظرة الأولى: ${eDocName}`
+      };
+    }
+
+    const fallback = (patient?.doctor && patient.doctor !== 'طبيب المركز') ? formatDoctorName(patient.doctor) : '';
+    return {
+      doctorName: fallback,
+      doctorUid: patient?.doctorUid || '',
+      label: fallback || 'لم يسجل طبيب بعد',
+      type: 'fallback',
+      lastTreatingDoctor: fallback,
+      examiningDoctor: patient?.examiningDoctor || '',
+      tooltip: fallback ? `الطبيب: ${fallback}` : ''
+    };
+  }
+
   async openPatientSheet(patientId, fallbackName = null) {
     const currentUser = auth.getCurrentUser();
     if (!RolesManager.canAccessClinicalSheet(currentUser)) {
@@ -2494,21 +2560,28 @@ export class PatientsManager {
     this.renderSheetProgramsList(currentProg);
     this.updateSheetProgramHeaderBadge(currentProg);
 
-    // Auto-resolve first session doctor if patient.doctor is empty
-    if ((!p.doctor || p.doctor === '' || p.doctor === 'طبيب المركز') && Array.isArray(this.currentPatientSessions) && this.currentPatientSessions.length > 0) {
-      const sortedChronological = [...this.currentPatientSessions].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-      const firstSessionWithDoctor = sortedChronological.find(s => s.doctor && s.doctor.trim().length > 0);
-      if (firstSessionWithDoctor) {
-        p.doctor = formatDoctorName(firstSessionWithDoctor.doctor);
-        p.doctorUid = firstSessionWithDoctor.doctorUid || '';
-        if (db && typeof db.savePatient === 'function') {
-          db.savePatient(p, auth.getCurrentUser()).catch(() => {});
-        }
+    // Dynamic Treating & Examining Doctor Resolution Engine (Single Source of Truth)
+    const docResolution = this.resolvePatientActiveDoctor(p, this.currentPatientSessions);
+
+    const docEl = document.getElementById('sheet-patient-doctor');
+    if (docEl) {
+      docEl.textContent = docResolution.label;
+      const docWrap = docEl.closest('.pcm-demo-doc') || docEl.parentElement;
+      if (docWrap && docResolution.tooltip) {
+        docWrap.title = docResolution.tooltip;
       }
     }
 
-    const docEl = document.getElementById('sheet-patient-doctor');
-    if (docEl) docEl.textContent = formatDoctorName(p.doctor);
+    // Synchronize latest active doctor state back to patient object and DB silently if changed
+    if (docResolution.doctorName && (p.doctor !== docResolution.doctorName || p.doctorUid !== docResolution.doctorUid || (docResolution.examiningDoctor && p.examiningDoctor !== docResolution.examiningDoctor))) {
+      p.doctor = docResolution.doctorName;
+      p.doctorUid = docResolution.doctorUid || p.doctorUid || '';
+      if (docResolution.lastTreatingDoctor) p.lastTreatingDoctor = docResolution.lastTreatingDoctor;
+      if (docResolution.examiningDoctor) p.examiningDoctor = docResolution.examiningDoctor;
+      if (db && typeof db.savePatient === 'function') {
+        db.savePatient(p, auth.getCurrentUser()).catch(() => {});
+      }
+    }
 
     const phoneLink = document.getElementById('sheet-patient-phone-link');
     if (phoneLink) {
@@ -3166,8 +3239,19 @@ export class PatientsManager {
     document.getElementById('p-print-name').textContent = p.name || '';
     document.getElementById('p-print-age').textContent = p.age ? `${toArabicDigits(p.age)} سنة` : '-';
     document.getElementById('p-print-phone').textContent = p.phone ? toArabicDigits(p.phone) : '-';
-    document.getElementById('p-print-address').textContent = p.address ? toArabicDigits(p.address) : '-';
-    document.getElementById('p-print-doctor').textContent = formatDoctorName(p.doctor || p.doctorName, '-');
+    const printDocRes = this.resolvePatientActiveDoctor(p, this.currentPatientSessions);
+    let printDoctorText = '-';
+    if (printDocRes.type === 'treating') {
+      printDoctorText = printDocRes.doctorName;
+      if (printDocRes.examiningDoctor && printDocRes.examiningDoctor !== printDocRes.doctorName) {
+        printDoctorText += ` (كشف: ${printDocRes.examiningDoctor})`;
+      }
+    } else if (printDocRes.type === 'examination') {
+      printDoctorText = `${printDocRes.doctorName} (كشف طبي)`;
+    } else if (p.doctor) {
+      printDoctorText = formatDoctorName(p.doctor);
+    }
+    document.getElementById('p-print-doctor').textContent = printDoctorText;
     document.getElementById('p-print-billing').textContent = (p.billing === 'cash' || p.payType === 'cash')
       ? 'سداد نقدي' 
       : `${p.insuranceCompany || p.insuranceName || 'تأمين'} (${p.contractType === 'direct' ? 'تعاقد مباشر' : 'تعاقد غير مباشر'})`;
