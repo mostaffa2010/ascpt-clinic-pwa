@@ -2,6 +2,8 @@
 // ASCPT - Common Security & Formatting Utilities
 // ========================================================
 
+import { CLINIC_CONFIG } from './clinic-config.js';
+
 /**
  * Escapes unsafe characters in a string before inserting into innerHTML
  * to prevent Cross-Site Scripting (XSS) injection.
@@ -279,6 +281,7 @@ export function initStackDeck(config) {
   cards.forEach((card, idx) => {
     card.addEventListener('click', (e) => {
       if (isListMode) return;
+      if (e.target.closest('button, a, input, select, textarea, .btn')) return;
       if (idx !== currentIndex) {
         e.stopPropagation();
         updatePositions(idx, true);
@@ -907,14 +910,50 @@ export function isDoctorExamining(doctorName, docObj = null) {
   const cleanTarget = cleanDoctorName(doctorName || "").trim();
   if (!cleanTarget) return false;
 
-  // The clinic director and examining consultant is Dr. Hosny Ahmed El-Gewely
-  // His identifying tokens are 'حسني' or 'الجويلي'
-  const isDirectorByName = cleanTarget === 'حسني أحمد الجويلي' ||
-                           cleanTarget.includes('حسني') ||
-                           cleanTarget.includes('الجويلي');
+  // 1. Direct explicit permissions on the doctor profile
+  if (docObj?.canExamine === true || docObj?.isDirector === true) return true;
+  if (docObj?.rates && parseFloat(docObj.rates.examinationRate) > 0) return true;
+  if (typeof docObj?.examinationRate === 'number' && docObj.examinationRate > 0) return true;
 
-  if (isDirectorByName) return true;
-  if (docObj?.isDirector || docObj?.canExamine || (docObj?.rates && parseFloat(docObj.rates.examinationRate) > 0)) return true;
+  // 2. Lookup cached users if doctorName string was passed without docObj
+  try {
+    const cachedUsers = JSON.parse(localStorage.getItem('ascpt_cached_users') || '[]');
+    if (Array.isArray(cachedUsers)) {
+      const found = cachedUsers.find(u => {
+        const uClean = cleanDoctorName(u.name || '').trim();
+        return uClean === cleanTarget || u.uid === doctorName || u.id === doctorName;
+      });
+      if (found) {
+        if (found.canExamine === true || found.isDirector === true) return true;
+        if (typeof found.examinationRate === 'number' && found.examinationRate > 0) return true;
+        if (found.rates && parseFloat(found.rates.examinationRate) > 0) return true;
+      }
+    }
+  } catch (_) {}
+
+  // 3. Dynamic match with the configured clinic director
+  const directorName = CLINIC_CONFIG?.director?.name ? cleanDoctorName(CLINIC_CONFIG.director.name).trim() : '';
+  if (directorName) {
+    if (cleanTarget === directorName || cleanTarget.includes(directorName)) {
+      return true;
+    }
+    const directorParts = directorName.split(/\s+/).filter(Boolean);
+    const firstName = directorParts[0];
+    const lastName = directorParts.length > 1 ? directorParts[directorParts.length - 1] : '';
+    if (firstName && cleanTarget === firstName) {
+      return true;
+    }
+    if (firstName && lastName && cleanTarget.includes(firstName) && cleanTarget.includes(lastName)) {
+      return true;
+    }
+  }
+
+  // 4. Backward-compatible fallback for existing installation (Dr. Hosny El-Gewely)
+  const isLegacyDirector = cleanTarget === 'حسني أحمد الجويلي' ||
+                           cleanTarget === 'حسني' ||
+                           (cleanTarget.includes('حسني') && cleanTarget.includes('الجويلي'));
+  if (isLegacyDirector) return true;
+
   return false;
 }
 
@@ -1029,8 +1068,11 @@ export function getDoctorRankWeight(doc) {
   const cleanName = cleanDoctorName(doc.name || '');
 
   // 1. Manager / Director: admin role, director uid/flag, or clinic director name match
-  if (role === 'admin' || role === 'director' || doc.uid === 'director' || doc.isDirector ||
-      cleanName.includes('حسني') || cleanName.includes('الجويلي')) {
+  const directorName = CLINIC_CONFIG?.director?.name ? cleanDoctorName(CLINIC_CONFIG.director.name).trim() : '';
+  const isDirectorByName = directorName && (cleanName === directorName || cleanName.includes(directorName) || directorName.includes(cleanName));
+  const isLegacyDirector = cleanName.includes('حسني') || cleanName.includes('الجويلي');
+
+  if (role === 'admin' || role === 'director' || doc.uid === 'director' || doc.isDirector || isDirectorByName || isLegacyDirector) {
     return 1;
   }
 

@@ -239,6 +239,23 @@
   font-weight: var(--fw-bold);
 }
 
+.admin-exam-privilege-box {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.admin-exam-toggle-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.86rem;
+  font-weight: var(--fw-extrabold);
+  color: var(--text-main);
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
 .btn-add-user-submit {
   margin-top: 8px;
   width: 100%;

@@ -9,7 +9,7 @@
   /* --------------------------------------------------------------------------
      1. TYPOGRAPHY & FONT SYSTEM
      -------------------------------------------------------------------------- */
-  --font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-family: 'Cairo', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-sans: var(--font-family); /* Alias for backward compatibility */
 
   /* Fluid Type Scale */

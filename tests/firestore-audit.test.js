@@ -312,14 +312,18 @@ assert.equal(isAuditEnabled(), true, 'isAuditEnabled must evaluate to true when 
 assert.equal(globalThis.localStorage.getItem('FIRESTORE_RUNTIME_AUDIT'), 'true', 'Must persist audit flag to localStorage on mobile load');
 
 // 2. Clipboard copy mechanism for phone users
-globalThis.navigator = {
-  clipboard: {
-    writeText: async (text) => {
-      assert.ok(text.includes('timestamp'), 'Clipboard text must include audit logs');
-      return true;
+Object.defineProperty(globalThis, 'navigator', {
+  value: {
+    clipboard: {
+      writeText: async (text) => {
+        assert.ok(text.includes('timestamp'), 'Clipboard text must include audit logs');
+        return true;
+      }
     }
-  }
-};
+  },
+  configurable: true,
+  writable: true
+});
 const copySuccess = await copyAuditJSON();
 assert.equal(copySuccess, true, 'copyAuditJSON must succeed when clipboard API is available');
 

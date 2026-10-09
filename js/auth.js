@@ -140,6 +140,9 @@ class AuthService {
       quadriplegiaRate: typeof profile.quadriplegiaRate === 'number' ? profile.quadriplegiaRate : (typeof profile.pediatricRate === 'number' ? profile.pediatricRate : 0),
       pediatricRate: typeof profile.quadriplegiaRate === 'number' ? profile.quadriplegiaRate : (typeof profile.pediatricRate === 'number' ? profile.pediatricRate : 0),
       specialSessionRate: typeof profile.specialSessionRate === 'number' ? profile.specialSessionRate : 0,
+      canExamine: Boolean(profile.canExamine || profile.isDirector || (profile.rates && parseFloat(profile.rates.examinationRate) > 0) || (typeof profile.examinationRate === 'number' && profile.examinationRate > 0)),
+      examinationRate: typeof profile.examinationRate === 'number' ? profile.examinationRate : (typeof profile?.rates?.examinationRate === 'number' ? profile.rates.examinationRate : 0),
+      isDirector: Boolean(profile.isDirector),
       active: true
     };
     this.setCachedUser(resolvedUser);

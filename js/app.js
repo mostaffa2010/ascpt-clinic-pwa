@@ -750,6 +750,7 @@ class App {
     }
     if (viewName === 'admin') {
       if (this.auditManager) {
+        if (typeof this.auditManager.init === 'function') this.auditManager.init();
         this.auditManager.loadUsers();
         this.auditManager.loadAuditLogs();
       }
@@ -2512,6 +2513,7 @@ class App {
       }
     } else if (viewName === 'admin') {
       if (this.auditManager) {
+        if (typeof this.auditManager.init === 'function') await this.auditManager.init();
         if (typeof this.auditManager.loadUsers === 'function') await this.auditManager.loadUsers();
         if (typeof this.auditManager.loadAuditLogs === 'function') await this.auditManager.loadAuditLogs();
       }

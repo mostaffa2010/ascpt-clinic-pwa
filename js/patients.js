@@ -2736,62 +2736,9 @@ export class PatientsManager {
     }
   }
 
-  // Automated One-Time Unification for Legacy Insurance Names (أبوقير للأسمدة -> أبو قير)
+  // Legacy Insurance Names Unification (Completed & retired for multi-clinic compatibility)
   async checkAndMigrateLegacyInsuranceNames() {
-    try {
-      const migrationDoneKey = 'ascpt_migrated_aboqir_legacy_v2';
-      if (localStorage.getItem(migrationDoneKey)) return;
-
-      const patients = this.patients || [];
-      const isLegacyAboQir = (name) => {
-        if (!name) return false;
-        const norm = this.normalizeArabic(name).replace(/\s+/g, '');
-        return norm.includes('ابوقير') && norm.includes('اسمد');
-      };
-
-      const targets = patients.filter(p => isLegacyAboQir(p.insuranceCompany));
-      if (targets.length === 0) {
-        localStorage.setItem(migrationDoneKey, 'true');
-        return;
-      }
-
-      console.log(`[ASCPT Migration] Unifying ${targets.length} legacy patient records from 'أبوقير للأسمدة' to 'أبو قير'...`);
-      const currentUser = auth.getCurrentUser() || { name: 'تحديث النظام التلقائي' };
-
-      for (const p of targets) {
-        const updated = {
-          ...p,
-          insuranceCompany: 'أبو قير',
-          contractType: 'direct'
-        };
-        await db.savePatient(updated, currentUser);
-      }
-
-      // Also update any sessions in local/remote db recorded with legacy name
-      try {
-        const sessions = await db.getSessions();
-        const sessionTargets = (sessions || []).filter(s => isLegacyAboQir(s.insuranceName));
-        for (const s of sessionTargets) {
-          await db.saveSession({
-            ...s,
-            insuranceName: 'أبو قير',
-            contractType: 'direct'
-          }, currentUser);
-        }
-      } catch (sessErr) {
-        console.warn('[ASCPT Migration] Sessions unification notice:', sessErr);
-      }
-
-      localStorage.setItem(migrationDoneKey, 'true');
-      await this.loadPatients(true);
-      this.renderPatients();
-      if (this.app?.financeManager?.loadMonthlyReport) {
-        try { this.app.financeManager.loadMonthlyReport(); } catch (_) {}
-      }
-      console.log('[ASCPT Migration] Completed unifying all records to "أبو قير" (تعاقد مباشر).');
-    } catch (err) {
-      console.warn('[ASCPT Migration] Migration notice:', err);
-    }
+    return;
   }
 
   // ================= Dynamic Clinical Chips (Manager Controlled) =================

@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, sanitizePatientCycles, cleanDoctorName, formatDoctorName, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatArabicNumber } from './utils.js';
+import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, sanitizePatientCycles, cleanDoctorName, formatDoctorName, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatArabicNumber, isDoctorExamining } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Daily Sessions & Check-in Module
@@ -135,16 +135,15 @@ export class SessionsManager {
       this.setEntryMode('examination');
       const docSelect = document.getElementById('session-doctor-select');
       const val = docSelect?.value;
-      const directorName = CLINIC_CONFIG?.director?.name || 'د. حسني أحمد الجويلي';
-      if (val && cleanDoctorName(val) !== cleanDoctorName(directorName)) {
+      if (val && !isDoctorExamining(val)) {
+        const directorName = CLINIC_CONFIG?.director?.name || 'طبيب المركز';
         this.setDoctorSelectValue(directorName);
       }
     });
 
     document.getElementById('session-doctor-select')?.addEventListener('change', (e) => {
       const docVal = e.target.value;
-      const directorName = CLINIC_CONFIG?.director?.name || 'د. حسني أحمد الجويلي';
-      if (this.entryMode === 'examination' && docVal && cleanDoctorName(docVal) !== cleanDoctorName(directorName)) {
+      if (this.entryMode === 'examination' && docVal && !isDoctorExamining(docVal)) {
         this.setEntryMode('session');
         if (typeof this.app?.showToast === 'function') {
           this.app.showToast(`تم التبديل تلقائياً إلى (تسجيل جلسة) لأن ${docVal} لا يُجري كشوفات سريرية`, "info");
@@ -933,10 +932,9 @@ export class SessionsManager {
     } else if (targetName) {
       docSelect.value = targetName;
     }
-    const directorName = CLINIC_CONFIG?.director?.name || 'د. حسني أحمد الجويلي';
     if (this.entryMode === 'examination' && (match?.value || targetName)) {
       const chosen = match?.value || targetName;
-      if (cleanDoctorName(chosen) !== cleanDoctorName(directorName)) {
+      if (!isDoctorExamining(chosen)) {
         this.setEntryMode('session');
       }
     }

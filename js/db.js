@@ -24,7 +24,7 @@ import {
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS } from './clinic-config.js';
-import { cleanDoctorName, formatDoctorName, sortDoctorsByRank } from './utils.js';
+import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining } from './utils.js';
 
 function cleanFirestoreData(obj) {
   if (!obj || typeof obj !== 'object') return obj;
@@ -3288,9 +3288,7 @@ class FirestoreDatabaseService {
     if (!session) return 0;
     if (session.status === 'cancelled') return 0;
 
-    const directorName = CLINIC_CONFIG?.director?.name || 'د. حسني أحمد الجويلي';
-    const isExaminingDoc = cleanDoctorName(docObj?.name || '') === cleanDoctorName(directorName) ||
-                           docObj?.isDirector || docObj?.canExamine || (docObj?.rates && parseFloat(docObj.rates.examinationRate) > 0);
+    const isExaminingDoc = isDoctorExamining(docObj?.name || '', docObj);
 
     if (session.entryType === 'examination') {
       if (isExaminingDoc) {

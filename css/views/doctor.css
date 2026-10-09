@@ -139,7 +139,7 @@
   color: var(--text-main);
   line-height: 1;
   letter-spacing: -0.5px;
-  font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
+  font-family: var(--font-family);
 }
 
 .dkc-unit {
