@@ -642,9 +642,10 @@ export class NotificationsManager {
       const greetingName = (user.role === 'doctor' || (user.name && user.name.startsWith('د.')))
         ? formatDoctorName(user.name)
         : (user.name || 'بك');
+      const appName = CLINIC_CONFIG?.abbreviation || CLINIC_CONFIG?.shortName || 'المركز';
       const res = await this.sendNotification({
         type: 'test_notification',
-        title: '🔔 تجربة الإشعارات — ASCPT',
+        title: `🔔 تجربة الإشعارات — ${appName}`,
         body: `مرحباً ${greetingName}، نظام الإشعارات الفورية يعمل بنجاح على هذا الهاتف!`,
         target: { recipientUid: user.uid },
         data: { screen: 'dashboard' }
@@ -681,11 +682,12 @@ export class NotificationsManager {
           btnToggle.removeAttribute('style');
           btnToggle.onclick = (e) => {
             e.preventDefault();
+            const appName = CLINIC_CONFIG?.abbreviation || CLINIC_CONFIG?.shortName || 'المركز';
             this.app?.showAlert(
               'خطوات تفعيل الإشعارات على هواتف آيفون (iOS 16.4+):\n\n' +
               '1. في متصفح سفاري (Safari)، اضغط على زر المشاركة ⎋ (المربع بسهم لأعلى أسفل الشاشة).\n' +
               '2. مرر للأسفل واختر "إضافة إلى الشاشة الرئيسية" (Add to Home Screen).\n' +
-              '3. افتح تطبيق ASCPT من شاشة الهاتف الرئيسية، وستتمكن من تفعيل الإشعارات فوراً.',
+              `3. افتح تطبيق ${appName} من شاشة الهاتف الرئيسية، وستتمكن من تفعيل الإشعارات فوراً.`,
               'تفعيل الإشعارات على آيفون',
               'info'
             );
