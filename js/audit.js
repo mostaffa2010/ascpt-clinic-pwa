@@ -75,31 +75,42 @@ export class AuditAndAdminManager {
     });
 
     const handleStaffAction = async (e) => {
+      const btnShift = e.target.closest('.btn-change-doctor-shift');
+      if (btnShift) {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          const userId = btnShift.getAttribute('data-user-id') || '';
+          const userName = btnShift.getAttribute('data-user-name') || '';
+          const currentShift = btnShift.getAttribute('data-current-shift') || 'sat_mon_wed';
+          const regRate = parseFloat(btnShift.getAttribute('data-regular-rate')) || 0;
+          const scolRate = parseFloat(btnShift.getAttribute('data-scoliosis-rate')) || 0;
+          const hemiRate = parseFloat(btnShift.getAttribute('data-hemiplegia-rate')) || 0;
+          const quadRate = parseFloat(btnShift.getAttribute('data-quadriplegia-rate') || btnShift.getAttribute('data-pediatric-rate')) || 0;
+          const seniority = btnShift.getAttribute('data-seniority') || 'junior';
+          const specRate = parseFloat(btnShift.getAttribute('data-special-rate')) || 0;
+          this.openChangeShiftModal(userId, userName, currentShift, regRate, scolRate, hemiRate, quadRate, seniority, specRate);
+        } catch (err) {
+          console.error('Error opening shift modal:', err);
+          this.app?.showAlert?.('تعذر فتح نافذة التعديل: ' + err.message, 'خطأ', 'danger');
+        }
+        return;
+      }
+
       const btnDelete = e.target.closest('.btn-delete-user');
       if (btnDelete) {
+        e.preventDefault();
+        e.stopPropagation();
         const userId = btnDelete.getAttribute('data-user-id');
         const userName = btnDelete.getAttribute('data-user-name');
         await this.deleteUser(userId, userName);
         return;
       }
 
-      const btnShift = e.target.closest('.btn-change-doctor-shift');
-      if (btnShift) {
-        const userId = btnShift.getAttribute('data-user-id');
-        const userName = btnShift.getAttribute('data-user-name');
-        const currentShift = btnShift.getAttribute('data-current-shift') || 'sat_mon_wed';
-        const regRate = parseFloat(btnShift.getAttribute('data-regular-rate')) || 0;
-        const scolRate = parseFloat(btnShift.getAttribute('data-scoliosis-rate')) || 0;
-        const hemiRate = parseFloat(btnShift.getAttribute('data-hemiplegia-rate')) || 0;
-        const quadRate = parseFloat(btnShift.getAttribute('data-quadriplegia-rate') || btnShift.getAttribute('data-pediatric-rate')) || 0;
-        const seniority = btnShift.getAttribute('data-seniority') || 'junior';
-        const specRate = parseFloat(btnShift.getAttribute('data-special-rate')) || 0;
-        this.openChangeShiftModal(userId, userName, currentShift, regRate, scolRate, hemiRate, quadRate, seniority, specRate);
-        return;
-      }
-
       const btnPass = e.target.closest('.btn-reset-password');
       if (btnPass) {
+        e.preventDefault();
+        e.stopPropagation();
         const userId = btnPass.getAttribute('data-user-id');
         const userName = btnPass.getAttribute('data-user-name');
         await this.resetUserPassword(userId, userName);
@@ -107,12 +118,9 @@ export class AuditAndAdminManager {
       }
     };
 
-    document.getElementById('admin-users-tbody')?.addEventListener('click', handleStaffAction);
-    document.getElementById('admin-users-mobile-cards')?.addEventListener('click', handleStaffAction);
     document.getElementById('card-admin-staff-list')?.addEventListener('click', handleStaffAction);
     document.addEventListener('click', (e) => {
-      if (e.target.closest('.btn-change-doctor-shift') && !e._handledShiftModal) {
-        e._handledShiftModal = true;
+      if (e.target.closest('.btn-change-doctor-shift, .btn-delete-user, .btn-reset-password')) {
         handleStaffAction(e);
       }
     });
@@ -382,65 +390,74 @@ export class AuditAndAdminManager {
     }
   }
   openChangeShiftModal(userId, userName, currentShift, regularRate = 0, scoliosisRate = 0, hemiplegiaRate = 0, quadriplegiaRate = 0, seniorityLevel = 'junior', specialRate = 0) {
-    const userObj = this.users?.find(u => u.id === userId || u.uid === userId);
-    const effectiveSeniority = userObj?.seniorityLevel || seniorityLevel || 'junior';
+    try {
+      this.app.openModal('modal-change-doctor-shift');
 
-    const seniorityRadios = document.querySelectorAll('input[name="shift-modal-seniority"]');
-    seniorityRadios.forEach(r => {
-      r.checked = (r.value === effectiveSeniority);
-    });
+      const userObj = this.users?.find(u => (u.id && u.id === userId) || (u.uid && u.uid === userId)) || null;
+      const effectiveSeniority = userObj?.seniorityLevel || seniorityLevel || 'junior';
 
-    const modalNameEl = document.getElementById("shift-modal-doctor-name");
-    const modalNameInput = document.getElementById("shift-modal-doctor-name-input");
-    const modalUidInp = document.getElementById("shift-modal-target-uid");
-    const regInp = document.getElementById('shift-modal-regular-rate');
-    const scolInp = document.getElementById('shift-modal-scoliosis-rate');
-    const hemiInp = document.getElementById('shift-modal-hemiplegia-rate');
-    const quadInp = document.getElementById('shift-modal-quadriplegia-rate') || document.getElementById('shift-modal-pediatric-rate');
-    const specInp = document.getElementById('shift-modal-special-rate');
+      const seniorityRadios = document.querySelectorAll('input[name="shift-modal-seniority"]');
+      seniorityRadios.forEach(r => {
+        r.checked = (r.value === effectiveSeniority);
+      });
 
-    if (modalNameEl) modalNameEl.textContent = formatDoctorName(userName);
-    if (modalNameInput) modalNameInput.value = cleanDoctorName(userName);
-    if (modalUidInp) modalUidInp.value = userId;
+      const modalNameEl = document.getElementById("shift-modal-doctor-name");
+      const modalNameInput = document.getElementById("shift-modal-doctor-name-input");
+      const modalUidInp = document.getElementById("shift-modal-target-uid");
+      const regInp = document.getElementById('shift-modal-regular-rate');
+      const scolInp = document.getElementById('shift-modal-scoliosis-rate');
+      const hemiInp = document.getElementById('shift-modal-hemiplegia-rate');
+      const quadInp = document.getElementById('shift-modal-quadriplegia-rate') || document.getElementById('shift-modal-pediatric-rate');
+      const specInp = document.getElementById('shift-modal-special-rate');
 
-    const effReg = regularRate > 0 ? regularRate : (userObj?.regularSessionRate || 0);
-    const effScol = scolRate > 0 ? scolRate : (userObj?.scoliosisRate || 0);
-    const effHemi = hemiRate > 0 ? hemiRate : (userObj?.hemiplegiaRate || 0);
-    const effQuad = quadRate > 0 ? quadRate : (userObj?.quadriplegiaRate || 0);
-    const effSpec = specialRate > 0 ? specialRate : (userObj?.specialSessionRate || 0);
+      if (modalNameEl) modalNameEl.textContent = formatDoctorName(userName || '');
+      if (modalNameInput) modalNameInput.value = cleanDoctorName(userName || '');
+      if (modalUidInp) modalUidInp.value = userId || userObj?.id || userObj?.uid || '';
 
-    if (regInp) regInp.value = effReg > 0 ? toArabicDigits(effReg) : '';
-    if (scolInp) scolInp.value = effScol > 0 ? toArabicDigits(effScol) : '';
-    if (hemiInp) hemiInp.value = effHemi > 0 ? toArabicDigits(effHemi) : '';
-    if (quadInp) quadInp.value = effQuad > 0 ? toArabicDigits(effQuad) : '';
-    if (specInp) specInp.value = effSpec > 0 ? toArabicDigits(effSpec) : '';
+      const effReg = regularRate > 0 ? regularRate : (userObj?.regularSessionRate || 0);
+      const effScol = scolRate > 0 ? scolRate : (userObj?.scoliosisRate || 0);
+      const effHemi = hemiRate > 0 ? hemiRate : (userObj?.hemiplegiaRate || 0);
+      const effQuad = quadRate > 0 ? quadRate : (userObj?.quadriplegiaRate || 0);
+      const effSpec = specialRate > 0 ? specialRate : (userObj?.specialSessionRate || 0);
 
-    const canExamineCheck = document.getElementById('shift-modal-can-examine');
-    const examRateInput = document.getElementById('shift-modal-examination-rate');
-    const examRateWrap = document.getElementById('shift-modal-examination-rate-wrap');
+      if (regInp) regInp.value = effReg > 0 ? toArabicDigits(effReg) : '';
+      if (scolInp) scolInp.value = effScol > 0 ? toArabicDigits(effScol) : '';
+      if (hemiInp) hemiInp.value = effHemi > 0 ? toArabicDigits(effHemi) : '';
+      if (quadInp) quadInp.value = effQuad > 0 ? toArabicDigits(effQuad) : '';
+      if (specInp) specInp.value = effSpec > 0 ? toArabicDigits(effSpec) : '';
 
-    const canExamine = userObj?.canExamine === true || userObj?.isDirector === true || (typeof userObj?.examinationRate === 'number' && userObj.examinationRate > 0) || (typeof userObj?.rates?.examinationRate === 'number' && userObj.rates.examinationRate > 0);
-    const effExamRate = typeof userObj?.examinationRate === 'number' && userObj.examinationRate > 0 ? userObj.examinationRate : (userObj?.rates?.examinationRate || 0);
+      const canExamineCheck = document.getElementById('shift-modal-can-examine');
+      const examRateInput = document.getElementById('shift-modal-examination-rate');
+      const examRateWrap = document.getElementById('shift-modal-examination-rate-wrap');
 
-    if (canExamineCheck) canExamineCheck.checked = canExamine;
-    if (examRateWrap) examRateWrap.classList.toggle('d-none', !canExamine);
-    if (examRateInput) examRateInput.value = effExamRate > 0 ? toArabicDigits(effExamRate) : '';
+      const canExamine = userObj?.canExamine === true || userObj?.isDirector === true || (typeof userObj?.examinationRate === 'number' && userObj.examinationRate > 0) || (typeof userObj?.rates?.examinationRate === 'number' && userObj.rates.examinationRate > 0);
+      const effExamRate = typeof userObj?.examinationRate === 'number' && userObj.examinationRate > 0 ? userObj.examinationRate : (userObj?.rates?.examinationRate || 0);
 
-    this.renderShiftModalProgramRates(userObj, {
-      regularRate: effReg,
-      scoliosisRate: effScol,
-      hemiplegiaRate: effHemi,
-      quadriplegiaRate: effQuad,
-      seniorityLevel: effectiveSeniority,
-      specialRate: effSpec
-    });
+      if (canExamineCheck) canExamineCheck.checked = canExamine;
+      if (examRateWrap) examRateWrap.classList.toggle('d-none', !canExamine);
+      if (examRateInput) examRateInput.value = effExamRate > 0 ? toArabicDigits(effExamRate) : '';
 
-    const radios = document.querySelectorAll('input[name="doctor-shift-choice"]');
-    radios.forEach(r => {
-      r.checked = (r.value === currentShift);
-    });
+      try {
+        this.renderShiftModalProgramRates(userObj, {
+          regularRate: effReg,
+          scoliosisRate: effScol,
+          hemiplegiaRate: effHemi,
+          quadriplegiaRate: effQuad,
+          seniorityLevel: effectiveSeniority,
+          specialRate: effSpec
+        });
+      } catch (renderErr) {
+        console.warn('renderShiftModalProgramRates warning:', renderErr);
+      }
 
-    this.app.openModal('modal-change-doctor-shift');
+      const radios = document.querySelectorAll('input[name="doctor-shift-choice"]');
+      radios.forEach(r => {
+        r.checked = (r.value === currentShift);
+      });
+    } catch (err) {
+      console.error('Critical openChangeShiftModal error:', err);
+      this.app?.showAlert?.('تعذر فتح نافذة التعديل: ' + err.message, 'خطأ', 'danger');
+    }
   }
 
   async handleSaveDoctorShift() {
@@ -600,7 +617,7 @@ export class AuditAndAdminManager {
             const seniority = u.seniorityLevel || 'junior';
             const specRate = typeof u.specialSessionRate === 'number' ? u.specialSessionRate : 0;
             shiftDisplay = `
-              <button type="button" class="btn btn-outline btn-sm btn-change-doctor-shift" data-user-id="${escapeHTML(u.id)}" data-user-name="${safeName}" data-current-shift="${sKey}" data-regular-rate="${regRate}" data-scoliosis-rate="${scolRate}" data-hemiplegia-rate="${hemiRate}" data-quadriplegia-rate="${quadRate}" data-seniority="${seniority}" data-special-rate="${specRate}" style="border-radius: 6px; padding: 5px 8px; font-size: 0.78rem; text-align: right; color: var(--text-main); border-color: var(--border-color); display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 175px;" title="اضغط لتعديل الشفت وأسعار الجلسات">
+              <button type="button" class="btn btn-outline btn-sm btn-change-doctor-shift" data-user-id="${escapeHTML(u.id || u.uid || '')}" data-user-name="${safeName}" data-current-shift="${sKey}" data-regular-rate="${regRate}" data-scoliosis-rate="${scolRate}" data-hemiplegia-rate="${hemiRate}" data-quadriplegia-rate="${quadRate}" data-seniority="${seniority}" data-special-rate="${specRate}" style="border-radius: 6px; padding: 5px 8px; font-size: 0.78rem; text-align: right; color: var(--text-main); border-color: var(--border-color); display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 175px;" title="اضغط لتعديل الشفت وأسعار الجلسات">
                 <div>
                   <div style="font-weight: 800; color: var(--primary); display: flex; align-items: center; gap: 5px;">
                     <i class="fa-solid ${sIcon}"></i> <span>${escapeHTML(sLabel)}</span>
@@ -689,7 +706,7 @@ export class AuditAndAdminManager {
                     <div style="font-size: 0.76rem; color: var(--text-muted); font-weight: 700;">
                       <i class="fa-solid fa-calendar-days text-primary"></i> الشفت: <strong style="color: var(--text-main);">${escapeHTML(getShiftLabel(u.shift || 'sat_mon_wed'))}</strong>
                     </div>
-                    <button type="button" class="btn btn-outline btn-sm btn-change-doctor-shift" data-user-id="${escapeHTML(u.id)}" data-user-name="${safeName}" data-current-shift="${u.shift || 'sat_mon_wed'}" data-regular-rate="${typeof u.regularSessionRate === 'number' ? u.regularSessionRate : 0}" data-scoliosis-rate="${typeof u.scoliosisRate === 'number' ? u.scoliosisRate : 0}" data-hemiplegia-rate="${typeof u.hemiplegiaRate === 'number' ? u.hemiplegiaRate : 0}" data-quadriplegia-rate="${typeof u.quadriplegiaRate === 'number' ? u.quadriplegiaRate : (typeof u.pediatricRate === 'number' ? u.pediatricRate : 0)}" data-pediatric-rate="${typeof u.quadriplegiaRate === 'number' ? u.quadriplegiaRate : (typeof u.pediatricRate === 'number' ? u.pediatricRate : 0)}" data-seniority="${u.seniorityLevel || 'junior'}" data-special-rate="${typeof u.specialSessionRate === 'number' ? u.specialSessionRate : 0}" style="padding: 3px 9px; font-size: 0.74rem; font-weight: 700;">
+                    <button type="button" class="btn btn-outline btn-sm btn-change-doctor-shift" data-user-id="${escapeHTML(u.id || u.uid || '')}" data-user-name="${safeName}" data-current-shift="${u.shift || 'sat_mon_wed'}" data-regular-rate="${typeof u.regularSessionRate === 'number' ? u.regularSessionRate : 0}" data-scoliosis-rate="${typeof u.scoliosisRate === 'number' ? u.scoliosisRate : 0}" data-hemiplegia-rate="${typeof u.hemiplegiaRate === 'number' ? u.hemiplegiaRate : 0}" data-quadriplegia-rate="${typeof u.quadriplegiaRate === 'number' ? u.quadriplegiaRate : (typeof u.pediatricRate === 'number' ? u.pediatricRate : 0)}" data-pediatric-rate="${typeof u.quadriplegiaRate === 'number' ? u.quadriplegiaRate : (typeof u.pediatricRate === 'number' ? u.pediatricRate : 0)}" data-seniority="${u.seniorityLevel || 'junior'}" data-special-rate="${typeof u.specialSessionRate === 'number' ? u.specialSessionRate : 0}" style="padding: 3px 9px; font-size: 0.74rem; font-weight: 700;">
                       <i class="fa-solid fa-pencil"></i> تعديل
                     </button>
                   </div>
@@ -838,28 +855,49 @@ export class AuditAndAdminManager {
     const container = document.getElementById('shift-modal-dynamic-rates-container');
     if (!container) return;
 
-    let programs = (typeof db.getClinicalPrograms === 'function')
-      ? db.getClinicalPrograms(false)
-      : [];
+    let programs = [];
+    try {
+      if (typeof db.getClinicalPrograms === 'function') {
+        const raw = db.getClinicalPrograms(false);
+        if (Array.isArray(raw)) programs = raw.filter(Boolean);
+      }
+    } catch (e) {
+      console.warn('getClinicalPrograms error:', e);
+    }
 
     const seniorityLevel = document.querySelector('input[name="shift-modal-seniority"]:checked')?.value || initialRates.seniorityLevel || userObj?.seniorityLevel || 'junior';
 
     // If doctor has a custom rate on an inactive program, preserve it
-    const allProgs = (typeof db.getClinicalPrograms === 'function') ? db.getClinicalPrograms(true) : [];
-    allProgs.forEach(p => {
-      const pid = p.id || p.code;
-      if (!programs.some(act => act.id === pid || act.code === pid)) {
-        let hasCustomRate = false;
-        if (pid === 'quadriplegia' && (initialRates.quadriplegiaRate > 0 || userObj?.quadriplegiaRate > 0)) hasCustomRate = true;
-        if (userObj?.customProgramRates?.[pid] > 0) hasCustomRate = true;
-        if (hasCustomRate) {
-          programs.push(p);
+    try {
+      const allProgs = (typeof db.getClinicalPrograms === 'function') ? (db.getClinicalPrograms(true) || []).filter(Boolean) : [];
+      allProgs.forEach(p => {
+        if (!p) return;
+        const pid = p.id || p.code;
+        if (pid && !programs.some(act => act && (act.id === pid || act.code === pid))) {
+          let hasCustomRate = false;
+          if (pid === 'quadriplegia' && (initialRates.quadriplegiaRate > 0 || userObj?.quadriplegiaRate > 0)) hasCustomRate = true;
+          if (userObj?.customProgramRates?.[pid] > 0) hasCustomRate = true;
+          if (hasCustomRate) {
+            programs.push(p);
+          }
         }
-      }
-    });
+      });
+    } catch (e) {
+      console.warn('Inactive programs check error:', e);
+    }
+
+    if (!programs.length) {
+      programs = [
+        { id: 'regular', name: 'تأهيل عام / عظام', juniorDoctorRate: 40, seniorDoctorRate: 50 },
+        { id: 'scoliosis', name: 'Scoliosis', juniorDoctorRate: 80, seniorDoctorRate: 80 },
+        { id: 'hemiplegia', name: 'Hemiplegia', juniorDoctorRate: 60, seniorDoctorRate: 60 },
+        { id: 'quadriplegia', name: 'Quadriplegia', juniorDoctorRate: 60, seniorDoctorRate: 60 }
+      ];
+    }
 
     container.innerHTML = programs.map(p => {
-      const pid = p.id || p.code;
+      if (!p) return '';
+      const pid = p.id || p.code || 'program';
       const safeId = escapeHTML(pid);
       const progName = escapeHTML(p.name || p.shortName || pid);
       const defaultRate = seniorityLevel === 'senior'
