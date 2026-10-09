@@ -239,10 +239,22 @@ class FirestoreDatabaseService {
     this._syncBusSubscribers = new Set();
     this._patientsListeners = new Set();
     this._appointmentsListeners = new Set();
+    this._programsListeners = new Set();
+    this._settingsListeners = new Set();
+    this._optionsListeners = new Set();
     this._patientsPulseInitialized = false;
     this._sessionsPulseInitialized = false;
     this._expensesPulseInitialized = false;
     this._appointmentsPulseInitialized = false;
+    this._programsPulseInitialized = false;
+    this._settingsPulseInitialized = false;
+    this._optionsPulseInitialized = false;
+    this._lastSeenProgramsVersion = null;
+    this._lastSeenSettingsVersion = null;
+    this._lastSeenOptionsVersion = null;
+    this._suppressNextOwnProgramsVersionEvent = false;
+    this._suppressNextOwnSettingsVersionEvent = false;
+    this._suppressNextOwnOptionsVersionEvent = false;
     // Phase 2: Inflight request deduplication & cash handoff cache
     this._inflightPromises = new Map();
     this._cashHandoffCache = new Map();
@@ -619,7 +631,28 @@ class FirestoreDatabaseService {
           console.warn('SyncBus appointments pulse notice:', appErr);
         }
 
-        // 5. Notify generic sync bus subscribers
+        // 5. Process Clinical Programs Delta Pulse
+        try {
+          await this._handleProgramsSyncPulse(data);
+        } catch (progErr) {
+          console.warn('SyncBus programs pulse notice:', progErr);
+        }
+
+        // 6. Process Clinic Settings & Branding Delta Pulse
+        try {
+          await this._handleSettingsSyncPulse(data);
+        } catch (settErr) {
+          console.warn('SyncBus settings pulse notice:', settErr);
+        }
+
+        // 7. Process Clinical Options & Insurance Delta Pulse
+        try {
+          await this._handleOptionsSyncPulse(data);
+        } catch (optErr) {
+          console.warn('SyncBus options pulse notice:', optErr);
+        }
+
+        // 8. Notify generic sync bus subscribers
         if (this._syncBusSubscribers && this._syncBusSubscribers.size > 0) {
           this._syncBusSubscribers.forEach(cb => {
             try {
@@ -646,9 +679,12 @@ class FirestoreDatabaseService {
     const hasAppointments = this._appointmentsListeners && this._appointmentsListeners.size > 0;
     const hasExpenses = this._expensesListeners && this._expensesListeners.size > 0;
     const hasSessions = this._sessionsListeners && this._sessionsListeners.size > 0;
+    const hasPrograms = this._programsListeners && this._programsListeners.size > 0;
+    const hasSettings = this._settingsListeners && this._settingsListeners.size > 0;
+    const hasOptions = this._optionsListeners && this._optionsListeners.size > 0;
     const hasGeneric = this._syncBusSubscribers && this._syncBusSubscribers.size > 0;
 
-    if (!hasPatients && !hasAppointments && !hasExpenses && !hasSessions && !hasGeneric) {
+    if (!hasPatients && !hasAppointments && !hasExpenses && !hasSessions && !hasPrograms && !hasSettings && !hasOptions && !hasGeneric) {
       if (typeof this._syncBusUnsubscribe === 'function') {
         try { this._syncBusUnsubscribe(); } catch (_) {}
       }
@@ -659,6 +695,9 @@ class FirestoreDatabaseService {
       this._sessionsPulseInitialized = false;
       this._expensesPulseInitialized = false;
       this._appointmentsPulseInitialized = false;
+      this._programsPulseInitialized = false;
+      this._settingsPulseInitialized = false;
+      this._optionsPulseInitialized = false;
     }
   }
 
@@ -674,6 +713,329 @@ class FirestoreDatabaseService {
     return () => {
       if (this._syncBusSubscribers) {
         this._syncBusSubscribers.delete(callback);
+      }
+      this._maybeStopSyncBus();
+    };
+  }
+
+  _dispatchProgramsChange(programsList) {
+    if (this._programsListeners) {
+      this._programsListeners.forEach(cb => {
+        try {
+          if (typeof cb === 'function') cb(programsList);
+        } catch (cbErr) {
+          console.warn('Programs sync listener notice:', cbErr);
+        }
+      });
+    }
+  }
+
+  async _handleProgramsSyncPulse(data) {
+    const currentVersion = (data && typeof data.programsVersion === 'number') ? data.programsVersion : 0;
+    if (!currentVersion) return;
+
+    // 1. Skip writer's own echo
+    if (this._suppressNextOwnProgramsVersionEvent) {
+      this._suppressNextOwnProgramsVersionEvent = false;
+      this._lastSeenProgramsVersion = currentVersion;
+      try {
+        await idbCache.set('ascpt_programs_cached_version', currentVersion);
+        localStorage.setItem('ascpt_programs_cached_version', String(currentVersion));
+      } catch (_) {}
+      return;
+    }
+
+    if (!this._programsPulseInitialized) {
+      this._programsPulseInitialized = true;
+      let localVersion = null;
+      try {
+        localVersion = await idbCache.get('ascpt_programs_cached_version');
+      } catch (_) {}
+      if (localVersion === null) {
+        try {
+          const stored = localStorage.getItem('ascpt_programs_cached_version');
+          if (stored) localVersion = Number(stored);
+        } catch (_) {}
+      }
+
+      this._lastSeenProgramsVersion = currentVersion;
+
+      // If version matches and cache exists in memory, 0 cloud reads!
+      if (localVersion === currentVersion && Array.isArray(this.clinicalProgramsCache) && this.clinicalProgramsCache.length > 0) {
+        return;
+      }
+    }
+
+    if (typeof this._lastSeenProgramsVersion === 'number' && currentVersion <= this._lastSeenProgramsVersion) {
+      return;
+    }
+
+    this._lastSeenProgramsVersion = currentVersion;
+
+    // Targeted single doc read: doc(firestoreDb, 'clinical_options', 'programs')
+    try {
+      const snap = await getDoc(doc(firestoreDb, 'clinical_options', 'programs'));
+      if (snap.exists()) {
+        const pData = snap.data();
+        let items = Array.isArray(pData?.items) ? pData.items : (Array.isArray(pData?.programs) ? pData.programs : null);
+        if (items && items.length > 0) {
+          items = items.filter(p => p.id !== 'quadriplegia' && p.code !== 'quadriplegia');
+          this.clinicalProgramsCache = items;
+          try {
+            localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(items));
+            await idbCache.set('ascpt_cached_clinical_programs', items);
+            await idbCache.set('ascpt_programs_cached_version', currentVersion);
+            localStorage.setItem('ascpt_programs_cached_version', String(currentVersion));
+          } catch (_) {}
+          this._dispatchProgramsChange(items);
+        }
+      }
+    } catch (docErr) {
+      console.warn('SyncBus programs fetch single doc notice:', docErr);
+    }
+  }
+
+  subscribeToClinicalPrograms(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._programsListeners) {
+      this._programsListeners = new Set();
+    }
+    if (typeof callback === 'function') {
+      this._programsListeners.add(callback);
+    }
+
+    // On initial attach, pass cached programs immediately (0 cloud reads)
+    try {
+      const current = this.getClinicalPrograms(true);
+      if (typeof callback === 'function') callback(current);
+    } catch (_) {}
+
+    this._ensureSyncBusStarted();
+
+    return () => {
+      if (this._programsListeners) {
+        this._programsListeners.delete(callback);
+      }
+      this._maybeStopSyncBus();
+    };
+  }
+
+  _dispatchSettingsChange(settingsData) {
+    if (this._settingsListeners) {
+      this._settingsListeners.forEach(cb => {
+        try {
+          if (typeof cb === 'function') cb(settingsData);
+        } catch (cbErr) {
+          console.warn('Settings sync listener notice:', cbErr);
+        }
+      });
+    }
+  }
+
+  async _handleSettingsSyncPulse(data) {
+    const currentVersion = (data && typeof data.settingsVersion === 'number') ? data.settingsVersion : 0;
+    if (!currentVersion) return;
+
+    // 1. Skip writer's own echo
+    if (this._suppressNextOwnSettingsVersionEvent) {
+      this._suppressNextOwnSettingsVersionEvent = false;
+      this._lastSeenSettingsVersion = currentVersion;
+      try {
+        await idbCache.set('ascpt_settings_cached_version', currentVersion);
+        localStorage.setItem('ascpt_settings_cached_version', String(currentVersion));
+      } catch (_) {}
+      return;
+    }
+
+    if (!this._settingsPulseInitialized) {
+      this._settingsPulseInitialized = true;
+      let localVersion = null;
+      try {
+        localVersion = await idbCache.get('ascpt_settings_cached_version');
+      } catch (_) {}
+      if (localVersion === null) {
+        try {
+          const stored = localStorage.getItem('ascpt_settings_cached_version');
+          if (stored) localVersion = Number(stored);
+        } catch (_) {}
+      }
+
+      this._lastSeenSettingsVersion = currentVersion;
+
+      // If version matches and cache exists in memory, 0 cloud reads!
+      if (localVersion === currentVersion && this.clinicSettingsCache) {
+        return;
+      }
+    }
+
+    if (typeof this._lastSeenSettingsVersion === 'number' && currentVersion <= this._lastSeenSettingsVersion) {
+      return;
+    }
+
+    this._lastSeenSettingsVersion = currentVersion;
+
+    // Targeted single doc read: doc(firestoreDb, 'clinic_settings', 'general')
+    try {
+      const snap = await getDoc(doc(firestoreDb, 'clinic_settings', 'general'));
+      if (snap.exists()) {
+        const cloudData = snap.data();
+        applyConfigOverrides(cloudData);
+        this.clinicSettingsCache = { ...CLINIC_CONFIG };
+        try {
+          localStorage.setItem('clinic_branding_settings', JSON.stringify(cloudData));
+          await idbCache.set('ascpt_cached_clinic_settings', this.clinicSettingsCache);
+          await idbCache.set('ascpt_settings_cached_version', currentVersion);
+          localStorage.setItem('ascpt_settings_cached_version', String(currentVersion));
+        } catch (_) {}
+        this._dispatchSettingsChange(this.clinicSettingsCache);
+      }
+    } catch (docErr) {
+      console.warn('SyncBus settings fetch single doc notice:', docErr);
+    }
+  }
+
+  subscribeToClinicSettings(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._settingsListeners) {
+      this._settingsListeners = new Set();
+    }
+    if (typeof callback === 'function') {
+      this._settingsListeners.add(callback);
+    }
+
+    // On initial attach, pass current settings immediately (0 cloud reads)
+    try {
+      const current = this.clinicSettingsCache || { ...CLINIC_CONFIG };
+      if (typeof callback === 'function') callback(current);
+    } catch (_) {}
+
+    this._ensureSyncBusStarted();
+
+    return () => {
+      if (this._settingsListeners) {
+        this._settingsListeners.delete(callback);
+      }
+      this._maybeStopSyncBus();
+    };
+  }
+
+  _dispatchOptionsChange(payload) {
+    if (this._optionsListeners) {
+      this._optionsListeners.forEach(cb => {
+        try {
+          if (typeof cb === 'function') cb(payload);
+        } catch (cbErr) {
+          console.warn('Options sync listener notice:', cbErr);
+        }
+      });
+    }
+  }
+
+  async _handleOptionsSyncPulse(data) {
+    const currentVersion = (data && typeof data.optionsVersion === 'number') ? data.optionsVersion : 0;
+    if (!currentVersion) return;
+
+    if (this._suppressNextOwnOptionsVersionEvent) {
+      this._suppressNextOwnOptionsVersionEvent = false;
+      this._lastSeenOptionsVersion = currentVersion;
+      try {
+        await idbCache.set('ascpt_options_cached_version', currentVersion);
+        localStorage.setItem('ascpt_options_cached_version', String(currentVersion));
+      } catch (_) {}
+      return;
+    }
+
+    if (!this._optionsPulseInitialized) {
+      this._optionsPulseInitialized = true;
+      let localVersion = null;
+      try {
+        localVersion = await idbCache.get('ascpt_options_cached_version');
+      } catch (_) {}
+      if (localVersion === null) {
+        try {
+          const stored = localStorage.getItem('ascpt_options_cached_version');
+          if (stored) localVersion = Number(stored);
+        } catch (_) {}
+      }
+
+      this._lastSeenOptionsVersion = currentVersion;
+
+      if (localVersion === currentVersion) {
+        return;
+      }
+    }
+
+    if (typeof this._lastSeenOptionsVersion === 'number' && currentVersion <= this._lastSeenOptionsVersion) {
+      return;
+    }
+
+    this._lastSeenOptionsVersion = currentVersion;
+
+    const cat = data?.lastChangedOptionCategory;
+    const optType = data?.lastChangedOptionType || 'clinical_options';
+
+    if (cat && optType === 'clinical_options') {
+      try {
+        const snap = await getDoc(doc(firestoreDb, 'clinical_options', cat));
+        if (snap.exists()) {
+          const list = snap.data()?.items || snap.data()?.options || [];
+          this.clinicalOptionsCache = this.clinicalOptionsCache || {};
+          this.clinicalOptionsCache[cat] = list;
+          try {
+            localStorage.setItem('ascpt_cached_clinical_options', JSON.stringify(this.clinicalOptionsCache));
+            await idbCache.set('ascpt_cached_clinical_options', this.clinicalOptionsCache);
+            await idbCache.set('ascpt_options_cached_version', currentVersion);
+            localStorage.setItem('ascpt_options_cached_version', String(currentVersion));
+          } catch (_) {}
+          this._dispatchOptionsChange({ type: 'clinical_options', category: cat, items: list });
+        }
+      } catch (err) {
+        console.warn('SyncBus clinical_options single doc fetch notice:', err);
+      }
+    } else if (cat && optType === 'insurance_companies') {
+      try {
+        const snap = await getDoc(doc(firestoreDb, 'insurance_companies', cat));
+        if (snap.exists()) {
+          const list = snap.data()?.companies || snap.data()?.items || [];
+          this.insuranceCompaniesCache = this.insuranceCompaniesCache || {};
+          this.insuranceCompaniesCache[cat] = list;
+          try {
+            localStorage.setItem('ascpt_cached_insurance_companies', JSON.stringify(this.insuranceCompaniesCache));
+            await idbCache.set('ascpt_cached_insurance_companies', this.insuranceCompaniesCache);
+            await idbCache.set('ascpt_options_cached_version', currentVersion);
+            localStorage.setItem('ascpt_options_cached_version', String(currentVersion));
+          } catch (_) {}
+          this._dispatchOptionsChange({ type: 'insurance_companies', category: cat, items: list });
+        }
+      } catch (err) {
+        console.warn('SyncBus insurance_companies single doc fetch notice:', err);
+      }
+    }
+  }
+
+  subscribeToClinicalOptions(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._optionsListeners) {
+      this._optionsListeners = new Set();
+    }
+    if (typeof callback === 'function') {
+      this._optionsListeners.add(callback);
+    }
+
+    try {
+      if (typeof callback === 'function') {
+        callback({
+          options: this.clinicalOptionsCache || {},
+          insurance: this.insuranceCompaniesCache || {}
+        });
+      }
+    } catch (_) {}
+
+    this._ensureSyncBusStarted();
+
+    return () => {
+      if (this._optionsListeners) {
+        this._optionsListeners.delete(callback);
       }
       this._maybeStopSyncBus();
     };
@@ -3752,6 +4114,13 @@ class FirestoreDatabaseService {
         if (aliasMap[category]) {
           await setDoc(doc(firestoreDb, 'clinical_options', aliasMap[category]), { items: updatedList, options: updatedList }, { merge: true });
         }
+        this._suppressNextOwnOptionsVersionEvent = true;
+        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          optionsVersion: increment(1),
+          lastChangedOptionCategory: category,
+          lastChangedOptionType: 'clinical_options',
+          lastSyncTimestamp: new Date().toISOString()
+        }, { merge: true });
       } catch (err) {
         console.warn('Firestore addClinicalOption error:', err);
       }
@@ -3792,6 +4161,13 @@ class FirestoreDatabaseService {
       if (aliasMap[category]) {
         await setDoc(doc(firestoreDb, 'clinical_options', aliasMap[category]), { items: updatedList, options: updatedList }, { merge: true });
       }
+      this._suppressNextOwnOptionsVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        optionsVersion: increment(1),
+        lastChangedOptionCategory: category,
+        lastChangedOptionType: 'clinical_options',
+        lastSyncTimestamp: new Date().toISOString()
+      }, { merge: true });
     } catch (err) {
       console.warn('Firestore deleteClinicalOption error:', err);
     }
@@ -3890,6 +4266,13 @@ class FirestoreDatabaseService {
         for (const alias of (aliasMap[contractType] || [])) {
           await setDoc(doc(firestoreDb, 'insurance_companies', alias), { companies: updatedList, items: updatedList }, { merge: true });
         }
+        this._suppressNextOwnOptionsVersionEvent = true;
+        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          optionsVersion: increment(1),
+          lastChangedOptionCategory: contractType,
+          lastChangedOptionType: 'insurance_companies',
+          lastSyncTimestamp: new Date().toISOString()
+        }, { merge: true });
       } catch (err) {
         console.warn('Firestore addInsuranceCompany error:', err);
       }
@@ -3922,6 +4305,13 @@ class FirestoreDatabaseService {
       for (const alias of (aliasMap[contractType] || [])) {
         await setDoc(doc(firestoreDb, 'insurance_companies', alias), { companies: updatedList, items: updatedList }, { merge: true });
       }
+      this._suppressNextOwnOptionsVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        optionsVersion: increment(1),
+        lastChangedOptionCategory: contractType,
+        lastChangedOptionType: 'insurance_companies',
+        lastSyncTimestamp: new Date().toISOString()
+      }, { merge: true });
     } catch (err) {
       console.warn('Firestore deleteInsuranceCompany error:', err);
     }
@@ -4272,6 +4662,13 @@ class FirestoreDatabaseService {
         items: newPrograms,
         updatedAt: new Date().toISOString()
       }, { merge: true });
+      this._suppressNextOwnProgramsVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        programsVersion: increment(1),
+        lastChangedProgramId: cleanId,
+        lastChangedProgramAction: isUpdate ? 'updated' : 'created',
+        lastSyncTimestamp: new Date().toISOString()
+      }, { merge: true });
     } catch (err) {
       console.warn('Firestore saveClinicalProgram error:', err.message);
     }
@@ -4308,6 +4705,13 @@ class FirestoreDatabaseService {
         items: newPrograms,
         updatedAt: new Date().toISOString()
       }, { merge: true });
+      this._suppressNextOwnProgramsVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        programsVersion: increment(1),
+        lastChangedProgramId: cleanId,
+        lastChangedProgramAction: active ? 'activated' : 'deactivated',
+        lastSyncTimestamp: new Date().toISOString()
+      }, { merge: true });
     } catch (err) {
       console.warn('Firestore toggleClinicalProgramStatus error:', err.message);
     }
@@ -4338,6 +4742,13 @@ class FirestoreDatabaseService {
       await setDoc(doc(firestoreDb, 'clinical_options', 'programs'), {
         items: newPrograms,
         updatedAt: new Date().toISOString()
+      }, { merge: true });
+      this._suppressNextOwnProgramsVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        programsVersion: increment(1),
+        lastChangedProgramId: cleanId,
+        lastChangedProgramAction: 'deleted',
+        lastSyncTimestamp: new Date().toISOString()
       }, { merge: true });
     } catch (err) {
       console.warn('Firestore deleteClinicalProgram error:', err.message);
@@ -5595,6 +6006,15 @@ class FirestoreDatabaseService {
     });
 
     await setDoc(doc(firestoreDb, 'clinic_settings', 'general'), payload, { merge: true });
+    try {
+      this._suppressNextOwnSettingsVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        settingsVersion: increment(1),
+        lastSyncTimestamp: new Date().toISOString()
+      }, { merge: true });
+    } catch (verErr) {
+      console.warn('Clinic settings syncVersion bump notice:', verErr);
+    }
 
     // Update in-memory & local storage
     applyConfigOverrides(payload);
