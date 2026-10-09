@@ -13,11 +13,14 @@ import { escapeHTML, initStackDeck, getShiftLabel, cleanDoctorName, formatDoctor
 export class AuditAndAdminManager {
   constructor(app) {
     this.app = app;
+    this.users = [];
     this.auditLogs = [];
     this.currentAuditDate = null;
     this.hasMoreAudit = false;
     this.isLoadingMoreAudit = false;
     this.PAGE_SIZE = 10;
+    this._eventsBound = false;
+    this.bindEvents();
   }
 
   async init() {
@@ -34,6 +37,9 @@ export class AuditAndAdminManager {
   }
 
   bindEvents() {
+    if (this._eventsBound) return;
+    this._eventsBound = true;
+
     const formAddUser = document.getElementById('form-add-user');
     if (formAddUser) {
       formAddUser.addEventListener('submit', (e) => this.handleAddUser(e));
@@ -68,77 +74,48 @@ export class AuditAndAdminManager {
       this.handleSaveDoctorShift();
     });
 
-    const usersTbody = document.getElementById('admin-users-tbody');
-    if (usersTbody) {
-      usersTbody.addEventListener('click', async (e) => {
-        const btnDelete = e.target.closest('.btn-delete-user');
-        if (btnDelete) {
-          const userId = btnDelete.getAttribute('data-user-id');
-          const userName = btnDelete.getAttribute('data-user-name');
-          await this.deleteUser(userId, userName);
-          return;
-        }
+    const handleStaffAction = async (e) => {
+      const btnDelete = e.target.closest('.btn-delete-user');
+      if (btnDelete) {
+        const userId = btnDelete.getAttribute('data-user-id');
+        const userName = btnDelete.getAttribute('data-user-name');
+        await this.deleteUser(userId, userName);
+        return;
+      }
 
-        const btnShift = e.target.closest('.btn-change-doctor-shift');
-        if (btnShift) {
-          const userId = btnShift.getAttribute('data-user-id');
-          const userName = btnShift.getAttribute('data-user-name');
-          const currentShift = btnShift.getAttribute('data-current-shift') || 'sat_mon_wed';
-          const regRate = parseFloat(btnShift.getAttribute('data-regular-rate')) || 0;
-          const scolRate = parseFloat(btnShift.getAttribute('data-scoliosis-rate')) || 0;
-          const hemiRate = parseFloat(btnShift.getAttribute('data-hemiplegia-rate')) || 0;
-          const quadRate = parseFloat(btnShift.getAttribute('data-quadriplegia-rate') || btnShift.getAttribute('data-pediatric-rate')) || 0;
-          const seniority = btnShift.getAttribute('data-seniority') || 'junior';
-          const specRate = parseFloat(btnShift.getAttribute('data-special-rate')) || 0;
-          this.openChangeShiftModal(userId, userName, currentShift, regRate, scolRate, hemiRate, quadRate, seniority, specRate);
-          return;
-        }
+      const btnShift = e.target.closest('.btn-change-doctor-shift');
+      if (btnShift) {
+        const userId = btnShift.getAttribute('data-user-id');
+        const userName = btnShift.getAttribute('data-user-name');
+        const currentShift = btnShift.getAttribute('data-current-shift') || 'sat_mon_wed';
+        const regRate = parseFloat(btnShift.getAttribute('data-regular-rate')) || 0;
+        const scolRate = parseFloat(btnShift.getAttribute('data-scoliosis-rate')) || 0;
+        const hemiRate = parseFloat(btnShift.getAttribute('data-hemiplegia-rate')) || 0;
+        const quadRate = parseFloat(btnShift.getAttribute('data-quadriplegia-rate') || btnShift.getAttribute('data-pediatric-rate')) || 0;
+        const seniority = btnShift.getAttribute('data-seniority') || 'junior';
+        const specRate = parseFloat(btnShift.getAttribute('data-special-rate')) || 0;
+        this.openChangeShiftModal(userId, userName, currentShift, regRate, scolRate, hemiRate, quadRate, seniority, specRate);
+        return;
+      }
 
-        const btnPass = e.target.closest('.btn-reset-password');
-        if (btnPass) {
-          const userId = btnPass.getAttribute('data-user-id');
-          const userName = btnPass.getAttribute('data-user-name');
-          await this.resetUserPassword(userId, userName);
-          return;
-        }
-      });
-    }
+      const btnPass = e.target.closest('.btn-reset-password');
+      if (btnPass) {
+        const userId = btnPass.getAttribute('data-user-id');
+        const userName = btnPass.getAttribute('data-user-name');
+        await this.resetUserPassword(userId, userName);
+        return;
+      }
+    };
 
-    const usersMob = document.getElementById('admin-users-mobile-cards');
-    if (usersMob) {
-      usersMob.addEventListener('click', async (e) => {
-        const btnDelete = e.target.closest('.btn-delete-user');
-        if (btnDelete) {
-          const userId = btnDelete.getAttribute('data-user-id');
-          const userName = btnDelete.getAttribute('data-user-name');
-          await this.deleteUser(userId, userName);
-          return;
-        }
-
-        const btnShift = e.target.closest('.btn-change-doctor-shift');
-        if (btnShift) {
-          const userId = btnShift.getAttribute('data-user-id');
-          const userName = btnShift.getAttribute('data-user-name');
-          const currentShift = btnShift.getAttribute('data-current-shift') || 'sat_mon_wed';
-          const regRate = parseFloat(btnShift.getAttribute('data-regular-rate')) || 0;
-          const scolRate = parseFloat(btnShift.getAttribute('data-scoliosis-rate')) || 0;
-          const hemiRate = parseFloat(btnShift.getAttribute('data-hemiplegia-rate')) || 0;
-          const quadRate = parseFloat(btnShift.getAttribute('data-quadriplegia-rate') || btnShift.getAttribute('data-pediatric-rate')) || 0;
-          const seniority = btnShift.getAttribute('data-seniority') || 'junior';
-          const specRate = parseFloat(btnShift.getAttribute('data-special-rate')) || 0;
-          this.openChangeShiftModal(userId, userName, currentShift, regRate, scolRate, hemiRate, quadRate, seniority, specRate);
-          return;
-        }
-
-        const btnPass = e.target.closest('.btn-reset-password');
-        if (btnPass) {
-          const userId = btnPass.getAttribute('data-user-id');
-          const userName = btnPass.getAttribute('data-user-name');
-          await this.resetUserPassword(userId, userName);
-          return;
-        }
-      });
-    }
+    document.getElementById('admin-users-tbody')?.addEventListener('click', handleStaffAction);
+    document.getElementById('admin-users-mobile-cards')?.addEventListener('click', handleStaffAction);
+    document.getElementById('card-admin-staff-list')?.addEventListener('click', handleStaffAction);
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('.btn-change-doctor-shift') && !e._handledShiftModal) {
+        e._handledShiftModal = true;
+        handleStaffAction(e);
+      }
+    });
 
     document.getElementById('btn-admin-add-program')?.addEventListener('click', () => {
       this.openProgramModal();
@@ -405,7 +382,7 @@ export class AuditAndAdminManager {
     }
   }
   openChangeShiftModal(userId, userName, currentShift, regularRate = 0, scoliosisRate = 0, hemiplegiaRate = 0, quadriplegiaRate = 0, seniorityLevel = 'junior', specialRate = 0) {
-    const userObj = this.users?.find(u => u.id === userId);
+    const userObj = this.users?.find(u => u.id === userId || u.uid === userId);
     const effectiveSeniority = userObj?.seniorityLevel || seniorityLevel || 'junior';
 
     const seniorityRadios = document.querySelectorAll('input[name="shift-modal-seniority"]');
@@ -571,6 +548,7 @@ export class AuditAndAdminManager {
     } catch (err) {
       console.error('Error loading users:', err);
     }
+    this.users = users;
 
     const currentUser = auth.getCurrentUser();
 

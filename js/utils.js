@@ -281,6 +281,7 @@ export function initStackDeck(config) {
   cards.forEach((card, idx) => {
     card.addEventListener('click', (e) => {
       if (isListMode) return;
+      if (e.target.closest('button, a, input, select, textarea, .btn')) return;
       if (idx !== currentIndex) {
         e.stopPropagation();
         updatePositions(idx, true);
