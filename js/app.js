@@ -2395,6 +2395,7 @@ class App {
       if (!this._openModalStack.includes(modalId)) {
         this._openModalStack.push(modalId);
       }
+      document.body.classList.add('modal-open');
 
       // Automatic sub-modal stacking guardrail: ensure nested modals always sit above their parents
       if (this._openModalStack.length > 1 && modalId !== 'modal-custom-dialog') {
@@ -2426,9 +2427,11 @@ class App {
       modal.classList.remove('active');
       modal.classList.remove('modal-no-slide');
       modal.style.removeProperty('z-index');
+      if (modalId === 'modal-image-lightbox') {
+        modal.style.display = 'none';
+        modal.classList.add('d-none');
+      }
     }
-    document.body.classList.remove('modal-open');
-
     if (modalId === 'modal-custom-dialog' && this.dialogResolve) {
       const res = this.dialogResolve;
       this.dialogResolve = null;
@@ -2437,6 +2440,9 @@ class App {
 
     if (this._openModalStack) {
       this._openModalStack = this._openModalStack.filter(id => id !== modalId);
+    }
+    if (!this._openModalStack || this._openModalStack.length === 0) {
+      document.body.classList.remove('modal-open');
     }
 
     // When the last open modal closes via on-screen action (not popstate or skipHistory),

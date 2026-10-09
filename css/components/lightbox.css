@@ -25,7 +25,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 16px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px 16px;
   background: rgba(15, 23, 42, 0.85);
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   z-index: 20;
@@ -102,6 +102,7 @@
 .lightbox-image-wrap img {
   max-width: 90vw;
   max-height: calc(100vh - 170px);
+  max-height: calc(100dvh - 170px);
   object-fit: contain;
   border-radius: var(--radius-xs, 4px);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
@@ -154,17 +155,18 @@
   .lightbox-image-wrap img {
     max-width: 96vw;
     max-height: calc(100vh - 190px);
+    max-height: calc(100dvh - 190px);
   }
 }
 
 .lightbox-filmstrip-bar {
-  height: 80px;
+  height: calc(80px + env(safe-area-inset-bottom, 0px));
   background: rgba(15, 23, 42, 0.95);
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 16px;
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px)) 16px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;

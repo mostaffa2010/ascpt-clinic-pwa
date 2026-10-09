@@ -4338,7 +4338,12 @@ export class PatientsManager {
     const overlay = document.getElementById('modal-image-lightbox');
     if (overlay) {
       overlay.style.display = 'flex';
+      overlay.classList.remove('d-none');
+      overlay.classList.add('active');
       this.updateLightboxDisplay();
+      if (this.app && typeof this.app.openModal === 'function') {
+        this.app.openModal('modal-image-lightbox', { noSlide: true });
+      }
     }
   }
 
@@ -4346,6 +4351,11 @@ export class PatientsManager {
     const overlay = document.getElementById('modal-image-lightbox');
     if (overlay) {
       overlay.style.display = 'none';
+      overlay.classList.add('d-none');
+      overlay.classList.remove('active');
+    }
+    if (this.app && typeof this.app.closeModal === 'function') {
+      this.app.closeModal('modal-image-lightbox');
     }
   }
 

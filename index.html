@@ -24,7 +24,7 @@
        ZONE 1: DOCUMENT HEAD & CORE ASSETS
        ========================================================================== -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#0284c7">
@@ -61,18 +61,39 @@
           }
         } catch (e) {}
 
-        // Strict Mobile Zoom Prevention (Disables two-finger pinch-to-zoom & double-tap zoom)
+        // Strict Mobile Zoom Prevention (Disables two-finger pinch-to-zoom & double-tap zoom across UI, while permitting medical image pinch-zoom)
         try {
-          document.addEventListener('gesturestart', function(e) { e.preventDefault(); }, { passive: false });
-          document.addEventListener('gesturechange', function(e) { e.preventDefault(); }, { passive: false });
-          document.addEventListener('gestureend', function(e) { e.preventDefault(); }, { passive: false });
+          document.addEventListener('gesturestart', function(e) {
+            if (e.target && typeof e.target.closest === 'function' && e.target.closest('#modal-image-lightbox, .medical-lightbox-overlay, .lightbox-stage, #modal-image-polish, .polish-viewport-card, .polish-canvas-wrapper')) {
+              return;
+            }
+            e.preventDefault();
+          }, { passive: false });
+          document.addEventListener('gesturechange', function(e) {
+            if (e.target && typeof e.target.closest === 'function' && e.target.closest('#modal-image-lightbox, .medical-lightbox-overlay, .lightbox-stage, #modal-image-polish, .polish-viewport-card, .polish-canvas-wrapper')) {
+              return;
+            }
+            e.preventDefault();
+          }, { passive: false });
+          document.addEventListener('gestureend', function(e) {
+            if (e.target && typeof e.target.closest === 'function' && e.target.closest('#modal-image-lightbox, .medical-lightbox-overlay, .lightbox-stage, #modal-image-polish, .polish-viewport-card, .polish-canvas-wrapper')) {
+              return;
+            }
+            e.preventDefault();
+          }, { passive: false });
           document.addEventListener('touchstart', function(e) {
             if (e.touches && e.touches.length > 1) {
+              if (e.target && typeof e.target.closest === 'function' && e.target.closest('#modal-image-lightbox, .medical-lightbox-overlay, .lightbox-stage, #modal-image-polish, .polish-viewport-card, .polish-canvas-wrapper')) {
+                return;
+              }
               e.preventDefault();
             }
           }, { passive: false });
           document.addEventListener('touchmove', function(e) {
             if (e.touches && e.touches.length > 1) {
+              if (e.target && typeof e.target.closest === 'function' && e.target.closest('#modal-image-lightbox, .medical-lightbox-overlay, .lightbox-stage, #modal-image-polish, .polish-viewport-card, .polish-canvas-wrapper')) {
+                return;
+              }
               e.preventDefault();
             }
           }, { passive: false });
@@ -2831,7 +2852,7 @@
                   <div class="form-group">
                     <label for="clinic-setting-phone">رقم هاتف المركز</label>
                     <div class="admin-input-wrap">
-                      <input type="tel" id="clinic-setting-phone" class="form-control admin-input-field" placeholder="مثال: 01012345678">
+                      <input type="tel" id="clinic-setting-phone" class="form-control admin-input-field" placeholder="مثال: 01012345678" inputmode="tel">
                       <i class="fa-solid fa-phone admin-input-icon"></i>
                     </div>
                   </div>
@@ -3475,7 +3496,7 @@
               <label for="renew-sessions-count" class="label-metric-bold">
                 <i class="fa-solid fa-calendar-check text-primary"></i> زيارات الجواب الجديد *
               </label>
-              <input type="number" id="renew-sessions-count" class="form-control h-42 fw-800" required min="1" max="100" value="12">
+              <input type="number" id="renew-sessions-count" class="form-control h-42 fw-800" required min="1" max="100" value="12" inputmode="numeric">
             </div>
             <div class="form-group">
               <label for="btn-select-renew-approved-body-parts" class="label-metric-bold">
@@ -4554,7 +4575,7 @@
   </div>
 
   <!-- Modal: Fullscreen Medical Lightbox Viewer (v1.4.82) -->
-  <div id="modal-image-lightbox" class="medical-lightbox-overlay d-none no-print">
+  <div id="modal-image-lightbox" class="modal-backdrop medical-lightbox-overlay d-none no-print">
     <!-- Top Navigation Bar (Responsive & Clean v1.4.82) -->
     <div class="lightbox-top-bar">
       <!-- Main Info & Close Header Row -->

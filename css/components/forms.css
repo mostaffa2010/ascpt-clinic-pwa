@@ -20,6 +20,9 @@
   font-size: var(--fs-body);
   font-weight: var(--fw-medium);
   outline: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
   box-sizing: border-box;
 }
@@ -40,6 +43,9 @@
   font-weight: var(--fw-bold);
   color: var(--text-main);
   outline: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
   box-sizing: border-box;
   transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -1138,20 +1144,25 @@ input[type="radio"]:focus-visible {
   display: none;
 }
 
-/* Migrated from style.css - iOS zoom prevention */
-@media screen and (max-width: 767.98px) {
+/* Migrated from style.css - iOS & Mobile Safari/WebKit zoom prevention across all phones & tablets */
+@media screen and (max-width: 1024px) {
   .form-control,
+  .modern-input,
+  input,
   input[type="text"],
   input[type="tel"],
   input[type="number"],
   input[type="email"],
   input[type="password"],
+  input[type="search"],
   input[type="date"],
   select,
   textarea,
   .custom-select-btn {
     font-size: 16px !important;
-    min-height: 46px !important;
+    min-height: 44px;
+    -webkit-appearance: none;
+    appearance: none;
   }
   .btn {
     min-height: 42px;
