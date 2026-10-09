@@ -249,7 +249,7 @@ input, textarea, select, [contenteditable="true"] {
   display: none;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 992px) {
   .bottom-nav {
     display: none !important;
   }
@@ -787,7 +787,21 @@ input, textarea, select, [contenteditable="true"] {
   -webkit-touch-callout: default !important;
 }
 
-/* 2. 100% Native App Feel: Completely hide all visual scrollbars */
+/* 2. 100% Native App Feel: Ghost Drag Immunity & Modal Background Lock */
+img, svg {
+  -webkit-user-drag: none;
+  -khtml-user-drag: none;
+  -moz-user-drag: none;
+  -o-user-drag: none;
+  user-drag: none;
+}
+
+body.modal-open {
+  overflow: hidden !important;
+  touch-action: none;
+}
+
+/* 3. 100% Native App Feel: Completely hide all visual scrollbars */
 html, body {
   overscroll-behavior-y: contain;
   scrollbar-width: none !important;

@@ -6,9 +6,11 @@
   "scope": "/",
   "id": "/",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "categories": ["medical", "health", "productivity"],
   "background_color": "#f8fafc",
   "theme_color": "#0284c7",
-  "orientation": "portrait",
+  "orientation": "any",
   "lang": "ar",
   "dir": "rtl",
   "icons": [

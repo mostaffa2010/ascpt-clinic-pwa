@@ -1008,7 +1008,7 @@
   width: 100%;
   max-width: var(--max-content-width, 1440px);
   margin: 0 auto;
-  padding-bottom: calc(var(--bottom-nav-height) + var(--space-4));
+  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 32px);
 }
 
 @media screen and (min-width: 992px) {
@@ -1823,7 +1823,7 @@ body.view-is-patient-sheet .bottom-nav {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 16px 14px 16px;
+  padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px)) 16px;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
