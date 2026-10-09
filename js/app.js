@@ -2527,6 +2527,7 @@ class App {
         if (typeof this.auditManager.init === 'function') await this.auditManager.init();
         if (typeof this.auditManager.loadUsers === 'function') await this.auditManager.loadUsers();
         if (typeof this.auditManager.loadAuditLogs === 'function') await this.auditManager.loadAuditLogs();
+        if (typeof this.auditManager.populateClinicSettingsForm === 'function') this.auditManager.populateClinicSettingsForm();
       }
     }
   }

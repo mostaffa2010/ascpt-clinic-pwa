@@ -4672,6 +4672,9 @@ class FirestoreDatabaseService {
         enableInsuranceClaims: settingsData.settings?.enableInsuranceClaims !== false,
         enableAttendanceCards: settingsData.settings?.enableAttendanceCards !== false
       },
+      features: (settingsData.features && typeof settingsData.features === 'object')
+        ? settingsData.features
+        : (CLINIC_CONFIG.features || {}),
       updatedAt: new Date().toISOString(),
       updatedBy: currentUser?.name || currentUser?.email || 'admin'
     });

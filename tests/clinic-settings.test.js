@@ -87,6 +87,71 @@ assert.ok(
 );
 console.log('✓ Scenario 4 passed: Firestore security rules verified.');
 
+// Scenario 5: Modular Feature Flags Engine Foundation
+console.log('Scenario 5: Modular Feature Flags Engine Foundation');
+import { hasFeature } from '../js/clinic-config.js';
+
+assert.equal(typeof hasFeature, 'function', 'hasFeature helper must be exported');
+assert.equal(hasFeature('insuranceClaims'), true, 'Default insuranceClaims feature must be enabled');
+assert.equal(hasFeature('nonExistentModule'), false, 'Non-existent feature must return false');
+
+// Override features dynamically
+applyConfigOverrides({
+  features: {
+    loyaltyPoints: true,
+    insuranceClaims: false
+  }
+});
+assert.equal(hasFeature('loyaltyPoints'), true, 'Dynamically enabled feature must return true');
+assert.equal(hasFeature('insuranceClaims'), false, 'Dynamically disabled feature must return false');
+console.log('✓ Scenario 5 passed: Modular Feature Flags Engine Foundation verified.');
+
+// Scenario 6: Clinic Admin Panel HTML Elements Integrity
+console.log('Scenario 6: Clinic Admin Panel HTML Elements Integrity');
+const requiredAdminPanelIds = [
+  'card-admin-clinic-settings',
+  'form-clinic-settings',
+  'clinic-setting-brand-name',
+  'clinic-setting-short-name',
+  'clinic-setting-currency',
+  'clinic-setting-director-name',
+  'clinic-setting-director-title',
+  'clinic-setting-phone',
+  'clinic-setting-address',
+  'clinic-setting-email',
+  'clinic-setting-logo-url',
+  'btn-save-clinic-settings'
+];
+
+requiredAdminPanelIds.forEach(elemId => {
+  assert.ok(
+    htmlContent.includes(`id="${elemId}"`),
+    `index.html must contain element with id="${elemId}" in Clinic Settings Panel`
+  );
+});
+console.log('✓ Scenario 6 passed: Clinic Admin Panel HTML Elements Integrity verified.');
+
+// Scenario 7: Audit & Admin Manager Clinic Settings Wiring Parity
+console.log('Scenario 7: Audit & Admin Manager Clinic Settings Wiring Parity');
+const auditJsPath = path.join(rootDir, 'js/audit.js');
+const auditJsContent = fs.readFileSync(auditJsPath, 'utf-8');
+
+assert.ok(auditJsContent.includes('populateClinicSettingsForm('), 'audit.js must define populateClinicSettingsForm');
+assert.ok(auditJsContent.includes('handleSaveClinicSettings('), 'audit.js must define handleSaveClinicSettings');
+assert.ok(auditJsContent.includes("'form-clinic-settings'"), 'audit.js must bind submit event to form-clinic-settings');
+console.log('✓ Scenario 7 passed: Audit & Admin Manager Clinic Settings Wiring Parity verified.');
+
+// Scenario 8: Admin Stylesheet Clinic Settings Specificity & Zero !important
+console.log('Scenario 8: Admin Stylesheet Clinic Settings Specificity & Zero !important');
+const adminCssPath = path.join(rootDir, 'css/views/admin.css');
+const adminCssContent = fs.readFileSync(adminCssPath, 'utf-8');
+
+assert.ok(adminCssContent.includes('#card-admin-clinic-settings'), 'admin.css must define #card-admin-clinic-settings');
+assert.ok(adminCssContent.includes('.admin-settings-section-title'), 'admin.css must define .admin-settings-section-title');
+const cleanAdminCss = adminCssContent.replace(/\/\*[\s\S]*?\*\//g, '');
+assert.ok(!cleanAdminCss.includes('!important'), 'css/views/admin.css must maintain zero !important declarations');
+console.log('✓ Scenario 8 passed: Admin Stylesheet Clinic Settings Specificity & Zero !important verified.');
+
 console.log('===================================================================');
-console.log('✓ All Clinic Settings & Dynamic Branding Tests Passed (100%)!');
+console.log('✓ All 8 Clinic Settings, Dynamic Branding & Feature Flag Tests Passed (100%)!');
 console.log('===================================================================');
