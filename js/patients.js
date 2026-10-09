@@ -4904,8 +4904,10 @@ export class PatientsManager {
         this.openPatientSessionsModal();
       }
 
-      if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.render === 'function') {
-        this.app.doctorDashboardManager.render().catch(() => {});
+      if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {
+        this.app.doctorDashboardManager.handleLocalSessionChange('deleted', sessionId);
+      } else if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.render === 'function') {
+        this.app.doctorDashboardManager.render(true).catch(() => {});
       }
       if (this.app?.sessionsManager && typeof this.app.sessionsManager.updateHomeVisitsBadge === 'function') {
         this.app.sessionsManager.updateHomeVisitsBadge().catch(() => {});
