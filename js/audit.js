@@ -9,7 +9,7 @@ import { db } from './db.js';
 import { auth } from './auth.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 import { RolesManager } from './roles.js';
-import { escapeHTML, initStackDeck, getShiftLabel, cleanDoctorName, formatDoctorName, toArabicDigits, toEnglishDigits, formatArabicNumber, toArabicDate, toISODate } from './utils.js';
+import { escapeHTML, compressClinicLogo, initStackDeck, getShiftLabel, cleanDoctorName, formatDoctorName, toArabicDigits, toEnglishDigits, formatArabicNumber, toArabicDate, toISODate } from './utils.js';
 
 export class AuditAndAdminManager {
   constructor(app) {
@@ -46,6 +46,52 @@ export class AuditAndAdminManager {
     if (formClinicSettings) {
       formClinicSettings.addEventListener('submit', (e) => this.handleSaveClinicSettings(e));
     }
+
+    const btnUploadLogo = document.getElementById('btn-upload-clinic-logo');
+    const logoFileInput = document.getElementById('clinic-logo-file-input');
+    const btnRemoveLogo = document.getElementById('btn-remove-clinic-logo');
+    const logoPreviewImg = document.getElementById('clinic-logo-preview-img');
+    const logoPlaceholder = document.getElementById('clinic-logo-placeholder');
+    const logoInp = document.getElementById('clinic-setting-logo-url');
+
+    btnUploadLogo?.addEventListener('click', () => {
+      logoFileInput?.click();
+    });
+
+    logoFileInput?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressClinicLogo(file);
+        if (logoInp) logoInp.value = dataUrl;
+        if (logoPreviewImg) {
+          logoPreviewImg.src = dataUrl;
+          logoPreviewImg.classList.remove('d-none');
+        }
+        if (logoPlaceholder) logoPlaceholder.classList.add('d-none');
+        if (btnRemoveLogo) btnRemoveLogo.classList.remove('d-none');
+        if (typeof this.app?.showToast === 'function') {
+          this.app.showToast('تم تحميل صورة الشعار بنجاح ✓ اضغط حفظ لتطبيقها');
+        }
+      } catch (err) {
+        console.error('Logo compression error:', err);
+        if (typeof this.app?.showAlert === 'function') {
+          await this.app.showAlert('تعذر معالجة صورة الشعار: ' + err.message, 'خطأ في الصورة', 'danger');
+        }
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    btnRemoveLogo?.addEventListener('click', () => {
+      if (logoInp) logoInp.value = '';
+      if (logoPreviewImg) {
+        logoPreviewImg.src = '';
+        logoPreviewImg.classList.add('d-none');
+      }
+      if (logoPlaceholder) logoPlaceholder.classList.remove('d-none');
+      if (btnRemoveLogo) btnRemoveLogo.classList.add('d-none');
+    });
 
     const formAddUser = document.getElementById('form-add-user');
     if (formAddUser) {
@@ -1468,6 +1514,26 @@ export class AuditAndAdminManager {
     if (addrInp) addrInp.value = CLINIC_CONFIG.contact?.address || '';
     if (emailInp) emailInp.value = CLINIC_CONFIG.contact?.email || '';
     if (logoInp) logoInp.value = CLINIC_CONFIG.logoUrl || '';
+
+    const logoPreviewImg = document.getElementById('clinic-logo-preview-img');
+    const logoPlaceholder = document.getElementById('clinic-logo-placeholder');
+    const btnRemoveLogo = document.getElementById('btn-remove-clinic-logo');
+
+    if (CLINIC_CONFIG.logoUrl) {
+      if (logoPreviewImg) {
+        logoPreviewImg.src = CLINIC_CONFIG.logoUrl;
+        logoPreviewImg.classList.remove('d-none');
+      }
+      if (logoPlaceholder) logoPlaceholder.classList.add('d-none');
+      if (btnRemoveLogo) btnRemoveLogo.classList.remove('d-none');
+    } else {
+      if (logoPreviewImg) {
+        logoPreviewImg.src = '';
+        logoPreviewImg.classList.add('d-none');
+      }
+      if (logoPlaceholder) logoPlaceholder.classList.remove('d-none');
+      if (btnRemoveLogo) btnRemoveLogo.classList.add('d-none');
+    }
   }
 
   async handleSaveClinicSettings(e) {

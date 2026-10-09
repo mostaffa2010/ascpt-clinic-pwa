@@ -109,8 +109,13 @@ console.log('✓ Scenario 5 passed: Modular Feature Flags Engine Foundation veri
 // Scenario 6: Clinic Admin Panel HTML Elements Integrity
 console.log('Scenario 6: Clinic Admin Panel HTML Elements Integrity');
 const requiredAdminPanelIds = [
+  'card-profile-clinic-settings',
+  'btn-profile-to-clinic-settings',
+  'view-clinic-settings',
   'card-admin-clinic-settings',
   'form-clinic-settings',
+  'btn-upload-clinic-logo',
+  'clinic-logo-file-input',
   'clinic-setting-brand-name',
   'clinic-setting-short-name',
   'clinic-setting-currency',

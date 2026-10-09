@@ -644,7 +644,7 @@ class App {
         viewName = 'dashboard';
       }
     } else if (user?.role === 'receptionist') {
-      if (viewName === 'admin' || viewName === 'patient-sheet') {
+      if (viewName === 'admin' || viewName === 'patient-sheet' || viewName === 'clinic-settings') {
         viewName = 'dashboard';
       }
     }
@@ -686,12 +686,12 @@ class App {
     // Update active state on Desktop sidebar
     document.querySelectorAll('.sidebar-nav .nav-link').forEach(btn => {
       const btnView = btn.getAttribute('data-view');
-      const isActive = (btnView === viewName) || (btnView === 'profile' && viewName === 'settings');
+      const isActive = (btnView === viewName) || (btnView === 'profile' && (viewName === 'settings' || viewName === 'clinic-settings'));
       btn.classList.toggle('active', isActive);
     });
 
     // Update active state on Desktop sidebar user box
-    const isProfileActive = (viewName === 'profile' || viewName === 'settings');
+    const isProfileActive = (viewName === 'profile' || viewName === 'settings' || viewName === 'clinic-settings');
     const sidebarUserCard = document.querySelector('.sidebar-user-card');
     const sidebarTrigger = document.getElementById('sidebar-user-profile-trigger');
     if (sidebarUserCard) {
@@ -900,6 +900,14 @@ class App {
         this.switchView('profile');
       });
 
+      document.getElementById('btn-profile-to-clinic-settings')?.addEventListener('click', () => {
+        this.switchView('clinic-settings');
+      });
+
+      document.getElementById('btn-clinic-settings-back')?.addEventListener('click', () => {
+        this.switchView('profile');
+      });
+
       const fileInput = document.getElementById('input-profile-avatar');
       document.getElementById('btn-profile-avatar-upload')?.addEventListener('click', () => {
         fileInput?.click();
@@ -1003,6 +1011,11 @@ class App {
         adminCard.classList.toggle('d-none', user.role !== 'admin');
       } else if (btnAdmin) {
         btnAdmin.classList.toggle('d-none', user.role !== 'admin');
+      }
+
+      const clinicSettingsCard = document.getElementById('card-profile-clinic-settings');
+      if (clinicSettingsCard) {
+        clinicSettingsCard.classList.toggle('d-none', user.role !== 'admin');
       }
 
       if (accountsCard) {
@@ -1540,7 +1553,7 @@ class App {
           // الرجوع الطبيعي بين الشاشات دون قفز مفاجئ للرئيسية
           if (this.currentView === 'patient-sheet') {
             this.switchView('patients', true);
-          } else if (this.currentView === 'settings') {
+          } else if (this.currentView === 'settings' || this.currentView === 'clinic-settings') {
             this.switchView('profile', true);
           } else {
             this.switchView('dashboard', true);
@@ -2527,7 +2540,10 @@ class App {
         if (typeof this.auditManager.init === 'function') await this.auditManager.init();
         if (typeof this.auditManager.loadUsers === 'function') await this.auditManager.loadUsers();
         if (typeof this.auditManager.loadAuditLogs === 'function') await this.auditManager.loadAuditLogs();
-        if (typeof this.auditManager.populateClinicSettingsForm === 'function') this.auditManager.populateClinicSettingsForm();
+      }
+    } else if (viewName === 'clinic-settings') {
+      if (this.auditManager && typeof this.auditManager.populateClinicSettingsForm === 'function') {
+        this.auditManager.populateClinicSettingsForm();
       }
     }
   }
