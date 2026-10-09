@@ -230,6 +230,10 @@ class FirestoreDatabaseService {
     // Version-Doc Tracking for Zero-Cost Real-Time Sync
     this._lastSeenPatientsVersion = null;
     this._lastSeenAppointmentsVersion = null;
+    this._lastSeenExpensesVersion = null;
+    this._suppressNextOwnExpensesVersionEvent = false;
+    this._expensesListeners = new Set();
+    this._expensesUnsubscribe = null;
     // Phase 2: Inflight request deduplication & cash handoff cache
     this._inflightPromises = new Map();
     this._cashHandoffCache = new Map();
@@ -2001,7 +2005,7 @@ class FirestoreDatabaseService {
 
 
 
-  // ================= 3. Expenses Management (Zero-Cost Scoped & IndexedDB Persistent) =================
+  // ================= 3. Expenses Management (Zero-Cost Scoped, IndexedDB-First & Real-Time Delta Sync) =================
   async getExpenses(filterDate = null, forceRefresh = false) {
     this.ensureConnected();
     const now = Date.now();
@@ -2025,6 +2029,30 @@ class FirestoreDatabaseService {
         }
       }
 
+      // Zero-Cost: Check IndexedDB persistent local cache for direct day (0 Firestore reads!)
+      let idbDayExpenses = null;
+      try {
+        idbDayExpenses = await idbCache.get('ascpt_cached_expenses_' + filterDate);
+      } catch (_) {}
+      if (!forceRefresh && Array.isArray(idbDayExpenses)) {
+        this._expensesByDateCache.set(filterDate, { data: idbDayExpenses, time: now });
+        return [...idbDayExpenses];
+      }
+
+      // Zero-Cost: Check IndexedDB persistent local cache for parent month (0 Firestore reads!)
+      let idbMonthExpenses = null;
+      try {
+        idbMonthExpenses = await idbCache.get('ascpt_cached_expenses_' + monthKey);
+      } catch (_) {}
+      if (!forceRefresh && Array.isArray(idbMonthExpenses)) {
+        this._expensesByDateCache.set(monthKey, { data: idbMonthExpenses, time: now });
+        const list = idbMonthExpenses.filter(e => e.date === filterDate);
+        const sorted = this._filterExpenses(list, filterDate);
+        this._expensesByDateCache.set(filterDate, { data: sorted, time: now });
+        try { await idbCache.set('ascpt_cached_expenses_' + filterDate, sorted); } catch (_) {}
+        return [...sorted];
+      }
+
       try {
         const q = query(
           collection(firestoreDb, 'expenses'),
@@ -2034,6 +2062,9 @@ class FirestoreDatabaseService {
         const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
         const sorted = this._filterExpenses(list, filterDate);
         this._expensesByDateCache.set(filterDate, { data: sorted, time: now });
+        try {
+          await idbCache.set('ascpt_cached_expenses_' + filterDate, sorted);
+        } catch (_) {}
         return [...sorted];
       } catch (err) {
         if (cached) return [...cached.data];
@@ -2055,7 +2086,7 @@ class FirestoreDatabaseService {
         idbExpenses = await idbCache.get('ascpt_cached_expenses_' + filterDate);
       } catch (_) {}
 
-      if (!forceRefresh && Array.isArray(idbExpenses) && idbExpenses.length > 0) {
+      if (!forceRefresh && Array.isArray(idbExpenses)) {
         this._expensesByDateCache.set(filterDate, { data: idbExpenses, time: now });
         return [...idbExpenses];
       }
@@ -2114,13 +2145,14 @@ class FirestoreDatabaseService {
 
   async saveExpense(expenseData, currentUser) {
     this.ensureConnected();
+    const isEdit = !!expenseData.id;
     const expenseId = expenseData.id || doc(collection(firestoreDb, 'expenses')).id;
     const dataToSave = {
       ...expenseData,
       id: expenseId,
-      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
-      recordedBy: currentUser?.name || 'مدير المركز',
-      createdAt: new Date().toISOString()
+      time: expenseData.time || new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
+      recordedBy: currentUser?.name || expenseData.recordedBy || 'مدير المركز',
+      createdAt: expenseData.createdAt || new Date().toISOString()
     };
 
     try {
@@ -2128,6 +2160,32 @@ class FirestoreDatabaseService {
       const expDate = dataToSave.date;
       const monthStr = expDate ? expDate.substring(0, 7) : null;
       const now = Date.now();
+
+      // Bump meta/syncVersion for real-time synchronization across all devices & roles
+      try {
+        this._suppressNextOwnExpensesVersionEvent = true;
+        const syncPayload = {
+          expensesVersion: increment(1),
+          lastChangedExpenseId: expenseId,
+          lastChangedExpenseAction: isEdit ? 'updated' : 'created',
+          lastChangedExpenseDate: expDate || '',
+          lastChangedExpenseMonth: monthStr || '',
+          recentChangedExpenses: arrayUnion({
+            id: expenseId,
+            action: isEdit ? 'updated' : 'created',
+            date: expDate || '',
+            month: monthStr || '',
+            ts: Date.now()
+          })
+        };
+        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), syncPayload, { merge: true });
+        if (typeof this._lastSeenExpensesVersion === 'number') {
+          this._lastSeenExpensesVersion++;
+          try { idbCache.set('ascpt_expenses_cached_version', this._lastSeenExpensesVersion); } catch (_) {}
+        }
+      } catch (verErr) {
+        console.warn('Failed to increment expensesVersion:', verErr);
+      }
 
       // In-place patch for day cache (0 reads)
       if (expDate && this._expensesByDateCache.has(expDate)) {
@@ -2140,6 +2198,17 @@ class FirestoreDatabaseService {
           dayList.unshift(dataToSave);
         }
         this._expensesByDateCache.set(expDate, { data: dayList, time: now });
+        try { idbCache.set('ascpt_cached_expenses_' + expDate, dayList); } catch (_) {}
+      } else if (expDate) {
+        try {
+          const idbDay = await idbCache.get('ascpt_cached_expenses_' + expDate);
+          if (Array.isArray(idbDay)) {
+            const idx = idbDay.findIndex(e => e.id === expenseId);
+            if (idx !== -1) idbDay[idx] = { ...idbDay[idx], ...dataToSave };
+            else idbDay.unshift(dataToSave);
+            idbCache.set('ascpt_cached_expenses_' + expDate, idbDay);
+          }
+        } catch (_) {}
       }
 
       // In-place patch for month cache & IndexedDB (0 reads)
@@ -2205,10 +2274,44 @@ class FirestoreDatabaseService {
       const expDate = targetExpense?.date;
       const monthStr = expDate ? expDate.substring(0, 7) : null;
 
+      // Bump meta/syncVersion for real-time synchronization across all devices & roles
+      try {
+        this._suppressNextOwnExpensesVersionEvent = true;
+        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          expensesVersion: increment(1),
+          lastChangedExpenseId: expenseId,
+          lastChangedExpenseAction: 'deleted',
+          lastChangedExpenseDate: expDate || '',
+          lastChangedExpenseMonth: monthStr || '',
+          recentChangedExpenses: arrayUnion({
+            id: expenseId,
+            action: 'deleted',
+            date: expDate || '',
+            month: monthStr || '',
+            ts: Date.now()
+          })
+        }, { merge: true });
+        if (typeof this._lastSeenExpensesVersion === 'number') {
+          this._lastSeenExpensesVersion++;
+          try { idbCache.set('ascpt_expenses_cached_version', this._lastSeenExpensesVersion); } catch (_) {}
+        }
+      } catch (verErr) {
+        console.warn('Failed to increment expensesVersion:', verErr);
+      }
+
       if (expDate && this._expensesByDateCache.has(expDate)) {
         const dayEntry = this._expensesByDateCache.get(expDate);
         const dayList = (dayEntry.data || []).filter(e => e.id !== expenseId);
         this._expensesByDateCache.set(expDate, { data: dayList, time: now });
+        try { idbCache.set('ascpt_cached_expenses_' + expDate, dayList); } catch (_) {}
+      } else if (expDate) {
+        try {
+          const idbDay = await idbCache.get('ascpt_cached_expenses_' + expDate);
+          if (Array.isArray(idbDay)) {
+            const filtered = idbDay.filter(e => e.id !== expenseId);
+            idbCache.set('ascpt_cached_expenses_' + expDate, filtered);
+          }
+        } catch (_) {}
       }
 
       if (monthStr && this._expensesByDateCache.has(monthStr)) {
@@ -2218,11 +2321,19 @@ class FirestoreDatabaseService {
         try {
           idbCache.set('ascpt_cached_expenses_' + monthStr, monthList);
         } catch (_) {}
+      } else if (monthStr) {
+        try {
+          const idbMonth = await idbCache.get('ascpt_cached_expenses_' + monthStr);
+          if (Array.isArray(idbMonth)) {
+            const filtered = idbMonth.filter(e => e.id !== expenseId);
+            idbCache.set('ascpt_cached_expenses_' + monthStr, filtered);
+          }
+        } catch (_) {}
       } else {
         for (const [key, entry] of this._expensesByDateCache.entries()) {
           const filtered = (entry.data || []).filter(e => e.id !== expenseId);
           this._expensesByDateCache.set(key, { data: filtered, time: now });
-          if (key.length === 7) {
+          if (key.length === 7 || key.length === 10) {
             try { idbCache.set('ascpt_cached_expenses_' + key, filtered); } catch (_) {}
           }
         }
@@ -2236,6 +2347,249 @@ class FirestoreDatabaseService {
     } catch (err) {
       console.error('Firestore deleteExpense error:', err);
       throw new Error('فشل حذف المصروف.');
+    }
+  }
+
+  // ================= Expenses Real-Time Delta Sync =================
+  subscribeToExpensesSync(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._expensesListeners) {
+      this._expensesListeners = new Set();
+    }
+    if (typeof callback === 'function') {
+      this._expensesListeners.add(callback);
+    }
+
+    if (!this._expensesUnsubscribe) {
+      let isFirstSnapshot = true;
+      try {
+        const versionDocRef = doc(firestoreDb, 'meta', 'syncVersion');
+        this._expensesUnsubscribe = onSnapshot(versionDocRef, async (snap) => {
+          const data = snap.exists() ? snap.data() : null;
+          const currentVersion = (data && typeof data.expensesVersion === 'number') ? data.expensesVersion : 0;
+
+          // 1. Skip the writer's own echo (already patched synchronously in-memory)
+          if (this._suppressNextOwnExpensesVersionEvent) {
+            this._suppressNextOwnExpensesVersionEvent = false;
+            this._lastSeenExpensesVersion = currentVersion;
+            try { idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
+            return;
+          }
+
+          if (isFirstSnapshot) {
+            isFirstSnapshot = false;
+            let localVersion = null;
+            try {
+              localVersion = await idbCache.get('ascpt_expenses_cached_version');
+            } catch (_) {}
+
+            this._lastSeenExpensesVersion = currentVersion;
+
+            // If local version matches current remote version, we are already synchronized! (0 reads)
+            if (localVersion === currentVersion && currentVersion > 0) {
+              return;
+            }
+
+            // If sequential version difference (+1) while asleep, do single doc delta-fetch (1 read)!
+            if (typeof localVersion === 'number' && currentVersion === localVersion + 1) {
+              const action = data ? data.lastChangedExpenseAction : null;
+              const targetId = data ? data.lastChangedExpenseId : null;
+              const targetDate = data ? data.lastChangedExpenseDate : null;
+              const targetMonth = data ? data.lastChangedExpenseMonth : null;
+              if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
+                await this._applyExpenseDelta(action, targetId, targetDate, targetMonth, currentVersion);
+                return;
+              }
+            }
+
+            // Missed small batch (2 to 10 expenses while app was asleep)?
+            if (Array.isArray(data?.recentChangedExpenses) && typeof localVersion === 'number' && currentVersion > localVersion && currentVersion <= localVersion + 10) {
+              const recentList = data.recentChangedExpenses.slice(-15);
+              for (const item of recentList) {
+                if (item && item.id) {
+                  await this._applyExpenseDelta(item.action, item.id, item.date, item.month, currentVersion, null, false);
+                }
+              }
+              this._dispatchExpensesChange({ action: 'batch', version: currentVersion });
+              return;
+            }
+
+            try { idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
+            return;
+          }
+
+          // Subsequent Live Version Events:
+          if (typeof this._lastSeenExpensesVersion === 'number' && currentVersion <= this._lastSeenExpensesVersion) {
+            return;
+          }
+
+          const action = data ? data.lastChangedExpenseAction : null;
+          const targetId = data ? data.lastChangedExpenseId : null;
+          const targetDate = data ? data.lastChangedExpenseDate : null;
+          const targetMonth = data ? data.lastChangedExpenseMonth : null;
+
+          if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
+            await this._applyExpenseDelta(action, targetId, targetDate, targetMonth, currentVersion);
+          } else {
+            // Gap / unknown: Invalidate in-memory caches to allow on-demand fresh queries
+            this._expensesByDateCache.clear();
+            this._expensesCache = null;
+            this._lastSeenExpensesVersion = currentVersion;
+            try { idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
+            this._dispatchExpensesChange({ action: 'reload', version: currentVersion });
+          }
+        }, (err) => {
+          console.warn('subscribeToExpensesSync notice:', err);
+        });
+      } catch (err) {
+        console.warn('Failed to subscribeToExpensesSync:', err);
+      }
+    }
+
+    return () => {
+      if (this._expensesListeners) {
+        this._expensesListeners.delete(callback);
+        if (this._expensesListeners.size === 0 && this._expensesUnsubscribe) {
+          try { this._expensesUnsubscribe(); } catch (_) {}
+          this._expensesUnsubscribe = null;
+        }
+      }
+    };
+  }
+
+  async _applyExpenseDelta(action, targetId, targetDate, targetMonth, currentVersion, fullDoc = null, notify = true) {
+    const now = Date.now();
+    this._lastSeenExpensesVersion = currentVersion;
+    try { idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
+
+    if (action === 'deleted') {
+      // 0 READS: Remove from caches & IDB
+      if (targetDate && this._expensesByDateCache.has(targetDate)) {
+        const dayEntry = this._expensesByDateCache.get(targetDate);
+        const dayList = (dayEntry.data || []).filter(e => e.id !== targetId);
+        this._expensesByDateCache.set(targetDate, { data: dayList, time: now });
+        try { idbCache.set('ascpt_cached_expenses_' + targetDate, dayList); } catch (_) {}
+      } else if (targetDate) {
+        try {
+          const idbDay = await idbCache.get('ascpt_cached_expenses_' + targetDate);
+          if (Array.isArray(idbDay)) {
+            const filtered = idbDay.filter(e => e.id !== targetId);
+            idbCache.set('ascpt_cached_expenses_' + targetDate, filtered);
+          }
+        } catch (_) {}
+      }
+
+      if (targetMonth && this._expensesByDateCache.has(targetMonth)) {
+        const monthEntry = this._expensesByDateCache.get(targetMonth);
+        const monthList = (monthEntry.data || []).filter(e => e.id !== targetId);
+        this._expensesByDateCache.set(targetMonth, { data: monthList, time: now });
+        try { idbCache.set('ascpt_cached_expenses_' + targetMonth, monthList); } catch (_) {}
+      } else if (targetMonth) {
+        try {
+          const idbMonth = await idbCache.get('ascpt_cached_expenses_' + targetMonth);
+          if (Array.isArray(idbMonth)) {
+            const filtered = idbMonth.filter(e => e.id !== targetId);
+            idbCache.set('ascpt_cached_expenses_' + targetMonth, filtered);
+          }
+        } catch (_) {}
+      } else {
+        for (const [key, entry] of this._expensesByDateCache.entries()) {
+          const filtered = (entry.data || []).filter(e => e.id !== targetId);
+          this._expensesByDateCache.set(key, { data: filtered, time: now });
+        }
+      }
+
+      if (this._expensesCache) {
+        this._expensesCache = this._expensesCache.filter(e => e.id !== targetId);
+      }
+
+      if (notify) {
+        this._dispatchExpensesChange({ action: 'deleted', id: targetId, date: targetDate, month: targetMonth, version: currentVersion });
+      }
+      return;
+    }
+
+    // Created or Updated:
+    let docData = fullDoc;
+    if (!docData) {
+      try {
+        const snap = await getDoc(doc(firestoreDb, 'expenses', targetId));
+        if (snap.exists()) {
+          docData = { id: snap.id, ...snap.data() };
+        } else {
+          return this._applyExpenseDelta('deleted', targetId, targetDate, targetMonth, currentVersion, null, notify);
+        }
+      } catch (err) {
+        console.warn('subscribeToExpensesSync delta-fetch notice:', err);
+        return;
+      }
+    }
+
+    const expDate = docData.date || targetDate;
+    const expMonth = expDate ? expDate.substring(0, 7) : targetMonth;
+
+    // Patch day cache
+    if (expDate && this._expensesByDateCache.has(expDate)) {
+      const dayEntry = this._expensesByDateCache.get(expDate);
+      const dayList = [...(dayEntry.data || [])];
+      const idx = dayList.findIndex(e => e.id === targetId);
+      if (idx !== -1) dayList[idx] = { ...dayList[idx], ...docData };
+      else dayList.unshift(docData);
+      this._expensesByDateCache.set(expDate, { data: dayList, time: now });
+      try { idbCache.set('ascpt_cached_expenses_' + expDate, dayList); } catch (_) {}
+    } else if (expDate) {
+      try {
+        const idbDay = await idbCache.get('ascpt_cached_expenses_' + expDate);
+        if (Array.isArray(idbDay)) {
+          const idx = idbDay.findIndex(e => e.id === targetId);
+          if (idx !== -1) idbDay[idx] = { ...idbDay[idx], ...docData };
+          else idbDay.unshift(docData);
+          idbCache.set('ascpt_cached_expenses_' + expDate, idbDay);
+        }
+      } catch (_) {}
+    }
+
+    // Patch month cache
+    if (expMonth && this._expensesByDateCache.has(expMonth)) {
+      const monthEntry = this._expensesByDateCache.get(expMonth);
+      const monthList = [...(monthEntry.data || [])];
+      const idx = monthList.findIndex(e => e.id === targetId);
+      if (idx !== -1) monthList[idx] = { ...monthList[idx], ...docData };
+      else monthList.unshift(docData);
+      this._expensesByDateCache.set(expMonth, { data: monthList, time: now });
+      try { idbCache.set('ascpt_cached_expenses_' + expMonth, monthList); } catch (_) {}
+    } else if (expMonth) {
+      try {
+        const idbMonth = await idbCache.get('ascpt_cached_expenses_' + expMonth);
+        if (Array.isArray(idbMonth)) {
+          const idx = idbMonth.findIndex(e => e.id === targetId);
+          if (idx !== -1) monthList[idx] = { ...monthList[idx], ...docData };
+          else idbMonth.unshift(docData);
+          idbCache.set('ascpt_cached_expenses_' + expMonth, idbMonth);
+        }
+      } catch (_) {}
+    }
+
+    if (this._expensesCache) {
+      const idx = this._expensesCache.findIndex(e => e.id === targetId);
+      if (idx !== -1) this._expensesCache[idx] = { ...this._expensesCache[idx], ...docData };
+      else this._expensesCache.unshift(docData);
+    }
+
+    if (notify) {
+      this._dispatchExpensesChange({ action, expense: docData, id: targetId, date: expDate, month: expMonth, version: currentVersion });
+    }
+  }
+
+  _dispatchExpensesChange(payload) {
+    if (this._expensesListeners) {
+      this._expensesListeners.forEach(cb => {
+        try {
+          if (typeof cb === 'function') cb(payload);
+        } catch (cbErr) {
+          console.warn('Expenses sync callback notice:', cbErr);
+        }
+      });
     }
   }
 

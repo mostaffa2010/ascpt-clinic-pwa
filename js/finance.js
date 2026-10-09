@@ -34,6 +34,60 @@ export class FinanceManager {
     if (monthPicker) { monthPicker.value = toArabicDate(this.currentMonth); monthPicker.dataset.isoDate = this.currentMonth; }
 
     this.populateExpenseCategoriesDropdown();
+
+    // Subscribe to Real-Time Expenses Delta Sync across all devices & roles
+    if (typeof db.subscribeToExpensesSync === 'function') {
+      if (typeof this.unsubscribeExpensesSync === 'function') {
+        try { this.unsubscribeExpensesSync(); } catch (_) {}
+      }
+      this.unsubscribeExpensesSync = db.subscribeToExpensesSync((change) => {
+        this.handleExpensesSyncChange(change);
+      });
+    }
+  }
+
+  handleExpensesSyncChange(change) {
+    if (!change) return;
+    const { action, expense, id, date, month } = change;
+    const todayStr = getLocalDateStr();
+    const currentView = this.app?.currentView || 'dashboard';
+
+    // 1. Always update Dashboard "مصروفات اليوم" card if today is affected
+    if (date === todayStr || (!date && !month)) {
+      this.updateTodayExpensesStat();
+    }
+
+    // 2. If Finance view is active, reactively re-render active report in 0 cloud reads
+    if (currentView === 'finance') {
+      if (this.reportMode === 'daily') {
+        if (!date || date === this.currentDate) {
+          this.loadDailyReport();
+        }
+      } else if (this.reportMode === 'monthly') {
+        if (!month || month === this.currentMonth || (date && date.startsWith(this.currentMonth))) {
+          this.loadMonthlyReport();
+        }
+      }
+    }
+
+    // 3. If Admin Analytics Cockpit is loaded, refresh Card 1 if month affected
+    const user = auth.getCurrentUser();
+    if (user?.role === 'admin' && typeof this.loadAdminDashboardAnalytics === 'function') {
+      if (!month || month === this.currentMonth || (this.adminIncomeSelectedMonths && this.adminIncomeSelectedMonths.includes(month))) {
+        this.loadAdminDashboardAnalytics(true);
+      }
+    }
+  }
+
+  async updateTodayExpensesStat() {
+    const dashExpenses = document.getElementById('stat-expenses-today');
+    if (!dashExpenses) return;
+    try {
+      const todayStr = getLocalDateStr();
+      const todayExpenses = await db.getExpenses(todayStr);
+      const total = (todayExpenses || []).reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
+      dashExpenses.textContent = formatCurrencyArabic(total);
+    } catch (_) {}
   }
 
   bindEvents() {
