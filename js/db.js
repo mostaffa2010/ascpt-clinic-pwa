@@ -1345,11 +1345,23 @@ class FirestoreDatabaseService {
       const data = snap.exists() ? snap.data() : null;
       const currentVersion = (data && typeof data.sessionsVersion === 'number') ? data.sessionsVersion : 0;
 
-      // 1. Skip writer's own echo (already patched in-memory synchronously)
+      // 1. Skip writer's own echo for external fetches, but notify local listeners for UI consistency
       if (this._suppressNextOwnSessionsVersionEvent) {
         this._suppressNextOwnSessionsVersionEvent = false;
         this._lastSeenSessionsVersion = currentVersion;
         try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+        if (typeof onDeltaChange === 'function') {
+          onDeltaChange({
+            action: data?.lastChangedSessionAction || 'updated',
+            sessionId: data?.lastChangedSessionId || null,
+            month: data?.lastChangedSessionMonth || null,
+            doctorUid: data?.lastChangedSessionDoctorUid || null,
+            doctorName: data?.lastChangedSessionDoctorName || null,
+            date: data?.lastChangedSessionDate || null,
+            version: currentVersion,
+            isLocalEcho: true
+          });
+        }
         return;
       }
 
@@ -1772,7 +1784,12 @@ class FirestoreDatabaseService {
       let sDocName = '';
       let sDate = '';
       let sMonth = '';
-      const cachedDoc = this._sessionDocCache.get(sessionId);
+      let cachedDoc = this._sessionDocCache.get(sessionId);
+      if (!cachedDoc) {
+        try {
+          cachedDoc = await this.getSessionById(sessionId);
+        } catch (_) {}
+      }
       if (cachedDoc) {
         if (cachedDoc.patientId) patientId = cachedDoc.patientId;
         if (cachedDoc.doctorUid) sDocUid = cachedDoc.doctorUid;

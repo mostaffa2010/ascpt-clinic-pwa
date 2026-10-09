@@ -1442,8 +1442,27 @@ async function runTests() {
 
   console.log('✓ Scenario 17 passed: Sessions Version-Doc Real-Time Sync & Cache Invalidation verified.');
 
+  // -----------------------------------------------------------------------
+  // Scenario 18: Doctor KPI Real-Time Sync, Operational Card 1 & Modal Stacking Guardrails
+  // -----------------------------------------------------------------------
+  assert.ok(docDashSrc.includes('renderTodayKPIs()'), 'doctor-dashboard.js must define dedicated renderTodayKPIs() method');
+  assert.ok(docDashSrc.includes('this.renderTodayKPIs()'), 'doctor-dashboard.js must invoke renderTodayKPIs on delta changes and analytics render');
+  assert.ok(docDashSrc.includes('handleLocalSessionChange('), 'doctor-dashboard.js must provide handleLocalSessionChange for same-device cross-module sync');
+  assert.ok(sessionsSrc.includes("handleLocalSessionChange('deleted'"), 'sessions.js must notify doctorDashboardManager on session delete');
+  assert.ok(sessionsSrc.includes("handleLocalSessionChange(isEdit ? 'updated' : 'created'"), 'sessions.js must notify doctorDashboardManager on session save');
+  assert.ok(dbSrc.includes('isLocalEcho: true'), 'db.js must dispatch local delta sync events even when suppressing cloud echo');
+  assert.ok(dbSrc.includes('await this.getSessionById(sessionId)'), 'db.js must safely resolve session metadata before deletion if not cached');
+
+  const appSrc = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+  assert.ok(appSrc.includes('dynamicZ = 1000 + (stackDepth * 100)'), 'app.js must dynamically elevate z-index for nested sub-modals');
+  
+  const modalsCss = fs.readFileSync(path.join(rootDir, 'css/components/modals.css'), 'utf-8');
+  assert.ok(modalsCss.includes('#modal-manage-expense-categories') && modalsCss.includes('z-index: 2000 !important;'), 'modals.css must elevate #modal-manage-expense-categories z-index to 2000');
+
+  console.log('✓ Scenario 18 passed: Doctor KPI Real-Time Sync, Operational Card 1 & Modal Stacking Guardrails verified.');
+
   console.log('\n===================================================================');
-  console.log('✓ All 17 Sync Engine & Optimization Regression Test Scenarios Passed Successfully!');
+  console.log('✓ All 18 Sync Engine & Optimization Regression Test Scenarios Passed Successfully!');
   console.log('===================================================================');
 }
 

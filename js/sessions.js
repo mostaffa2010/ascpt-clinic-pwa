@@ -1504,6 +1504,9 @@ export class SessionsManager {
     
     // التحديث الفوري للحسابات والتقرير اليومي
     await this.app.financeManager.loadDailyReport();
+    if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {
+      this.app.doctorDashboardManager.handleLocalSessionChange(isEdit ? 'updated' : 'created', this.newlyAddedSessionId, sessionData);
+    }
   }
 
 
@@ -2299,6 +2302,9 @@ export class SessionsManager {
       this.renderBodyPartsChips();
       await this.loadTodaySessions();
       await this.app.financeManager.loadDailyReport();
+      if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {
+        this.app.doctorDashboardManager.handleLocalSessionChange('deleted', sessionId, s);
+      }
     }
   }
 

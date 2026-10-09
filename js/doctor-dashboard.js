@@ -164,7 +164,21 @@ export class DoctorDashboardManager {
     }
 
     // Update Operational KPI Card 1: Today's Sessions
-    const todaySessions = todayDocSessions.filter((s) => s.date === todayStr && !s.isHomeVisit && s.visitType !== 'home');
+    this.renderTodayKPIs();
+
+    // Synchronously recalculate and render Month Analytics UI (Cards 2, 3, 4, 5) with zero cloud reads!
+    const currentMonth = this._analyticsMonth || todayStr.substring(0, 7);
+    this.renderAnalyticsUI(currentMonth);
+
+    // Only update cards if the doctor is currently viewing 'today' operational queue
+    if (this.currentFilter === 'today') {
+      this.renderTodayTable(todayDocSessions);
+    }
+  }
+
+  renderTodayKPIs() {
+    const todayStr = getLocalDateStr();
+    const todaySessions = (this.todayDocSessions || []).filter((s) => s.date === todayStr && !s.isHomeVisit && s.visitType !== 'home');
     const todayCredited = todaySessions.reduce((acc, s) => {
       if (s.entryType === 'examination') return acc + 1;
       return acc + (s.bodyPartsCount || 1);
@@ -178,15 +192,6 @@ export class DoctorDashboardManager {
     }
     const todayCountEl = document.getElementById('stat-doc-today-count');
     if (todayCountEl) todayCountEl.textContent = `${toArabicDigits(todaySessions.length)} زيارة • ${toArabicDigits(todayCredited)} جلسة`;
-
-    // Synchronously recalculate and render Month Analytics UI (Cards 2, 3, 4, 5) with zero cloud reads!
-    const currentMonth = this._analyticsMonth || todayStr.substring(0, 7);
-    this.renderAnalyticsUI(currentMonth);
-
-    // Only update cards if the doctor is currently viewing 'today' operational queue
-    if (this.currentFilter === 'today') {
-      this.renderTodayTable(todayDocSessions);
-    }
   }
 
   renderTodayTable(sessionsList) {
@@ -330,11 +335,17 @@ export class DoctorDashboardManager {
         if (typeof db.updateCachedDoctorSessions === 'function') {
           db.updateCachedDoctorSessions(cacheKey, this.monthDocSessions || []);
         }
+        this.renderTodayKPIs();
         this.renderAnalyticsUI(currentMonth);
         if (this.currentFilter === 'today') {
           this.renderTodayTable(this.todayDocSessions);
         } else {
           this.renderTable();
+        }
+      } else {
+        this._analyticsLoaded = false;
+        if (typeof db.invalidateDoctorSessionsCache === 'function') {
+          db.invalidateDoctorSessionsCache(docUid, docName, currentMonth);
         }
       }
       return;
@@ -350,6 +361,8 @@ export class DoctorDashboardManager {
           if (!sDoc) {
             if (Array.isArray(this.docSessions) && this.docSessions.some(s => s.id === change.sessionId)) {
               this.docSessions = this.docSessions.filter(s => s.id !== change.sessionId);
+              this.todayDocSessions = (this.todayDocSessions || []).filter(s => s.id !== change.sessionId);
+              this.renderTodayKPIs();
               this.renderAnalyticsUI(currentMonth);
               this.renderTable();
             }
@@ -358,6 +371,7 @@ export class DoctorDashboardManager {
 
           const isMine = this._isDocMatch(sDoc, docUid, docName);
           const inCurrentMonth = sDoc.date && sDoc.date.startsWith(currentMonth);
+          const isToday = sDoc.date === todayStr;
           let updated = false;
 
           if (isMine && inCurrentMonth) {
@@ -376,6 +390,18 @@ export class DoctorDashboardManager {
             } else {
               this.monthDocSessions.push(sDoc);
             }
+
+            if (isToday) {
+              if (!Array.isArray(this.todayDocSessions)) this.todayDocSessions = [];
+              const tIdx = this.todayDocSessions.findIndex(s => s.id === sDoc.id);
+              if (tIdx !== -1) {
+                this.todayDocSessions[tIdx] = sDoc;
+              } else {
+                this.todayDocSessions.push(sDoc);
+              }
+            } else if (Array.isArray(this.todayDocSessions)) {
+              this.todayDocSessions = this.todayDocSessions.filter(s => s.id !== sDoc.id);
+            }
             updated = true;
           } else {
             // Reassigned to another doctor or changed date outside month
@@ -387,6 +413,10 @@ export class DoctorDashboardManager {
               this.monthDocSessions = this.monthDocSessions.filter(s => s.id !== sDoc.id);
               updated = true;
             }
+            if (Array.isArray(this.todayDocSessions) && this.todayDocSessions.some(s => s.id === sDoc.id)) {
+              this.todayDocSessions = this.todayDocSessions.filter(s => s.id !== sDoc.id);
+              updated = true;
+            }
           }
 
           if (updated) {
@@ -394,8 +424,11 @@ export class DoctorDashboardManager {
             if (typeof db.updateCachedDoctorSessions === 'function') {
               db.updateCachedDoctorSessions(cacheKey, this.monthDocSessions || []);
             }
+            this.renderTodayKPIs();
             this.renderAnalyticsUI(currentMonth);
-            if (this.currentFilter !== 'today') {
+            if (this.currentFilter === 'today') {
+              this.renderTodayTable(this.todayDocSessions);
+            } else {
               this.renderTable();
             }
           }
@@ -406,8 +439,38 @@ export class DoctorDashboardManager {
       return;
     }
 
-    // 3. Batch change or unknown action -> reload analytics with forceRefresh
+    // 3. Batch change or unknown action -> reload analytics and today sessions with forceRefresh
+    this._analyticsLoaded = false;
+    db.getSessions(todayStr, true).then(freshToday => {
+      this.updateOperationalQueue(freshToday);
+    }).catch(() => {});
     this.loadAnalytics(currentMonth, true).catch(() => {});
+  }
+
+  handleLocalSessionChange(action, sessionId, sessionData = null) {
+    const todayStr = getLocalDateStr();
+    const currentMonth = this._analyticsMonth || todayStr.substring(0, 7);
+    const user = auth.getCurrentUser();
+    if (!user) return;
+
+    if (user.role !== 'doctor') {
+      // Invalidate in-memory caches so when user switches to doctor view it loads fresh
+      this._analyticsLoaded = false;
+      this._hasLoadedOnce = false;
+      this.todayDocSessions = [];
+      this.docSessions = [];
+      this.monthDocSessions = [];
+      return;
+    }
+
+    if (action === 'deleted') {
+      this.handleSessionsSyncChange({ action: 'deleted', sessionId, month: currentMonth });
+    } else if (action === 'created' || action === 'updated') {
+      this.handleSessionsSyncChange({ action, sessionId, month: currentMonth });
+    } else {
+      this._analyticsLoaded = false;
+      this.render(true).catch(() => {});
+    }
   }
 
   // ================= 2. Historical & Analytics Layer (Decoupled) =================
@@ -491,6 +554,9 @@ export class DoctorDashboardManager {
     const docUid = user.uid || user.id;
     const docList = this._doctorsList || [];
     const allPatients = this._allPatients || [];
+
+    // 1. Synchronously update Today's KPI Card 1
+    this.renderTodayKPIs();
 
     // 2. This month's sessions
     const monthSessions = (this.docSessions || []).filter((s) => s.date && s.date.startsWith(currentMonth) && !s.isHomeVisit && s.visitType !== 'home');
@@ -783,9 +849,13 @@ export class DoctorDashboardManager {
         this.app.appointmentsManager.renderForDoctor(docUid).catch((e) => console.warn('appointments schedule notice:', e));
       }
 
-      // Seed operational queue from cache if already present
+      if (forceRefresh) {
+        this._analyticsLoaded = false;
+      }
+
+      // Always synchronize operational queue from latest memory cache if present
       const todayCached = db._sessionsByDateCache?.get(todayStr);
-      if (todayCached && Array.isArray(todayCached.data) && (!this.todayDocSessions || this.todayDocSessions.length === 0)) {
+      if (todayCached && Array.isArray(todayCached.data)) {
         this.updateOperationalQueue(todayCached.data);
       }
 
