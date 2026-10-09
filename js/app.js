@@ -569,8 +569,10 @@ class App {
     if (phone) contactShortParts.push(`تليفون: ${phone}`);
     const contactShort = contactShortParts.join(' | ');
 
-    // 1. Browser Title
+    // 1. Browser & Web App Title
     document.title = fullBrand;
+    const metaAppTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    if (metaAppTitle && abbreviation) metaAppTitle.setAttribute('content', abbreviation);
 
     // 2. Dynamic DOM elements with data-clinic bindings
     document.querySelectorAll('[data-clinic="full-brand"]').forEach(el => el.textContent = fullBrand);
