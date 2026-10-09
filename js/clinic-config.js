@@ -44,6 +44,12 @@ export const CLINIC_CONFIG = {
   enableInsuranceClaims: true,
   enableAttendanceCards: true
  },
+ features: {
+  insuranceClaims: true,
+  attendanceCards: true,
+  homeVisits: true,
+  exportReports: true
+ },
  defaultClinicalPrograms: DEFAULT_CLINICAL_PROGRAMS,
  // Production Firebase Web Client Configuration
  firebase: {
@@ -57,6 +63,16 @@ export const CLINIC_CONFIG = {
  },
  logoUrl: ''
 };
+
+/**
+ * Checks whether a particular feature is enabled for this clinic.
+ * @param {string} featureKey
+ * @returns {boolean}
+ */
+export function hasFeature(featureKey) {
+  if (!featureKey || !CLINIC_CONFIG.features) return false;
+  return Boolean(CLINIC_CONFIG.features[featureKey]);
+}
 
 /**
  * Merges runtime or cloud overrides directly into the central CLINIC_CONFIG singleton.
@@ -79,6 +95,9 @@ export function applyConfigOverrides(overrides) {
   }
   if (overrides.settings && typeof overrides.settings === 'object') {
     CLINIC_CONFIG.settings = { ...CLINIC_CONFIG.settings, ...overrides.settings };
+  }
+  if (overrides.features && typeof overrides.features === 'object') {
+    CLINIC_CONFIG.features = { ...CLINIC_CONFIG.features, ...overrides.features };
   }
   return CLINIC_CONFIG;
 }

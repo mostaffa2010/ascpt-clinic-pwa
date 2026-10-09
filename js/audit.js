@@ -7,8 +7,9 @@
 import { firebaseAuth } from './firebase-init.js';
 import { db } from './db.js';
 import { auth } from './auth.js';
+import { CLINIC_CONFIG } from './clinic-config.js';
 import { RolesManager } from './roles.js';
-import { escapeHTML, initStackDeck, getShiftLabel, cleanDoctorName, formatDoctorName, toArabicDigits, toEnglishDigits, formatArabicNumber, toArabicDate, toISODate } from './utils.js';
+import { escapeHTML, compressClinicLogo, initStackDeck, getShiftLabel, cleanDoctorName, formatDoctorName, toArabicDigits, toEnglishDigits, formatArabicNumber, toArabicDate, toISODate } from './utils.js';
 
 export class AuditAndAdminManager {
   constructor(app) {
@@ -32,6 +33,7 @@ export class AuditAndAdminManager {
         await this.loadUsers();
         await this.loadClinicalPrograms();
         await this.loadAuditLogs();
+        this.populateClinicSettingsForm();
       }
     }
   }
@@ -39,6 +41,57 @@ export class AuditAndAdminManager {
   bindEvents() {
     if (this._eventsBound) return;
     this._eventsBound = true;
+
+    const formClinicSettings = document.getElementById('form-clinic-settings');
+    if (formClinicSettings) {
+      formClinicSettings.addEventListener('submit', (e) => this.handleSaveClinicSettings(e));
+    }
+
+    const btnUploadLogo = document.getElementById('btn-upload-clinic-logo');
+    const logoFileInput = document.getElementById('clinic-logo-file-input');
+    const btnRemoveLogo = document.getElementById('btn-remove-clinic-logo');
+    const logoPreviewImg = document.getElementById('clinic-logo-preview-img');
+    const logoPlaceholder = document.getElementById('clinic-logo-placeholder');
+    const logoInp = document.getElementById('clinic-setting-logo-url');
+
+    btnUploadLogo?.addEventListener('click', () => {
+      logoFileInput?.click();
+    });
+
+    logoFileInput?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressClinicLogo(file);
+        if (logoInp) logoInp.value = dataUrl;
+        if (logoPreviewImg) {
+          logoPreviewImg.src = dataUrl;
+          logoPreviewImg.classList.remove('d-none');
+        }
+        if (logoPlaceholder) logoPlaceholder.classList.add('d-none');
+        if (btnRemoveLogo) btnRemoveLogo.classList.remove('d-none');
+        if (typeof this.app?.showToast === 'function') {
+          this.app.showToast('تم تحميل صورة الشعار بنجاح ✓ اضغط حفظ لتطبيقها');
+        }
+      } catch (err) {
+        console.error('Logo compression error:', err);
+        if (typeof this.app?.showAlert === 'function') {
+          await this.app.showAlert('تعذر معالجة صورة الشعار: ' + err.message, 'خطأ في الصورة', 'danger');
+        }
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    btnRemoveLogo?.addEventListener('click', () => {
+      if (logoInp) logoInp.value = '';
+      if (logoPreviewImg) {
+        logoPreviewImg.src = '';
+        logoPreviewImg.classList.add('d-none');
+      }
+      if (logoPlaceholder) logoPlaceholder.classList.remove('d-none');
+      if (btnRemoveLogo) btnRemoveLogo.classList.add('d-none');
+    });
 
     const formAddUser = document.getElementById('form-add-user');
     if (formAddUser) {
@@ -1436,5 +1489,115 @@ export class AuditAndAdminManager {
   initStackDeck(prefix) {
     if (typeof window !== 'undefined' && window.innerWidth >= 768) return;
     initStackDeck(prefix);
+  }
+
+  // ================= Clinic Profile & Dynamic Branding Settings =================
+  populateClinicSettingsForm() {
+    const brandInp = document.getElementById('clinic-setting-brand-name');
+    if (!brandInp) return;
+
+    const shortInp = document.getElementById('clinic-setting-short-name');
+    const currInp = document.getElementById('clinic-setting-currency');
+    const dirNameInp = document.getElementById('clinic-setting-director-name');
+    const dirTitleInp = document.getElementById('clinic-setting-director-title');
+    const phoneInp = document.getElementById('clinic-setting-phone');
+    const addrInp = document.getElementById('clinic-setting-address');
+    const emailInp = document.getElementById('clinic-setting-email');
+    const logoInp = document.getElementById('clinic-setting-logo-url');
+
+    brandInp.value = CLINIC_CONFIG.brandName || '';
+    if (shortInp) shortInp.value = CLINIC_CONFIG.shortName || '';
+    if (currInp) currInp.value = CLINIC_CONFIG.settings?.defaultCurrency || 'ج.م';
+    if (dirNameInp) dirNameInp.value = CLINIC_CONFIG.director?.name || '';
+    if (dirTitleInp) dirTitleInp.value = CLINIC_CONFIG.director?.title || '';
+    if (phoneInp) phoneInp.value = CLINIC_CONFIG.contact?.phone || '';
+    if (addrInp) addrInp.value = CLINIC_CONFIG.contact?.address || '';
+    if (emailInp) emailInp.value = CLINIC_CONFIG.contact?.email || '';
+    if (logoInp) logoInp.value = CLINIC_CONFIG.logoUrl || '';
+
+    const logoPreviewImg = document.getElementById('clinic-logo-preview-img');
+    const logoPlaceholder = document.getElementById('clinic-logo-placeholder');
+    const btnRemoveLogo = document.getElementById('btn-remove-clinic-logo');
+
+    if (CLINIC_CONFIG.logoUrl) {
+      if (logoPreviewImg) {
+        logoPreviewImg.src = CLINIC_CONFIG.logoUrl;
+        logoPreviewImg.classList.remove('d-none');
+      }
+      if (logoPlaceholder) logoPlaceholder.classList.add('d-none');
+      if (btnRemoveLogo) btnRemoveLogo.classList.remove('d-none');
+    } else {
+      if (logoPreviewImg) {
+        logoPreviewImg.src = '';
+        logoPreviewImg.classList.add('d-none');
+      }
+      if (logoPlaceholder) logoPlaceholder.classList.remove('d-none');
+      if (btnRemoveLogo) btnRemoveLogo.classList.add('d-none');
+    }
+  }
+
+  async handleSaveClinicSettings(e) {
+    if (e) e.preventDefault();
+    const btnSave = document.getElementById('btn-save-clinic-settings');
+    const brandName = document.getElementById('clinic-setting-brand-name')?.value?.trim() || '';
+    if (!brandName) {
+      if (typeof this.app?.showAlert === 'function') {
+        await this.app.showAlert('يرجى كتابة اسم المركز بالكامل.', 'بيانات ناقصة', 'warning');
+      }
+      return;
+    }
+
+    const shortName = document.getElementById('clinic-setting-short-name')?.value?.trim() || brandName;
+    const defaultCurrency = document.getElementById('clinic-setting-currency')?.value?.trim() || 'ج.م';
+    const directorName = document.getElementById('clinic-setting-director-name')?.value?.trim() || '';
+    const directorTitle = document.getElementById('clinic-setting-director-title')?.value?.trim() || '';
+    const phone = document.getElementById('clinic-setting-phone')?.value?.trim() || '';
+    const address = document.getElementById('clinic-setting-address')?.value?.trim() || '';
+    const email = document.getElementById('clinic-setting-email')?.value?.trim() || '';
+    const logoUrl = document.getElementById('clinic-setting-logo-url')?.value?.trim() || '';
+
+    const originalBtnHtml = btnSave?.innerHTML || '';
+    if (btnSave) {
+      btnSave.disabled = true;
+      btnSave.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>جاري الحفظ...</span>';
+    }
+
+    try {
+      await db.saveClinicSettings({
+        brandName,
+        shortName,
+        logoUrl,
+        director: {
+          name: directorName,
+          title: directorTitle
+        },
+        contact: {
+          phone,
+          address,
+          email
+        },
+        settings: {
+          defaultCurrency
+        }
+      }, auth.getCurrentUser());
+
+      if (typeof this.app?.applyClinicBranding === 'function') {
+        this.app.applyClinicBranding();
+      }
+
+      if (typeof this.app?.showToast === 'function') {
+        this.app.showToast('تم حفظ وتحديث إعدادات وهوية المركز بنجاح', 'success');
+      }
+    } catch (err) {
+      console.error('Error saving clinic settings:', err);
+      if (typeof this.app?.showAlert === 'function') {
+        await this.app.showAlert(`تعذر حفظ إعدادات المركز: ${err.message}`, 'خطأ في الحفظ', 'danger');
+      }
+    } finally {
+      if (btnSave) {
+        btnSave.disabled = false;
+        btnSave.innerHTML = originalBtnHtml;
+      }
+    }
   }
 }

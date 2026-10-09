@@ -1491,3 +1491,150 @@
   border-color: #38bdf8;
   color: #38bdf8;
 }
+
+/* ----------------------------------------------------------------------------
+   8. Clinic Profile & Dynamic Branding Settings
+   ---------------------------------------------------------------------------- */
+#card-admin-clinic-settings .admin-settings-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-main);
+  margin-top: 20px;
+  margin-bottom: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--border-color);
+}
+
+#card-admin-clinic-settings .admin-settings-section-title:first-of-type {
+  margin-top: 6px;
+}
+
+#card-admin-clinic-settings .admin-settings-section-title i {
+  color: var(--primary);
+  font-size: 0.9rem;
+}
+
+#card-admin-clinic-settings .full-width-field {
+  grid-column: 1 / -1;
+}
+
+#card-admin-clinic-settings .admin-settings-actions-row {
+  margin-top: 24px;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+}
+
+#card-admin-clinic-settings #badge-clinic-settings-status {
+  background: rgba(14, 165, 233, 0.1);
+  color: var(--primary);
+  border: 1px solid rgba(14, 165, 233, 0.25);
+  font-size: 0.74rem;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+}
+
+[data-theme="dark"] #card-admin-clinic-settings #badge-clinic-settings-status {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.3);
+}
+
+@media (max-width: 768px) {
+  #card-admin-clinic-settings .admin-settings-actions-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #card-admin-clinic-settings #btn-save-clinic-settings {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.clinic-settings-view-container {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px 16px 48px;
+}
+
+.clinic-logo-uploader-card {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md, 12px);
+  margin-bottom: 16px;
+}
+
+.clinic-logo-preview-box {
+  width: 90px;
+  height: 90px;
+  min-width: 90px;
+  border-radius: var(--radius-md, 12px);
+  border: 2px dashed var(--border-color);
+  background: rgba(14, 165, 233, 0.04);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.clinic-logo-preview-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 4px;
+}
+
+.clinic-logo-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--text-muted);
+  text-align: center;
+  font-size: 0.65rem;
+  padding: 4px;
+}
+
+.clinic-logo-placeholder i {
+  font-size: 1.5rem;
+  color: var(--primary);
+  opacity: 0.7;
+}
+
+.clinic-logo-actions-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+}
+
+.clinic-logo-file-hint {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+@media (max-width: 600px) {
+  .clinic-logo-uploader-card {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .clinic-logo-actions-col {
+    align-items: center;
+  }
+}

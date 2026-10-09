@@ -1150,3 +1150,54 @@ export function sortDoctorNamesByRank(doctorNames = [], doctorObjects = []) {
   });
 }
 
+/**
+ * Compresses and scales a clinic logo image for storage in Firestore.
+ * Preserves transparency and caps max dimensions to 320px.
+ * @param {File} file
+ * @returns {Promise<string>} base64 dataUrl
+ */
+export function compressClinicLogo(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) {
+      return reject(new Error('الملف المحدد ليس صورة صالحة'));
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('خطأ في قراءة ملف الصورة'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('تعذر تحميل بيانات الصورة'));
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          let width = img.width;
+          let height = img.height;
+          const maxDim = 320;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+
+          let dataUrl = canvas.toDataURL('image/webp', 0.85);
+          if (!dataUrl.startsWith('data:image/webp')) {
+            dataUrl = canvas.toDataURL('image/png');
+          }
+          resolve(dataUrl);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+

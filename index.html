@@ -2563,6 +2563,24 @@
             </div>
           </div>
 
+          <!-- Clinic Identity & Settings Card (Admin Only) -->
+          <div class="profile-card-group d-none" id="card-profile-clinic-settings">
+            <div class="profile-settings-card">
+              <button type="button" class="profile-setting-item" id="btn-profile-to-clinic-settings">
+                <span class="profile-setting-lead">
+                  <span class="profile-setting-icon profile-icon-clinic">
+                    <i class="fa-solid fa-hospital"></i>
+                  </span>
+                  <span class="profile-setting-text-col">
+                    <span class="profile-setting-label">إعدادات وهوية المركز</span>
+                    <span class="profile-setting-sub">اسم المركز، شعار المركز، العملة، والعنوان والمشرف الطبي</span>
+                  </span>
+                </span>
+                <i class="fa-solid fa-chevron-left text-muted"></i>
+              </button>
+            </div>
+          </div>
+
           <!-- Accounts & Finance Card (Directly Under Clinic Management - Admin / Authorized Roles) -->
           <div class="profile-card-group d-none" id="card-profile-accounts">
             <div class="profile-settings-card">
@@ -2698,6 +2716,147 @@
                   <i class="fa-solid fa-chevron-left text-muted"></i>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Clinic Settings Sub-View (Sub-view of Profile - Admin Only) -->
+      <section id="view-clinic-settings" class="view-section">
+        <div class="settings-view-container clinic-settings-view-container">
+          <!-- Top Navigation Bar -->
+          <div class="settings-top-bar">
+            <button type="button" class="settings-back-btn" id="btn-clinic-settings-back" title="العودة إلى الملف الشخصي" aria-label="العودة إلى الملف الشخصي">
+              <i class="fa-solid fa-arrow-right"></i>
+              <span>عودة</span>
+            </button>
+            <h2 class="settings-top-title">إعدادات وهوية المركز</h2>
+            <div class="settings-top-spacer" aria-hidden="true"></div>
+          </div>
+
+          <!-- Clinic Settings Form Card -->
+          <div class="card" id="card-admin-clinic-settings">
+            <div class="card-header admin-audit-header">
+              <span class="card-title">
+                <i class="fa-solid fa-hospital text-primary"></i> بيانات وهوية المركز
+              </span>
+              <span class="badge badge-direct" id="badge-clinic-settings-status">
+                <i class="fa-solid fa-cloud-arrow-up"></i> حفظ سحابي فوري
+              </span>
+            </div>
+            <div class="card-body">
+              <p class="admin-programs-desc text-muted">
+                تخصيص اسم المركز، شعار المركز، بيانات الاتصال، العملة الافتراضية، واسم المشرف الطبي المعتمد في المطبوعات والروشتات.
+              </p>
+              <form id="form-clinic-settings" novalidate>
+                <!-- Group 1: الشعار الرسمي للمركز -->
+                <div class="admin-settings-section-title">
+                  <i class="fa-solid fa-image"></i> الشعار الرسمي للمركز (Logo)
+                </div>
+                <div class="clinic-logo-uploader-card">
+                  <div class="clinic-logo-preview-box" id="clinic-logo-preview-box">
+                    <img id="clinic-logo-preview-img" src="" alt="شعار المركز" class="clinic-logo-preview-img d-none">
+                    <div id="clinic-logo-placeholder" class="clinic-logo-placeholder">
+                      <i class="fa-solid fa-hospital-user"></i>
+                      <span>لا يوجد شعار مخصص</span>
+                    </div>
+                  </div>
+                  <div class="clinic-logo-actions-col">
+                    <button type="button" class="btn btn-outline btn-sm" id="btn-upload-clinic-logo">
+                      <i class="fa-solid fa-camera"></i> <span>رفع صورة الشعار من الموبايل</span>
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-sm text-danger d-none" id="btn-remove-clinic-logo">
+                      <i class="fa-solid fa-trash-can"></i> <span>إزالة الشعار</span>
+                    </button>
+                    <input type="file" id="clinic-logo-file-input" accept="image/*" class="d-none">
+                    <input type="hidden" id="clinic-setting-logo-url" value="">
+                    <span class="clinic-logo-file-hint text-muted">صيغ مدعومة: JPG, PNG, WebP (يتم ضغط الصورة تلقائياً لسرعة وسلاسة التحميل).</span>
+                  </div>
+                </div>
+
+                <!-- Group 2: البيانات الأساسية والهوية -->
+                <div class="admin-settings-section-title">
+                  <i class="fa-solid fa-id-card"></i> البيانات الأساسية والهوية
+                </div>
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label for="clinic-setting-brand-name">اسم المركز بالكامل *</label>
+                    <div class="admin-input-wrap">
+                      <input type="text" id="clinic-setting-brand-name" class="form-control admin-input-field" placeholder="مثال: المركز التخصصي للعلاج الطبيعي والتأهيل" required>
+                      <i class="fa-solid fa-building admin-input-icon"></i>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="clinic-setting-short-name">الاسم المختصر للمركز</label>
+                    <div class="admin-input-wrap">
+                      <input type="text" id="clinic-setting-short-name" class="form-control admin-input-field" placeholder="مثال: المركز التخصصي">
+                      <i class="fa-solid fa-tag admin-input-icon"></i>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="clinic-setting-currency">العملة الافتراضية *</label>
+                    <div class="admin-input-wrap">
+                      <input type="text" id="clinic-setting-currency" class="form-control admin-input-field" placeholder="مثال: ج.م أو ر.س أو $" required>
+                      <i class="fa-solid fa-coins admin-input-icon"></i>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Group 3: الإشراف الطبي -->
+                <div class="admin-settings-section-title">
+                  <i class="fa-solid fa-user-doctor"></i> الإشراف الطبي (لترويسة المطبوعات والروشتات)
+                </div>
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label for="clinic-setting-director-name">اسم المشرف الطبي / مدير المركز</label>
+                    <div class="admin-input-wrap">
+                      <input type="text" id="clinic-setting-director-name" class="form-control admin-input-field" placeholder="مثال: د. حسام عبد العزيز">
+                      <i class="fa-solid fa-user-tie admin-input-icon"></i>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="clinic-setting-director-title">الصفة أو اللقب المهني</label>
+                    <div class="admin-input-wrap">
+                      <input type="text" id="clinic-setting-director-title" class="form-control admin-input-field" placeholder="مثال: استشاري العلاج الطبيعي والتأهيل الحركي">
+                      <i class="fa-solid fa-stethoscope admin-input-icon"></i>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Group 4: بيانات الاتصال والعنوان -->
+                <div class="admin-settings-section-title">
+                  <i class="fa-solid fa-address-book"></i> بيانات الاتصال والعنوان
+                </div>
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label for="clinic-setting-phone">رقم هاتف المركز</label>
+                    <div class="admin-input-wrap">
+                      <input type="tel" id="clinic-setting-phone" class="form-control admin-input-field" placeholder="مثال: 01012345678">
+                      <i class="fa-solid fa-phone admin-input-icon"></i>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="clinic-setting-address">عنوان المركز</label>
+                    <div class="admin-input-wrap">
+                      <input type="text" id="clinic-setting-address" class="form-control admin-input-field" placeholder="مثال: القاهرة - مصر الجديدة - شارع النزهة">
+                      <i class="fa-solid fa-location-dot admin-input-icon"></i>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="clinic-setting-email">البريد الإلكتروني الرسمي</label>
+                    <div class="admin-input-wrap">
+                      <input type="email" id="clinic-setting-email" class="form-control admin-input-field" placeholder="مثال: contact@clinic.com">
+                      <i class="fa-solid fa-envelope admin-input-icon"></i>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="admin-settings-actions-row">
+                  <button type="submit" class="btn btn-primary" id="btn-save-clinic-settings">
+                    <i class="fa-solid fa-floppy-disk"></i> <span>حفظ وتحديث بيانات المركز</span>
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>
