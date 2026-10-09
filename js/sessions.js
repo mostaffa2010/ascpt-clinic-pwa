@@ -136,17 +136,17 @@ export class SessionsManager {
       const docSelect = document.getElementById('session-doctor-select');
       const val = docSelect?.value;
       if (val && !isDoctorExamining(val)) {
-        const directorName = CLINIC_CONFIG?.director?.name || 'طبيب المركز';
-        this.setDoctorSelectValue(directorName);
+        if (typeof this.app?.showToast === 'function') {
+          this.app.showToast(`⚠️ تنبيه: الطبيب المختار (${val}) ليس لديه صلاحية إجراء كشف، يرجى اختيار طبيب له حق الكشف`, 'warning');
+        }
       }
     });
 
     document.getElementById('session-doctor-select')?.addEventListener('change', (e) => {
       const docVal = e.target.value;
       if (this.entryMode === 'examination' && docVal && !isDoctorExamining(docVal)) {
-        this.setEntryMode('session');
         if (typeof this.app?.showToast === 'function') {
-          this.app.showToast(`تم التبديل تلقائياً إلى (تسجيل جلسة) لأن ${docVal} لا يُجري كشوفات سريرية`, "info");
+          this.app.showToast(`⚠️ تنبيه: الطبيب (${docVal}) ليس لديه صلاحية إجراء كشف، يرجى اختيار طبيب له حق الكشف`, 'warning');
         }
       }
     });
@@ -935,7 +935,9 @@ export class SessionsManager {
     if (this.entryMode === 'examination' && (match?.value || targetName)) {
       const chosen = match?.value || targetName;
       if (!isDoctorExamining(chosen)) {
-        this.setEntryMode('session');
+        if (typeof this.app?.showToast === 'function') {
+          this.app.showToast(`⚠️ تنبيه: الطبيب (${chosen}) ليس لديه صلاحية إجراء كشف، يرجى اختيار طبيب له حق الكشف`, 'warning');
+        }
       }
     }
     this.app?.updateCustomSelectDisplay('session-doctor-select');
@@ -1213,18 +1215,28 @@ export class SessionsManager {
     }
     const selectedDoctorOpt = docSelectEl?.options[docSelectEl.selectedIndex];
     let doctorUid = selectedDoctorOpt?.getAttribute('data-uid') || '';
-    if (!doctorUid && doctor) {
+    let matchedDoc = null;
+    if (doctor) {
       const docList = await db.getDoctorsList();
-      const matchedDoc = docList.find(d =>
+      matchedDoc = docList.find(d =>
         (d.name && d.name.trim() === doctor) ||
         (cleanDoctorName(d.name) === cleanDoctorName(doctor))
-      );
-      if (matchedDoc) {
+      ) || null;
+      if (matchedDoc && !doctorUid) {
         doctorUid = matchedDoc.uid;
       }
     }
     if (!doctorUid && patient?.doctor && cleanDoctorName(doctor) === cleanDoctorName(patient.doctor)) {
       doctorUid = patient.doctorUid || '';
+    }
+
+    if (this.entryMode === 'examination' && !isDoctorExamining(doctor, matchedDoc)) {
+      await this.app.showAlert(
+        `الطبيب (${doctor}) ليس لديه صلاحية إجراء كشف سريري. يرجى اختيار طبيب له حق الكشف لإتمام التسجيل.`,
+        'صلاحية الكشف غير متوفرة',
+        'warning'
+      );
+      return;
     }
     
     // Body parts selection (Required for session, skipped for examination)

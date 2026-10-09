@@ -19,9 +19,9 @@ console.log('--- Running ASCPT Unit Tests: Dynamic Clinical Programs & Pricing (
 // 1. Verify Default Constants & Configuration Integrity
 console.log('Scenario 1: Default Clinical Programs schema and baseline integrity');
 assert.ok(Array.isArray(DEFAULT_CLINICAL_PROGRAMS), 'DEFAULT_CLINICAL_PROGRAMS must be an array');
-assert.equal(DEFAULT_CLINICAL_PROGRAMS.length, 4, 'Must seed exactly 4 initial programs');
+assert.equal(DEFAULT_CLINICAL_PROGRAMS.length, 1, 'Must seed exactly 1 initial base program (regular)');
 
-const expectedIds = ['regular', 'scoliosis', 'hemiplegia', 'quadriplegia'];
+const expectedIds = ['regular'];
 DEFAULT_CLINICAL_PROGRAMS.forEach((prog, index) => {
   assert.equal(prog.id, expectedIds[index], `Program at index ${index} must have id ${expectedIds[index]}`);
   assert.equal(prog.code, expectedIds[index], `Program at index ${index} must have code ${expectedIds[index]}`);
@@ -307,11 +307,8 @@ class MockProgramsStore {
 
 const store = new MockProgramsStore();
 const activeList = store.getClinicalPrograms();
-assert.equal(activeList.length, 4, 'Should initially return 4 active programs');
+assert.equal(activeList.length, 1, 'Should initially return 1 active base program');
 assert.equal(activeList[0].id, 'regular');
-assert.equal(activeList[1].id, 'scoliosis');
-assert.equal(activeList[2].id, 'hemiplegia');
-assert.equal(activeList[3].id, 'quadriplegia');
 
 // Verify built-in safety when custom storage has partial records
 store.storage['ascpt_cached_clinical_programs'] = JSON.stringify([
@@ -319,17 +316,20 @@ store.storage['ascpt_cached_clinical_programs'] = JSON.stringify([
 ]);
 store.cache = null;
 const recoveredList = store.getClinicalPrograms(true);
-assert.equal(recoveredList.length, 4, 'Must automatically restore missing built-in programs');
+assert.equal(recoveredList.length, 2, 'Must automatically restore missing built-in regular program');
 assert.ok(recoveredList.some(p => p.id === 'regular'), 'Regular must be recovered');
-assert.ok(recoveredList.some(p => p.id === 'hemiplegia'), 'Hemiplegia must be recovered');
-assert.ok(recoveredList.some(p => p.id === 'quadriplegia'), 'Quadriplegia must be recovered');
+assert.ok(recoveredList.some(p => p.id === 'scoliosis'), 'Scoliosis custom must be retained');
 console.log('✓ Scenario 2 passed: Retrieval, sorting, and built-in protection verified.');
 
 // 3. Scenario: Legacy Alias Resolution
 console.log('Scenario 3: Legacy aliases and Arabic clinical lookup');
 const store3 = new MockProgramsStore();
-assert.equal(store3.getClinicalProgramById('pediatric')?.id, 'quadriplegia');
-assert.equal(store3.getClinicalProgramById('أطفال')?.id, 'quadriplegia');
+store3.storage['ascpt_cached_clinical_programs'] = JSON.stringify([
+  { id: 'regular', name: 'تأهيل عام / عظام', code: 'regular' },
+  { id: 'scoliosis', name: 'Scoliosis', code: 'scoliosis' },
+  { id: 'hemiplegia', name: 'Hemiplegia', code: 'hemiplegia' }
+]);
+store3.cache = null;
 assert.equal(store3.getClinicalProgramById('general')?.id, 'regular');
 assert.equal(store3.getClinicalProgramById('عادي')?.id, 'regular');
 assert.equal(store3.getClinicalProgramById('عظام')?.id, 'regular');
@@ -337,7 +337,6 @@ assert.equal(store3.getClinicalProgramById('اعوجاج')?.id, 'scoliosis');
 assert.equal(store3.getClinicalProgramById('جنف')?.id, 'scoliosis');
 assert.equal(store3.getClinicalProgramById('شلل نصفي')?.id, 'hemiplegia');
 assert.equal(store3.getClinicalProgramById('تأهيل عصبي')?.id, 'hemiplegia');
-assert.equal(store3.getClinicalProgramById('شلل رباعي')?.id, 'quadriplegia');
 assert.equal(store3.getClinicalProgramById('non_existent'), null);
 console.log('✓ Scenario 3 passed: Legacy aliases and Arabic clinical lookup verified.');
 
@@ -364,31 +363,31 @@ assert.equal(newProg.seniorDoctorRate, 90);
 assert.equal(newProg.defaultDoctorRate, 60, 'defaultDoctorRate provides backward-compatible fallback');
 assert.equal(newProg.order, 5);
 
-// Verify total active programs is now 5
+// Verify total active programs is now 2
 const updatedList = store4.getClinicalPrograms();
-assert.equal(updatedList.length, 5, 'Should now have 5 active programs');
-assert.equal(updatedList[4].name, 'إصابات الملاعب والتأهيل الرياضي');
+assert.equal(updatedList.length, 2, 'Should now have 2 active programs');
+assert.equal(updatedList[1].name, 'إصابات الملاعب والتأهيل الرياضي');
 
 // B. Update existing built-in program price
-const updatedScol = await store4.saveClinicalProgram({
-  id: 'scoliosis',
-  name: 'Scoliosis (اعوجاج العمود الفقري)',
-  shortName: 'Scoliosis',
+const updatedReg = await store4.saveClinicalProgram({
+  id: 'regular',
+  name: 'تأهيل عام / عظام',
+  shortName: 'تأهيل عام',
   defaultPatientPrice: 200,
   juniorDoctorRate: 50,
   seniorDoctorRate: 80
 });
-assert.equal(updatedScol.id, 'scoliosis');
-assert.equal(updatedScol.defaultPatientPrice, 200);
-assert.equal(updatedScol.juniorDoctorRate, 50);
-assert.equal(updatedScol.seniorDoctorRate, 80);
-assert.equal(updatedScol.defaultDoctorRate, 50);
-assert.equal(updatedScol.isBuiltIn, true, 'Must preserve isBuiltIn flag');
+assert.equal(updatedReg.id, 'regular');
+assert.equal(updatedReg.defaultPatientPrice, 200);
+assert.equal(updatedReg.juniorDoctorRate, 50);
+assert.equal(updatedReg.seniorDoctorRate, 80);
+assert.equal(updatedReg.defaultDoctorRate, 50);
+assert.equal(updatedReg.isBuiltIn, true, 'Must preserve isBuiltIn flag');
 
-const fetchedScol = store4.getClinicalProgramById('scoliosis');
-assert.equal(fetchedScol.defaultPatientPrice, 200);
-assert.equal(fetchedScol.juniorDoctorRate, 50);
-assert.equal(fetchedScol.seniorDoctorRate, 80);
+const fetchedReg = store4.getClinicalProgramById('regular');
+assert.equal(fetchedReg.defaultPatientPrice, 200);
+assert.equal(fetchedReg.juniorDoctorRate, 50);
+assert.equal(fetchedReg.seniorDoctorRate, 80);
 
 // C. Verify validation rejects empty names
 await assert.rejects(
@@ -401,6 +400,13 @@ console.log('✓ Scenario 4 passed: Adding new programs and updating prices veri
 // 5. Scenario: Program Deactivation and Protection of Core Program
 console.log('Scenario 5: Soft-deactivation and core program protection');
 const store5 = new MockProgramsStore();
+await store5.saveClinicalProgram({
+  id: 'hemiplegia',
+  name: 'Hemiplegia',
+  code: 'hemiplegia',
+  juniorDoctorRate: 60,
+  seniorDoctorRate: 60
+});
 
 // Attempt to deactivate core regular program -> must fail
 await assert.rejects(
@@ -412,17 +418,17 @@ await assert.rejects(
 await store5.toggleClinicalProgramStatus('hemiplegia', false);
 
 const listAfterDeactivation = store5.getClinicalPrograms(false);
-assert.equal(listAfterDeactivation.length, 3, 'Active list should now only contain 3 programs');
+assert.equal(listAfterDeactivation.length, 1, 'Active list should now only contain regular program');
 assert.ok(!listAfterDeactivation.some(p => p.id === 'hemiplegia'), 'Hemiplegia must not be in active list');
 
 const fullListIncludingInactive = store5.getClinicalPrograms(true);
-assert.equal(fullListIncludingInactive.length, 4, 'Full list must still retain deactivated program');
+assert.equal(fullListIncludingInactive.length, 2, 'Full list must retain deactivated program');
 const hemiProg = fullListIncludingInactive.find(p => p.id === 'hemiplegia');
 assert.equal(hemiProg.active, false, 'Hemiplegia must have active=false');
 
 // Reactivate
 await store5.toggleClinicalProgramStatus('hemiplegia', true);
-assert.equal(store5.getClinicalPrograms(false).length, 4, 'Reactivated program must return to active list');
+assert.equal(store5.getClinicalPrograms(false).length, 2, 'Reactivated program must return to active list');
 
 console.log('✓ Scenario 5 passed: Soft-deactivation and core protection verified.');
 
@@ -567,10 +573,11 @@ assert.ok(html10.includes('id="session-program-badge-hint"'), 'session-program-b
 
 // B. Simulation of dynamic generation of radio options for reception
 const activeProgs = store10.getClinicalPrograms(false);
-assert.equal(activeProgs.length, 4, 'Initial active programs count is 4');
+assert.equal(activeProgs.length, 1, 'Initial active base program count is 1');
 
 // Add a custom active program
 await store10.saveClinicalProgram({
+  id: 'spine_rehab',
   name: 'تأهيل إصابات العمود الفقري المتقدم',
   shortName: 'تأهيل فقري متقدم',
   defaultPatientPrice: 300,
@@ -578,13 +585,13 @@ await store10.saveClinicalProgram({
   seniorDoctorRate: 100
 });
 const activeAfterAdd = store10.getClinicalPrograms(false);
-assert.equal(activeAfterAdd.length, 5, 'Must dynamically include the newly added program');
+assert.equal(activeAfterAdd.length, 2, 'Must dynamically include the newly added program');
 
-// Deactivate a program (e.g. hemiplegia)
-await store10.toggleClinicalProgramStatus('hemiplegia', false);
+// Deactivate a program (e.g. spine_rehab)
+await store10.toggleClinicalProgramStatus('spine_rehab', false);
 const activeAfterDeact = store10.getClinicalPrograms(false);
-assert.equal(activeAfterDeact.length, 4, 'Must exclude the deactivated program');
-assert.ok(!activeAfterDeact.some(p => p.id === 'hemiplegia'), 'Deactivated program must not appear in reception list');
+assert.equal(activeAfterDeact.length, 1, 'Must exclude the deactivated program');
+assert.ok(!activeAfterDeact.some(p => p.id === 'spine_rehab'), 'Deactivated program must not appear in reception list');
 
 // C. Verify auto-pricing logic
 function computeSessionAutoPrice(programId, payType = 'cash', existingAmount = '') {

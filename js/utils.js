@@ -95,9 +95,10 @@ export function formatArabicNumber(val, options = {}) {
  */
 export function formatCurrencyArabic(amount, showCurrency = true) {
   const num = typeof amount === 'number' ? amount : parseFloat(toEnglishDigits(amount));
-  if (isNaN(num)) return showCurrency ? '٠ ج.م' : '٠';
+  const curr = CLINIC_CONFIG?.settings?.defaultCurrency || 'ج.م';
+  if (isNaN(num)) return showCurrency ? `٠ ${curr}` : '٠';
   const formatted = toArabicDigits(num.toLocaleString('en-US'));
-  return showCurrency ? `${formatted} ج.م` : formatted;
+  return showCurrency ? `${formatted} ${curr}` : formatted;
 }
 
 /**
@@ -948,12 +949,7 @@ export function isDoctorExamining(doctorName, docObj = null) {
     }
   }
 
-  // 4. Backward-compatible fallback for existing installation (Dr. Hosny El-Gewely)
-  const isLegacyDirector = cleanTarget === 'حسني أحمد الجويلي' ||
-                           cleanTarget === 'حسني' ||
-                           (cleanTarget.includes('حسني') && cleanTarget.includes('الجويلي'));
-  if (isLegacyDirector) return true;
-
+  // 4. Return false if no match with configured director
   return false;
 }
 
@@ -1070,9 +1066,8 @@ export function getDoctorRankWeight(doc) {
   // 1. Manager / Director: admin role, director uid/flag, or clinic director name match
   const directorName = CLINIC_CONFIG?.director?.name ? cleanDoctorName(CLINIC_CONFIG.director.name).trim() : '';
   const isDirectorByName = directorName && (cleanName === directorName || cleanName.includes(directorName) || directorName.includes(cleanName));
-  const isLegacyDirector = cleanName.includes('حسني') || cleanName.includes('الجويلي');
 
-  if (role === 'admin' || role === 'director' || doc.uid === 'director' || doc.isDirector || isDirectorByName || isLegacyDirector) {
+  if (role === 'admin' || role === 'director' || doc.uid === 'director' || doc.isDirector || isDirectorByName) {
     return 1;
   }
 
