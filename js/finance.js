@@ -2131,7 +2131,7 @@ export class FinanceManager {
       return { key, label, income: 0, expense: 0 };
     });
 
-    const directorName = CLINIC_CONFIG?.director?.name || 'د. حسني أحمد الجويلي';
+    const directorName = CLINIC_CONFIG?.director?.name || 'مدير المركز';
     let docList = [];
     let patients = [];
     try {

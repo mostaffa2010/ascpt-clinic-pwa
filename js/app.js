@@ -135,10 +135,13 @@ class App {
     // 1. تفعيل PWA والوضع الليلي
     PWAManager.init();
     this.initTheme();
+    try {
+      db.loadClinicSettings().then(() => this.applyClinicBranding()).catch(() => {});
+    } catch (_) {}
     this.applyClinicBranding();
     const adminVerEl = document.getElementById('admin-system-version-label');
     if (adminVerEl) {
-      adminVerEl.textContent = 'نظام ' + (CLINIC_CONFIG.abbreviation || 'ASCPT') + ' — الإصدار ' + (CLINIC_CONFIG.version || '1.0.2');
+      adminVerEl.textContent = 'نظام ' + (CLINIC_CONFIG.abbreviation || 'المركز') + ' — الإصدار ' + (CLINIC_CONFIG.version || '1.0.3');
     }
 
     // 2. ضبط عرض التاريخ والترحيب الذكي الديناميكي
@@ -182,6 +185,8 @@ class App {
           this.updateHeroGreetings(gText, user);
           try {
             await db.syncAndSeedCloudOptions();
+            await db.loadClinicSettings();
+            this.applyClinicBranding();
             this.patientsManager?.renderAllInsuranceChips();
             this.sessionsManager?.renderAllInsuranceChips();
             this.claimsManager?.populateCompaniesDropdown();
@@ -582,8 +587,14 @@ class App {
     document.querySelectorAll('[data-clinic="phone"]').forEach(el => el.textContent = phone);
     document.querySelectorAll('[data-clinic="tagline"]').forEach(el => el.textContent = CLINIC_CONFIG.tagline || '');
     document.querySelectorAll('[data-clinic="version-badge"]').forEach(el => {
-      el.textContent = `نظام ${abbreviation} — الإصدار ${CLINIC_CONFIG.version || '1.0.2'}`;
+      el.textContent = `نظام ${abbreviation || 'المركز'} — الإصدار ${CLINIC_CONFIG.version || '1.0.3'}`;
     });
+
+    if (CLINIC_CONFIG.logoUrl) {
+      document.querySelectorAll('.sidebar-logo-img, .login-logo-img').forEach(img => {
+        img.src = CLINIC_CONFIG.logoUrl;
+      });
+    }
   }
 
   bindNavigation() {

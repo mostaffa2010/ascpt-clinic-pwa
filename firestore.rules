@@ -188,5 +188,11 @@ service cloud.firestore {
     match /meta/{metaId} {
       allow read, write: if isUserActive();
     }
+
+    // ================= 10. Clinic Profile & Branding Settings =================
+    match /clinic_settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
   }
 }

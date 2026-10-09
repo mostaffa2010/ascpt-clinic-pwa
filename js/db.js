@@ -23,7 +23,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
-import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS } from './clinic-config.js';
+import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS, applyConfigOverrides } from './clinic-config.js';
 import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining } from './utils.js';
 
 function cleanFirestoreData(obj) {
@@ -4579,6 +4579,118 @@ class FirestoreDatabaseService {
       console.error('deletePatientImage error:', err);
       throw err;
     }
+  }
+
+  // ==========================================
+  // Clinic Branding & Profile Settings Engine
+  // ==========================================
+
+  /**
+   * Retrieves clinic settings.
+   * Priority: Firestore cloud document -> LocalStorage cache -> CLINIC_CONFIG defaults.
+   * @param {boolean} [forceRefresh=false]
+   * @returns {Promise<Object>}
+   */
+  async getClinicSettings(forceRefresh = false) {
+    if (!isConfigured || !firestoreDb) {
+      return { ...CLINIC_CONFIG };
+    }
+
+    if (!forceRefresh && this.clinicSettingsCache) {
+      return this.clinicSettingsCache;
+    }
+
+    try {
+      const snap = await getDoc(doc(firestoreDb, 'clinic_settings', 'general'));
+      if (snap.exists()) {
+        const cloudData = snap.data();
+        applyConfigOverrides(cloudData);
+        this.clinicSettingsCache = { ...CLINIC_CONFIG };
+        try {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('clinic_branding_settings', JSON.stringify(cloudData));
+          }
+        } catch (_) {}
+        return this.clinicSettingsCache;
+      }
+    } catch (err) {
+      console.warn('Clinic settings fetch notice:', err.message);
+    }
+
+    this.clinicSettingsCache = { ...CLINIC_CONFIG };
+    return this.clinicSettingsCache;
+  }
+
+  /**
+   * Persists updated clinic profile & branding settings to Firestore and local storage.
+   * @param {Object} settingsData
+   * @param {Object} [currentUser=null]
+   * @returns {Promise<Object>}
+   */
+  async saveClinicSettings(settingsData, currentUser = null) {
+    this.ensureConnected();
+    if (!settingsData || typeof settingsData !== 'object') {
+      throw new Error('بيانات إعدادات المركز غير صالحة.');
+    }
+
+    const payload = cleanFirestoreData({
+      brandName: settingsData.brandName ? String(settingsData.brandName).trim() : CLINIC_CONFIG.brandName,
+      shortName: settingsData.shortName ? String(settingsData.shortName).trim() : (settingsData.brandName || CLINIC_CONFIG.shortName),
+      englishName: settingsData.englishName ? String(settingsData.englishName).trim() : (CLINIC_CONFIG.englishName || ''),
+      abbreviation: settingsData.abbreviation !== undefined ? String(settingsData.abbreviation).trim() : CLINIC_CONFIG.abbreviation,
+      tagline: settingsData.tagline !== undefined ? String(settingsData.tagline).trim() : CLINIC_CONFIG.tagline,
+      logoUrl: settingsData.logoUrl !== undefined ? String(settingsData.logoUrl).trim() : (CLINIC_CONFIG.logoUrl || ''),
+      director: {
+        name: settingsData.director?.name ? String(settingsData.director.name).trim() : (CLINIC_CONFIG.director?.name || ''),
+        title: settingsData.director?.title ? String(settingsData.director.title).trim() : (CLINIC_CONFIG.director?.title || '')
+      },
+      contact: {
+        address: settingsData.contact?.address ? String(settingsData.contact.address).trim() : (CLINIC_CONFIG.contact?.address || ''),
+        city: settingsData.contact?.city ? String(settingsData.contact.city).trim() : (CLINIC_CONFIG.contact?.city || ''),
+        phone: settingsData.contact?.phone ? String(settingsData.contact.phone).trim() : (CLINIC_CONFIG.contact?.phone || ''),
+        email: settingsData.contact?.email ? String(settingsData.contact.email).trim() : (CLINIC_CONFIG.contact?.email || '')
+      },
+      settings: {
+        defaultCurrency: settingsData.settings?.defaultCurrency ? String(settingsData.settings.defaultCurrency).trim() : (CLINIC_CONFIG.settings?.defaultCurrency || 'ج.م'),
+        allowDoctorDeletePatient: Boolean(settingsData.settings?.allowDoctorDeletePatient),
+        enableInsuranceClaims: settingsData.settings?.enableInsuranceClaims !== false,
+        enableAttendanceCards: settingsData.settings?.enableAttendanceCards !== false
+      },
+      updatedAt: new Date().toISOString(),
+      updatedBy: currentUser?.name || currentUser?.email || 'admin'
+    });
+
+    await setDoc(doc(firestoreDb, 'clinic_settings', 'general'), payload, { merge: true });
+
+    // Update in-memory & local storage
+    applyConfigOverrides(payload);
+    this.clinicSettingsCache = { ...CLINIC_CONFIG };
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('clinic_branding_settings', JSON.stringify(payload));
+      }
+    } catch (_) {}
+
+    // Log trusted audit entry
+    try {
+      await this.logAudit(
+        'تعديل إعدادات وهوية المركز',
+        `تحديث هوية وبيانات المركز (${payload.brandName}) بواسطة ${currentUser?.name || 'مدير النظام'}`,
+        currentUser
+      );
+    } catch (auditErr) {
+      console.warn('Clinic settings audit log notice:', auditErr.message);
+    }
+
+    return this.clinicSettingsCache;
+  }
+
+  /**
+   * Initializes and loads clinic settings early.
+   * Can be called safely at any lifecycle point.
+   */
+  async loadClinicSettings() {
+    return this.getClinicSettings();
   }
 }
 

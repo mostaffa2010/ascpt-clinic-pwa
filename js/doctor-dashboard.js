@@ -585,8 +585,8 @@ export class DoctorDashboardManager {
       if (p.name) patientLookup.set(p.name.trim(), p);
     });
 
-    const directorName = CLINIC_CONFIG?.director?.name || 'د. حسني أحمد الجويلي';
-    const isExaminingDoc = cleanDoctorName(docInfo.name || user.name || '') === cleanDoctorName(directorName) ||
+    const directorName = CLINIC_CONFIG?.director?.name || '';
+    const isExaminingDoc = (directorName && cleanDoctorName(docInfo.name || user.name || '') === cleanDoctorName(directorName)) ||
                            docInfo.isDirector || docInfo.canExamine || (docInfo.rates && parseFloat(docInfo.rates.examinationRate) > 0);
 
     monthSessions.forEach((s) => {
