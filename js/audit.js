@@ -414,11 +414,11 @@ export class AuditAndAdminManager {
       if (modalNameInput) modalNameInput.value = cleanDoctorName(userName || '');
       if (modalUidInp) modalUidInp.value = userId || userObj?.id || userObj?.uid || '';
 
-      const effReg = regularRate > 0 ? regularRate : (userObj?.regularSessionRate || 0);
-      const effScol = scolRate > 0 ? scolRate : (userObj?.scoliosisRate || 0);
-      const effHemi = hemiRate > 0 ? hemiRate : (userObj?.hemiplegiaRate || 0);
-      const effQuad = quadRate > 0 ? quadRate : (userObj?.quadriplegiaRate || 0);
-      const effSpec = specialRate > 0 ? specialRate : (userObj?.specialSessionRate || 0);
+      const effReg = (typeof regularRate === 'number' && regularRate > 0) ? regularRate : (userObj?.regularSessionRate || 0);
+      const effScol = (typeof scoliosisRate === 'number' && scoliosisRate > 0) ? scoliosisRate : (userObj?.scoliosisRate || 0);
+      const effHemi = (typeof hemiplegiaRate === 'number' && hemiplegiaRate > 0) ? hemiplegiaRate : (userObj?.hemiplegiaRate || 0);
+      const effQuad = (typeof quadriplegiaRate === 'number' && quadriplegiaRate > 0) ? quadriplegiaRate : (userObj?.quadriplegiaRate || 0);
+      const effSpec = (typeof specialRate === 'number' && specialRate > 0) ? specialRate : (userObj?.specialSessionRate || 0);
 
       if (regInp) regInp.value = effReg > 0 ? toArabicDigits(effReg) : '';
       if (scolInp) scolInp.value = effScol > 0 ? toArabicDigits(effScol) : '';
