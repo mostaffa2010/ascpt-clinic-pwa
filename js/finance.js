@@ -44,6 +44,70 @@ export class FinanceManager {
         this.handleExpensesSyncChange(change);
       });
     }
+
+    // Subscribe to Real-Time Sessions Delta Sync across all devices & roles
+    if (typeof db.subscribeToSessionsSync === 'function') {
+      if (typeof this.unsubscribeSessionsSync === 'function') {
+        try { this.unsubscribeSessionsSync(); } catch (_) {}
+      }
+      this.unsubscribeSessionsSync = db.subscribeToSessionsSync((change) => {
+        this.handleSessionsSyncChange(change);
+      });
+    }
+  }
+
+  handleSessionsSyncChange(change) {
+    if (!change) return;
+    const { action, session, sessionId, date, month } = change;
+    const todayStr = getLocalDateStr();
+    const currentView = this.app?.currentView || 'dashboard';
+
+    // 1. Always update Dashboard "جلسات اليوم", "إيراد اليوم", "حالات التأمين" cards if today is affected
+    if (!date || date === todayStr || action === 'deleted' || action === 'batch_saved' || action === 'batch_deleted') {
+      this.updateTodaySessionsStats();
+    }
+
+    // 2. If Finance view is active, reactively re-render active report in 0 cloud reads
+    if (currentView === 'finance') {
+      if (this.reportMode === 'daily') {
+        if (!date || date === this.currentDate || action === 'deleted') {
+          this.loadDailyReport();
+        }
+      } else if (this.reportMode === 'monthly') {
+        if (!month || month === this.currentMonth || (date && date.startsWith(this.currentMonth)) || action === 'deleted') {
+          this.loadMonthlyReport();
+        }
+      }
+    }
+
+    // 3. If Admin Analytics Cockpit is loaded, refresh if month affected
+    const user = auth.getCurrentUser();
+    if (user?.role === 'admin' && typeof this.loadAdminDashboardAnalytics === 'function') {
+      if (!month || month === this.currentMonth || (this.adminIncomeSelectedMonths && this.adminIncomeSelectedMonths.includes(month)) || action === 'deleted') {
+        this.loadAdminDashboardAnalytics(true);
+      }
+    }
+  }
+
+  async updateTodaySessionsStats() {
+    const dashPatients = document.getElementById('stat-patients-today');
+    const dashCash = document.getElementById('stat-cash-today');
+    const dashInsurance = document.getElementById('stat-insurance-count');
+    if (!dashPatients && !dashCash && !dashInsurance) return;
+    try {
+      const todayStr = getLocalDateStr();
+      const allSessions = await db.getSessions(todayStr);
+      if (dashPatients) dashPatients.textContent = toArabicDigits((allSessions || []).length);
+      if (dashCash) {
+        const cashSessions = (allSessions || []).filter(s => s.payType === 'cash' || !s.payType);
+        const totalCash = cashSessions.reduce((sum, s) => sum + (parseFloat(s.amountPaid) || 0), 0);
+        dashCash.textContent = formatCurrencyArabic(totalCash);
+      }
+      if (dashInsurance) {
+        const insCount = (allSessions || []).filter(s => s.payType === 'insurance').length;
+        dashInsurance.textContent = `${toArabicDigits(insCount)} حالات`;
+      }
+    } catch (_) {}
   }
 
   handleExpensesSyncChange(change) {
