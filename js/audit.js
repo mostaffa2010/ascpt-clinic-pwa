@@ -840,7 +840,6 @@ export class AuditAndAdminManager {
       if (pid === 'regular') inputId = 'newuser-regular-rate';
       else if (pid === 'scoliosis') inputId = 'newuser-scoliosis-rate';
       else if (pid === 'hemiplegia') inputId = 'newuser-hemiplegia-rate';
-      else if (pid === 'quadriplegia') inputId = 'newuser-quadriplegia-rate';
 
       return `
         <div class="admin-rate-field-group">
@@ -887,12 +886,9 @@ export class AuditAndAdminManager {
     }
 
     if (!programs.length) {
-      programs = [
-        { id: 'regular', name: 'تأهيل عام / عظام', juniorDoctorRate: 40, seniorDoctorRate: 50 },
-        { id: 'scoliosis', name: 'Scoliosis', juniorDoctorRate: 80, seniorDoctorRate: 80 },
-        { id: 'hemiplegia', name: 'Hemiplegia', juniorDoctorRate: 60, seniorDoctorRate: 60 },
-        { id: 'quadriplegia', name: 'Quadriplegia', juniorDoctorRate: 60, seniorDoctorRate: 60 }
-      ];
+      programs = (typeof db.getClinicalPrograms === 'function')
+        ? db.getClinicalPrograms(true)
+        : [{ id: 'regular', name: 'تأهيل عام / عظام', juniorDoctorRate: 40, seniorDoctorRate: 50 }];
     }
 
     container.innerHTML = programs.map(p => {

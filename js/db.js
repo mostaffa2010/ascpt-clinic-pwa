@@ -2691,10 +2691,14 @@ class FirestoreDatabaseService {
         const docId = d.id;
         if (docId === 'programs' || docId === 'clinical_programs') {
           const pData = d.data();
-          const items = Array.isArray(pData?.items) ? pData.items : (Array.isArray(pData?.programs) ? pData.programs : null);
+          let items = Array.isArray(pData?.items) ? pData.items : (Array.isArray(pData?.programs) ? pData.programs : null);
           if (items && items.length > 0) {
+            items = items.filter(p => p.id !== 'quadriplegia' && p.code !== 'quadriplegia');
             anyProgramsFetched = true;
             this.clinicalProgramsCache = items;
+            try {
+              localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(items));
+            } catch (_) {}
           }
           return;
         }
@@ -3067,6 +3071,18 @@ class FirestoreDatabaseService {
     if (!Array.isArray(list) || list.length === 0) {
       list = defaultPrograms.map(p => ({ ...p }));
       this.clinicalProgramsCache = list;
+    }
+
+    // Filter out obsolete/deprecated quadriplegia program if present
+    if (Array.isArray(list)) {
+      const hadQuad = list.some(p => p.id === 'quadriplegia' || p.code === 'quadriplegia');
+      if (hadQuad) {
+        list = list.filter(p => p.id !== 'quadriplegia' && p.code !== 'quadriplegia');
+        this.clinicalProgramsCache = list;
+        try {
+          localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(list));
+        } catch (_) {}
+      }
     }
 
     // Ensure core 'regular' program is always present

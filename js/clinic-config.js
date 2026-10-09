@@ -17,48 +17,6 @@ export const DEFAULT_CLINICAL_PROGRAMS = [
     active: true,
     isBuiltIn: true,
     order: 1
-  },
-  {
-    id: 'scoliosis',
-    code: 'scoliosis',
-    name: 'Scoliosis',
-    shortName: 'Scoliosis',
-    defaultPatientPrice: 0,
-    juniorDoctorRate: 80,
-    seniorDoctorRate: 80,
-    defaultDoctorRate: 80,
-    icon: 'fa-solid fa-arrows-split-up-and-left',
-    active: true,
-    isBuiltIn: true,
-    order: 2
-  },
-  {
-    id: 'hemiplegia',
-    code: 'hemiplegia',
-    name: 'Hemiplegia',
-    shortName: 'Hemiplegia',
-    defaultPatientPrice: 0,
-    juniorDoctorRate: 60,
-    seniorDoctorRate: 60,
-    defaultDoctorRate: 60,
-    icon: 'fa-solid fa-brain',
-    active: true,
-    isBuiltIn: true,
-    order: 3
-  },
-  {
-    id: 'quadriplegia',
-    code: 'quadriplegia',
-    name: 'Quadriplegia (شلل رباعي / تأهيل أطفال)',
-    shortName: 'Quadriplegia (شلل رباعي / تأهيل أطفال)',
-    defaultPatientPrice: 0,
-    juniorDoctorRate: 60,
-    seniorDoctorRate: 60,
-    defaultDoctorRate: 60,
-    icon: 'fa-solid fa-wheelchair',
-    active: true,
-    isBuiltIn: true,
-    order: 4
   }
 ];
 

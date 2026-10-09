@@ -2400,14 +2400,6 @@
                       <label class="admin-rate-label">تأهيل عام / عظام (ج.م):</label>
                       <input type="text" id="newuser-regular-rate" data-program-id="regular" class="form-control admin-rate-input newuser-prog-rate-input" placeholder="٠" inputmode="decimal">
                     </div>
-                    <div class="admin-rate-field-group">
-                      <label class="admin-rate-label">Scoliosis (ج.م):</label>
-                      <input type="text" id="newuser-scoliosis-rate" data-program-id="scoliosis" class="form-control admin-rate-input newuser-prog-rate-input" placeholder="٠" inputmode="decimal">
-                    </div>
-                    <div class="admin-rate-field-group">
-                      <label class="admin-rate-label">Hemiplegia (ج.م):</label>
-                      <input type="text" id="newuser-hemiplegia-rate" data-program-id="hemiplegia" class="form-control admin-rate-input newuser-prog-rate-input" placeholder="٠" inputmode="decimal">
-                    </div>
                   </div>
                   <div class="admin-exam-privilege-box">
                     <label class="admin-exam-toggle-label" for="newuser-can-examine">
@@ -2419,6 +2411,8 @@
                       <input type="text" id="newuser-examination-rate" class="form-control admin-rate-input" placeholder="٥٠" inputmode="decimal">
                     </div>
                   </div>
+                  <input type="hidden" id="newuser-scoliosis-rate" value="0">
+                  <input type="hidden" id="newuser-hemiplegia-rate" value="0">
                   <input type="hidden" id="newuser-quadriplegia-rate" value="0">
                   <input type="hidden" id="newuser-special-rate" value="80">
                 </div>
