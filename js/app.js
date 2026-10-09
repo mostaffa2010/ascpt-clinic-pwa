@@ -192,6 +192,30 @@ class App {
             this.claimsManager?.populateCompaniesDropdown();
             this.sessionsManager?.renderSessionProgramsList();
             this.patientsManager?.renderAllProgramsLists();
+
+            // Real-Time Dynamic Sync Subscriptions via Centralized Sync Bus
+            if (typeof db.subscribeToClinicSettings === 'function' && !this._settingsSubscribed) {
+              this._settingsSubscribed = true;
+              db.subscribeToClinicSettings(() => {
+                this.applyClinicBranding();
+              });
+            }
+            if (typeof db.subscribeToClinicalPrograms === 'function' && !this._programsSubscribed) {
+              this._programsSubscribed = true;
+              db.subscribeToClinicalPrograms(() => {
+                this.sessionsManager?.renderSessionProgramsList();
+                this.patientsManager?.renderAllProgramsLists();
+                this.auditManager?.loadClinicalPrograms?.();
+              });
+            }
+            if (typeof db.subscribeToClinicalOptions === 'function' && !this._optionsSubscribed) {
+              this._optionsSubscribed = true;
+              db.subscribeToClinicalOptions(() => {
+                this.patientsManager?.renderAllInsuranceChips();
+                this.sessionsManager?.renderAllInsuranceChips();
+                this.claimsManager?.populateCompaniesDropdown();
+              });
+            }
           } catch (_) {}
           this.updateBackupStatusHint();
           this.checkBackupReminderToast(user);
