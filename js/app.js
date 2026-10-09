@@ -2372,6 +2372,20 @@ class App {
         this._openModalStack.push(modalId);
       }
 
+      // Automatic sub-modal stacking guardrail: ensure nested modals always sit above their parents
+      if (this._openModalStack.length > 1 && modalId !== 'modal-custom-dialog') {
+        const stackDepth = this._openModalStack.indexOf(modalId);
+        const dynamicZ = 1000 + (stackDepth * 100);
+        try {
+          const currentZ = parseInt(window.getComputedStyle(modal).zIndex, 10) || 1000;
+          if (currentZ < dynamicZ) {
+            modal.style.zIndex = dynamicZ;
+          }
+        } catch (_) {
+          modal.style.zIndex = dynamicZ;
+        }
+      }
+
       // Maintain exactly one active modal sentinel in browser history
       // so the Android hardware back gesture closes the modal instead of exiting the PWA
       if (modalId !== 'modal-auth' && !options.alreadyInHistory) {
@@ -2387,6 +2401,7 @@ class App {
     if (modal) {
       modal.classList.remove('active');
       modal.classList.remove('modal-no-slide');
+      modal.style.removeProperty('z-index');
     }
     document.body.classList.remove('modal-open');
 

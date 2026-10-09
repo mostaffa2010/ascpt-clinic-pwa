@@ -601,11 +601,16 @@
   border: 1.5px solid var(--border-color);
 }
 
-/* Ensure sub-modals (Pickers, Calendars, Multi-selects) always open ON TOP of any active form */
+/* Ensure sub-modals (Pickers, Calendars, Multi-selects, Category Managers) always open ON TOP of any active form */
 #modal-custom-picker,
 #modal-custom-calendar,
 #modal-custom-month-picker,
 #modal-multi-picker,
+#modal-manage-expense-categories,
+#modal-appt-patient-picker,
+#modal-patient-picker,
+#modal-add-clinical-option,
+#modal-add-insurance-company,
 .z-350 {
   z-index: 2000 !important;
 }
