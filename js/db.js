@@ -234,6 +234,15 @@ class FirestoreDatabaseService {
     this._suppressNextOwnExpensesVersionEvent = false;
     this._expensesListeners = new Set();
     this._expensesUnsubscribe = null;
+    // Centralized Sync Bus Pulse Engine (Zero-Waste Single onSnapshot Architecture)
+    this._syncBusUnsubscribe = null;
+    this._syncBusSubscribers = new Set();
+    this._patientsListeners = new Set();
+    this._appointmentsListeners = new Set();
+    this._patientsPulseInitialized = false;
+    this._sessionsPulseInitialized = false;
+    this._expensesPulseInitialized = false;
+    this._appointmentsPulseInitialized = false;
     // Phase 2: Inflight request deduplication & cash handoff cache
     this._inflightPromises = new Map();
     this._cashHandoffCache = new Map();
@@ -571,182 +580,165 @@ class FirestoreDatabaseService {
     return foundList;
   }
 
-  subscribeToPatients(callback) {
-    if (!this.isCloud) return () => {};
+  // ================= Centralized Sync Bus Pulse Engine =================
+  _ensureSyncBusStarted() {
+    if (!this.isCloud) return;
+    if (this._syncBusUnsubscribe) return;
+
     try {
-      let isFirstSnapshot = true;
-
-      // On first attach, load from local cache first if available (Zero Firestore reads)
-      this.getPatients(false)
-        .then((list) => {
-          if (typeof callback === 'function') callback(list);
-        })
-        .catch((err) => {
-          console.warn('subscribeToPatients initial fetch notice:', err);
-        });
-
       const versionDocRef = doc(firestoreDb, 'meta', 'syncVersion');
-      return onSnapshot(versionDocRef, async (snap) => {
+      this._syncBusUnsubscribe = onSnapshot(versionDocRef, async (snap) => {
         const data = snap.exists() ? snap.data() : null;
-        const currentVersion = (data && typeof data.patientsVersion === 'number') ? data.patientsVersion : 0;
-        const remoteCount = (data && typeof data.patientsCount === 'number') ? data.patientsCount : null;
-        if (typeof remoteCount === 'number') {
-          this._remotePatientsCount = remoteCount;
+        if (!data) return;
+
+        // 1. Process Patients Delta Pulse
+        try {
+          await this._handlePatientsSyncPulse(data);
+        } catch (patErr) {
+          console.warn('SyncBus patients pulse notice:', patErr);
         }
 
-        // 1. Skip the writer's own echo (already patched synchronously in-memory)
-        if (this._suppressNextOwnPatientsVersionEvent) {
-          this._suppressNextOwnPatientsVersionEvent = false;
-          this._lastSeenPatientsVersion = currentVersion;
-          try { idbCache.set('ascpt_patients_cached_version', currentVersion); } catch (_) {}
-          return;
+        // 2. Process Sessions Delta Pulse
+        try {
+          await this._handleSessionsSyncPulse(data);
+        } catch (sesErr) {
+          console.warn('SyncBus sessions pulse notice:', sesErr);
         }
 
-        if (isFirstSnapshot) {
-          isFirstSnapshot = false;
-          let localVersion = null;
-          try {
-            localVersion = await idbCache.get('ascpt_patients_cached_version');
-          } catch (_) {}
+        // 3. Process Expenses Delta Pulse
+        try {
+          await this._handleExpensesSyncPulse(data);
+        } catch (expErr) {
+          console.warn('SyncBus expenses pulse notice:', expErr);
+        }
 
-          this._lastSeenPatientsVersion = currentVersion;
+        // 4. Process Appointments Delta Pulse
+        try {
+          await this._handleAppointmentsSyncPulse(data);
+        } catch (appErr) {
+          console.warn('SyncBus appointments pulse notice:', appErr);
+        }
 
-          const localCount = Array.isArray(this._patientsCache) ? this._patientsCache.length : 0;
-          const countMatches = (remoteCount === null || remoteCount === localCount);
-
-          // If local version matches current remote version AND count matches, we are already synchronized! (0 reads)
-          if (localVersion === currentVersion && countMatches && localCount > 0) {
-            return;
-          }
-
-          // If single sequential version difference (+1) while app was asleep, do a single doc delta-fetch (1 read)!
-          if (typeof localVersion === 'number' && currentVersion === localVersion + 1 && (remoteCount === null || remoteCount === localCount + 1)) {
-            const action = data ? data.lastChangedPatientAction : null;
-            const targetId = data ? data.lastChangedPatientId : null;
-            if (targetId && (action === 'created' || action === 'updated' || action === 'deleted') && Array.isArray(this._patientsCache)) {
-              if (action === 'deleted') {
-                this._patientsCache = this._patientsCache.filter(p => p.id !== targetId);
-                this._patientsLastFetch = Date.now();
-                try {
-                  idbCache.set('ascpt_cached_patients', this._patientsCache);
-                  idbCache.set('ascpt_patients_cached_version', currentVersion);
-                } catch (_) {}
-                if (typeof callback === 'function') callback([...this._patientsCache]);
-                return;
-              }
-              try {
-                const pSnap = await getDoc(doc(firestoreDb, 'patients', targetId));
-                if (pSnap.exists()) {
-                  const docData = { id: pSnap.id, ...pSnap.data() };
-                  const idx = this._patientsCache.findIndex(p => p.id === targetId);
-                  if (idx !== -1) {
-                    this._patientsCache[idx] = { ...this._patientsCache[idx], ...docData };
-                  } else {
-                    this._patientsCache.unshift(docData);
-                  }
-                  this._patientsCache.sort((a, b) => {
-                    const tA = a.createdAt || a.lastUpdatedAt || '';
-                    const tB = b.createdAt || b.lastUpdatedAt || '';
-                    return tB.localeCompare(tA);
-                  });
-                  this._patientsLastFetch = Date.now();
-                  try {
-                    idbCache.set('ascpt_cached_patients', this._patientsCache);
-                    idbCache.set('ascpt_patients_cached_version', currentVersion);
-                  } catch (_) {}
-                  if (typeof callback === 'function') callback([...this._patientsCache]);
-                  return;
-                }
-              } catch (_) {}
-            }
-          }
-
-          // Missed small batch of updates while asleep? (e.g. 2 to 10 patients added/updated)
-          // Fetch ONLY the missed docs from recentChangedPatients queue instead of full collection!
-          if (Array.isArray(data?.recentChangedPatients) && typeof localVersion === 'number' && currentVersion > localVersion && currentVersion <= localVersion + 10 && Array.isArray(this._patientsCache)) {
+        // 5. Notify generic sync bus subscribers
+        if (this._syncBusSubscribers && this._syncBusSubscribers.size > 0) {
+          this._syncBusSubscribers.forEach(cb => {
             try {
-              const recentList = data.recentChangedPatients.slice(-15);
-              const missingIds = [...new Set(recentList.map(r => r.id).filter(id => id && !this._patientsCache.some(p => p.id === id)))];
-              if (missingIds.length > 0 && missingIds.length <= 10) {
-                const fetchedSnaps = await Promise.all(missingIds.map(id => getDoc(doc(firestoreDb, 'patients', id))));
-                let anyAdded = false;
-                for (const s of fetchedSnaps) {
-                  if (s.exists()) {
-                    const docData = { id: s.id, ...s.data() };
-                    const idx = this._patientsCache.findIndex(p => p.id === s.id);
-                    if (idx !== -1) {
-                      this._patientsCache[idx] = { ...this._patientsCache[idx], ...docData };
-                    } else {
-                      this._patientsCache.unshift(docData);
-                    }
-                    anyAdded = true;
-                  }
-                }
-                if (anyAdded) {
-                  this._patientsCache.sort((a, b) => {
-                    const tA = a.createdAt || a.lastUpdatedAt || '';
-                    const tB = b.createdAt || b.lastUpdatedAt || '';
-                    return tB.localeCompare(tA);
-                  });
-                  this._patientsLastFetch = Date.now();
-                  try {
-                    idbCache.set('ascpt_cached_patients', this._patientsCache);
-                    idbCache.set('ascpt_patients_cached_version', currentVersion);
-                  } catch (_) {}
-                  if (typeof callback === 'function') callback([...this._patientsCache]);
-                  return;
-                }
-              }
-            } catch (_) {}
-          }
-
-          // If we already have patients loaded from disk/cache, protect the local cache!
-          if (Array.isArray(this._patientsCache) && this._patientsCache.length > 0) {
-            if (localVersion === null) {
-              try { idbCache.set('ascpt_patients_cached_version', currentVersion); } catch (_) {}
+              if (typeof cb === 'function') cb(data);
+            } catch (busErr) {
+              console.warn('Sync bus subscriber notice:', busErr);
             }
-            return;
-          }
-
-          // Only fall back to full collection fetch if local cache is genuinely empty
-          if (!this._patientsCache || this._patientsCache.length === 0) {
-            try {
-              const list = await this.getPatients(true);
-              try {
-                await idbCache.set('ascpt_patients_cached_version', currentVersion);
-              } catch (_) {}
-              if (typeof callback === 'function') callback(list);
-            } catch (_) {}
-          }
-          return;
+          });
         }
+      }, (err) => {
+        console.warn('Centralized Sync Bus onSnapshot notice:', err);
+      });
 
-        if (this._lastSeenPatientsVersion === currentVersion) {
-          return;
+      // Backward-compatibility aliases for tests/internal inspectors
+      this._sessionsUnsubscribe = this._syncBusUnsubscribe;
+      this._expensesUnsubscribe = this._syncBusUnsubscribe;
+    } catch (err) {
+      console.warn('Failed to start Centralized Sync Bus:', err);
+    }
+  }
+
+  _maybeStopSyncBus() {
+    const hasPatients = this._patientsListeners && this._patientsListeners.size > 0;
+    const hasAppointments = this._appointmentsListeners && this._appointmentsListeners.size > 0;
+    const hasExpenses = this._expensesListeners && this._expensesListeners.size > 0;
+    const hasSessions = this._sessionsListeners && this._sessionsListeners.size > 0;
+    const hasGeneric = this._syncBusSubscribers && this._syncBusSubscribers.size > 0;
+
+    if (!hasPatients && !hasAppointments && !hasExpenses && !hasSessions && !hasGeneric) {
+      if (typeof this._syncBusUnsubscribe === 'function') {
+        try { this._syncBusUnsubscribe(); } catch (_) {}
+      }
+      this._syncBusUnsubscribe = null;
+      this._expensesUnsubscribe = null;
+      this._sessionsUnsubscribe = null;
+      this._patientsPulseInitialized = false;
+      this._sessionsPulseInitialized = false;
+      this._expensesPulseInitialized = false;
+      this._appointmentsPulseInitialized = false;
+    }
+  }
+
+  subscribeToSyncBus(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._syncBusSubscribers) this._syncBusSubscribers = new Set();
+    if (typeof callback === 'function') {
+      this._syncBusSubscribers.add(callback);
+    }
+
+    this._ensureSyncBusStarted();
+
+    return () => {
+      if (this._syncBusSubscribers) {
+        this._syncBusSubscribers.delete(callback);
+      }
+      this._maybeStopSyncBus();
+    };
+  }
+
+  _dispatchPatientsChange(patientsList) {
+    if (this._patientsListeners) {
+      this._patientsListeners.forEach(cb => {
+        try {
+          if (typeof cb === 'function') cb(patientsList);
+        } catch (cbErr) {
+          console.warn('Patients sync listener notice:', cbErr);
         }
+      });
+    }
+  }
 
-        const isSequential = (typeof this._lastSeenPatientsVersion === 'number' && currentVersion === this._lastSeenPatientsVersion + 1);
+  async _handlePatientsSyncPulse(data) {
+    const currentVersion = (data && typeof data.patientsVersion === 'number') ? data.patientsVersion : 0;
+    const remoteCount = (data && typeof data.patientsCount === 'number') ? data.patientsCount : null;
+    if (typeof remoteCount === 'number') {
+      this._remotePatientsCount = remoteCount;
+    }
+
+    // 1. Skip the writer's own echo (already patched synchronously in-memory)
+    if (this._suppressNextOwnPatientsVersionEvent) {
+      this._suppressNextOwnPatientsVersionEvent = false;
+      this._lastSeenPatientsVersion = currentVersion;
+      try { idbCache.set('ascpt_patients_cached_version', currentVersion); } catch (_) {}
+      return;
+    }
+
+    if (!this._patientsPulseInitialized) {
+      this._patientsPulseInitialized = true;
+      let localVersion = null;
+      try {
+        localVersion = await idbCache.get('ascpt_patients_cached_version');
+      } catch (_) {}
+
+      this._lastSeenPatientsVersion = currentVersion;
+
+      const localCount = Array.isArray(this._patientsCache) ? this._patientsCache.length : 0;
+      const countMatches = (remoteCount === null || remoteCount === localCount);
+
+      // If local version matches current remote version AND count matches, we are already synchronized! (0 reads)
+      if (localVersion === currentVersion && countMatches && localCount > 0) {
+        return;
+      }
+
+      // If single sequential version difference (+1) while app was asleep, do a single doc delta-fetch (1 read)!
+      if (typeof localVersion === 'number' && currentVersion === localVersion + 1 && (remoteCount === null || remoteCount === localCount + 1)) {
         const action = data ? data.lastChangedPatientAction : null;
         const targetId = data ? data.lastChangedPatientId : null;
-
-        this._lastSeenPatientsVersion = currentVersion;
-
-        // 2. Delta-fetch optimization: single-doc read (created/updated) or 0-read (deleted)
-        if (isSequential && targetId && (action === 'created' || action === 'updated' || action === 'deleted') && Array.isArray(this._patientsCache)) {
+        if (targetId && (action === 'created' || action === 'updated' || action === 'deleted') && Array.isArray(this._patientsCache)) {
           if (action === 'deleted') {
             this._patientsCache = this._patientsCache.filter(p => p.id !== targetId);
             this._patientsLastFetch = Date.now();
             try {
               idbCache.set('ascpt_cached_patients', this._patientsCache);
-              idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
               idbCache.set('ascpt_patients_cached_version', currentVersion);
             } catch (_) {}
-            if (typeof callback === 'function') callback([...this._patientsCache]);
+            this._dispatchPatientsChange([...this._patientsCache]);
             return;
           }
-
           try {
-            // EXACTLY 1 DOC READ FOR NEW/EDITED PATIENT! ZERO PULL-TO-REFRESH!
             const pSnap = await getDoc(doc(firestoreDb, 'patients', targetId));
             if (pSnap.exists()) {
               const docData = { id: pSnap.id, ...pSnap.data() };
@@ -764,83 +756,232 @@ class FirestoreDatabaseService {
               this._patientsLastFetch = Date.now();
               try {
                 idbCache.set('ascpt_cached_patients', this._patientsCache);
-                idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
                 idbCache.set('ascpt_patients_cached_version', currentVersion);
               } catch (_) {}
-              if (typeof callback === 'function') callback([...this._patientsCache]);
+              this._dispatchPatientsChange([...this._patientsCache]);
               return;
-            } else {
-              this._patientsCache = this._patientsCache.filter(p => p.id !== targetId);
-              this._patientsLastFetch = Date.now();
-              try {
-                idbCache.set('ascpt_cached_patients', this._patientsCache);
-                idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
-                idbCache.set('ascpt_patients_cached_version', currentVersion);
-              } catch (_) {}
-              if (typeof callback === 'function') callback([...this._patientsCache]);
-              return;
-            }
-          } catch (docErr) {
-            console.warn('subscribeToPatients delta-fetch single doc notice, falling back to full refresh:', docErr);
-          }
-        }
-
-        // Small batch delta (2 to 10 patients added/updated while tab in background)
-        if (Array.isArray(data?.recentChangedPatients) && Array.isArray(this._patientsCache)) {
-          try {
-            const recentList = data.recentChangedPatients.slice(-10);
-            const missingIds = [...new Set(recentList.map(r => r.id).filter(id => id && !this._patientsCache.some(p => p.id === id)))];
-            if (missingIds.length > 0 && missingIds.length <= 10) {
-              const fetchedSnaps = await Promise.all(missingIds.map(id => getDoc(doc(firestoreDb, 'patients', id))));
-              let anyAdded = false;
-              for (const s of fetchedSnaps) {
-                if (s.exists()) {
-                  const docData = { id: s.id, ...s.data() };
-                  const idx = this._patientsCache.findIndex(p => p.id === s.id);
-                  if (idx !== -1) {
-                    this._patientsCache[idx] = { ...this._patientsCache[idx], ...docData };
-                  } else {
-                    this._patientsCache.unshift(docData);
-                  }
-                  anyAdded = true;
-                }
-              }
-              if (anyAdded) {
-                this._patientsCache.sort((a, b) => {
-                  const tA = a.createdAt || a.lastUpdatedAt || '';
-                  const tB = b.createdAt || b.lastUpdatedAt || '';
-                  return tB.localeCompare(tA);
-                });
-                this._patientsLastFetch = Date.now();
-                try {
-                  idbCache.set('ascpt_cached_patients', this._patientsCache);
-                  idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
-                  idbCache.set('ascpt_patients_cached_version', currentVersion);
-                } catch (_) {}
-                if (typeof callback === 'function') callback([...this._patientsCache]);
-                return;
-              }
             }
           } catch (_) {}
         }
+      }
 
-        // 3. Gap fallback: only if version jump > 10 or unknown error
+      // Missed small batch of updates while asleep? (e.g. 2 to 10 patients added/updated)
+      if (Array.isArray(data?.recentChangedPatients) && typeof localVersion === 'number' && currentVersion > localVersion && currentVersion <= localVersion + 10 && Array.isArray(this._patientsCache)) {
+        try {
+          const recentList = data.recentChangedPatients.slice(-15);
+          const missingIds = [...new Set(recentList.map(r => r.id).filter(id => id && !this._patientsCache.some(p => p.id === id)))];
+          if (missingIds.length > 0 && missingIds.length <= 10) {
+            const fetchedSnaps = await Promise.all(missingIds.map(id => getDoc(doc(firestoreDb, 'patients', id))));
+            let anyAdded = false;
+            for (const s of fetchedSnaps) {
+              if (s.exists()) {
+                const docData = { id: s.id, ...s.data() };
+                const idx = this._patientsCache.findIndex(p => p.id === s.id);
+                if (idx !== -1) {
+                  this._patientsCache[idx] = { ...this._patientsCache[idx], ...docData };
+                } else {
+                  this._patientsCache.unshift(docData);
+                }
+                anyAdded = true;
+              }
+            }
+            if (anyAdded) {
+              this._patientsCache.sort((a, b) => {
+                const tA = a.createdAt || a.lastUpdatedAt || '';
+                const tB = b.createdAt || b.lastUpdatedAt || '';
+                return tB.localeCompare(tA);
+              });
+              this._patientsLastFetch = Date.now();
+              try {
+                idbCache.set('ascpt_cached_patients', this._patientsCache);
+                idbCache.set('ascpt_patients_cached_version', currentVersion);
+              } catch (_) {}
+              this._dispatchPatientsChange([...this._patientsCache]);
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+
+      // If we already have patients loaded from disk/cache, protect the local cache!
+      if (Array.isArray(this._patientsCache) && this._patientsCache.length > 0) {
+        if (localVersion === null) {
+          try { idbCache.set('ascpt_patients_cached_version', currentVersion); } catch (_) {}
+        }
+        return;
+      }
+
+      // Try to populate from IndexedDB persistent cache first without touching network
+      if (!this._patientsCache || this._patientsCache.length === 0) {
+        try {
+          const fromIdb = await idbCache.get('ascpt_cached_patients');
+          if (Array.isArray(fromIdb) && fromIdb.length > 0) {
+            this._patientsCache = fromIdb;
+            this._patientsLastFetch = Date.now();
+            this._remotePatientsCount = fromIdb.length;
+            this._harvestOptionsFromPatients(fromIdb);
+            if (localVersion === null) {
+              try { idbCache.set('ascpt_patients_cached_version', currentVersion); } catch (_) {}
+            }
+            return;
+          }
+        } catch (_) {}
+      }
+
+      // Only fall back to full collection fetch if local cache is genuinely empty AND someone is actively listening
+      if ((!this._patientsCache || this._patientsCache.length === 0) && this._patientsListeners && this._patientsListeners.size > 0) {
         try {
           const list = await this.getPatients(true);
           try {
             await idbCache.set('ascpt_patients_cached_version', currentVersion);
           } catch (_) {}
-          if (typeof callback === 'function') callback(list);
-        } catch (err) {
-          console.warn('subscribeToPatients refetch notice:', err);
-        }
-      }, (err) => {
-        console.warn('subscribeToPatients notice:', err);
-      });
-    } catch (err) {
-      console.warn('Failed to subscribeToPatients:', err);
-      return () => {};
+          this._dispatchPatientsChange(list);
+        } catch (_) {}
+      }
+      return;
     }
+
+    if (this._lastSeenPatientsVersion === currentVersion) {
+      return;
+    }
+
+    const isSequential = (typeof this._lastSeenPatientsVersion === 'number' && currentVersion === this._lastSeenPatientsVersion + 1);
+    const action = data ? data.lastChangedPatientAction : null;
+    const targetId = data ? data.lastChangedPatientId : null;
+
+    this._lastSeenPatientsVersion = currentVersion;
+
+    // 2. Delta-fetch optimization: single-doc read (created/updated) or 0-read (deleted)
+    if (isSequential && targetId && (action === 'created' || action === 'updated' || action === 'deleted') && Array.isArray(this._patientsCache)) {
+      if (action === 'deleted') {
+        this._patientsCache = this._patientsCache.filter(p => p.id !== targetId);
+        this._patientsLastFetch = Date.now();
+        try {
+          idbCache.set('ascpt_cached_patients', this._patientsCache);
+          idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
+          idbCache.set('ascpt_patients_cached_version', currentVersion);
+        } catch (_) {}
+        this._dispatchPatientsChange([...this._patientsCache]);
+        return;
+      }
+
+      try {
+        // EXACTLY 1 DOC READ FOR NEW/EDITED PATIENT! ZERO PULL-TO-REFRESH!
+        const pSnap = await getDoc(doc(firestoreDb, 'patients', targetId));
+        if (pSnap.exists()) {
+          const docData = { id: pSnap.id, ...pSnap.data() };
+          const idx = this._patientsCache.findIndex(p => p.id === targetId);
+          if (idx !== -1) {
+            this._patientsCache[idx] = { ...this._patientsCache[idx], ...docData };
+          } else {
+            this._patientsCache.unshift(docData);
+          }
+          this._patientsCache.sort((a, b) => {
+            const tA = a.createdAt || a.lastUpdatedAt || '';
+            const tB = b.createdAt || b.lastUpdatedAt || '';
+            return tB.localeCompare(tA);
+          });
+          this._patientsLastFetch = Date.now();
+          try {
+            idbCache.set('ascpt_cached_patients', this._patientsCache);
+            idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
+            idbCache.set('ascpt_patients_cached_version', currentVersion);
+          } catch (_) {}
+          this._dispatchPatientsChange([...this._patientsCache]);
+          return;
+        } else {
+          this._patientsCache = this._patientsCache.filter(p => p.id !== targetId);
+          this._patientsLastFetch = Date.now();
+          try {
+            idbCache.set('ascpt_cached_patients', this._patientsCache);
+            idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
+            idbCache.set('ascpt_patients_cached_version', currentVersion);
+          } catch (_) {}
+          this._dispatchPatientsChange([...this._patientsCache]);
+          return;
+        }
+      } catch (docErr) {
+        console.warn('subscribeToPatients delta-fetch single doc notice, falling back to full refresh:', docErr);
+      }
+    }
+
+    // Small batch delta (2 to 10 patients added/updated while tab in background)
+    if (Array.isArray(data?.recentChangedPatients) && Array.isArray(this._patientsCache)) {
+      try {
+        const recentList = data.recentChangedPatients.slice(-10);
+        const missingIds = [...new Set(recentList.map(r => r.id).filter(id => id && !this._patientsCache.some(p => p.id === id)))];
+        if (missingIds.length > 0 && missingIds.length <= 10) {
+          const fetchedSnaps = await Promise.all(missingIds.map(id => getDoc(doc(firestoreDb, 'patients', id))));
+          let anyAdded = false;
+          for (const s of fetchedSnaps) {
+            if (s.exists()) {
+              const docData = { id: s.id, ...s.data() };
+              const idx = this._patientsCache.findIndex(p => p.id === s.id);
+              if (idx !== -1) {
+                this._patientsCache[idx] = { ...this._patientsCache[idx], ...docData };
+              } else {
+                this._patientsCache.unshift(docData);
+              }
+              anyAdded = true;
+            }
+          }
+          if (anyAdded) {
+            this._patientsCache.sort((a, b) => {
+              const tA = a.createdAt || a.lastUpdatedAt || '';
+              const tB = b.createdAt || b.lastUpdatedAt || '';
+              return tB.localeCompare(tA);
+            });
+            this._patientsLastFetch = Date.now();
+            try {
+              idbCache.set('ascpt_cached_patients', this._patientsCache);
+              idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
+              idbCache.set('ascpt_patients_cached_version', currentVersion);
+            } catch (_) {}
+            this._dispatchPatientsChange([...this._patientsCache]);
+            return;
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 3. Gap fallback: only if version jump > 10 or unknown error AND someone is actively listening
+    if (this._patientsListeners && this._patientsListeners.size > 0) {
+      try {
+        const list = await this.getPatients(true);
+        try {
+          await idbCache.set('ascpt_patients_cached_version', currentVersion);
+        } catch (_) {}
+        this._dispatchPatientsChange(list);
+      } catch (err) {
+        console.warn('subscribeToPatients refetch notice:', err);
+      }
+    }
+  }
+
+  subscribeToPatients(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._patientsListeners) this._patientsListeners = new Set();
+    if (typeof callback === 'function') {
+      this._patientsListeners.add(callback);
+    }
+
+    // On first attach, load from local cache first if available (Zero Firestore reads)
+    this.getPatients(false)
+      .then((list) => {
+        if (typeof callback === 'function') callback(list);
+      })
+      .catch((err) => {
+        console.warn('subscribeToPatients initial fetch notice:', err);
+      });
+
+    this._ensureSyncBusStarted();
+
+    return () => {
+      if (this._patientsListeners) {
+        this._patientsListeners.delete(callback);
+      }
+      this._maybeStopSyncBus();
+    };
   }
 
   async savePatient(patientData, currentUser) {
@@ -1394,6 +1535,84 @@ class FirestoreDatabaseService {
   }
 
   // ================= Real-time Unified Sessions Delta Sync =================
+  async _handleSessionsSyncPulse(data) {
+    const currentVersion = (data && typeof data.sessionsVersion === 'number') ? data.sessionsVersion : 0;
+
+    // 1. Skip writer's own echo for external fetches, but notify local listeners for UI consistency
+    if (this._suppressNextOwnSessionsVersionEvent) {
+      this._suppressNextOwnSessionsVersionEvent = false;
+      this._lastSeenSessionsVersion = currentVersion;
+      try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+      this._dispatchSessionsChange({
+        action: data?.lastChangedSessionAction || 'updated',
+        sessionId: data?.lastChangedSessionId || null,
+        month: data?.lastChangedSessionMonth || null,
+        doctorUid: data?.lastChangedSessionDoctorUid || null,
+        doctorName: data?.lastChangedSessionDoctorName || null,
+        date: data?.lastChangedSessionDate || null,
+        isHomeVisit: Boolean(data?.lastChangedSessionIsHomeVisit),
+        version: currentVersion,
+        isLocalEcho: true
+      });
+      return;
+    }
+
+    if (!this._sessionsPulseInitialized) {
+      this._sessionsPulseInitialized = true;
+      let localVersion = null;
+      try {
+        localVersion = await idbCache.get('ascpt_sessions_cached_version');
+      } catch (_) {}
+
+      this._lastSeenSessionsVersion = currentVersion;
+
+      // Retroactive Invalidation Guard:
+      // If localVersion is missing or differs from cloud version, trigger refresh
+      if (localVersion === null || localVersion !== currentVersion) {
+        try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+        this.invalidateDoctorSessionsCache();
+        this._dispatchSessionsChange({
+          action: 'retroactive_refresh',
+          version: currentVersion
+        });
+        return;
+      }
+      return;
+    }
+
+    if (this._lastSeenSessionsVersion === currentVersion) {
+      return;
+    }
+
+    this._lastSeenSessionsVersion = currentVersion;
+    try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+
+    const action = data ? data.lastChangedSessionAction : null;
+    const targetId = data ? data.lastChangedSessionId : null;
+    const sDate = data ? data.lastChangedSessionDate : null;
+    const sMonth = data ? data.lastChangedSessionMonth : null;
+    const sDocUid = data ? data.lastChangedSessionDoctorUid : null;
+    const sDocName = data ? data.lastChangedSessionDoctorName : null;
+    const isHomeVisit = Boolean(data?.lastChangedSessionIsHomeVisit);
+
+    if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
+      await this._applySessionDelta(action, targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion);
+    } else {
+      // Gap / batch / unknown: Invalidate in-memory caches to allow on-demand fresh queries
+      if (this._sessionsByDateCache) this._sessionsByDateCache.clear();
+      if (this._sessionsByDoctorCache) this._sessionsByDoctorCache.clear();
+      this._sessionsCache = null;
+      this._dispatchSessionsChange({
+        action: action || 'reload',
+        version: currentVersion,
+        date: sDate,
+        month: sMonth,
+        doctorUid: sDocUid,
+        doctorName: sDocName
+      });
+    }
+  }
+
   subscribeToSessionsSync(callback) {
     if (!this.isCloud) return () => {};
     if (!this._sessionsListeners) {
@@ -1403,103 +1622,13 @@ class FirestoreDatabaseService {
       this._sessionsListeners.add(callback);
     }
 
-    if (!this._sessionsUnsubscribe) {
-      let isFirstSnapshot = true;
-      try {
-        const versionDocRef = doc(firestoreDb, 'meta', 'syncVersion');
-        this._sessionsUnsubscribe = onSnapshot(versionDocRef, async (snap) => {
-          const data = snap.exists() ? snap.data() : null;
-          const currentVersion = (data && typeof data.sessionsVersion === 'number') ? data.sessionsVersion : 0;
-
-          // 1. Skip writer's own echo for external fetches, but notify local listeners for UI consistency
-          if (this._suppressNextOwnSessionsVersionEvent) {
-            this._suppressNextOwnSessionsVersionEvent = false;
-            this._lastSeenSessionsVersion = currentVersion;
-            try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
-            this._dispatchSessionsChange({
-              action: data?.lastChangedSessionAction || 'updated',
-              sessionId: data?.lastChangedSessionId || null,
-              month: data?.lastChangedSessionMonth || null,
-              doctorUid: data?.lastChangedSessionDoctorUid || null,
-              doctorName: data?.lastChangedSessionDoctorName || null,
-              date: data?.lastChangedSessionDate || null,
-              isHomeVisit: Boolean(data?.lastChangedSessionIsHomeVisit),
-              version: currentVersion,
-              isLocalEcho: true
-            });
-            return;
-          }
-
-          if (isFirstSnapshot) {
-            isFirstSnapshot = false;
-            let localVersion = null;
-            try {
-              localVersion = await idbCache.get('ascpt_sessions_cached_version');
-            } catch (_) {}
-
-            this._lastSeenSessionsVersion = currentVersion;
-
-            // Retroactive Invalidation Guard:
-            // If localVersion is missing or differs from cloud version, trigger refresh
-            if (localVersion === null || localVersion !== currentVersion) {
-              try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
-              this.invalidateDoctorSessionsCache();
-              this._dispatchSessionsChange({
-                action: 'retroactive_refresh',
-                version: currentVersion
-              });
-              return;
-            }
-            return;
-          }
-
-          if (this._lastSeenSessionsVersion === currentVersion) {
-            return;
-          }
-
-          this._lastSeenSessionsVersion = currentVersion;
-          try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
-
-          const action = data ? data.lastChangedSessionAction : null;
-          const targetId = data ? data.lastChangedSessionId : null;
-          const sDate = data ? data.lastChangedSessionDate : null;
-          const sMonth = data ? data.lastChangedSessionMonth : null;
-          const sDocUid = data ? data.lastChangedSessionDoctorUid : null;
-          const sDocName = data ? data.lastChangedSessionDoctorName : null;
-          const isHomeVisit = Boolean(data?.lastChangedSessionIsHomeVisit);
-
-          if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
-            await this._applySessionDelta(action, targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion);
-          } else {
-            // Gap / batch / unknown: Invalidate in-memory caches to allow on-demand fresh queries
-            if (this._sessionsByDateCache) this._sessionsByDateCache.clear();
-            if (this._sessionsByDoctorCache) this._sessionsByDoctorCache.clear();
-            this._sessionsCache = null;
-            this._dispatchSessionsChange({
-              action: action || 'reload',
-              version: currentVersion,
-              date: sDate,
-              month: sMonth,
-              doctorUid: sDocUid,
-              doctorName: sDocName
-            });
-          }
-        }, (err) => {
-          console.warn('subscribeToSessionsSync notice:', err);
-        });
-      } catch (err) {
-        console.warn('Failed to subscribeToSessionsSync:', err);
-      }
-    }
+    this._ensureSyncBusStarted();
 
     return () => {
       if (this._sessionsListeners) {
         this._sessionsListeners.delete(callback);
-        if (this._sessionsListeners.size === 0 && this._sessionsUnsubscribe) {
-          try { this._sessionsUnsubscribe(); } catch (_) {}
-          this._sessionsUnsubscribe = null;
-        }
       }
+      this._maybeStopSyncBus();
     };
   }
 
@@ -2741,6 +2870,81 @@ class FirestoreDatabaseService {
   }
 
   // ================= Expenses Real-Time Delta Sync =================
+  async _handleExpensesSyncPulse(data) {
+    const currentVersion = (data && typeof data.expensesVersion === 'number') ? data.expensesVersion : 0;
+
+    // 1. Skip the writer's own echo (already patched synchronously in-memory)
+    if (this._suppressNextOwnExpensesVersionEvent) {
+      this._suppressNextOwnExpensesVersionEvent = false;
+      this._lastSeenExpensesVersion = currentVersion;
+      try { idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
+      return;
+    }
+
+    if (!this._expensesPulseInitialized) {
+      this._expensesPulseInitialized = true;
+      let localVersion = null;
+      try {
+        localVersion = await idbCache.get('ascpt_expenses_cached_version');
+      } catch (_) {}
+
+      this._lastSeenExpensesVersion = currentVersion;
+
+      // If local version matches current remote version, we are already synchronized! (0 reads)
+      if (localVersion === currentVersion && currentVersion > 0) {
+        return;
+      }
+
+      // If sequential version difference (+1) while asleep, do single doc delta-fetch (1 read)!
+      if (typeof localVersion === 'number' && currentVersion === localVersion + 1) {
+        const action = data ? data.lastChangedExpenseAction : null;
+        const targetId = data ? data.lastChangedExpenseId : null;
+        const targetDate = data ? data.lastChangedExpenseDate : null;
+        const targetMonth = data ? data.lastChangedExpenseMonth : null;
+        if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
+          await this._applyExpenseDelta(action, targetId, targetDate, targetMonth, currentVersion);
+          return;
+        }
+      }
+
+      // Missed small batch (2 to 10 expenses while app was asleep)?
+      if (Array.isArray(data?.recentChangedExpenses) && typeof localVersion === 'number' && currentVersion > localVersion && currentVersion <= localVersion + 10) {
+        const recentList = data.recentChangedExpenses.slice(-15);
+        for (const item of recentList) {
+          if (item && item.id) {
+            await this._applyExpenseDelta(item.action, item.id, item.date, item.month, currentVersion, null, false);
+          }
+        }
+        this._dispatchExpensesChange({ action: 'batch', version: currentVersion });
+        return;
+      }
+
+      try { idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
+      return;
+    }
+
+    // Subsequent Live Version Events:
+    if (typeof this._lastSeenExpensesVersion === 'number' && currentVersion <= this._lastSeenExpensesVersion) {
+      return;
+    }
+
+    const action = data ? data.lastChangedExpenseAction : null;
+    const targetId = data ? data.lastChangedExpenseId : null;
+    const targetDate = data ? data.lastChangedExpenseDate : null;
+    const targetMonth = data ? data.lastChangedExpenseMonth : null;
+
+    if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
+      await this._applyExpenseDelta(action, targetId, targetDate, targetMonth, currentVersion);
+    } else {
+      // Gap / unknown: Invalidate in-memory caches to allow on-demand fresh queries
+      this._expensesByDateCache.clear();
+      this._expensesCache = null;
+      this._lastSeenExpensesVersion = currentVersion;
+      try { idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
+      this._dispatchExpensesChange({ action: 'reload', version: currentVersion });
+    }
+  }
+
   subscribeToExpensesSync(callback) {
     if (!this.isCloud) return () => {};
     if (!this._expensesListeners) {
@@ -2750,100 +2954,13 @@ class FirestoreDatabaseService {
       this._expensesListeners.add(callback);
     }
 
-    if (!this._expensesUnsubscribe) {
-      let isFirstSnapshot = true;
-      try {
-        const versionDocRef = doc(firestoreDb, 'meta', 'syncVersion');
-        this._expensesUnsubscribe = onSnapshot(versionDocRef, async (snap) => {
-          const data = snap.exists() ? snap.data() : null;
-          const currentVersion = (data && typeof data.expensesVersion === 'number') ? data.expensesVersion : 0;
-
-          // 1. Skip the writer's own echo (already patched synchronously in-memory)
-          if (this._suppressNextOwnExpensesVersionEvent) {
-            this._suppressNextOwnExpensesVersionEvent = false;
-            this._lastSeenExpensesVersion = currentVersion;
-            try { idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
-            return;
-          }
-
-          if (isFirstSnapshot) {
-            isFirstSnapshot = false;
-            let localVersion = null;
-            try {
-              localVersion = await idbCache.get('ascpt_expenses_cached_version');
-            } catch (_) {}
-
-            this._lastSeenExpensesVersion = currentVersion;
-
-            // If local version matches current remote version, we are already synchronized! (0 reads)
-            if (localVersion === currentVersion && currentVersion > 0) {
-              return;
-            }
-
-            // If sequential version difference (+1) while asleep, do single doc delta-fetch (1 read)!
-            if (typeof localVersion === 'number' && currentVersion === localVersion + 1) {
-              const action = data ? data.lastChangedExpenseAction : null;
-              const targetId = data ? data.lastChangedExpenseId : null;
-              const targetDate = data ? data.lastChangedExpenseDate : null;
-              const targetMonth = data ? data.lastChangedExpenseMonth : null;
-              if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
-                await this._applyExpenseDelta(action, targetId, targetDate, targetMonth, currentVersion);
-                return;
-              }
-            }
-
-            // Missed small batch (2 to 10 expenses while app was asleep)?
-            if (Array.isArray(data?.recentChangedExpenses) && typeof localVersion === 'number' && currentVersion > localVersion && currentVersion <= localVersion + 10) {
-              const recentList = data.recentChangedExpenses.slice(-15);
-              for (const item of recentList) {
-                if (item && item.id) {
-                  await this._applyExpenseDelta(item.action, item.id, item.date, item.month, currentVersion, null, false);
-                }
-              }
-              this._dispatchExpensesChange({ action: 'batch', version: currentVersion });
-              return;
-            }
-
-            try { idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
-            return;
-          }
-
-          // Subsequent Live Version Events:
-          if (typeof this._lastSeenExpensesVersion === 'number' && currentVersion <= this._lastSeenExpensesVersion) {
-            return;
-          }
-
-          const action = data ? data.lastChangedExpenseAction : null;
-          const targetId = data ? data.lastChangedExpenseId : null;
-          const targetDate = data ? data.lastChangedExpenseDate : null;
-          const targetMonth = data ? data.lastChangedExpenseMonth : null;
-
-          if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
-            await this._applyExpenseDelta(action, targetId, targetDate, targetMonth, currentVersion);
-          } else {
-            // Gap / unknown: Invalidate in-memory caches to allow on-demand fresh queries
-            this._expensesByDateCache.clear();
-            this._expensesCache = null;
-            this._lastSeenExpensesVersion = currentVersion;
-            try { idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
-            this._dispatchExpensesChange({ action: 'reload', version: currentVersion });
-          }
-        }, (err) => {
-          console.warn('subscribeToExpensesSync notice:', err);
-        });
-      } catch (err) {
-        console.warn('Failed to subscribeToExpensesSync:', err);
-      }
-    }
+    this._ensureSyncBusStarted();
 
     return () => {
       if (this._expensesListeners) {
         this._expensesListeners.delete(callback);
-        if (this._expensesListeners.size === 0 && this._expensesUnsubscribe) {
-          try { this._expensesUnsubscribe(); } catch (_) {}
-          this._expensesUnsubscribe = null;
-        }
       }
+      this._maybeStopSyncBus();
     };
   }
 
@@ -4708,132 +4825,58 @@ class FirestoreDatabaseService {
   }
 
   // Real-time zero-cost sync for clinic appointments via meta/syncVersion trigger doc
-  subscribeToAppointments(callback) {
-    if (!this.isCloud) return () => {};
-    try {
-      let isFirstSnapshot = true;
-
-      // On first attach, load from cache if available (Zero Firestore reads)
-      this.getAppointments(false)
-        .then((list) => {
-          if (typeof callback === 'function') callback(list);
-        })
-        .catch((err) => {
-          console.warn('subscribeToAppointments initial fetch notice:', err);
-        });
-
-      const versionDocRef = doc(firestoreDb, 'meta', 'syncVersion');
-      return onSnapshot(versionDocRef, async (snap) => {
-        const data = snap.exists() ? snap.data() : null;
-        const currentVersion = (data && typeof data.appointmentsVersion === 'number') ? data.appointmentsVersion : 0;
-
-        // 1. Skip the writer's own echo (already patched synchronously in-memory)
-        if (this._suppressNextOwnAppointmentsVersionEvent) {
-          this._suppressNextOwnAppointmentsVersionEvent = false;
-          this._lastSeenAppointmentsVersion = currentVersion;
-          return;
+  _dispatchAppointmentsChange(appointmentsList) {
+    if (this._appointmentsListeners) {
+      this._appointmentsListeners.forEach(cb => {
+        try {
+          if (typeof cb === 'function') cb(appointmentsList);
+        } catch (cbErr) {
+          console.warn('Appointments sync listener notice:', cbErr);
         }
+      });
+    }
+  }
 
-        if (isFirstSnapshot) {
-          isFirstSnapshot = false;
-          let localVersion = null;
-          try {
-            const rawVer = localStorage.getItem('ascpt_appointments_cached_version');
-            if (rawVer) localVersion = parseInt(rawVer, 10);
-          } catch (_) {}
+  async _handleAppointmentsSyncPulse(data) {
+    const currentVersion = (data && typeof data.appointmentsVersion === 'number') ? data.appointmentsVersion : 0;
 
-          this._lastSeenAppointmentsVersion = currentVersion;
+    // 1. Skip the writer's own echo (already patched synchronously in-memory)
+    if (this._suppressNextOwnAppointmentsVersionEvent) {
+      this._suppressNextOwnAppointmentsVersionEvent = false;
+      this._lastSeenAppointmentsVersion = currentVersion;
+      return;
+    }
 
-          // If local version matches current remote version and cache exists, we are already synchronized! (0 reads)
-          if (localVersion === currentVersion && Array.isArray(this._appointmentsCache) && this._appointmentsCache.length > 0) {
-            return;
-          }
+    if (!this._appointmentsPulseInitialized) {
+      this._appointmentsPulseInitialized = true;
+      let localVersion = null;
+      try {
+        const rawVer = localStorage.getItem('ascpt_appointments_cached_version');
+        if (rawVer) localVersion = parseInt(rawVer, 10);
+      } catch (_) {}
 
-          // If single sequential version difference (+1) while app was asleep, do a single doc delta-fetch (1 read)!
-          if (typeof localVersion === 'number' && currentVersion === localVersion + 1) {
-            const action = data ? data.lastChangedAppointmentAction : null;
-            const targetId = data ? data.lastChangedAppointmentId : null;
-            if (targetId && (action === 'created' || action === 'updated' || action === 'deleted') && Array.isArray(this._appointmentsCache)) {
-              if (action === 'deleted') {
-                this._appointmentsCache = this._appointmentsCache.filter(a => a.id !== targetId);
-                this._appointmentsLastFetch = Date.now();
-                try {
-                  localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
-                  localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
-                } catch (_) {}
-                if (typeof callback === 'function') callback([...this._appointmentsCache]);
-                return;
-              }
-              try {
-                const aSnap = await getDoc(doc(firestoreDb, 'appointments', targetId));
-                if (aSnap.exists()) {
-                  const docData = { id: aSnap.id, ...aSnap.data() };
-                  const idx = this._appointmentsCache.findIndex(a => a.id === targetId);
-                  if (idx !== -1) {
-                    this._appointmentsCache[idx] = { ...this._appointmentsCache[idx], ...docData };
-                  } else {
-                    this._appointmentsCache.push(docData);
-                  }
-                  this._appointmentsLastFetch = Date.now();
-                  try {
-                    localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
-                    localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
-                  } catch (_) {}
-                  if (typeof callback === 'function') callback([...this._appointmentsCache]);
-                  return;
-                }
-              } catch (_) {}
-            }
-          }
+      this._lastSeenAppointmentsVersion = currentVersion;
 
-          // If we already have appointments loaded from disk/cache, protect the local cache! (0 reads)
-          if (Array.isArray(this._appointmentsCache) && this._appointmentsCache.length > 0) {
-            if (localVersion === null) {
-              try {
-                await idbCache.set('ascpt_appointments_cached_version', currentVersion);
-                localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
-              } catch (_) {}
-            }
-            return;
-          }
+      // If local version matches current remote version and cache exists, we are already synchronized! (0 reads)
+      if (localVersion === currentVersion && Array.isArray(this._appointmentsCache) && this._appointmentsCache.length > 0) {
+        return;
+      }
 
-          // Only fall back to full collection refresh if local cache is genuinely empty
-          if (!this._appointmentsCache || this._appointmentsCache.length === 0) {
-            try {
-              const list = await this.getAppointments(true);
-              try {
-                await idbCache.set('ascpt_appointments_cached_version', currentVersion);
-                localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
-              } catch (_) {}
-              if (typeof callback === 'function') callback(list);
-            } catch (_) {}
-          }
-          return;
-        }
-
-        if (this._lastSeenAppointmentsVersion === currentVersion) {
-          return;
-        }
-
-        const isSequential = (typeof this._lastSeenAppointmentsVersion === 'number' && currentVersion === this._lastSeenAppointmentsVersion + 1);
+      // If single sequential version difference (+1) while app was asleep, do a single doc delta-fetch (1 read)!
+      if (typeof localVersion === 'number' && currentVersion === localVersion + 1) {
         const action = data ? data.lastChangedAppointmentAction : null;
         const targetId = data ? data.lastChangedAppointmentId : null;
-
-        this._lastSeenAppointmentsVersion = currentVersion;
-
-        // 2. Delta-fetch optimization: single-doc read (created/updated) or 0-read (deleted)
-        if (isSequential && targetId && (action === 'created' || action === 'updated' || action === 'deleted') && Array.isArray(this._appointmentsCache)) {
+        if (targetId && (action === 'created' || action === 'updated' || action === 'deleted') && Array.isArray(this._appointmentsCache)) {
           if (action === 'deleted') {
             this._appointmentsCache = this._appointmentsCache.filter(a => a.id !== targetId);
             this._appointmentsLastFetch = Date.now();
             try {
               localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
-              localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
+              localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
             } catch (_) {}
-            if (typeof callback === 'function') callback([...this._appointmentsCache]);
+            this._dispatchAppointmentsChange([...this._appointmentsCache]);
             return;
           }
-
           try {
             const aSnap = await getDoc(doc(firestoreDb, 'appointments', targetId));
             if (aSnap.exists()) {
@@ -4847,39 +4890,150 @@ class FirestoreDatabaseService {
               this._appointmentsLastFetch = Date.now();
               try {
                 localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
-                localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
+                localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
               } catch (_) {}
-              if (typeof callback === 'function') callback([...this._appointmentsCache]);
-              return;
-            } else {
-              this._appointmentsCache = this._appointmentsCache.filter(a => a.id !== targetId);
-              this._appointmentsLastFetch = Date.now();
-              try {
-                localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
-                localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
-              } catch (_) {}
-              if (typeof callback === 'function') callback([...this._appointmentsCache]);
+              this._dispatchAppointmentsChange([...this._appointmentsCache]);
               return;
             }
-          } catch (docErr) {
-            console.warn('subscribeToAppointments delta-fetch single doc notice, falling back to full refresh:', docErr);
-          }
+          } catch (_) {}
         }
+      }
 
-        // 3. Gap fallback: version jump > 1 or missing cache
+      // If we already have appointments loaded from disk/cache, protect the local cache! (0 reads)
+      if (Array.isArray(this._appointmentsCache) && this._appointmentsCache.length > 0) {
+        if (localVersion === null) {
+          try {
+            await idbCache.set('ascpt_appointments_cached_version', currentVersion);
+            localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
+          } catch (_) {}
+        }
+        return;
+      }
+
+      // Try to populate from IndexedDB/localStorage first without touching network
+      if (!this._appointmentsCache || this._appointmentsCache.length === 0) {
+        try {
+          const fromIdb = await idbCache.get('ascpt_cached_appointments');
+          if (Array.isArray(fromIdb) && fromIdb.length > 0) {
+            this._appointmentsCache = fromIdb;
+            this._appointmentsLastFetch = Date.now();
+            if (localVersion === null) {
+              try {
+                await idbCache.set('ascpt_appointments_cached_version', currentVersion);
+                localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
+              } catch (_) {}
+            }
+            return;
+          }
+        } catch (_) {}
+      }
+
+      // Only fall back to full collection refresh if local cache is genuinely empty AND someone is actively listening
+      if ((!this._appointmentsCache || this._appointmentsCache.length === 0) && this._appointmentsListeners && this._appointmentsListeners.size > 0) {
         try {
           const list = await this.getAppointments(true);
-          if (typeof callback === 'function') callback(list);
-        } catch (err) {
-          console.warn('subscribeToAppointments refetch notice:', err);
-        }
-      }, (err) => {
-        console.warn('subscribeToAppointments notice:', err);
-      });
-    } catch (err) {
-      console.warn('Failed to subscribeToAppointments:', err);
-      return () => {};
+          try {
+            await idbCache.set('ascpt_appointments_cached_version', currentVersion);
+            localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
+          } catch (_) {}
+          this._dispatchAppointmentsChange(list);
+        } catch (_) {}
+      }
+      return;
     }
+
+    if (this._lastSeenAppointmentsVersion === currentVersion) {
+      return;
+    }
+
+    const isSequential = (typeof this._lastSeenAppointmentsVersion === 'number' && currentVersion === this._lastSeenAppointmentsVersion + 1);
+    const action = data ? data.lastChangedAppointmentAction : null;
+    const targetId = data ? data.lastChangedAppointmentId : null;
+
+    this._lastSeenAppointmentsVersion = currentVersion;
+
+    // 2. Delta-fetch optimization: single-doc read (created/updated) or 0-read (deleted)
+    if (isSequential && targetId && (action === 'created' || action === 'updated' || action === 'deleted') && Array.isArray(this._appointmentsCache)) {
+      if (action === 'deleted') {
+        this._appointmentsCache = this._appointmentsCache.filter(a => a.id !== targetId);
+        this._appointmentsLastFetch = Date.now();
+        try {
+          localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
+          localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
+        } catch (_) {}
+        this._dispatchAppointmentsChange([...this._appointmentsCache]);
+        return;
+      }
+
+      try {
+        const aSnap = await getDoc(doc(firestoreDb, 'appointments', targetId));
+        if (aSnap.exists()) {
+          const docData = { id: aSnap.id, ...aSnap.data() };
+          const idx = this._appointmentsCache.findIndex(a => a.id === targetId);
+          if (idx !== -1) {
+            this._appointmentsCache[idx] = { ...this._appointmentsCache[idx], ...docData };
+          } else {
+            this._appointmentsCache.push(docData);
+          }
+          this._appointmentsLastFetch = Date.now();
+          try {
+            localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
+            localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
+          } catch (_) {}
+          this._dispatchAppointmentsChange([...this._appointmentsCache]);
+          return;
+        } else {
+          this._appointmentsCache = this._appointmentsCache.filter(a => a.id !== targetId);
+          this._appointmentsLastFetch = Date.now();
+          try {
+            localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
+            localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
+          } catch (_) {}
+          this._dispatchAppointmentsChange([...this._appointmentsCache]);
+          return;
+        }
+      } catch (docErr) {
+        console.warn('subscribeToAppointments delta-fetch single doc notice, falling back to full refresh:', docErr);
+      }
+    }
+
+    // 3. Gap fallback: version jump > 1 or missing cache AND someone is actively listening
+    if (this._appointmentsListeners && this._appointmentsListeners.size > 0) {
+      try {
+        const list = await this.getAppointments(true);
+        this._dispatchAppointmentsChange(list);
+      } catch (err) {
+        console.warn('subscribeToAppointments refetch notice:', err);
+      }
+    }
+  }
+
+  subscribeToAppointments(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._appointmentsListeners) {
+      this._appointmentsListeners = new Set();
+    }
+    if (typeof callback === 'function') {
+      this._appointmentsListeners.add(callback);
+    }
+
+    // On first attach, load from cache if available (Zero Firestore reads)
+    this.getAppointments(false)
+      .then((list) => {
+        if (typeof callback === 'function') callback(list);
+      })
+      .catch((err) => {
+        console.warn('subscribeToAppointments initial fetch notice:', err);
+      });
+
+    this._ensureSyncBusStarted();
+
+    return () => {
+      if (this._appointmentsListeners) {
+        this._appointmentsListeners.delete(callback);
+      }
+      this._maybeStopSyncBus();
+    };
   }
 
   async addAppointment(apptData) {
