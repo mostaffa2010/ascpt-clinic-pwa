@@ -1802,7 +1802,7 @@ export class FinanceManager {
     }
   }
 
-  calculateMonthDoctorsSalaries(monthSessions, docList, patientMap, directorName) {
+  calculateMonthDoctorsSalaries(monthSessions, docList, patientMap, directorName = null) {
     if (!Array.isArray(monthSessions) || monthSessions.length === 0) return 0;
     const doctors = Array.from(new Set(
       monthSessions
@@ -2131,7 +2131,6 @@ export class FinanceManager {
       return { key, label, income: 0, expense: 0 };
     });
 
-    const directorName = CLINIC_CONFIG?.director?.name || 'مدير المركز';
     let docList = [];
     let patients = [];
     try {
@@ -2160,7 +2159,7 @@ export class FinanceManager {
         m.income = sessIncome + setNet;
 
         const clinicExpenses = (exp || []).reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
-        const totalDoctorSalaries = this.calculateMonthDoctorsSalaries(validSessions, docList, patientMap, directorName);
+        const totalDoctorSalaries = this.calculateMonthDoctorsSalaries(validSessions, docList, patientMap);
         m.expense = clinicExpenses + totalDoctorSalaries;
       } catch (e) {
         console.warn('Error loading month analytics:', m.key, e.message);
