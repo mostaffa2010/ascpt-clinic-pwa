@@ -2222,6 +2222,15 @@ export class PatientsManager {
       approvedBodyParts
     };
 
+    if (existingP?.examiningDoctor) {
+      patientData.examiningDoctor = formatDoctorName(existingP.examiningDoctor);
+      patientData.examiningDoctorUid = existingP.examiningDoctorUid || '';
+    }
+    if (existingP?.lastTreatingDoctor) {
+      patientData.lastTreatingDoctor = formatDoctorName(existingP.lastTreatingDoctor);
+      patientData.lastTreatingDoctorUid = existingP.lastTreatingDoctorUid || '';
+    }
+
     if (!id && billing === 'insurance') {
       patientData.currentApprovalStartDate = getLocalDateStr();
     } else if (id && billing === 'insurance') {
@@ -2758,13 +2767,14 @@ export class PatientsManager {
   resolvePatientActiveDoctor(patient, sessions = []) {
     if (!Array.isArray(sessions) || sessions.length === 0) {
       const fallback = (patient?.doctor && patient.doctor !== 'طبيب المركز') ? formatDoctorName(patient.doctor) : '';
+      const eDoc = patient?.examiningDoctor ? formatDoctorName(patient.examiningDoctor) : '';
       return {
         doctorName: fallback,
         doctorUid: patient?.doctorUid || '',
         label: fallback || 'لم يسجل طبيب بعد',
         type: 'fallback',
         lastTreatingDoctor: fallback,
-        examiningDoctor: patient?.examiningDoctor || '',
+        examiningDoctor: eDoc,
         tooltip: fallback ? `الطبيب: ${fallback}` : ''
       };
     }
@@ -2778,7 +2788,7 @@ export class PatientsManager {
 
     if (therapySession) {
       const tDocName = formatDoctorName(therapySession.doctor);
-      const eDocName = examSession ? formatDoctorName(examSession.doctor) : (patient?.examiningDoctor || '');
+      const eDocName = examSession ? formatDoctorName(examSession.doctor) : (patient?.examiningDoctor ? formatDoctorName(patient.examiningDoctor) : '');
       return {
         doctorName: tDocName,
         doctorUid: therapySession.doctorUid || '',
@@ -2806,13 +2816,14 @@ export class PatientsManager {
     }
 
     const fallback = (patient?.doctor && patient.doctor !== 'طبيب المركز') ? formatDoctorName(patient.doctor) : '';
+    const eDoc = patient?.examiningDoctor ? formatDoctorName(patient.examiningDoctor) : '';
     return {
       doctorName: fallback,
       doctorUid: patient?.doctorUid || '',
       label: fallback || 'لم يسجل طبيب بعد',
       type: 'fallback',
       lastTreatingDoctor: fallback,
-      examiningDoctor: patient?.examiningDoctor || '',
+      examiningDoctor: eDoc,
       tooltip: fallback ? `الطبيب: ${fallback}` : ''
     };
   }

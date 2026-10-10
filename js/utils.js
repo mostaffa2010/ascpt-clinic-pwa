@@ -791,8 +791,12 @@ export function cleanDoctorName(name) {
   if (name && typeof name === "object" && name.name) name = name.name;
   if (!name || typeof name !== "string") return "";
   let s = name.trim();
-  while (/^(أ\.د\.|أ\.د\/|أستاذ دكتور|دكتورة|دكتور|د\.|د\/|د\s)\s*/.test(s)) {
-    s = s.replace(/^(أ\.د\.|أ\.د\/|أستاذ دكتور|دكتورة|دكتور|د\.|د\/|د\s)\s*/, "").trim();
+  const prefixRegex = /^(أستاذة\s+دكتورة|أستاذ\s+دكتور|أ\.?\s*د[\.\/]?|الدكتورة|الدكتور|دكتورة|دكتور|الطبيبة|الطبيب|طبيبة|طبيب|د\s*[\.\/]|د\s+)\s*/i;
+  while (prefixRegex.test(s)) {
+    if (/^(طبيب المركز|طبيب|طبيبة|الطبيب المعالج|الطبيب)$/.test(s)) {
+      break;
+    }
+    s = s.replace(prefixRegex, "").trim();
   }
   return s;
 }
