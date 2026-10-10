@@ -452,10 +452,10 @@ body.role-receptionist .reception-only {
 }
 
 .quick-action-btn {
-  background: var(--bg-glass-card);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid var(--border-color);
 }
 
 /* 2. Quick Access Grid Mobile Safeguards */
