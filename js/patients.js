@@ -146,9 +146,9 @@ export class PatientsManager {
   }
 
   attachRealtimeSync() {
-    if (this._patientsSubscribed) return;
+    if (this._patientsSubscribed && this._sessionsSubscribed) return;
 
-    if (db.subscribeToPatients) {
+    if (db.subscribeToPatients && !this._patientsSubscribed) {
       this._patientsSubscribed = true;
       this._realtimeSyncUnsubscribe = db.subscribeToPatients((updatedPatients) => {
         this.patients = updatedPatients || [];
@@ -178,6 +178,13 @@ export class PatientsManager {
         }
       });
     }
+
+    if (db.subscribeToSessionsSync && !this._sessionsSubscribed) {
+      this._sessionsSubscribed = true;
+      this._sessionsSyncUnsubscribe = db.subscribeToSessionsSync((change) => {
+        this.handleRemoteSessionChange(change);
+      });
+    }
   }
 
   unsubscribeRealtimeSync() {
@@ -190,6 +197,131 @@ export class PatientsManager {
       this._realtimeSyncUnsubscribe = null;
       this._patientsSubscribed = false;
     }
+    if (typeof this._sessionsSyncUnsubscribe === 'function') {
+      try {
+        this._sessionsSyncUnsubscribe();
+      } catch (err) {
+        console.warn('PatientsManager sessions unsubscribe notice:', err);
+      }
+      this._sessionsSyncUnsubscribe = null;
+      this._sessionsSubscribed = false;
+    }
+  }
+
+  handleRemoteSessionChange(change) {
+    if (!change) return;
+    const { action, sessionId, session, patientId, patientName } = change;
+
+    if (action === 'retroactive_refresh' || action === 'reload') {
+      if (this.currentSheetPatient) {
+        this.refreshCurrentPatientSessions();
+      }
+      return;
+    }
+
+    if (this.currentSheetPatient) {
+      const curP = this.currentSheetPatient;
+      const targetPid = patientId || session?.patientId;
+      const targetPname = patientName || session?.patientName;
+      const matchesPatient = (targetPid && (curP.id === targetPid || String(curP.id) === String(targetPid))) ||
+                             (targetPname && curP.name && curP.name.trim() === targetPname.trim()) ||
+                             (sessionId && Array.isArray(this.currentPatientSessions) && this.currentPatientSessions.some(s => s.id === sessionId));
+
+      if (matchesPatient) {
+        this.handleLocalSessionChange(action, sessionId, session);
+      }
+    }
+  }
+
+  handleLocalSessionChange(action, sessionId, sessionData = null) {
+    if (!this.currentSheetPatient) return;
+    const p = this.currentSheetPatient;
+
+    if (!Array.isArray(this.currentPatientSessions)) {
+      this.currentPatientSessions = [];
+    }
+
+    if (action === 'deleted') {
+      if (sessionId) {
+        this.currentPatientSessions = this.currentPatientSessions.filter(s => s.id !== sessionId);
+      }
+    } else if (action === 'created' || action === 'updated') {
+      if (sessionData && (sessionData.id || sessionId)) {
+        const fullSession = {
+          ...sessionData,
+          id: sessionData.id || sessionId
+        };
+        const filtered = this.currentPatientSessions.filter(s => s.id !== fullSession.id);
+        this.currentPatientSessions = [fullSession, ...filtered];
+      }
+    }
+
+    this.sortCurrentPatientSessions();
+    this.updatePatientSheetSessionState();
+
+    // Background reconciliation to ensure full server-truth and sequence consistency
+    if (p && p.id && db && typeof db.getSessionsForPatient === 'function') {
+      db.getSessionsForPatient(p.id, true, p.name).then(fresh => {
+        if (this.currentSheetPatient && this.currentSheetPatient.id === p.id && Array.isArray(fresh)) {
+          this.currentPatientSessions = fresh;
+          this.sortCurrentPatientSessions();
+          this.updatePatientSheetSessionState();
+        }
+      }).catch(() => {});
+    }
+  }
+
+  handleBatchSessionsChange(action, sessionIds = [], targetPatientId = null) {
+    if (!this.currentSheetPatient) return;
+    const p = this.currentSheetPatient;
+    const idSet = new Set(sessionIds);
+    const matchesPatient = (targetPatientId && (p.id === targetPatientId || String(p.id) === String(targetPatientId))) ||
+                           (Array.isArray(this.currentPatientSessions) && this.currentPatientSessions.some(s => idSet.has(s.id)));
+
+    if (matchesPatient) {
+      if (action === 'deleted') {
+        this.currentPatientSessions = (this.currentPatientSessions || []).filter(s => !idSet.has(s.id));
+      }
+      this.sortCurrentPatientSessions();
+      this.updatePatientSheetSessionState();
+
+      if (p && p.id && db && typeof db.getSessionsForPatient === 'function') {
+        db.getSessionsForPatient(p.id, true, p.name).then(fresh => {
+          if (this.currentSheetPatient && this.currentSheetPatient.id === p.id && Array.isArray(fresh)) {
+            this.currentPatientSessions = fresh;
+            this.sortCurrentPatientSessions();
+            this.updatePatientSheetSessionState();
+          }
+        }).catch(() => {});
+      }
+    }
+  }
+
+  refreshCurrentPatientSessions() {
+    if (!this.currentSheetPatient) return;
+    const p = this.currentSheetPatient;
+    if (p && p.id && db && typeof db.getSessionsForPatient === 'function') {
+      db.getSessionsForPatient(p.id, true, p.name).then(fresh => {
+        if (this.currentSheetPatient && this.currentSheetPatient.id === p.id && Array.isArray(fresh)) {
+          this.currentPatientSessions = fresh;
+          this.sortCurrentPatientSessions();
+          this.updatePatientSheetSessionState();
+        }
+      }).catch(() => {});
+    }
+  }
+
+  sortCurrentPatientSessions() {
+    if (!Array.isArray(this.currentPatientSessions)) return;
+    this.currentPatientSessions.sort((a, b) => {
+      const dateA = toISODate(a.date) || a.date || '';
+      const dateB = toISODate(b.date) || b.date || '';
+      const dComp = dateB.localeCompare(dateA);
+      if (dComp !== 0) return dComp;
+      const timeA = a.createdAt || a.recordedAt || '';
+      const timeB = b.createdAt || b.recordedAt || '';
+      return timeB.localeCompare(timeA);
+    });
   }
 
   bindEvents() {
@@ -2226,7 +2358,7 @@ export class PatientsManager {
       // Check highest cycle reached naturally by actual therapy sessions
       let highestSessionCycle = 1;
       try {
-        const allSessions = (await db.getSessionsForPatient(patient.id)).filter(
+        const allSessions = (await db.getSessionsForPatient(patient.id, false, patient.name)).filter(
           s => (s.entryType === 'session' || !s.entryType) && s.status !== 'cancelled'
         );
         const seqMap = sequencePatientSessionsChronologically(allSessions, patient.approvedSessions || 12, {
@@ -2275,7 +2407,7 @@ export class PatientsManager {
 
       // Re-sequence existing sessions in Firestore to align with new cycle start date
       try {
-        const allSessions = (await db.getSessionsForPatient(patient.id)).filter(
+        const allSessions = (await db.getSessionsForPatient(patient.id, false, patient.name)).filter(
           s => (s.entryType === 'session' || !s.entryType) && s.status !== 'cancelled'
         );
         if (allSessions.length > 0) {
@@ -2442,123 +2574,32 @@ export class PatientsManager {
     };
   }
 
-  async openPatientSheet(patientId, fallbackName = null) {
-    const currentUser = auth.getCurrentUser();
-    if (!RolesManager.canAccessClinicalSheet(currentUser)) {
-      this.app.showAlert('الدخول على الشيت الطبي متاح للأطباء المعالجين ومدير المركز فقط.', 'صلاحية الأطباء');
-      return;
-    }
+  updatePatientSheetSessionState() {
+    if (!this.currentSheetPatient) return;
+    const p = this.currentSheetPatient;
+    const pSessions = this.currentPatientSessions || [];
 
-    if (!this.patients || this.patients.length === 0) {
-      await this.loadPatients();
-    }
-
-    let p = (this.patients || []).find(item => item.id === patientId || String(item.id) === String(patientId));
-    if (!p && fallbackName) {
-      p = (this.patients || []).find(item => item.name === fallbackName);
-    }
-    if (!p && patientId) {
-      p = (this.patients || []).find(item => item.name === patientId);
-    }
-    if (!p) {
-      const refreshed = await db.getPatients(false);
-      this.patients = refreshed;
-      p = (this.patients || []).find(item => item.id === patientId || String(item.id) === String(patientId) || item.name === patientId || (fallbackName && item.name === fallbackName));
-    }
-    if (!p) {
-      this.app.showAlert('تعذر العثور على ملف هذا المريض في السجلات.', 'تنبيه');
-      return;
-    }
-
-    this.currentSheetPatient = p;
-    const sheet = p.clinicalSheet || {};
-
-    // 0. Load Patient Past Sessions (Zero-Cost Scoped Patient Lookup)
+    // Automatically sanitize orphaned cycles if earlier sessions were deleted
     try {
-      const pSessions = await db.getSessionsForPatient(p.id);
-      pSessions.sort((a, b) => {
-        const dateA = toISODate(a.date) || a.date || '';
-        const dateB = toISODate(b.date) || b.date || '';
-        const dComp = dateB.localeCompare(dateA);
-        if (dComp !== 0) return dComp;
-        const timeA = a.createdAt || a.recordedAt || '';
-        const timeB = b.createdAt || b.recordedAt || '';
-        return timeB.localeCompare(timeA);
-      });
-      this.currentPatientSessions = pSessions;
-
-      // Automatically sanitize orphaned cycles if earlier sessions were deleted
-      const currentUser = auth.getCurrentUser();
+      const currentUser = (typeof auth !== 'undefined' && auth.getCurrentUser) ? auth.getCurrentUser() : null;
       if (sanitizePatientCycles(p, pSessions)) {
         db.savePatient(p, currentUser).catch(() => {});
       }
+    } catch (_) {}
 
-      const actualSessions = pSessions.filter(s => s.entryType !== 'examination');
-      const examCount = pSessions.length - actualSessions.length;
-      
-      const sessBadge = document.getElementById('sheet-sessions-badge-count');
-      if (sessBadge) {
-        if (examCount > 0 && actualSessions.length > 0) {
-          sessBadge.textContent = `${toArabicDigits(actualSessions.length)} جلسة • ${toArabicDigits(examCount)} كشف`;
-        } else if (examCount > 0) {
-          sessBadge.textContent = `${toArabicDigits(examCount)} كشف طبي`;
-        } else {
-          sessBadge.textContent = `${toArabicDigits(actualSessions.length)} جلسة`;
-        }
+    const actualSessions = pSessions.filter(s => s.entryType !== 'examination');
+    const examCount = pSessions.length - actualSessions.length;
+
+    const sessBadge = document.getElementById('sheet-sessions-badge-count');
+    if (sessBadge) {
+      if (examCount > 0 && actualSessions.length > 0) {
+        sessBadge.textContent = `${toArabicDigits(actualSessions.length)} جلسة • ${toArabicDigits(examCount)} كشف`;
+      } else if (examCount > 0) {
+        sessBadge.textContent = `${toArabicDigits(examCount)} كشف طبي`;
+      } else {
+        sessBadge.textContent = `${toArabicDigits(actualSessions.length)} جلسة`;
       }
-    } catch (e) {
-      this.currentPatientSessions = [];
     }
-
-    // 1. Fill Header info with Pattern A (Gender Customization: Male / Female)
-    const isFemale = (p.gender === 'female');
-    const cardEl = document.getElementById('patient-clinical-card');
-    if (cardEl) {
-      cardEl.classList.remove('gender-male', 'gender-female');
-      cardEl.classList.add(isFemale ? 'gender-female' : 'gender-male');
-    }
-
-    const avatarIcon = document.getElementById('sheet-pcm-avatar-icon');
-    if (avatarIcon) {
-      avatarIcon.className = isFemale ? 'fa-solid fa-person-dress' : 'fa-solid fa-person';
-    }
-
-    // Ensure header card starts collapsed by default on open (v2.10.41)
-    this.togglePatientSheetCard(false);
-
-    const nameEl = document.getElementById('sheet-patient-name');
-    if (nameEl) nameEl.textContent = p.name;
-
-    const ageEl = document.getElementById('sheet-patient-age');
-    if (ageEl) ageEl.textContent = p.age ? toArabicDigits(p.age) : '-';
-
-    const genderBadge = document.getElementById('sheet-patient-gender-badge');
-    const genderIcon = document.getElementById('sheet-gender-icon');
-    const genderWrap = document.getElementById('sheet-pcm-gender-wrap');
-    const genderText = document.getElementById('sheet-patient-gender-text');
-    if (genderBadge) {
-      genderBadge.className = isFemale ? 'pcm-demo-item female' : 'pcm-demo-item male';
-    }
-    if (genderWrap) {
-      genderWrap.className = isFemale ? 'pcm-avatar-icon female' : 'pcm-avatar-icon male';
-    }
-    if (genderIcon) {
-      genderIcon.className = isFemale ? 'fa-solid fa-venus' : 'fa-solid fa-mars';
-    }
-    if (genderText) {
-      genderText.textContent = isFemale ? 'أنثى' : 'ذكر';
-    }
-
-    const phoneEl = document.getElementById('sheet-patient-phone');
-    if (phoneEl) phoneEl.textContent = p.phone ? toArabicDigits(p.phone) : '-';
-
-    const addrEl = document.getElementById('sheet-patient-address');
-    if (addrEl) addrEl.textContent = p.address || 'غير محدد';
-
-    // Populate Program Type Badge in Header and Radios in Section 1 (v2.8.9 & Phase 4)
-    const currentProg = p.programType || p.clinicalSheet?.programType || 'regular';
-    this.renderSheetProgramsList(currentProg);
-    this.updateSheetProgramHeaderBadge(currentProg);
 
     // Dynamic Treating & Examining Doctor Resolution Engine (Single Source of Truth)
     const docResolution = this.resolvePatientActiveDoctor(p, this.currentPatientSessions);
@@ -2579,25 +2620,18 @@ export class PatientsManager {
       if (docResolution.lastTreatingDoctor) p.lastTreatingDoctor = docResolution.lastTreatingDoctor;
       if (docResolution.examiningDoctor) p.examiningDoctor = docResolution.examiningDoctor;
       if (db && typeof db.savePatient === 'function') {
-        db.savePatient(p, auth.getCurrentUser()).catch(() => {});
+        db.savePatient(p, (typeof auth !== 'undefined' && auth.getCurrentUser) ? auth.getCurrentUser() : null).catch(() => {});
       }
     }
 
-    const phoneLink = document.getElementById('sheet-patient-phone-link');
-    if (phoneLink) {
-      const cleanPhone = (p.phone || '').replace(/[^0-9]/g, '');
-      phoneLink.href = `tel:${cleanPhone}`;
-    }
-
-        const badgeEl = document.getElementById('sheet-patient-billing-badge');
+    const badgeEl = document.getElementById('sheet-patient-billing-badge');
     const sessBtnText = document.getElementById('sheet-sessions-btn-text');
     const sessBtn = document.getElementById('btn-view-patient-sessions');
     const insLetterBtn = document.getElementById('btn-print-insurance-letter');
     if (insLetterBtn) insLetterBtn.style.display = (p.billing === 'cash') ? 'none' : 'inline-flex';
 
     if (badgeEl) {
-      const therapySessions = this.currentPatientSessions.filter(s => s.entryType !== 'examination');
-      const examCount = this.currentPatientSessions.length - therapySessions.length;
+      const therapySessions = pSessions.filter(s => s.entryType !== 'examination');
       const therapyCount = therapySessions.length;
 
       if (p.billing === 'cash') {
@@ -2668,6 +2702,112 @@ export class PatientsManager {
           else if (isNearLimit) sessBtn.classList.add('cycle-near-limit');
         }
       }
+    }
+
+    const modalEl = document.getElementById('modal-patient-sessions-history');
+    if (modalEl && (modalEl.classList.contains('active') || modalEl.style.display === 'flex' || modalEl.classList.contains('show'))) {
+      this.renderPatientSessionsHistoryModal();
+    }
+  }
+
+  async openPatientSheet(patientId, fallbackName = null) {
+    const currentUser = auth.getCurrentUser();
+    if (!RolesManager.canAccessClinicalSheet(currentUser)) {
+      this.app.showAlert('الدخول على الشيت الطبي متاح للأطباء المعالجين ومدير المركز فقط.', 'صلاحية الأطباء');
+      return;
+    }
+
+    if (!this.patients || this.patients.length === 0) {
+      await this.loadPatients();
+    }
+
+    let p = (this.patients || []).find(item => item.id === patientId || String(item.id) === String(patientId));
+    if (!p && fallbackName) {
+      p = (this.patients || []).find(item => item.name === fallbackName);
+    }
+    if (!p && patientId) {
+      p = (this.patients || []).find(item => item.name === patientId);
+    }
+    if (!p) {
+      const refreshed = await db.getPatients(false);
+      this.patients = refreshed;
+      p = (this.patients || []).find(item => item.id === patientId || String(item.id) === String(patientId) || item.name === patientId || (fallbackName && item.name === fallbackName));
+    }
+    if (!p) {
+      this.app.showAlert('تعذر العثور على ملف هذا المريض في السجلات.', 'تنبيه');
+      return;
+    }
+
+    this.currentSheetPatient = p;
+    const sheet = p.clinicalSheet || {};
+
+    // 0. Load Patient Past Sessions (Zero-Cost Scoped Patient Lookup & Retroactive Healing)
+    try {
+      const pSessions = await db.getSessionsForPatient(p.id, false, p.name);
+      this.currentPatientSessions = pSessions;
+      this.sortCurrentPatientSessions();
+    } catch (e) {
+      this.currentPatientSessions = [];
+    }
+
+    // 1. Fill Header info with Pattern A (Gender Customization: Male / Female)
+    const isFemale = (p.gender === 'female');
+    const cardEl = document.getElementById('patient-clinical-card');
+    if (cardEl) {
+      cardEl.classList.remove('gender-male', 'gender-female');
+      cardEl.classList.add(isFemale ? 'gender-female' : 'gender-male');
+    }
+
+    const avatarIcon = document.getElementById('sheet-pcm-avatar-icon');
+    if (avatarIcon) {
+      avatarIcon.className = isFemale ? 'fa-solid fa-person-dress' : 'fa-solid fa-person';
+    }
+
+    // Ensure header card starts collapsed by default on open (v2.10.41)
+    this.togglePatientSheetCard(false);
+
+    const nameEl = document.getElementById('sheet-patient-name');
+    if (nameEl) nameEl.textContent = p.name;
+
+    const ageEl = document.getElementById('sheet-patient-age');
+    if (ageEl) ageEl.textContent = p.age ? toArabicDigits(p.age) : '-';
+
+    const genderBadge = document.getElementById('sheet-patient-gender-badge');
+    const genderIcon = document.getElementById('sheet-gender-icon');
+    const genderWrap = document.getElementById('sheet-pcm-gender-wrap');
+    const genderText = document.getElementById('sheet-patient-gender-text');
+    if (genderBadge) {
+      genderBadge.className = isFemale ? 'pcm-demo-item female' : 'pcm-demo-item male';
+    }
+    if (genderWrap) {
+      genderWrap.className = isFemale ? 'pcm-avatar-icon female' : 'pcm-avatar-icon male';
+    }
+    if (genderIcon) {
+      genderIcon.className = isFemale ? 'fa-solid fa-venus' : 'fa-solid fa-mars';
+    }
+    if (genderText) {
+      genderText.textContent = isFemale ? 'أنثى' : 'ذكر';
+    }
+
+    const phoneEl = document.getElementById('sheet-patient-phone');
+    if (phoneEl) phoneEl.textContent = p.phone ? toArabicDigits(p.phone) : '-';
+
+    const addrEl = document.getElementById('sheet-patient-address');
+    if (addrEl) addrEl.textContent = p.address || 'غير محدد';
+
+    // Populate Program Type Badge in Header and Radios in Section 1 (v2.8.9 & Phase 4)
+    const currentProg = p.programType || p.clinicalSheet?.programType || 'regular';
+    this.renderSheetProgramsList(currentProg);
+    this.updateSheetProgramHeaderBadge(currentProg);
+
+    // Dynamic Treating & Examining Doctor Resolution Engine (Single Source of Truth) & Session State
+    this.updatePatientSheetSessionState();
+    const docResolution = this.resolvePatientActiveDoctor(p, this.currentPatientSessions);
+
+    const phoneLink = document.getElementById('sheet-patient-phone-link');
+    if (phoneLink) {
+      const cleanPhone = (p.phone || '').replace(/[^0-9]/g, '');
+      phoneLink.href = `tel:${cleanPhone}`;
     }
 
     const updateEl = document.getElementById('sheet-last-update-text');
@@ -2774,7 +2914,7 @@ export class PatientsManager {
 
     // Synchronize program type to all existing sessions for this patient
     try {
-      const pSessions = await db.getSessionsForPatient(this.currentSheetPatient.id);
+      const pSessions = await db.getSessionsForPatient(this.currentSheetPatient.id, false, this.currentSheetPatient.name);
       for (const s of (pSessions || [])) {
         if (s.entryType === 'examination') continue;
         if (s.programType !== selectedProg || s.sessionPricingType !== selectedProg) {
@@ -3046,7 +3186,7 @@ export class PatientsManager {
   }
 
   // ================= Patient Sessions History Modal (Timeline Cards) =================
-  openPatientSessionsModal() {
+  renderPatientSessionsHistoryModal() {
     if (!this.currentSheetPatient) return;
     const p = this.currentSheetPatient;
     const sessions = this.currentPatientSessions || [];
@@ -3208,8 +3348,28 @@ export class PatientsManager {
         `;
       }).join('');
     }
+  }
 
+  openPatientSessionsModal() {
+    if (!this.currentSheetPatient) return;
+    this.renderPatientSessionsHistoryModal();
     this.app.openModal('modal-patient-sessions-history');
+
+    // Background verification to ensure no stale data in memory/IDB
+    const p = this.currentSheetPatient;
+    if (p && p.id && db && typeof db.getSessionsForPatient === 'function') {
+      db.getSessionsForPatient(p.id, false, p.name).then(fresh => {
+        if (this.currentSheetPatient && this.currentSheetPatient.id === p.id && Array.isArray(fresh)) {
+          const prevLen = (this.currentPatientSessions || []).length;
+          this.currentPatientSessions = fresh;
+          this.sortCurrentPatientSessions();
+          this.updatePatientSheetSessionState();
+          if (prevLen !== fresh.length) {
+            this.renderPatientSessionsHistoryModal();
+          }
+        }
+      }).catch(() => {});
+    }
   }
 
   printCurrentSheet() {
@@ -4852,7 +5012,7 @@ export class PatientsManager {
     const approvedTotal = parseInt(p.approvedSessions, 10) || 12;
 
     // 1. Fetch existing sessions for this patient to compute correct chronological sequence
-    const existingPatientSessions = (await db.getSessionsForPatient(p.id)) || [];
+    const existingPatientSessions = (await db.getSessionsForPatient(p.id, false, p.name)) || [];
     const nonExamsExisting = existingPatientSessions.filter(s =>
       (s.entryType === 'session' || !s.entryType) && s.status !== 'cancelled'
     );
@@ -4990,12 +5150,7 @@ export class PatientsManager {
       this.app.showToast(`تم حذف ${itemLabel} بنجاح`);
 
       if (this.currentSheetPatient) {
-        const remaining = (this.currentPatientSessions || []).filter(s => s.id !== sessionId);
-        if (sanitizePatientCycles(this.currentSheetPatient, remaining)) {
-          await db.savePatient(this.currentSheetPatient, currentUser);
-        }
-        await this.openPatientClinicalSheet(this.currentSheetPatient.id);
-        this.openPatientSessionsModal();
+        this.handleLocalSessionChange('deleted', sessionId);
       }
 
       if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {
