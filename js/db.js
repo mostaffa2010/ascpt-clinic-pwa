@@ -1719,16 +1719,17 @@ class FirestoreDatabaseService {
     });
   }
 
-  // Targeted Single Patient Sessions Lookup (Zero-Cost for Clinical Sheet)
-  async getSessionsForPatient(patientId, forceRefresh = false) {
-    if (!patientId) return [];
+  // Targeted Single Patient Sessions Lookup (Zero-Cost for Clinical Sheet & Retroactive Healing)
+  async getSessionsForPatient(patientId, forceRefresh = false, fallbackPatientName = null) {
+    if (!patientId && !fallbackPatientName) return [];
     this.ensureConnected();
     const now = Date.now();
-    const cached = this._sessionsByPatientCache.get(patientId);
+    const cacheKey = patientId || ('name_' + fallbackPatientName);
+    const cached = this._sessionsByPatientCache.get(cacheKey);
     if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
       return [...cached.data];
     }
-    if (!forceRefresh) {
+    if (!forceRefresh && patientId) {
       try {
         const idbEntry = await idbCache.get('ascpt_patient_sessions_' + patientId);
         const idbList = Array.isArray(idbEntry) ? idbEntry : idbEntry?.data;
@@ -1737,25 +1738,95 @@ class FirestoreDatabaseService {
         const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
 
         if (Array.isArray(idbList) && (isFresh || isOffline)) {
-          this._sessionsByPatientCache.set(patientId, { data: idbList, time: idbTime || now });
+          this._sessionsByPatientCache.set(cacheKey, { data: idbList, time: idbTime || now });
           idbList.forEach(s => this._sessionDocCache.set(s.id, s));
           return [...idbList];
         }
       } catch (_) {}
     }
     try {
-      const q = query(
-        collection(firestoreDb, 'sessions'),
-        where('patientId', '==', patientId)
-      );
-      const snap = await getDocs(q);
-      const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+      const docsMap = new Map();
+
+      // 1. Primary Query: Match by patientId (Exact match)
+      if (patientId) {
+        const q = query(
+          collection(firestoreDb, 'sessions'),
+          where('patientId', '==', patientId)
+        );
+        const snap = await getDocs(q);
+        snap.docs.forEach(d => docsMap.set(d.id, { ...d.data(), id: d.id }));
+
+        // 1b. Parity for numeric patientId if patientId is numeric string
+        if (typeof patientId === 'string' && /^\d+$/.test(patientId.trim())) {
+          try {
+            const numVal = Number(patientId.trim());
+            const qNum = query(
+              collection(firestoreDb, 'sessions'),
+              where('patientId', '==', numVal)
+            );
+            const snapNum = await getDocs(qNum);
+            snapNum.docs.forEach(d => {
+              if (!docsMap.has(d.id)) {
+                docsMap.set(d.id, { ...d.data(), id: d.id });
+              }
+            });
+          } catch (_) {}
+        }
+      }
+
+      // 2. Retroactive Query: Match by patientName (fallback for historical sessions)
+      let resolvedName = fallbackPatientName;
+      if (!resolvedName && patientId && Array.isArray(this._patientsCache)) {
+        resolvedName = this._patientsCache.find(p => p.id === patientId || String(p.id) === String(patientId))?.name;
+      }
+      if (resolvedName && typeof resolvedName === 'string' && resolvedName.trim().length > 0) {
+        try {
+          const qName = query(
+            collection(firestoreDb, 'sessions'),
+            where('patientName', '==', resolvedName.trim())
+          );
+          const snapName = await getDocs(qName);
+          snapName.docs.forEach(d => {
+            if (!docsMap.has(d.id)) {
+              const item = { ...d.data(), id: d.id };
+              // Self-healing: if historical session lacked patientId, link it
+              if (patientId && (!item.patientId || String(item.patientId) !== String(patientId))) {
+                item.patientId = patientId;
+                try {
+                  setDoc(doc(firestoreDb, 'sessions', d.id), { patientId }, { merge: true }).catch(() => {});
+                } catch (_) {}
+              }
+              docsMap.set(d.id, item);
+            }
+          });
+        } catch (_) {}
+      }
+
+      // 3. Sweep in-memory sessionDocCache for any recent unsaved or active local sessions
+      if (this._sessionDocCache && this._sessionDocCache.size > 0) {
+        for (const [sId, sDoc] of this._sessionDocCache.entries()) {
+          if (sDoc && !docsMap.has(sId)) {
+            const matchPid = patientId && (sDoc.patientId === patientId || String(sDoc.patientId) === String(patientId));
+            const matchPname = resolvedName && sDoc.patientName && sDoc.patientName.trim() === resolvedName.trim();
+            if (matchPid || matchPname) {
+              docsMap.set(sId, { ...sDoc });
+            }
+          }
+        }
+      }
+
+      const list = Array.from(docsMap.values());
       const sorted = this._filterAndSortSessions(list, null);
-      this._sessionsByPatientCache.set(patientId, { data: sorted, time: now });
+      this._sessionsByPatientCache.set(cacheKey, { data: sorted, time: now });
+      if (patientId && cacheKey !== patientId) {
+        this._sessionsByPatientCache.set(patientId, { data: sorted, time: now });
+      }
       list.forEach(s => this._sessionDocCache.set(s.id, s));
-      try {
-        await idbCache.set('ascpt_patient_sessions_' + patientId, { data: sorted, time: now });
-      } catch (_) {}
+      if (patientId) {
+        try {
+          await idbCache.set('ascpt_patient_sessions_' + patientId, { data: sorted, time: now });
+        } catch (_) {}
+      }
       return [...sorted];
     } catch (err) {
       if (cached) return [...cached.data];
@@ -1899,6 +1970,8 @@ class FirestoreDatabaseService {
   // ================= Real-time Unified Sessions Delta Sync =================
   async _handleSessionsSyncPulse(data) {
     const currentVersion = (data && typeof data.sessionsVersion === 'number') ? data.sessionsVersion : 0;
+    const sPatientId = data ? data.lastChangedSessionPatientId : null;
+    const sPatientName = data ? data.lastChangedSessionPatientName : null;
 
     // 1. Skip writer's own echo for external fetches, but notify local listeners for UI consistency
     if (this._suppressNextOwnSessionsVersionEvent) {
@@ -1912,6 +1985,8 @@ class FirestoreDatabaseService {
         doctorUid: data?.lastChangedSessionDoctorUid || null,
         doctorName: data?.lastChangedSessionDoctorName || null,
         date: data?.lastChangedSessionDate || null,
+        patientId: sPatientId,
+        patientName: sPatientName,
         isHomeVisit: Boolean(data?.lastChangedSessionIsHomeVisit),
         version: currentVersion,
         isLocalEcho: true
@@ -1933,6 +2008,7 @@ class FirestoreDatabaseService {
       if (localVersion === null || localVersion !== currentVersion) {
         try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
         this.invalidateDoctorSessionsCache();
+        if (this._sessionsByPatientCache) this._sessionsByPatientCache.clear();
         this._dispatchSessionsChange({
           action: 'retroactive_refresh',
           version: currentVersion
@@ -1958,11 +2034,12 @@ class FirestoreDatabaseService {
     const isHomeVisit = Boolean(data?.lastChangedSessionIsHomeVisit);
 
     if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
-      await this._applySessionDelta(action, targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion);
+      await this._applySessionDelta(action, targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion, null, true, sPatientId, sPatientName);
     } else {
       // Gap / batch / unknown: Invalidate in-memory caches to allow on-demand fresh queries
       if (this._sessionsByDateCache) this._sessionsByDateCache.clear();
       if (this._sessionsByDoctorCache) this._sessionsByDoctorCache.clear();
+      if (this._sessionsByPatientCache) this._sessionsByPatientCache.clear();
       this._sessionsCache = null;
       this._dispatchSessionsChange({
         action: action || 'reload',
@@ -1970,7 +2047,9 @@ class FirestoreDatabaseService {
         date: sDate,
         month: sMonth,
         doctorUid: sDocUid,
-        doctorName: sDocName
+        doctorName: sDocName,
+        patientId: sPatientId,
+        patientName: sPatientName
       });
     }
   }
@@ -1994,12 +2073,16 @@ class FirestoreDatabaseService {
     };
   }
 
-  async _applySessionDelta(action, targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion, fullDoc = null, notify = true) {
+  async _applySessionDelta(action, targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion, fullDoc = null, notify = true, sPatientId = null, sPatientName = null) {
     const now = Date.now();
     this._lastSeenSessionsVersion = currentVersion;
     try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
 
     if (action === 'deleted') {
+      const cachedBeforeDel = this._sessionDocCache.get(targetId);
+      const delPid = sPatientId || cachedBeforeDel?.patientId || null;
+      const delPname = sPatientName || cachedBeforeDel?.patientName || null;
+
       // 0 READS: Remove from caches & IDB
       this._sessionDocCache.delete(targetId);
 
@@ -2077,6 +2160,32 @@ class FirestoreDatabaseService {
         }
       }
 
+      // 6. Evict from Patient caches & IDB
+      if (delPid && this._sessionsByPatientCache.has(delPid)) {
+        const pEntry = this._sessionsByPatientCache.get(delPid);
+        if (Array.isArray(pEntry.data)) {
+          pEntry.data = pEntry.data.filter(s => s.id !== targetId);
+          pEntry.time = now;
+          try { idbCache.set('ascpt_patient_sessions_' + delPid, { data: pEntry.data, time: now }); } catch (_) {}
+        }
+      } else if (delPid) {
+        try {
+          const idbPEntry = await idbCache.get('ascpt_patient_sessions_' + delPid);
+          const idbList = Array.isArray(idbPEntry) ? idbPEntry : idbPEntry?.data;
+          if (Array.isArray(idbList)) {
+            const filtered = idbList.filter(s => s.id !== targetId);
+            idbCache.set('ascpt_patient_sessions_' + delPid, { data: filtered, time: now });
+          }
+        } catch (_) {}
+      }
+      for (const [pKey, pEntry] of this._sessionsByPatientCache.entries()) {
+        if (Array.isArray(pEntry.data) && pEntry.data.some(s => s.id === targetId)) {
+          pEntry.data = pEntry.data.filter(s => s.id !== targetId);
+          pEntry.time = now;
+          try { idbCache.set('ascpt_patient_sessions_' + pKey, { data: pEntry.data, time: now }); } catch (_) {}
+        }
+      }
+
       if (this._sessionsCache) {
         this._sessionsCache = this._sessionsCache.filter(s => s.id !== targetId);
       }
@@ -2089,6 +2198,8 @@ class FirestoreDatabaseService {
           month: sMonth,
           doctorUid: sDocUid,
           doctorName: sDocName,
+          patientId: delPid,
+          patientName: delPname,
           isHomeVisit: Boolean(isHomeVisit),
           version: currentVersion
         });
@@ -2104,7 +2215,7 @@ class FirestoreDatabaseService {
         if (snap.exists()) {
           docData = { id: snap.id, ...snap.data() };
         } else {
-          return this._applySessionDelta('deleted', targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion, null, notify);
+          return this._applySessionDelta('deleted', targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion, null, notify, sPatientId, sPatientName);
         }
       } catch (err) {
         console.warn('subscribeToSessionsSync delta-fetch notice:', err);
@@ -2118,6 +2229,8 @@ class FirestoreDatabaseService {
     const docIsHomeVisit = Boolean(docData.isHomeVisit || docData.visitType === 'home' || isHomeVisit);
     const docUid = docData.doctorUid || sDocUid;
     const docName = docData.doctor || sDocName;
+    const expPid = docData.patientId || sPatientId;
+    const expPname = docData.patientName || sPatientName;
 
     // 1. Patch day cache & IDB
     if (expDate && this._sessionsByDateCache.has(expDate)) {
@@ -2191,6 +2304,29 @@ class FirestoreDatabaseService {
       }
     }
 
+    // 5. Patch Patient caches & IDB
+    if (expPid) {
+      if (this._sessionsByPatientCache.has(expPid)) {
+        const pEntry = this._sessionsByPatientCache.get(expPid);
+        if (Array.isArray(pEntry.data)) {
+          const filtered = pEntry.data.filter(s => s.id !== targetId);
+          pEntry.data = this._filterAndSortSessions([...filtered, docData], null);
+          pEntry.time = now;
+          try { idbCache.set('ascpt_patient_sessions_' + expPid, { data: pEntry.data, time: now }); } catch (_) {}
+        }
+      } else {
+        try {
+          const idbPEntry = await idbCache.get('ascpt_patient_sessions_' + expPid);
+          const idbList = Array.isArray(idbPEntry) ? idbPEntry : idbPEntry?.data;
+          if (Array.isArray(idbList)) {
+            const filtered = idbList.filter(s => s.id !== targetId);
+            const sorted = this._filterAndSortSessions([...filtered, docData], null);
+            idbCache.set('ascpt_patient_sessions_' + expPid, { data: sorted, time: now });
+          }
+        } catch (_) {}
+      }
+    }
+
     if (this._sessionsCache) {
       const filtered = this._sessionsCache.filter(s => s.id !== targetId);
       this._sessionsCache = this._filterAndSortSessions([...filtered, docData], null);
@@ -2205,6 +2341,8 @@ class FirestoreDatabaseService {
         month: expMonth,
         doctorUid: docUid,
         doctorName: docName,
+        patientId: expPid,
+        patientName: expPname,
         isHomeVisit: docIsHomeVisit,
         version: currentVersion
       });
@@ -2384,6 +2522,8 @@ class FirestoreDatabaseService {
           lastChangedSessionDoctorName: sDocName,
           lastChangedSessionDate: sDate,
           lastChangedSessionMonth: sMonth,
+          lastChangedSessionPatientId: dataToSave.patientId || '',
+          lastChangedSessionPatientName: dataToSave.patientName || '',
           lastChangedSessionIsHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
           lastChangedSessionTimestamp: Date.now(),
           recentChangedSessions: arrayUnion({
@@ -2393,6 +2533,8 @@ class FirestoreDatabaseService {
             doctorName: sDocName,
             date: sDate,
             month: sMonth,
+            patientId: dataToSave.patientId || '',
+            patientName: dataToSave.patientName || '',
             isHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
             ts: Date.now()
           })
@@ -2611,6 +2753,7 @@ class FirestoreDatabaseService {
     this.ensureConnected();
     try {
       let patientId = null;
+      let sPatientName = '';
       let sDocUid = '';
       let sDocName = '';
       let sDate = '';
@@ -2624,6 +2767,7 @@ class FirestoreDatabaseService {
       let isHomeVisit = false;
       if (cachedDoc) {
         if (cachedDoc.patientId) patientId = cachedDoc.patientId;
+        if (cachedDoc.patientName) sPatientName = cachedDoc.patientName;
         if (cachedDoc.doctorUid) sDocUid = cachedDoc.doctorUid;
         if (cachedDoc.doctor) sDocName = cachedDoc.doctor;
         if (cachedDoc.date) {
@@ -2646,6 +2790,8 @@ class FirestoreDatabaseService {
           lastChangedSessionDoctorName: sDocName,
           lastChangedSessionDate: sDate,
           lastChangedSessionMonth: sMonth,
+          lastChangedSessionPatientId: patientId || '',
+          lastChangedSessionPatientName: sPatientName || '',
           lastChangedSessionIsHomeVisit: isHomeVisit,
           lastChangedSessionTimestamp: Date.now(),
           recentChangedSessions: arrayUnion({
@@ -2655,6 +2801,8 @@ class FirestoreDatabaseService {
             doctorName: sDocName,
             date: sDate,
             month: sMonth,
+            patientId: patientId || '',
+            patientName: sPatientName || '',
             isHomeVisit: isHomeVisit,
             ts: Date.now()
           })

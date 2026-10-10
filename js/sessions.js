@@ -1069,7 +1069,7 @@ export class SessionsManager {
   async autoRestoreLastSessionSettings(patient) {
     if (!patient || !patient.id) return;
     try {
-      const allSessions = await db.getSessionsForPatient(patient.id);
+      const allSessions = await db.getSessionsForPatient(patient.id, false, patient.name);
       const lastSession = getLatestTherapySession(allSessions);
 
       if (lastSession) {
@@ -1357,7 +1357,7 @@ export class SessionsManager {
     let approvedSessionsTotal = 12;
     if (this.entryMode === 'session' && patient) {
       try {
-        const allPatientSessions = (await db.getSessionsForPatient(patient.id)).filter(x => (x.entryType === 'session' || !x.entryType) && x.status !== 'cancelled');
+        const allPatientSessions = (await db.getSessionsForPatient(patient.id, false, patient.name)).filter(x => (x.entryType === 'session' || !x.entryType) && x.status !== 'cancelled');
         const approvedTotal = parseInt(patient.approvedSessions, 10) || 12;
         approvedSessionsTotal = approvedTotal;
 
@@ -1547,6 +1547,13 @@ export class SessionsManager {
     await this.app.financeManager.loadDailyReport();
     if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {
       this.app.doctorDashboardManager.handleLocalSessionChange(isEdit ? 'updated' : 'created', this.newlyAddedSessionId, sessionData);
+    }
+    // التحديث الفوري لشيت المريض وسجل الجلسات (محلياً ولحظياً)
+    if (this.app?.patientsManager && typeof this.app.patientsManager.handleLocalSessionChange === 'function') {
+      this.app.patientsManager.handleLocalSessionChange(isEdit ? 'updated' : 'created', this.newlyAddedSessionId, {
+        ...sessionData,
+        id: this.newlyAddedSessionId
+      });
     }
   }
 
@@ -2346,6 +2353,9 @@ export class SessionsManager {
       if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {
         this.app.doctorDashboardManager.handleLocalSessionChange('deleted', sessionId, s);
       }
+      if (this.app?.patientsManager && typeof this.app.patientsManager.handleLocalSessionChange === 'function') {
+        this.app.patientsManager.handleLocalSessionChange('deleted', sessionId, s);
+      }
     }
   }
 
@@ -2768,7 +2778,7 @@ export class SessionsManager {
         try {
           const patientObj = (this.app?.patientsManager?.patients || []).find(x => x.id === targetPatientId) || await db.getPatientById(targetPatientId);
           if (patientObj) {
-            const allRemaining = (await db.getSessionsForPatient(targetPatientId)).filter(s => !sessionIds.includes(s.id));
+            const allRemaining = (await db.getSessionsForPatient(targetPatientId, false, patientObj?.name || pName)).filter(s => !sessionIds.includes(s.id));
             if (sanitizePatientCycles(patientObj, allRemaining)) {
               await db.savePatient(patientObj, currentUser);
             }
@@ -2777,10 +2787,16 @@ export class SessionsManager {
       }
 
       if (this.app?.patientsManager && targetPatientId) {
-        if (this.app.patientsManager.currentSheetPatient?.id === targetPatientId) {
+        if (typeof this.app.patientsManager.handleBatchSessionsChange === 'function') {
+          this.app.patientsManager.handleBatchSessionsChange('deleted', sessionIds, targetPatientId);
+        } else if (this.app.patientsManager.currentSheetPatient?.id === targetPatientId) {
           const removedSet = new Set(sessionIds);
           this.app.patientsManager.currentPatientSessions = (this.app.patientsManager.currentPatientSessions || []).filter(s => !removedSet.has(s.id));
-          await this.app.patientsManager.openPatientClinicalSheet(targetPatientId);
+          if (typeof this.app.patientsManager.updatePatientSheetSessionState === 'function') {
+            this.app.patientsManager.updatePatientSheetSessionState();
+          } else {
+            await this.app.patientsManager.openPatientClinicalSheet(targetPatientId);
+          }
         }
       }
 
