@@ -20,6 +20,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 import { firebaseAuth, firestoreDb, isConfigured } from './firebase-init.js';
 import { RolesManager, ROLES } from './roles.js';
+import { formatDoctorName } from './utils.js';
 
 class AuthService {
   constructor() {
@@ -188,7 +189,8 @@ class AuthService {
           if (!sessionStorage.getItem('ascpt_welcome_shown')) {
             sessionStorage.setItem('ascpt_welcome_shown', 'true');
             if (window.app && typeof window.app.showToast === 'function') {
-              window.app.showToast(`مرحباً بك: ${this.currentUser.name} (${RolesManager.getRoleLabel(this.currentUser.role)})`);
+              const welcomeName = (this.currentUser.role === 'doctor') ? formatDoctorName(this.currentUser.name) : this.currentUser.name;
+              window.app.showToast(`مرحباً بك: ${welcomeName} (${RolesManager.getRoleLabel(this.currentUser.role)})`);
             }
           }
         } catch (err) {
@@ -371,9 +373,10 @@ class AuthService {
       // 3. Log audit action
       try {
         if (window.db && typeof window.db.logAudit === 'function') {
+          const actorName = (this.currentUser?.role === 'doctor') ? formatDoctorName(this.currentUser.name) : (this.currentUser?.name || user.email);
           await window.db.logAudit(
             'تغيير كلمة المرور',
-            `قام المستخدم (${this.currentUser?.name || user.email}) بتغيير كلمة المرور الخاصة بحسابه بنجاح`,
+            `قام المستخدم (${actorName}) بتغيير كلمة المرور الخاصة بحسابه بنجاح`,
             this.currentUser
           );
         }
@@ -499,8 +502,9 @@ class AuthService {
 
     if (user && user.name) {
       const roleText = RolesManager.getRoleLabel(user.role);
-      if (headerDisplay) headerDisplay.textContent = user.name;
-      if (sidebarName) sidebarName.textContent = user.name;
+      const displayName = (user.role === 'doctor') ? formatDoctorName(user.name) : user.name;
+      if (headerDisplay) headerDisplay.textContent = displayName;
+      if (sidebarName) sidebarName.textContent = displayName;
       if (sidebarRole) {
         sidebarRole.textContent = roleText;
         sidebarRole.className = `badge badge-role-${user.role}`;

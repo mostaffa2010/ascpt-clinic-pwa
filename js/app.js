@@ -67,7 +67,7 @@ if (typeof window !== 'undefined' && !window.__print_lock_installed) {
   };
 }
 
-import { escapeHTML, getLocalDateStr, triggerHaptic, formatDoctorName, toEnglishDigits, toArabicDigits, toArabicDate, toISODate } from './utils.js';
+import { escapeHTML, getLocalDateStr, triggerHaptic, cleanDoctorName, formatDoctorName, toEnglishDigits, toArabicDigits, toArabicDate, toISODate } from './utils.js';
 import { ClaimsManager } from './claims.js';
 // ========================================================
 // ASCPT - Main Application Coordinator
@@ -432,7 +432,9 @@ class App {
           if (user.role === 'receptionist') {
             heroFull.textContent = `${gText}، ${user.name} (الاستقبال)`;
           } else if (user.role === 'admin') {
-            heroFull.textContent = `${gText}، ${user.name} (إدارة المركز)`;
+            const isDirectorDoc = Boolean(user.name && ((CLINIC_CONFIG.director?.name && cleanDoctorName(CLINIC_CONFIG.director.name) === cleanDoctorName(user.name)) || user.name.startsWith('د.')));
+            const adminDisplay = isDirectorDoc ? formatDoctorName(user.name) : user.name;
+            heroFull.textContent = `${gText}، ${adminDisplay} (إدارة المركز)`;
           } else {
             heroFull.textContent = `${gText}، ${formatDoctorName(user.name)}`;
           }
@@ -575,7 +577,7 @@ class App {
     const shortName = CLINIC_CONFIG.shortName || brandName;
     const abbreviation = CLINIC_CONFIG.abbreviation || '';
     const fullBrand = abbreviation ? `${brandName} (${abbreviation})` : brandName;
-    const directorName = CLINIC_CONFIG.director?.name || '';
+    const directorName = CLINIC_CONFIG.director?.name ? formatDoctorName(CLINIC_CONFIG.director.name) : '';
     const directorTitle = CLINIC_CONFIG.director?.title || '';
     const directorFull = directorTitle ? `${directorName} — ${directorTitle}` : directorName;
     const addr = CLINIC_CONFIG.contact?.address || '';
@@ -1016,12 +1018,13 @@ class App {
       const adminCard = document.getElementById('card-profile-admin');
       const accountsCard = document.getElementById('card-profile-accounts');
 
-      const displayName = user.name || 'مستخدم النظام';
+      const isDoc = (user.role === 'doctor');
+      const displayName = isDoc ? formatDoctorName(user.name) : (user.name || 'مستخدم النظام');
       if (nameEl) nameEl.textContent = displayName;
       if (emailEl) emailEl.textContent = user.email || '-';
 
       if (avatarEl) {
-        avatarEl.textContent = displayName.trim().charAt(0).toUpperCase() || 'م';
+        avatarEl.textContent = cleanDoctorName(displayName).trim().charAt(0).toUpperCase() || 'م';
       }
 
       if (roleEl) {

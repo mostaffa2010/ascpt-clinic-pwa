@@ -1598,7 +1598,7 @@ export class AppointmentsManager {
       if (appt.doctorName) {
         const docSelect = document.getElementById('session-doctor-select');
         if (docSelect) {
-          docSelect.value = appt.doctorName;
+          docSelect.value = formatDoctorName(appt.doctorName);
           this.app.updateCustomSelectDisplay('session-doctor-select');
         }
       }
@@ -1753,7 +1753,7 @@ export class AppointmentsManager {
       docSelect.value = doctorUid || (this.doctors[0] ? this.doctors[0].uid : '');
       this.pendingDoctorUid = docSelect.value;
       const matchedDoc = (this.doctors || []).find(d => d.uid === this.pendingDoctorUid);
-      this.pendingDoctorName = matchedDoc ? matchedDoc.name : '';
+      this.pendingDoctorName = matchedDoc ? formatDoctorName(matchedDoc.name) : '';
 
       if (this.app?.updateCustomSelectDisplay) {
         this.app.updateCustomSelectDisplay('appt-doctor-select');
@@ -1769,7 +1769,7 @@ export class AppointmentsManager {
       docSelect.onchange = (e) => {
         this.pendingDoctorUid = e.target.value;
         const d = (this.doctors || []).find(x => x.uid === e.target.value);
-        this.pendingDoctorName = d ? d.name : '';
+        this.pendingDoctorName = d ? formatDoctorName(d.name) : '';
         if (d?.shift === 'sun_tue_thu') {
           this.setNewApptDays([0, 2, 4], 'sun_tue_thu');
         } else {
@@ -2362,7 +2362,7 @@ export class AppointmentsManager {
         createdBy: currentUser?.name || 'الاستقبال'
       });
 
-      this.app.showToast(`تم تفعيل تغطية الشيفت للدكتور ${cleanDoctorName(docName)} بتاريخ ${dateVal}`);
+      this.app.showToast(`تم تفعيل تغطية الشيفت لـ ${formatDoctorName(docName)} بتاريخ ${dateVal}`);
       await this.renderCoverageActiveList();
       await this.refreshVisibleGrids();
     } catch (err) {

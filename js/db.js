@@ -1358,6 +1358,10 @@ class FirestoreDatabaseService {
       lastUpdatedBy: currentUser?.name || 'طاقم المركز'
     };
 
+    if (dataToSave.doctor) dataToSave.doctor = formatDoctorName(dataToSave.doctor);
+    if (dataToSave.examiningDoctor) dataToSave.examiningDoctor = formatDoctorName(dataToSave.examiningDoctor);
+    if (dataToSave.lastTreatingDoctor) dataToSave.lastTreatingDoctor = formatDoctorName(dataToSave.lastTreatingDoctor);
+
     if (!isEdit) {
       dataToSave.createdAt = new Date().toISOString();
       dataToSave.createdBy = currentUser?.name || 'استقبال المركز';
@@ -2494,6 +2498,10 @@ class FirestoreDatabaseService {
       lastEditedBy: currentUser?.name || 'مستخدم المركز',
       lastEditedAt: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
     };
+
+    if (rawDataToSave.doctor) {
+      rawDataToSave.doctor = formatDoctorName(rawDataToSave.doctor);
+    }
 
     if (!isEdit) {
       rawDataToSave.recordedAt = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
@@ -5603,6 +5611,8 @@ class FirestoreDatabaseService {
       id: ref.id,
       createdAt: new Date().toISOString()
     };
+    if (payload.doctorName) payload.doctorName = formatDoctorName(payload.doctorName);
+    if (payload.doctor) payload.doctor = formatDoctorName(payload.doctor);
     await setDoc(ref, payload);
     try {
       this._suppressNextOwnAppointmentsVersionEvent = true;
@@ -5641,6 +5651,8 @@ class FirestoreDatabaseService {
       ...updates,
       updatedAt: new Date().toISOString()
     };
+    if (payload.doctorName) payload.doctorName = formatDoctorName(payload.doctorName);
+    if (payload.doctor) payload.doctor = formatDoctorName(payload.doctor);
     await updateDoc(ref, payload);
     try {
       this._suppressNextOwnAppointmentsVersionEvent = true;
@@ -5770,6 +5782,7 @@ class FirestoreDatabaseService {
       id: docId,
       createdAt: new Date().toISOString()
     };
+    if (payload.doctorName) payload.doctorName = formatDoctorName(payload.doctorName);
     await setDoc(ref, payload);
     if (this._shiftOverridesCache) {
       const idx = this._shiftOverridesCache.findIndex(o => o.id === docId);

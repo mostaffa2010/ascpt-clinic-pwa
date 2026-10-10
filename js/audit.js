@@ -1429,7 +1429,9 @@ export class AuditAndAdminManager {
     }
 
     const itemsHtml = this.auditLogs.map((l) => {
-      const safeName = escapeHTML(l.userName || 'مستخدم المركز');
+      const isDoc = (l.userRole === 'doctor' || (l.userName && l.userName.startsWith('د.')));
+      const displayName = isDoc ? formatDoctorName(l.userName) : (l.userName || 'مستخدم المركز');
+      const safeName = escapeHTML(displayName);
       const safeRole = escapeHTML(l.userRole || 'staff');
       const roleLabel = escapeHTML(RolesManager.getRoleLabel(l.userRole));
       const safeAction = escapeHTML(l.actionType || 'إجراء');
@@ -1568,7 +1570,7 @@ export class AuditAndAdminManager {
         shortName,
         logoUrl,
         director: {
-          name: directorName,
+          name: directorName ? formatDoctorName(directorName) : '',
           title: directorTitle
         },
         contact: {
