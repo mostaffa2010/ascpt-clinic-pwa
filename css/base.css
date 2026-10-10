@@ -25,6 +25,7 @@ html, body {
   background-color: var(--bg-app);
   color: var(--text-main);
   line-height: 1.5;
+  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -834,8 +835,17 @@ html, body {
 /* 4. Arabic Typography Line-Height & Smoothing */
 body {
   line-height: 1.58;
+  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* ClearType & Subpixel Font-Smoothing for Desktop/Laptop Displays (Razor-Sharp Arabic Type) */
+@media screen and (min-width: 768px) {
+  html, body {
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
+  }
 }
 
 h1, h2, h3, h4, h5, h6 {

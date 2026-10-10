@@ -111,21 +111,21 @@
   --bg-subtle: #f1f5f9;
   --bg-overlay: rgba(15, 23, 42, 0.5);
 
-  /* Text & Borders (Light Mode) */
+  /* Text & Borders (Light Mode - Enhanced Crisp Contrast) */
   --text-main: #0f172a;
-  --text-muted: #64748b;
-  --text-faint: #94a3b8;
+  --text-muted: #475569;
+  --text-faint: #64748b;
   --border-color: #e2e8f0;
   --border-subtle: var(--border-color); /* Alias */
   --border-hover: #cbd5e1;
 
-  /* Glassmorphism Variables (Light Mode) */
-  --bg-glass: rgba(255, 255, 255, 0.78);
-  --bg-glass-card: rgba(255, 255, 255, 0.82);
-  --bg-glass-subtle: rgba(241, 245, 249, 0.65);
-  --glass-border: rgba(255, 255, 255, 0.7);
-  --glass-blur: blur(20px) saturate(180%);
-  --glass-shadow: 0 8px 32px 0 rgba(2, 132, 199, 0.08);
+  /* Glassmorphism & Surface Tokens (Light Mode - Crisp Solid Default) */
+  --bg-glass: rgba(255, 255, 255, 0.92);
+  --bg-glass-card: var(--bg-surface);
+  --bg-glass-subtle: #f8fafc;
+  --glass-border: var(--border-color);
+  --glass-blur: none;
+  --glass-shadow: var(--shadow-sm);
 
   /* --------------------------------------------------------------------------
      3. SPACING SCALE (MODULAR 4PX GRID + CLINIC COMPACT STEPS)
@@ -282,13 +282,13 @@
   --badge-neutral-text: #94a3b8;
   --badge-neutral-border: #334155;
 
-  /* Glassmorphism Variables (Dark Mode) */
-  --bg-glass: rgba(15, 23, 42, 0.75);
-  --bg-glass-card: rgba(30, 41, 59, 0.72);
-  --bg-glass-subtle: rgba(15, 23, 42, 0.65);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --glass-blur: blur(20px) saturate(180%);
-  --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45);
+  /* Glassmorphism & Surface Tokens (Dark Mode - Crisp Solid Default) */
+  --bg-glass: rgba(15, 23, 42, 0.88);
+  --bg-glass-card: var(--bg-surface);
+  --bg-glass-subtle: #0f172a;
+  --glass-border: var(--border-color);
+  --glass-blur: none;
+  --glass-shadow: var(--shadow-sm);
 
   /* Skeleton Loading Tokens (Dark Mode - Midnight Slate Shimmer) */
   --skeleton-shimmer: linear-gradient(90deg, rgba(30, 41, 59, 0.7) 0%, rgba(51, 65, 85, 0.85) 50%, rgba(30, 41, 59, 0.7) 100%);
@@ -302,3 +302,15 @@
   --shadow-card: var(--shadow-md);
   --shadow-sticky: 0 10px 25px rgba(0, 0, 0, 0.45);
 }
+
+/* ----------------------------------------------------------------------------
+   9. DESKTOP TYPOGRAPHY & SCALING REFINEMENTS (Crisp Laptop / PC Readability)
+   ---------------------------------------------------------------------------- */
+@media screen and (min-width: 992px) {
+  :root {
+    --fs-body: 0.98rem;
+    --fs-subtext: 0.82rem;
+    --fs-micro: 0.75rem;
+  }
+}
+
