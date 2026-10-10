@@ -3491,6 +3491,18 @@
             <div class="fw-800 text-main" id="renew-patient-name">-</div>
             <div class="fs-80 text-primary fw-700 mt-2" id="renew-company-name">-</div>
           </div>
+          <div id="renew-current-cycle-status" class="renew-cycle-status-box">
+            <i class="fa-solid fa-chart-pie text-primary flex-shrink-0"></i>
+            <span id="renew-current-cycle-status-text">جاري احتساب حالة الدورة الحالية...</span>
+          </div>
+          <div id="renew-rollback-container" class="renew-rollback-container" style="display: none;">
+            <span style="font-size: 0.8rem; font-weight: 700; color: #ea580c;">
+              <i class="fa-solid fa-circle-exclamation"></i> تم تجديد دورة هذا المريض سابقاً.
+            </span>
+            <button type="button" class="btn btn-sm btn-outline" id="btn-renew-rollback-link" style="font-size: 0.78rem; font-weight: 800; color: #ea580c; border-color: #ea580c;">
+              <i class="fa-solid fa-arrow-rotate-left"></i> التراجع عن آخر تجديد
+            </button>
+          </div>
           <div class="modal-grid-2col-mb">
             <div class="form-group">
               <label for="renew-sessions-count" class="label-metric-bold">
@@ -3535,14 +3547,23 @@
             </label>
             <input type="text" id="renew-approval-no" class="form-control h-40" placeholder="رقم الموافقة إن وجد...">
           </div>
-          <div class="renew-approval-alert">
-            <i class="fa-solid fa-circle-info mt-2 flex-shrink-0"></i>
-            <span>بمجرد التأكيد، سيبدأ عداد جلسات المريض تلقائياً من <b>الجلسة ١</b> لهذا الجواب الجديد.</span>
+          <div class="renew-approval-warning-card">
+            <i class="fa-solid fa-triangle-exclamation flex-shrink-0 mt-2" style="color: #ea580c; font-size: 1.1rem;"></i>
+            <div style="font-size: 0.82rem; line-height: 1.5;">
+              <b style="color: #c2410c; display: block; margin-bottom: 2px;">تنبيه هام لمنع الأخطاء:</b>
+              بدء دورة جديدة سينهي العمل بالجواب السابق ويبدأ احتساب الجلسات القادمة من <b>الجلسة رقم ١</b>. لا تستخدم هذا الإجراء إلا إذا أحضر المريض خطاب موافقة جديد تماماً من التأمين.
+            </div>
+          </div>
+          <div class="renew-confirm-checkbox-row">
+            <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; margin: 0; font-size: 0.85rem; font-weight: 800; color: var(--text-main);">
+              <input type="checkbox" id="renew-confirm-checkbox" style="width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer;">
+              <span>أؤكد إحضار المريض لجواب موافقة جديد وبدء دورة جديدة من الجلسة ١</span>
+            </label>
           </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close-modal="modal-renew-approval">إلغاء</button>
-          <button type="submit" class="btn btn-primary fw-800"><i class="fa-solid fa-check"></i> تأكيد وبدء الدورة الجديدة</button>
+          <button type="submit" id="btn-confirm-renew-approval" class="btn btn-primary fw-800" disabled><i class="fa-solid fa-check"></i> تأكيد وبدء الدورة الجديدة</button>
         </div>
       </form>
     </div>
