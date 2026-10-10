@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -125,6 +126,69 @@ assert.ok(styleCssContent.includes('position: fixed'), 'style.css must define po
 assert.ok(printCssContent.includes('#modal-notification-primer'), 'print.css must suppress #modal-notification-primer');
 console.log('✓ 9. Refinement Guardrails: Verified server token endpoint, custom primer modal, and fixed mobile dropdown.');
 
+// 10. Verify Android Notification Status Bar Badge Icon Transparency & Alpha Mask
+function inspectPngAlpha(filepath) {
+  const buf = fs.readFileSync(filepath);
+  let pos = 8;
+  const idatChunks = [];
+  let width = 0, height = 0, colorType = 0;
+  
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.slice(pos + 4, pos + 8).toString('ascii');
+    if (type === 'IHDR') {
+      width = buf.readUInt32BE(pos + 8);
+      height = buf.readUInt32BE(pos + 12);
+      colorType = buf[pos + 17];
+    } else if (type === 'IDAT') {
+      idatChunks.push(buf.slice(pos + 8, pos + 8 + len));
+    }
+    pos += 12 + len;
+  }
+  
+  const rawData = zlib.inflateSync(Buffer.concat(idatChunks));
+  const bytesPerPixel = 4;
+  const rowBytes = width * bytesPerPixel + 1;
+  let transparentCount = 0;
+  let opaqueCount = 0;
+  let semiCount = 0;
+  
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * rowBytes + 1;
+    for (let x = 0; x < width; x++) {
+      const a = rawData[rowStart + x * bytesPerPixel + 3];
+      if (a === 0) transparentCount++;
+      else if (a === 255) opaqueCount++;
+      else semiCount++;
+    }
+  }
+  return { width, height, colorType, transparentCount, opaqueCount, semiCount };
+}
+
+const badge96Path = path.join(rootDir, 'icons/badge-96x96.png');
+const badge72Path = path.join(rootDir, 'icons/badge-72x72.png');
+assert.ok(fs.existsSync(badge96Path), 'icons/badge-96x96.png must exist');
+assert.ok(fs.existsSync(badge72Path), 'icons/badge-72x72.png must exist');
+
+const badge96Info = inspectPngAlpha(badge96Path);
+assert.equal(badge96Info.colorType, 6, 'icons/badge-96x96.png must be RGBA (Color Type 6)');
+assert.ok(badge96Info.transparentCount > 5000, 'icons/badge-96x96.png must have transparent background (>5000 transparent pixels) to prevent white box on Android status bar');
+assert.ok(badge96Info.opaqueCount + badge96Info.semiCount > 500, 'icons/badge-96x96.png must contain non-transparent logo silhouette pixels');
+
+const badge72Info = inspectPngAlpha(badge72Path);
+assert.equal(badge72Info.colorType, 6, 'icons/badge-72x72.png must be RGBA (Color Type 6)');
+assert.ok(badge72Info.transparentCount > 3000, 'icons/badge-72x72.png must have transparent background (>3000 transparent pixels)');
+
+// Verify that sw.js and api/notifications/send.js specify badge
+assert.ok(swContent.includes('/icons/badge-96x96.png'), 'sw.js must specify /icons/badge-96x96.png as notification badge');
+assert.ok(apiSendContent.includes('/icons/badge-96x96.png'), 'api/notifications/send.js must specify /icons/badge-96x96.png as notification badge');
+
+// Verify update-icons.py generates BADGE mode
+const updateIconsScript = fs.readFileSync(path.join(rootDir, 'scripts/update-icons.py'), 'utf-8');
+assert.ok(updateIconsScript.includes('BADGE'), 'scripts/update-icons.py must generate notification badges in BADGE mode');
+assert.ok(updateIconsScript.includes('generate_monochrome_badge'), 'scripts/update-icons.py must implement generate_monochrome_badge');
+console.log('✓ 10. Notification Badge Mask: Verified transparent background, alpha silhouette, and Android status bar compatibility.');
+
 console.log('===================================================================');
-console.log('✓ All 9 Push Notifications Guardrail Tests Passed Successfully (100%)!');
+console.log('✓ All 10 Push Notifications Guardrail Tests Passed Successfully (100%)!');
 console.log('===================================================================');

@@ -14,12 +14,46 @@ def generate_icons(source_path):
     os.makedirs(icons_dir, exist_ok=True)
     os.makedirs(splash_dir, exist_ok=True)
     
+    # Helper: Generate Android-compatible monochrome badge with transparent background
+    def generate_monochrome_badge(source_img, target_size):
+        w, h = source_img.size
+        badge_full = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+        corner_alphas = [
+            source_img.getpixel((0, 0))[3] if source_img.mode == "RGBA" else 255,
+            source_img.getpixel((w - 1, 0))[3] if source_img.mode == "RGBA" else 255,
+            source_img.getpixel((0, h - 1))[3] if source_img.mode == "RGBA" else 255,
+            source_img.getpixel((w - 1, h - 1))[3] if source_img.mode == "RGBA" else 255,
+        ]
+        has_transparent_corners = any(a < 50 for a in corner_alphas)
+
+        for y in range(h):
+            for x in range(w):
+                pixel = source_img.getpixel((x, y))
+                r, g, b = pixel[0], pixel[1], pixel[2]
+                orig_a = pixel[3] if len(pixel) > 3 else 255
+
+                if has_transparent_corners:
+                    alpha = 0 if orig_a < 15 else orig_a
+                else:
+                    diff = max(255 - r, 255 - g, 255 - b)
+                    if diff < 15:
+                        alpha = 0
+                    elif diff >= 210:
+                        alpha = 255
+                    else:
+                        alpha = int(255 * (diff - 15) / (210 - 15))
+
+                if alpha > 0:
+                    badge_full.putpixel((x, y), (255, 255, 255, alpha))
+
+        return badge_full.resize(target_size, Image.Resampling.LANCZOS)
+
     # 1. Standard Icons
     standard_specs = [
         ("favicon-32x32.png", (32, 32), "RGBA"),
-        ("badge-72x72.png", (72, 72), "RGBA"),
-        ("badge-96x96.png", (96, 96), "RGBA"),
-        ("badge-framed-96x96.png", (96, 96), "RGBA"),
+        ("badge-72x72.png", (72, 72), "BADGE"),
+        ("badge-96x96.png", (96, 96), "BADGE"),
+        ("badge-framed-96x96.png", (96, 96), "BADGE"),
         ("apple-touch-icon.png", (180, 180), "RGB"),
         ("icon-192.png", (192, 192), "RGBA"),
         ("icon-512.png", (512, 512), "RGBA"),
@@ -27,13 +61,18 @@ def generate_icons(source_path):
     
     for filename, size, mode in standard_specs:
         out_path = os.path.join(icons_dir, filename)
-        resized = img.resize(size, Image.Resampling.LANCZOS)
-        if mode == "RGB":
+        if mode == "BADGE":
+            # Android status bar requires transparent background with monochrome alpha mask
+            badge_img = generate_monochrome_badge(img, size)
+            badge_img.save(out_path, "PNG", optimize=True)
+        elif mode == "RGB":
             # White background for non-alpha RGB icons if needed
+            resized = img.resize(size, Image.Resampling.LANCZOS)
             bg = Image.new("RGB", size, (255, 255, 255))
             bg.paste(resized, (0, 0), resized)
             bg.save(out_path, "PNG", optimize=True)
         else:
+            resized = img.resize(size, Image.Resampling.LANCZOS)
             resized.save(out_path, "PNG", optimize=True)
         print(f"✓ Generated: icons/{filename} ({size[0]}x{size[1]})")
         
