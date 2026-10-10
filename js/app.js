@@ -1237,7 +1237,8 @@ class App {
             'modal-medical-statement',
             'modal-renew-approval',
             'modal-insurance-letter',
-            'modal-cash-receipt'
+            'modal-cash-receipt',
+            'modal-patient-sessions-history'
           ];
           if (subModals.includes(modal.id) && this.patientsManager?.openedFromDocs && this.patientsManager?.activeDocsPatientId) {
             const pid = this.patientsManager.activeDocsPatientId;
@@ -1268,7 +1269,8 @@ class App {
             'modal-medical-statement',
             'modal-renew-approval',
             'modal-insurance-letter',
-            'modal-cash-receipt'
+            'modal-cash-receipt',
+            'modal-patient-sessions-history'
           ];
           if (subModals.includes(modalId) && this.patientsManager?.openedFromDocs && this.patientsManager?.activeDocsPatientId) {
             const pid = this.patientsManager.activeDocsPatientId;
@@ -1541,7 +1543,8 @@ class App {
           'modal-medical-statement',
           'modal-renew-approval',
           'modal-insurance-letter',
-          'modal-cash-receipt'
+          'modal-cash-receipt',
+          'modal-patient-sessions-history'
         ];
         if (subModals.includes(topModal.id) && this.patientsManager?.openedFromDocs && this.patientsManager?.activeDocsPatientId) {
           const pid = this.patientsManager.activeDocsPatientId;

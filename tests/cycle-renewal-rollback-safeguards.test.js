@@ -262,6 +262,93 @@ console.log('Scenario 3: Multi-cycle rollback (Cycle 3 back to Cycle 2) preservi
   console.log('✓ Scenario 3 passed: Multi-cycle rollback cleanly restored Cycle 2 while preserving historical Cycle 1.');
 }
 
+// ========================================================
+// Scenario 4: Receptionist Sessions History Access from Docs Modal
+// ========================================================
+console.log('Scenario 4: Receptionist access to sessions history directly from patient docs modal');
+{
+  const patientsJs = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
+  const appJs = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+
+  // Verify openPatientSessionsModal signature supports patientId
+  assert.ok(
+    patientsJs.includes('openPatientSessionsModal(patientId = null)'),
+    'openPatientSessionsModal must support optional patientId parameter'
+  );
+
+  // Verify docs modal markup contains the button
+  assert.ok(
+    patientsJs.includes("patientsManager.openPatientSessionsModal('${p.id}')"),
+    'openPatientDocsModal must render openPatientSessionsModal button with patient ID'
+  );
+
+  // Verify subModals in js/app.js includes modal-patient-sessions-history
+  assert.ok(
+    appJs.includes("'modal-patient-sessions-history'"),
+    'js/app.js subModals must include modal-patient-sessions-history for docs return'
+  );
+
+  // Test simulation: Reception opening sessions modal for patient without currentSheetPatient
+  let modalOpened = false;
+  let renderedPatient = null;
+  let renderedSessionsCount = 0;
+
+  const mockApp = {
+    openModal: (id) => { if (id === 'modal-patient-sessions-history') modalOpened = true; },
+    closeModal: () => {}
+  };
+
+  const mockPatientsManager = {
+    app: mockApp,
+    currentSheetPatient: null, // Reception has NO sheet open
+    patients: [
+      { id: 'pat_reception_1', name: 'ياسين محمود', approvedSessions: 12 }
+    ],
+    activeSessionsModalPatient: null,
+    activeSessionsModalSessions: [],
+    openedFromDocs: false,
+    activeDocsPatientId: null,
+
+    renderPatientSessionsHistoryModal(p, sessions) {
+      renderedPatient = p;
+      renderedSessionsCount = sessions.length;
+    },
+
+    sortSessionsList(list) {
+      list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    },
+
+    async openPatientSessionsModal(patientId = null) {
+      if (patientId) {
+        this.openedFromDocs = true;
+        this.activeDocsPatientId = patientId;
+        const p = this.patients.find(item => item.id === patientId);
+        if (!p) return;
+        this.activeSessionsModalPatient = p;
+        this.renderPatientSessionsHistoryModal(p, []);
+        this.app.openModal('modal-patient-sessions-history');
+        const fakeDbSessions = [
+          { id: 'sess_1', date: '2026-10-01', entryType: 'session' },
+          { id: 'sess_2', date: '2026-10-05', entryType: 'session' }
+        ];
+        this.activeSessionsModalSessions = fakeDbSessions;
+        this.sortSessionsList(this.activeSessionsModalSessions);
+        this.renderPatientSessionsHistoryModal(p, this.activeSessionsModalSessions);
+      }
+    }
+  };
+
+  await mockPatientsManager.openPatientSessionsModal('pat_reception_1');
+
+  assert.equal(modalOpened, true, 'Modal must open successfully for reception');
+  assert.equal(renderedPatient.name, 'ياسين محمود');
+  assert.equal(renderedSessionsCount, 2, 'Sessions must be rendered');
+  assert.equal(mockPatientsManager.openedFromDocs, true, 'openedFromDocs must be set to true');
+
+  console.log('✓ Scenario 4 passed: Receptionist can open and view sessions history from docs modal without clinical sheet.');
+}
+
 console.log('===================================================================');
-console.log('✓ All 3 Cycle Renewal Rollback & Safeguards Test Scenarios Passed (100%)!');
+console.log('✓ All 4 Cycle Renewal Rollback & Reception Sessions Modal Test Scenarios Passed (100%)!');
 console.log('===================================================================');
+

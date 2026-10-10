@@ -311,17 +311,22 @@ export class PatientsManager {
     }
   }
 
-  sortCurrentPatientSessions() {
-    if (!Array.isArray(this.currentPatientSessions)) return;
-    this.currentPatientSessions.sort((a, b) => {
+  sortSessionsList(list) {
+    if (!Array.isArray(list)) return;
+    list.sort((a, b) => {
       const dateA = toISODate(a.date) || a.date || '';
       const dateB = toISODate(b.date) || b.date || '';
       const dComp = dateB.localeCompare(dateA);
       if (dComp !== 0) return dComp;
       const timeA = a.createdAt || a.recordedAt || '';
       const timeB = b.createdAt || b.recordedAt || '';
-      return timeB.localeCompare(timeA);
+      if (timeA && timeB) return timeB.localeCompare(timeA);
+      return String(b.id || '').localeCompare(String(a.id || ''));
     });
+  }
+
+  sortCurrentPatientSessions() {
+    this.sortSessionsList(this.currentPatientSessions);
   }
 
   bindEvents() {
@@ -3424,10 +3429,10 @@ export class PatientsManager {
   }
 
   // ================= Patient Sessions History Modal (Timeline Cards) =================
-  renderPatientSessionsHistoryModal() {
-    if (!this.currentSheetPatient) return;
-    const p = this.currentSheetPatient;
-    const sessions = this.currentPatientSessions || [];
+  renderPatientSessionsHistoryModal(targetPatient = null, targetSessions = null) {
+    const p = targetPatient || this.activeSessionsModalPatient || this.currentSheetPatient;
+    if (!p) return;
+    const sessions = targetSessions !== null ? targetSessions : (this.activeSessionsModalSessions || this.currentPatientSessions || []);
     const currentUser = (typeof auth !== 'undefined' && auth.getCurrentUser) ? auth.getCurrentUser() : null;
     const canDelete = RolesManager.canDelete(currentUser);
 
@@ -3588,9 +3593,39 @@ export class PatientsManager {
     }
   }
 
-  openPatientSessionsModal() {
+  async openPatientSessionsModal(patientId = null) {
+    if (patientId) {
+      this.openedFromDocs = true;
+      this.activeDocsPatientId = patientId;
+      this.app.closeModal('modal-patient-docs', { skipHistory: true });
+
+      let p = this.patients.find(item => item.id === patientId);
+      if (!p && db && typeof db.getPatient === 'function') {
+        try { p = await db.getPatient(patientId); } catch (_) {}
+      }
+      if (!p) return;
+
+      this.activeSessionsModalPatient = p;
+      this.activeSessionsModalSessions = [];
+
+      this.renderPatientSessionsHistoryModal(p, []);
+      this.app.openModal('modal-patient-sessions-history', { noSlide: true, alreadyInHistory: true });
+
+      try {
+        const fresh = await db.getSessionsForPatient(p.id, false, p.name);
+        this.activeSessionsModalSessions = Array.isArray(fresh) ? fresh : [];
+        this.sortSessionsList(this.activeSessionsModalSessions);
+        this.renderPatientSessionsHistoryModal(p, this.activeSessionsModalSessions);
+      } catch (err) {
+        console.error('Failed to load sessions for history modal:', err);
+      }
+      return;
+    }
+
     if (!this.currentSheetPatient) return;
-    this.renderPatientSessionsHistoryModal();
+    this.activeSessionsModalPatient = this.currentSheetPatient;
+    this.activeSessionsModalSessions = this.currentPatientSessions || [];
+    this.renderPatientSessionsHistoryModal(this.currentSheetPatient, this.currentPatientSessions);
     this.app.openModal('modal-patient-sessions-history');
 
     // Background verification to ensure no stale data in memory/IDB
@@ -3603,7 +3638,7 @@ export class PatientsManager {
           this.sortCurrentPatientSessions();
           this.updatePatientSheetSessionState();
           if (prevLen !== fresh.length) {
-            this.renderPatientSessionsHistoryModal();
+            this.renderPatientSessionsHistoryModal(this.currentSheetPatient, this.currentPatientSessions);
           }
         }
       }).catch(() => {});
@@ -3866,6 +3901,13 @@ export class PatientsManager {
     if (!isIns) {
       // Cash Patient Actions
       container.innerHTML = `
+        <button type="button" class="btn btn-outline" onclick="patientsManager.openPatientSessionsModal('${p.id}')" style="justify-content: flex-start; padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 0.95rem; gap: 12px; border-color: rgba(3, 105, 161, 0.4); background: rgba(3, 105, 161, 0.05);">
+          <i class="fa-solid fa-clock-rotate-left" style="font-size: 1.3rem; color: var(--primary);"></i>
+          <div style="text-align: right;">
+            <div style="color: var(--primary);">عرض سجل الجلسات والكشوفات</div>
+            <small style="color: var(--text-muted); font-weight: 600; font-size: 0.74rem;">سجل الجلسات الكامل، التواريخ، الأطباء المعالجون، وحالة الدفع</small>
+          </div>
+        </button>
         <button type="button" class="btn btn-outline" onclick="patientsManager.openCashReceiptModal('${p.id}')" style="justify-content: flex-start; padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 0.95rem; gap: 12px; border-color: var(--border-color); background: var(--bg-surface);">
           <i class="fa-solid fa-receipt" style="font-size: 1.3rem; color: var(--success);"></i>
           <div style="text-align: right;">
@@ -3888,6 +3930,13 @@ export class PatientsManager {
         p.lastRenewalDate
       );
       container.innerHTML = `
+        <button type="button" class="btn btn-outline" onclick="patientsManager.openPatientSessionsModal('${p.id}')" style="justify-content: flex-start; padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 0.95rem; gap: 12px; border-color: rgba(3, 105, 161, 0.4); background: rgba(3, 105, 161, 0.05);">
+          <i class="fa-solid fa-clock-rotate-left" style="font-size: 1.3rem; color: var(--primary);"></i>
+          <div style="text-align: right;">
+            <div style="color: var(--primary);">عرض سجل الجلسات والكشوفات</div>
+            <small style="color: var(--text-muted); font-weight: 600; font-size: 0.74rem;">سجل الجلسات بالجواب والدورة الحالية، التواريخ، والأطباء المعالجون</small>
+          </div>
+        </button>
         <button type="button" class="btn btn-outline" onclick="patientsManager.openMedicalStatementModal('${p.id}')" style="justify-content: flex-start; padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 0.95rem; gap: 12px; border-color: var(--border-color); background: var(--bg-surface);">
           <i class="fa-solid fa-file-lines" style="font-size: 1.3rem; color: var(--primary);"></i>
           <div style="text-align: right;">
@@ -5384,12 +5433,13 @@ export class PatientsManager {
       return;
     }
 
-    const s = (await db.getSessionById(sessionId)) || (this.currentPatientSessions || []).find(x => x.id === sessionId);
+    const s = (await db.getSessionById(sessionId)) || (this.currentPatientSessions || []).find(x => x.id === sessionId) || (this.activeSessionsModalSessions || []).find(x => x.id === sessionId);
     const itemLabel = (s?.isHomeVisit || s?.visitType === 'home') ? 'الزيارة المنزلية' : (s?.entryType === 'examination' ? 'الكشف' : 'الجلسة');
     const dateLabel = s?.date ? ` بتاريخ ${s.date}` : '';
+    const patientName = this.currentSheetPatient?.name || this.activeSessionsModalPatient?.name || '';
 
     const confirmed = await this.app.showConfirm(
-      `هل أنت متأكد من حذف ${itemLabel}${dateLabel} للمريض (${this.currentSheetPatient?.name || ''})؟`,
+      `هل أنت متأكد من حذف ${itemLabel}${dateLabel} للمريض (${patientName})؟`,
       `تأكيد حذف ${itemLabel}`
     );
 
@@ -5397,11 +5447,14 @@ export class PatientsManager {
 
     try {
       await db.deleteSession(sessionId);
-      await db.logAudit(`حذف ${itemLabel}`, `حذف ${itemLabel} للمريض ${this.currentSheetPatient?.name || ''} برقم ${sessionId}`, currentUser);
+      await db.logAudit(`حذف ${itemLabel}`, `حذف ${itemLabel} للمريض ${patientName} برقم ${sessionId}`, currentUser);
       this.app.showToast(`تم حذف ${itemLabel} بنجاح`);
 
       if (this.currentSheetPatient) {
         this.handleLocalSessionChange('deleted', sessionId);
+      } else if (this.activeSessionsModalPatient) {
+        this.activeSessionsModalSessions = (this.activeSessionsModalSessions || []).filter(item => item.id !== sessionId);
+        this.renderPatientSessionsHistoryModal(this.activeSessionsModalPatient, this.activeSessionsModalSessions);
       }
 
       if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {
