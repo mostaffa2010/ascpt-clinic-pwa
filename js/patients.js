@@ -311,17 +311,22 @@ export class PatientsManager {
     }
   }
 
-  sortCurrentPatientSessions() {
-    if (!Array.isArray(this.currentPatientSessions)) return;
-    this.currentPatientSessions.sort((a, b) => {
+  sortSessionsList(list) {
+    if (!Array.isArray(list)) return;
+    list.sort((a, b) => {
       const dateA = toISODate(a.date) || a.date || '';
       const dateB = toISODate(b.date) || b.date || '';
       const dComp = dateB.localeCompare(dateA);
       if (dComp !== 0) return dComp;
       const timeA = a.createdAt || a.recordedAt || '';
       const timeB = b.createdAt || b.recordedAt || '';
-      return timeB.localeCompare(timeA);
+      if (timeA && timeB) return timeB.localeCompare(timeA);
+      return String(b.id || '').localeCompare(String(a.id || ''));
     });
+  }
+
+  sortCurrentPatientSessions() {
+    this.sortSessionsList(this.currentPatientSessions);
   }
 
   bindEvents() {
@@ -581,6 +586,16 @@ export class PatientsManager {
     const formRenew = document.getElementById('form-renew-approval');
     if (formRenew) {
       formRenew.addEventListener('submit', (e) => this.handleConfirmRenewApproval(e));
+    }
+
+    const renewConfirmCheckbox = document.getElementById('renew-confirm-checkbox');
+    if (renewConfirmCheckbox) {
+      renewConfirmCheckbox.addEventListener('change', () => {
+        const confirmBtn = document.getElementById('btn-confirm-renew-approval');
+        if (confirmBtn) {
+          confirmBtn.disabled = !renewConfirmCheckbox.checked;
+        }
+      });
     }
 
     // Dynamic Approval Units Calculation Listeners
@@ -2325,6 +2340,64 @@ export class PatientsManager {
     document.getElementById('renew-approval-date').value = toArabicDate(getLocalDateStr());
     document.getElementById('renew-approval-no').value = patient.insuranceApprovalNo || '';
 
+    // Safeguards: Reset confirmation checkbox and disable submit button
+    const renewCheckbox = document.getElementById('renew-confirm-checkbox');
+    const submitBtn = document.getElementById('btn-confirm-renew-approval');
+    if (renewCheckbox) renewCheckbox.checked = false;
+    if (submitBtn) submitBtn.disabled = true;
+
+    // Current cycle status & rollback banner
+    const statusTextEl = document.getElementById('renew-current-cycle-status-text');
+    if (statusTextEl) {
+      statusTextEl.textContent = 'جاري احتساب حالة الدورة الحالية...';
+    }
+
+    const hasExplicitRenewal = Boolean(
+      (Array.isArray(patient.approvalCycles) && patient.approvalCycles.length > 1) ||
+      patient.lastRenewalDate
+    );
+    const rollbackContainer = document.getElementById('renew-rollback-container');
+    if (rollbackContainer) {
+      rollbackContainer.style.display = hasExplicitRenewal ? 'flex' : 'none';
+      const rollbackBtn = document.getElementById('btn-renew-rollback-link');
+      if (rollbackBtn) {
+        rollbackBtn.onclick = () => {
+          this.promptRollbackLastApprovalCycle(patient.id);
+        };
+      }
+    }
+
+    db.getSessionsForPatient(patient.id, false, patient.name).then(allSessions => {
+      const therapySessions = (allSessions || []).filter(
+        s => (s.entryType === 'session' || !s.entryType) && s.status !== 'cancelled'
+      );
+      const approvedTotal = parseInt(patient.approvedSessions, 10) || 12;
+      const seqMap = sequencePatientSessionsChronologically(therapySessions, approvedTotal, {
+        currentApprovalStartDate: patient.currentApprovalStartDate,
+        approvalCycles: patient.approvalCycles
+      });
+
+      const currentCycleNum = (patient.approvalCycles && patient.approvalCycles.length > 0)
+        ? patient.approvalCycles.length
+        : 1;
+
+      const currentCycleSessions = therapySessions.filter(s => {
+        const seq = seqMap.get(s.id);
+        return (seq?.cycleNumber || s.cycleNumber || 1) === currentCycleNum;
+      });
+
+      const completedInCycle = currentCycleSessions.length;
+      const remainingInCycle = Math.max(0, approvedTotal - completedInCycle);
+
+      if (statusTextEl) {
+        statusTextEl.innerHTML = `الدورة الحالية: <b>دورة ${toArabicDigits(currentCycleNum)}</b> • المسجل: <b>${toArabicDigits(completedInCycle)} جلسة</b> من أصل ${toArabicDigits(approvedTotal)} • المتبقي: <b style="color: ${remainingInCycle > 0 ? '#ea580c' : '#16a34a'};">${toArabicDigits(remainingInCycle)} جلسة</b>`;
+      }
+    }).catch(() => {
+      if (statusTextEl) {
+        statusTextEl.textContent = 'الدورة الحالية: دورة ' + toArabicDigits(patient.approvalCycles?.length || 1);
+      }
+    });
+
     this.app.openModal('modal-renew-approval', { noSlide: true, alreadyInHistory: true });
   }
 
@@ -2338,6 +2411,24 @@ export class PatientsManager {
 
     const patient = this.patients.find(p => p.id === pid);
     if (!patient) return;
+
+    // Safeguard 1: Mandatory confirmation checkbox
+    const confirmCheckbox = document.getElementById('renew-confirm-checkbox');
+    if (confirmCheckbox && !confirmCheckbox.checked) {
+      this.app.showAlert('يرجى تحديد مربع تأكيد إحضار المريض لجواب موافقة جديد قبل بدء الدورة.', 'تنبيه', 'warning');
+      return;
+    }
+
+    // Safeguard 2: Explicit confirmation modal prompt
+    const confirmed = await this.app.showConfirm(
+      `هل أنت متأكد من بدء دورة جديدة للمريض (${patient.name})؟\n\nسيتم إنهاء الدورة السابقة واحتساب الجلسات القادمة من الجلسة رقم ١ لهذا الجواب الجديد.`,
+      'تأكيد بدء دورة جديدة',
+      'نعم، ابدأ الدورة الجديدة',
+      'إلغاء',
+      'btn btn-primary',
+      'info'
+    );
+    if (!confirmed) return;
 
     try {
       const currentUser = auth.getCurrentUser();
@@ -2463,6 +2554,158 @@ export class PatientsManager {
       }
     } catch (err) {
       this.app.showAlert('تعذر تجديد الموافقة: ' + err.message, 'خطأ', 'danger');
+    }
+  }
+
+  async promptRollbackLastApprovalCycle(patientId) {
+    const patient = this.patients.find(p => p.id === patientId);
+    if (!patient) return;
+
+    const existingCycles = Array.isArray(patient.approvalCycles) ? [...patient.approvalCycles] : [];
+    const currentCycleNum = existingCycles.length > 0 ? (existingCycles[existingCycles.length - 1].cycleNumber || existingCycles.length) : 2;
+    const targetCycleNum = Math.max(1, currentCycleNum - 1);
+
+    const confirmed = await this.app.showConfirm(
+      `هل أنت متأكد من التراجع عن تجديد الموافقة وإلغاء الدورة الحالية (دورة رقم ${toArabicDigits(currentCycleNum)}) للمريض (${patient.name})؟\n\nسيتم العودة للدورة السابقة (دورة رقم ${toArabicDigits(targetCycleNum)}) وإعادة ترقيم وتسلسل الجلسات تلقائياً دون أي فقدان للبيانات.`,
+      'تأكيد التراجع عن تجديد الموافقة',
+      'نعم، تراجع عن الدورة',
+      'إلغاء',
+      'btn btn-danger',
+      'warning'
+    );
+
+    if (confirmed) {
+      await this.rollbackLastApprovalCycle(patientId);
+    }
+  }
+
+  async rollbackLastApprovalCycle(patientId) {
+    const patient = this.patients.find(p => p.id === patientId);
+    if (!patient) return;
+
+    try {
+      const currentUser = (typeof auth !== 'undefined' && auth.getCurrentUser) ? auth.getCurrentUser() : null;
+
+      // 1. Resolve approval cycles
+      let existingCycles = Array.isArray(patient.approvalCycles) ? [...patient.approvalCycles] : [];
+      if (existingCycles.length === 0 && patient.lastRenewalDate) {
+        existingCycles = [
+          {
+            cycleNumber: 1,
+            startDate: patient.createdAt?.substring(0, 10) || '1970-01-01',
+            approvedSessions: patient.approvedSessions || 12,
+            approvedBodyParts: patient.approvedBodyParts || 1,
+            approvalNo: patient.insuranceApprovalNo || ''
+          },
+          {
+            cycleNumber: 2,
+            startDate: patient.currentApprovalStartDate || patient.lastRenewalDate,
+            approvedSessions: patient.approvedSessions || 12,
+            approvedBodyParts: patient.approvedBodyParts || 1,
+            approvalNo: patient.insuranceApprovalNo || ''
+          }
+        ];
+      }
+
+      if (existingCycles.length <= 1) {
+        this.app.showAlert('لا توجد دورة سابقة للتراجع إليها لهذا المريض.', 'تنبيه', 'warning');
+        return;
+      }
+
+      const removedCycle = existingCycles.pop();
+      const prevCycle = existingCycles[existingCycles.length - 1];
+
+      const restoredApprovedSessions = prevCycle?.approvedSessions || 12;
+      const restoredBodyParts = prevCycle?.approvedBodyParts || 1;
+      const restoredStartDate = prevCycle?.startDate || patient.createdAt?.substring(0, 10) || getLocalDateStr();
+      const restoredApprovalNo = prevCycle?.approvalNo || '';
+
+      const updates = {
+        approvedSessions: restoredApprovedSessions,
+        approvedBodyParts: restoredBodyParts,
+        currentApprovalStartDate: restoredStartDate,
+        insuranceApprovalNo: restoredApprovalNo,
+        approvalCycles: existingCycles.length > 1 ? existingCycles : []
+      };
+
+      if (existingCycles.length <= 1) {
+        updates.lastRenewalDate = '';
+        updates.lastRenewedBy = '';
+      } else {
+        updates.lastRenewalDate = prevCycle.startDate;
+        updates.lastRenewedBy = prevCycle.renewedBy || '';
+      }
+
+      // 2. Fetch all therapy sessions for this patient (forcing fresh fetch)
+      const allSessions = (await db.getSessionsForPatient(patient.id, true, patient.name)).filter(
+        s => (s.entryType === 'session' || !s.entryType) && s.status !== 'cancelled'
+      );
+
+      // 3. Chronological re-sequencing
+      const sessionsToUpdate = [];
+      if (allSessions.length > 0) {
+        const seqMap = sequencePatientSessionsChronologically(allSessions, restoredApprovedSessions, {
+          currentApprovalStartDate: restoredStartDate,
+          approvalCycles: existingCycles.length > 1 ? existingCycles : null
+        });
+
+        allSessions.forEach(s => {
+          const seq = seqMap.get(s.id);
+          if (seq && (s.sessionNumber !== seq.sessionNumber || s.cycleNumber !== seq.cycleNumber)) {
+            sessionsToUpdate.push({
+              ...s,
+              sessionNumber: seq.sessionNumber,
+              cycleNumber: seq.cycleNumber,
+              approvedSessionsTotal: restoredApprovedSessions
+            });
+          }
+        });
+      }
+
+      // 4. Save batch updated sessions first
+      if (sessionsToUpdate.length > 0) {
+        await db.saveBatchSessions(sessionsToUpdate, currentUser);
+      }
+
+      // 5. Update patient in Firestore
+      const updatedPatient = { ...patient, ...updates };
+      if (!updates.lastRenewalDate) delete updatedPatient.lastRenewalDate;
+      if (!updates.lastRenewedBy) delete updatedPatient.lastRenewedBy;
+
+      await db.savePatient(updatedPatient, currentUser);
+
+      // 6. Log audit entry
+      try {
+        await db.logAudit(
+          'تراجع عن تجديد موافقة تأمين',
+          `تم التراجع عن الدورة (${removedCycle.cycleNumber || 2}) واستعادة الدورة السابقة للمريض ${patient.name} وإعادة ترقيم (${sessionsToUpdate.length}) جلسة.`,
+          currentUser
+        );
+      } catch (_) {}
+
+      // 7. Update in-memory patient object
+      const pIdx = this.patients.findIndex(p => p.id === patientId);
+      if (pIdx !== -1) {
+        this.patients[pIdx] = updatedPatient;
+      }
+
+      this.app.closeModal('modal-patient-docs');
+      this.app.closeModal('modal-renew-approval');
+
+      this.app.showToast(`تم التراجع عن الدورة بنجاح للمريض (${patient.name}) واستعادة الدورة السابقة.`);
+
+      this.updateTotalCountBadge();
+      this.renderFilterPickerCounts();
+
+      if (this.app?.sessionsManager?.loadTodaySessions) {
+        await this.app.sessionsManager.loadTodaySessions();
+      }
+      if (this.activePatientSheetId === patientId) {
+        await this.openPatientSheet(patientId);
+      }
+    } catch (err) {
+      console.error('Error rolling back approval cycle:', err);
+      this.app.showAlert('تعذر التراجع عن الدورة: ' + err.message, 'خطأ', 'danger');
     }
   }
 
@@ -3186,10 +3429,10 @@ export class PatientsManager {
   }
 
   // ================= Patient Sessions History Modal (Timeline Cards) =================
-  renderPatientSessionsHistoryModal() {
-    if (!this.currentSheetPatient) return;
-    const p = this.currentSheetPatient;
-    const sessions = this.currentPatientSessions || [];
+  renderPatientSessionsHistoryModal(targetPatient = null, targetSessions = null) {
+    const p = targetPatient || this.activeSessionsModalPatient || this.currentSheetPatient;
+    if (!p) return;
+    const sessions = targetSessions !== null ? targetSessions : (this.activeSessionsModalSessions || this.currentPatientSessions || []);
     const currentUser = (typeof auth !== 'undefined' && auth.getCurrentUser) ? auth.getCurrentUser() : null;
     const canDelete = RolesManager.canDelete(currentUser);
 
@@ -3350,9 +3593,39 @@ export class PatientsManager {
     }
   }
 
-  openPatientSessionsModal() {
+  async openPatientSessionsModal(patientId = null) {
+    if (patientId) {
+      this.openedFromDocs = true;
+      this.activeDocsPatientId = patientId;
+      this.app.closeModal('modal-patient-docs', { skipHistory: true });
+
+      let p = this.patients.find(item => item.id === patientId);
+      if (!p && db && typeof db.getPatient === 'function') {
+        try { p = await db.getPatient(patientId); } catch (_) {}
+      }
+      if (!p) return;
+
+      this.activeSessionsModalPatient = p;
+      this.activeSessionsModalSessions = [];
+
+      this.renderPatientSessionsHistoryModal(p, []);
+      this.app.openModal('modal-patient-sessions-history', { noSlide: true, alreadyInHistory: true });
+
+      try {
+        const fresh = await db.getSessionsForPatient(p.id, false, p.name);
+        this.activeSessionsModalSessions = Array.isArray(fresh) ? fresh : [];
+        this.sortSessionsList(this.activeSessionsModalSessions);
+        this.renderPatientSessionsHistoryModal(p, this.activeSessionsModalSessions);
+      } catch (err) {
+        console.error('Failed to load sessions for history modal:', err);
+      }
+      return;
+    }
+
     if (!this.currentSheetPatient) return;
-    this.renderPatientSessionsHistoryModal();
+    this.activeSessionsModalPatient = this.currentSheetPatient;
+    this.activeSessionsModalSessions = this.currentPatientSessions || [];
+    this.renderPatientSessionsHistoryModal(this.currentSheetPatient, this.currentPatientSessions);
     this.app.openModal('modal-patient-sessions-history');
 
     // Background verification to ensure no stale data in memory/IDB
@@ -3365,7 +3638,7 @@ export class PatientsManager {
           this.sortCurrentPatientSessions();
           this.updatePatientSheetSessionState();
           if (prevLen !== fresh.length) {
-            this.renderPatientSessionsHistoryModal();
+            this.renderPatientSessionsHistoryModal(this.currentSheetPatient, this.currentPatientSessions);
           }
         }
       }).catch(() => {});
@@ -3628,6 +3901,13 @@ export class PatientsManager {
     if (!isIns) {
       // Cash Patient Actions
       container.innerHTML = `
+        <button type="button" class="btn btn-outline" onclick="patientsManager.openPatientSessionsModal('${p.id}')" style="justify-content: flex-start; padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 0.95rem; gap: 12px; border-color: rgba(3, 105, 161, 0.4); background: rgba(3, 105, 161, 0.05);">
+          <i class="fa-solid fa-clock-rotate-left" style="font-size: 1.3rem; color: var(--primary);"></i>
+          <div style="text-align: right;">
+            <div style="color: var(--primary);">عرض سجل الجلسات والكشوفات</div>
+            <small style="color: var(--text-muted); font-weight: 600; font-size: 0.74rem;">سجل الجلسات الكامل، التواريخ، الأطباء المعالجون، وحالة الدفع</small>
+          </div>
+        </button>
         <button type="button" class="btn btn-outline" onclick="patientsManager.openCashReceiptModal('${p.id}')" style="justify-content: flex-start; padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 0.95rem; gap: 12px; border-color: var(--border-color); background: var(--bg-surface);">
           <i class="fa-solid fa-receipt" style="font-size: 1.3rem; color: var(--success);"></i>
           <div style="text-align: right;">
@@ -3645,7 +3925,18 @@ export class PatientsManager {
       `;
     } else {
       // Insurance Patient Actions
+      const hasExplicitRenewal = Boolean(
+        (Array.isArray(p.approvalCycles) && p.approvalCycles.length > 1) ||
+        p.lastRenewalDate
+      );
       container.innerHTML = `
+        <button type="button" class="btn btn-outline" onclick="patientsManager.openPatientSessionsModal('${p.id}')" style="justify-content: flex-start; padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 0.95rem; gap: 12px; border-color: rgba(3, 105, 161, 0.4); background: rgba(3, 105, 161, 0.05);">
+          <i class="fa-solid fa-clock-rotate-left" style="font-size: 1.3rem; color: var(--primary);"></i>
+          <div style="text-align: right;">
+            <div style="color: var(--primary);">عرض سجل الجلسات والكشوفات</div>
+            <small style="color: var(--text-muted); font-weight: 600; font-size: 0.74rem;">سجل الجلسات بالجواب والدورة الحالية، التواريخ، والأطباء المعالجون</small>
+          </div>
+        </button>
         <button type="button" class="btn btn-outline" onclick="patientsManager.openMedicalStatementModal('${p.id}')" style="justify-content: flex-start; padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 0.95rem; gap: 12px; border-color: var(--border-color); background: var(--bg-surface);">
           <i class="fa-solid fa-file-lines" style="font-size: 1.3rem; color: var(--primary);"></i>
           <div style="text-align: right;">
@@ -3660,6 +3951,15 @@ export class PatientsManager {
             <small style="color: var(--text-muted); font-weight: 600; font-size: 0.74rem;">اعتماد جواب جديد وتصفير العداد للبدء من الجلسة 1</small>
           </div>
         </button>
+        ${hasExplicitRenewal ? `
+        <button type="button" class="btn btn-outline" onclick="patientsManager.promptRollbackLastApprovalCycle('${p.id}')" style="justify-content: flex-start; padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 0.95rem; gap: 12px; border-color: rgba(234, 88, 12, 0.4); background: rgba(254, 242, 242, 0.4);">
+          <i class="fa-solid fa-arrow-rotate-left" style="font-size: 1.3rem; color: #ea580c;"></i>
+          <div style="text-align: right;">
+            <div style="color: #ea580c;">التراجع عن تجديد الموافقة (إلغاء الدورة الحالية)</div>
+            <small style="color: var(--text-muted); font-weight: 600; font-size: 0.74rem;">إلغاء آخر تجديد واستعادة الدورة السابقة وإعادة ترقيم الجلسات تلقائياً</small>
+          </div>
+        </button>
+        ` : ''}
         <button type="button" class="btn btn-outline" onclick="patientsManager.openInsuranceLetterFromRow('${p.id}')" style="justify-content: flex-start; padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 0.95rem; gap: 12px; border-color: var(--border-color); background: var(--bg-surface);">
           <i class="fa-solid fa-file-shield" style="font-size: 1.3rem; color: #2563eb;"></i>
           <div style="text-align: right;">
@@ -5133,12 +5433,13 @@ export class PatientsManager {
       return;
     }
 
-    const s = (await db.getSessionById(sessionId)) || (this.currentPatientSessions || []).find(x => x.id === sessionId);
+    const s = (await db.getSessionById(sessionId)) || (this.currentPatientSessions || []).find(x => x.id === sessionId) || (this.activeSessionsModalSessions || []).find(x => x.id === sessionId);
     const itemLabel = (s?.isHomeVisit || s?.visitType === 'home') ? 'الزيارة المنزلية' : (s?.entryType === 'examination' ? 'الكشف' : 'الجلسة');
     const dateLabel = s?.date ? ` بتاريخ ${s.date}` : '';
+    const patientName = this.currentSheetPatient?.name || this.activeSessionsModalPatient?.name || '';
 
     const confirmed = await this.app.showConfirm(
-      `هل أنت متأكد من حذف ${itemLabel}${dateLabel} للمريض (${this.currentSheetPatient?.name || ''})؟`,
+      `هل أنت متأكد من حذف ${itemLabel}${dateLabel} للمريض (${patientName})؟`,
       `تأكيد حذف ${itemLabel}`
     );
 
@@ -5146,11 +5447,14 @@ export class PatientsManager {
 
     try {
       await db.deleteSession(sessionId);
-      await db.logAudit(`حذف ${itemLabel}`, `حذف ${itemLabel} للمريض ${this.currentSheetPatient?.name || ''} برقم ${sessionId}`, currentUser);
+      await db.logAudit(`حذف ${itemLabel}`, `حذف ${itemLabel} للمريض ${patientName} برقم ${sessionId}`, currentUser);
       this.app.showToast(`تم حذف ${itemLabel} بنجاح`);
 
       if (this.currentSheetPatient) {
         this.handleLocalSessionChange('deleted', sessionId);
+      } else if (this.activeSessionsModalPatient) {
+        this.activeSessionsModalSessions = (this.activeSessionsModalSessions || []).filter(item => item.id !== sessionId);
+        this.renderPatientSessionsHistoryModal(this.activeSessionsModalPatient, this.activeSessionsModalSessions);
       }
 
       if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {

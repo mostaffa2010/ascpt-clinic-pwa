@@ -2520,6 +2520,59 @@
   align-items: flex-start;
 }
 
+/* Renew approval safeguards & rollback banner */
+.renew-cycle-status-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 0.84rem;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.renew-approval-warning-card {
+  margin-top: 12px;
+  padding: 12px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 8px;
+  color: #9a3412;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+[data-theme="dark"] .renew-approval-warning-card {
+  background: rgba(234, 88, 12, 0.15);
+  border-color: rgba(234, 88, 12, 0.35);
+  color: #fdba74;
+}
+
+.renew-confirm-checkbox-row {
+  margin-top: 12px;
+  margin-bottom: 6px;
+  background: var(--bg-surface);
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+}
+
+.renew-rollback-container {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: rgba(234, 88, 12, 0.08);
+  border: 1px dashed rgba(234, 88, 12, 0.4);
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
 /* WhatsApp modal patient header */
 .wa-patient-strip {
   background: var(--bg-subtle);
