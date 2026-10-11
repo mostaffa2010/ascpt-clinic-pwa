@@ -2,12 +2,17 @@ import {
   getDocument,
   queryDocuments,
   updateDocument,
-  deleteDocument,
+  orderBy,
+  startAfter,
+  where,
   limit,
+  type QueryConstraint,
 } from '@/shared/lib/firebase/firestoreAdapter';
 import type {
   StaffProfile,
   StaffFilter,
+  StaffPage,
+  StaffPageOptions,
   CreateStaffInput,
   UpdateStaffStatusInput,
 } from '../types/staffTypes';
@@ -19,69 +24,144 @@ import {
 } from '../services/rateCompatibility';
 import { recordAuditLog } from './auditLogApi';
 import { AppError, normalizeError } from '@/shared/lib/errors';
-import { ALL_ROLES, type UserRole } from '@/features/auth/types/permissions';
+import { ALL_ROLES, ALL_PERMISSIONS, type UserRole, type Permission } from '@/features/auth/types/permissions';
 import { getCurrentUserToken } from '@/shared/lib/firebase/authAdapter';
 
+export const DEFAULT_STAFF_PAGE_SIZE = 15;
+
+/**
+ * Normalizes raw Firestore user document into strongly typed StaffProfile.
+ * Strictly avoids any 'any' type assertions.
+ */
+function mapRawUserToStaffProfile(u: Record<string, unknown>): StaffProfile | null {
+  const uid = String(u.uid || u.id || '');
+  if (!uid) return null;
+
+  const rawRole = String(u.role || 'receptionist');
+  const role: UserRole = (ALL_ROLES as readonly string[]).includes(rawRole)
+    ? (rawRole as UserRole)
+    : 'receptionist';
+
+  const active = u.active !== false;
+
+  let doctorSchedule = undefined;
+  let doctorRateConfig = undefined;
+
+  if (role === 'doctor') {
+    doctorSchedule = extractDoctorScheduleConfig(u);
+    doctorRateConfig = extractDoctorRateConfig(u);
+  }
+
+  const customPermissions: Permission[] = Array.isArray(u.customPermissions)
+    ? u.customPermissions.filter((p): p is Permission =>
+        typeof p === 'string' && (ALL_PERMISSIONS as readonly string[]).includes(p)
+      )
+    : [];
+
+  return {
+    uid,
+    name: String(u.name || 'موظف'),
+    email: String(u.email || ''),
+    role,
+    active,
+    clinicId: typeof u.clinicId === 'string' ? u.clinicId : undefined,
+    customPermissions,
+    createdAt: u.createdAt,
+    createdBy: typeof u.createdBy === 'string' ? u.createdBy : undefined,
+    createdByName: typeof u.createdByName === 'string' ? u.createdByName : undefined,
+    doctorSchedule,
+    doctorRateConfig,
+  };
+}
+
+/**
+ * Bounded list fetch for bounded directories (e.g. active doctors, select options).
+ */
 export async function fetchStaffList(filter?: StaffFilter): Promise<StaffProfile[]> {
   try {
-    // Bounded query on users collection (bounded to 100 max per load)
-    const rawUsers = await queryDocuments<Record<string, unknown>>('users', [limit(100)]);
+    const constraints: QueryConstraint[] = [];
+    if (filter?.role && filter.role !== 'all') {
+      constraints.push(where('role', '==', filter.role));
+    }
+    if (filter?.activeOnly) {
+      constraints.push(where('active', '==', true));
+    }
+    constraints.push(limit(100));
+
+    const rawUsers = await queryDocuments<Record<string, unknown>>('users', constraints);
 
     const staffList: StaffProfile[] = [];
-
     for (const u of rawUsers) {
-      const uid = String(u.uid || u.id || '');
-      if (!uid) continue;
-
-      const rawRole = String(u.role || 'receptionist');
-      const role: UserRole = (ALL_ROLES as readonly string[]).includes(rawRole)
-        ? (rawRole as UserRole)
-        : 'receptionist';
-
-      const active = u.active !== false;
-
-      let doctorSchedule = undefined;
-      let doctorRateConfig = undefined;
-
-      if (role === 'doctor') {
-        doctorSchedule = extractDoctorScheduleConfig(u);
-        doctorRateConfig = extractDoctorRateConfig(u);
+      const profile = mapRawUserToStaffProfile(u);
+      if (profile) {
+        staffList.push(profile);
       }
+    }
 
-      staffList.push({
-        uid,
-        name: String(u.name || 'موظف'),
-        email: String(u.email || ''),
-        role,
-        active,
-        clinicId: typeof u.clinicId === 'string' ? u.clinicId : undefined,
-        customPermissions: Array.isArray(u.customPermissions) ? (u.customPermissions as any) : [],
-        createdAt: u.createdAt,
-        createdBy: typeof u.createdBy === 'string' ? u.createdBy : undefined,
-        createdByName: typeof u.createdByName === 'string' ? u.createdByName : undefined,
-        doctorSchedule,
-        doctorRateConfig,
+    // In-memory filter for search if specified
+    if (filter?.search) {
+      const q = filter.search.toLowerCase().trim();
+      return staffList.filter((staff) => {
+        const matchesName = staff.name.toLowerCase().includes(q);
+        const matchesEmail = staff.email.toLowerCase().includes(q);
+        return matchesName || matchesEmail;
       });
     }
 
-    // In-memory filtering
-    return staffList.filter((staff) => {
-      if (filter?.role && filter.role !== 'all' && staff.role !== filter.role) {
-        return false;
+    return staffList;
+  } catch (err) {
+    throw normalizeError(err);
+  }
+}
+
+/**
+ * Bounded cursor-based pagination for staff administration directory.
+ * Prevents hidden records beyond limit(100) and keeps all reads strictly bounded.
+ */
+export async function fetchStaffPage(options?: StaffPageOptions): Promise<StaffPage> {
+  try {
+    const pageSize = options?.pageSize ?? DEFAULT_STAFF_PAGE_SIZE;
+    const role = options?.role ?? options?.filter?.role;
+    const activeOnly = options?.activeOnly ?? options?.filter?.activeOnly;
+    const constraints: QueryConstraint[] = [];
+
+    if (role && role !== 'all') {
+      constraints.push(where('role', '==', role));
+    }
+    if (activeOnly) {
+      constraints.push(where('active', '==', true));
+    }
+
+    constraints.push(orderBy('email'));
+
+    if (options?.cursor) {
+      constraints.push(startAfter(options.cursor));
+    }
+
+    // Fetch pageSize + 1 to detect hasNextPage without count query
+    constraints.push(limit(pageSize + 1));
+
+    const rawDocs = await queryDocuments<Record<string, unknown>>('users', constraints);
+
+    const parsedList: StaffProfile[] = [];
+    for (const raw of rawDocs) {
+      const profile = mapRawUserToStaffProfile(raw);
+      if (profile) {
+        parsedList.push(profile);
       }
-      if (filter?.activeOnly && !staff.active) {
-        return false;
-      }
-      if (filter?.search) {
-        const q = filter.search.toLowerCase().trim();
-        const matchesName = staff.name.toLowerCase().includes(q);
-        const matchesEmail = staff.email.toLowerCase().includes(q);
-        if (!matchesName && !matchesEmail) {
-          return false;
-        }
-      }
-      return true;
-    });
+    }
+
+    const hasNextPage = parsedList.length > pageSize;
+    const items = hasNextPage ? parsedList.slice(0, pageSize) : parsedList;
+    const lastItem = items[items.length - 1];
+    const nextCursor = hasNextPage && lastItem ? lastItem.email : null;
+
+    return {
+      items,
+      nextCursor,
+      hasNextPage,
+      totalFetched: items.length,
+    };
   } catch (err) {
     throw normalizeError(err);
   }
@@ -126,7 +206,7 @@ export async function updateDoctorConfig(
 
     await updateDocument('users', input.targetUid, updates);
 
-    // Record audit log entry
+    // Record audit log entry (explicit failure propagation)
     await recordAuditLog({
       actionType: 'تعديل إعدادات الطبيب المعالج',
       description: `تم تحديث بيانات وشفت وأسعار الطبيب (${input.name || input.targetUid}) بواسطة ${actorName || actorUid}`,
@@ -141,6 +221,10 @@ export async function updateDoctorConfig(
   }
 }
 
+/**
+ * Privileged operational staff deactivation/activation.
+ * Strictly mediated by serverless endpoint /api/admin/users. Zero client-side Firestore fallback.
+ */
 export async function updateStaffStatus(
   input: UpdateStaffStatusInput,
   actorUid: string,
@@ -149,54 +233,53 @@ export async function updateStaffStatus(
 ): Promise<void> {
   try {
     const token = explicitToken ?? (await getCurrentUserToken());
-    // If token is provided, synchronize via serverless endpoint /api/admin/users to update Firebase Auth
-    if (token && typeof fetch !== 'undefined') {
-      try {
-        const resp = await fetch('/api/admin/users', {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            targetUid: input.targetUid,
-            active: input.active,
-          }),
-        });
-        if (!resp.ok) {
-          const errData = await resp.json().catch(() => ({}));
-          throw new Error(errData.error || 'فشل تحديث حالة المستخدم عبر الخادم');
-        }
-      } catch (serverErr) {
-        // Fallback to direct Firestore update if server endpoint is unreachable
-        console.warn('Server endpoint notice, falling back to direct Firestore update:', serverErr);
-        await updateDocument('users', input.targetUid, {
-          active: input.active,
-          updatedAt: new Date().toISOString(),
-          updatedBy: actorUid,
-        });
-      }
-    } else {
-      await updateDocument('users', input.targetUid, {
-        active: input.active,
-        updatedAt: new Date().toISOString(),
-        updatedBy: actorUid,
+    if (!token) {
+      throw new AppError({
+        category: 'permission',
+        code: 'unauthenticated',
+        message: 'جلسة تسجيل الدخول منتهية، يرجى إعادة تسجيل الدخول أولاً.',
       });
     }
 
+    const resp = await fetch('/api/admin/users', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        targetUid: input.targetUid,
+        active: input.active,
+      }),
+    });
+
+    if (!resp.ok) {
+      const errData = (await resp.json().catch(() => ({}))) as { error?: string };
+      throw new AppError({
+        category: 'permission',
+        code: 'staff-status-update-failed',
+        message: errData.error || 'فشل تحديث حالة المستخدم عبر الخادم.',
+      });
+    }
+
+    // Record audit log
     await recordAuditLog({
       actionType: input.active ? 'تفعيل حساب موظف' : 'تعطيل حساب موظف',
-      description: `تم ${input.active ? 'تفعيل' : 'تعطيل'} حساب الموظف (UID: ${input.targetUid}) بواسطة ${actorName || actorUid}`,
+      description: `تم ${input.active ? 'تفعيل' : 'تعطيل'} حساب الموظف (${input.targetUid}) بواسطة ${actorName || actorUid}`,
       userId: actorUid,
       userName: actorName,
       userRole: 'admin',
-      targetUid: input.targetUid,
+      details: { targetUid: input.targetUid, active: input.active },
     });
   } catch (err) {
     throw normalizeError(err);
   }
 }
 
+/**
+ * Privileged staff account creation.
+ * Strictly mediated by serverless endpoint /api/admin/users. Zero client-side Firestore creation.
+ */
 export async function createStaffUser(
   input: CreateStaffInput,
   explicitToken?: string
@@ -206,6 +289,7 @@ export async function createStaffUser(
     if (!token) {
       throw new AppError({
         category: 'permission',
+        code: 'unauthenticated',
         message: 'جلسة تسجيل الدخول منتهية، يرجى إعادة تسجيل الدخول أولاً.',
       });
     }
@@ -219,7 +303,7 @@ export async function createStaffUser(
       body: JSON.stringify(input),
     });
 
-    const data = await resp.json().catch(() => ({}));
+    const data = (await resp.json().catch(() => ({}))) as { error?: string; user?: { uid?: string } };
     if (!resp.ok) {
       throw new AppError({
         category: 'validation',
@@ -234,6 +318,10 @@ export async function createStaffUser(
   }
 }
 
+/**
+ * Privileged staff account deletion.
+ * Strictly mediated by serverless endpoint /api/admin/users. Zero client-side Firestore deletion.
+ */
 export async function deleteStaffUser(
   targetUid: string,
   actorUid: string,
@@ -242,39 +330,40 @@ export async function deleteStaffUser(
 ): Promise<void> {
   try {
     const token = explicitToken ?? (await getCurrentUserToken());
-    let serverSuccess = false;
-    if (token && typeof fetch !== 'undefined') {
-      try {
-        const resp = await fetch('/api/admin/users', {
-          method: 'DELETE',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ targetUid }),
-        });
-        if (resp.ok) {
-          serverSuccess = true;
-        } else {
-          const errData = await resp.json().catch(() => ({}));
-          throw new Error(errData.error || 'فشل حذف الحساب عبر الخادم');
-        }
-      } catch (fetchErr) {
-        console.warn('Server delete call notice:', fetchErr);
-      }
+    if (!token) {
+      throw new AppError({
+        category: 'permission',
+        code: 'unauthenticated',
+        message: 'جلسة تسجيل الدخول منتهية، يرجى إعادة تسجيل الدخول أولاً.',
+      });
     }
 
-    if (!serverSuccess) {
-      await deleteDocument('users', targetUid);
+    const resp = await fetch('/api/admin/users', {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ targetUid }),
+    });
+
+    if (!resp.ok) {
+      const errData = (await resp.json().catch(() => ({}))) as { error?: string };
+      throw new AppError({
+        category: 'permission',
+        code: 'staff-deletion-failed',
+        message: errData.error || 'فشل حذف الموظف عبر الخادم.',
+      });
     }
 
+    // Record audit log
     await recordAuditLog({
-      actionType: 'حذف موظف',
-      description: `قام المدير بحذف حساب الموظف نهائياً (UID: ${targetUid}) بواسطة ${actorName || actorUid}`,
+      actionType: 'حذف موظف نهائياً',
+      description: `تم حذف حساب الموظف (${targetUid}) بواسطة ${actorName || actorUid}`,
       userId: actorUid,
       userName: actorName,
       userRole: 'admin',
-      targetUid,
+      details: { targetUid },
     });
   } catch (err) {
     throw normalizeError(err);

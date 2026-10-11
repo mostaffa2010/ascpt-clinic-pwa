@@ -9,20 +9,20 @@ import { recordAuditLog } from './auditLogApi';
 import { normalizeError } from '@/shared/lib/errors';
 
 export const DEFAULT_CLINIC_SETTINGS: ClinicSettings = {
-  brandName: 'مركز الإسكندرية التخصصي للعلاج الطبيعي',
-  shortName: 'مركز الإسكندرية التخصصي',
-  englishName: 'Alexandria Specialized Center for Physical Therapy',
-  abbreviation: 'ASCPT',
-  tagline: 'نظام إدارة مراكز وعيادات العلاج الطبيعي',
+  brandName: '',
+  shortName: '',
+  englishName: '',
+  abbreviation: '',
+  tagline: '',
   director: {
-    name: 'د. حسني أحمد الجويلي',
-    title: 'إستشاري العلاج الطبيعي والتقويم الحركي للعمود الفقري',
+    name: '',
+    title: '',
   },
   contact: {
-    address: '١٧ شارع حسين شيرين - لوران - الإسكندرية',
-    city: 'الإسكندرية',
-    phone: '03-5702356',
-    email: 'algewelyspinecare@yahoo.com',
+    address: '',
+    city: '',
+    phone: '',
+    email: '',
   },
   settings: {
     defaultCurrency: 'ج.م',

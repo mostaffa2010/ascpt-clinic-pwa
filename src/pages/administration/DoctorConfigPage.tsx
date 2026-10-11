@@ -37,7 +37,7 @@ export function DoctorConfigPage() {
           </div>
         ) : isError || !doctor ? (
           <Alert variant="error" title="خطأ">
-            {(error as any)?.message || 'لم يتم العثور على بيانات الطبيب.'}
+            {error instanceof Error ? error.message : 'لم يتم العثور على بيانات الطبيب.'}
           </Alert>
         ) : (
           <DoctorConfigForm doctor={doctor} />

@@ -86,8 +86,8 @@ export function DoctorConfigForm({ doctor, onSuccess }: DoctorConfigFormProps) {
       await updateMutation.mutateAsync(payload);
       setSuccessMsg('تم حفظ وتحديث إعدادات الطبيب والأسعار والشفت بنجاح.');
       if (onSuccess) onSuccess();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'فشل تحديث بيانات الطبيب.');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'فشل تحديث بيانات الطبيب.');
     }
   };
 
@@ -114,7 +114,7 @@ export function DoctorConfigForm({ doctor, onSuccess }: DoctorConfigFormProps) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Input
             label="اسم الطبيب *"
-            placeholder="د. حسني أحمد الجويلي"
+            placeholder="د. الاسم الكامل"
             {...register('name', { required: true })}
           />
 

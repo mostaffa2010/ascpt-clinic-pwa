@@ -33,8 +33,8 @@ export function ClinicSettingsForm({ settings }: ClinicSettingsFormProps) {
     try {
       await updateMutation.mutateAsync(payload);
       setSuccessMsg('تم حفظ وتحديث إعدادات وهوية المركز بنجاح.');
-    } catch (err: any) {
-      setErrorMsg(err.message || 'فشل تحديث إعدادات المركز.');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'فشل تحديث إعدادات المركز.');
     }
   };
 
@@ -61,13 +61,13 @@ export function ClinicSettingsForm({ settings }: ClinicSettingsFormProps) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Input
             label="اسم المركز بالكامل (عربي) *"
-            placeholder="مركز الإسكندرية التخصصي للعلاج الطبيعي"
+            placeholder="اسم المركز الطبي / العيادة"
             {...register('brandName', { required: true })}
           />
 
           <Input
             label="الاسم المختصر *"
-            placeholder="مركز الإسكندرية التخصصي"
+            placeholder="الاسم المختصر للمركز"
             {...register('shortName', { required: true })}
           />
         </div>
@@ -75,13 +75,13 @@ export function ClinicSettingsForm({ settings }: ClinicSettingsFormProps) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Input
             label="الاسم بالإنجليزية (English Name)"
-            placeholder="Alexandria Specialized Center for Physical Therapy"
+            placeholder="Specialized Physical Therapy Center"
             {...register('englishName')}
           />
 
           <Input
             label="الوصف / الشعار (Tagline)"
-            placeholder="نظام إدارة مراكز وعيادات العلاج الطبيعي"
+            placeholder="شعار أو تخصص المركز"
             {...register('tagline')}
           />
         </div>
@@ -104,13 +104,13 @@ export function ClinicSettingsForm({ settings }: ClinicSettingsFormProps) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Input
             label="اسم المدير الطبي / صاحب المركز"
-            placeholder="د. حسني أحمد الجويلي"
+            placeholder="د. الاسم الكامل"
             {...register('director.name')}
           />
 
           <Input
             label="الصفة واللقب المهني"
-            placeholder="إستشاري العلاج الطبيعي والتقويم الحركي للعمود الفقري"
+            placeholder="التخصص أو اللقب المهني"
             {...register('director.title')}
           />
         </div>
@@ -125,7 +125,7 @@ export function ClinicSettingsForm({ settings }: ClinicSettingsFormProps) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Input
             label="رقم الهاتف / الواتساب *"
-            placeholder="03-5702356"
+            placeholder="01xxxxxxxxx / 0xxxxxxx"
             {...register('contact.phone')}
           />
 
@@ -137,7 +137,7 @@ export function ClinicSettingsForm({ settings }: ClinicSettingsFormProps) {
 
           <Input
             label="المدينة"
-            placeholder="الإسكندرية"
+            placeholder="المدينة"
             {...register('contact.city')}
           />
         </div>
@@ -145,7 +145,7 @@ export function ClinicSettingsForm({ settings }: ClinicSettingsFormProps) {
         <div>
           <Input
             label="العنوان التفصيلي"
-            placeholder="١٧ شارع حسين شيرين - لوران - الإسكندرية"
+            placeholder="العنوان التفصيلي للمقر"
             {...register('contact.address')}
           />
         </div>

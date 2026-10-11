@@ -24,7 +24,7 @@ export function ClinicSettingsPage() {
           </div>
         ) : isError || !settings ? (
           <Alert variant="error" title="خطأ">
-            {(error as any)?.message || 'تعذر تحميل إعدادات المركز.'}
+            {error instanceof Error ? error.message : 'تعذر تحميل إعدادات المركز.'}
           </Alert>
         ) : (
           <ClinicSettingsForm settings={settings} />

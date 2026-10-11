@@ -11,6 +11,7 @@ import {
   updateDoctorConfigInputSchema,
 } from '@/features/administration/schemas/doctorSchemas';
 import { clinicSettingsSchema } from '@/features/administration/schemas/clinicSettingsSchemas';
+import { DEFAULT_CLINIC_SETTINGS } from '@/features/administration/api/clinicSettingsApi';
 import { auditLogSchema } from '@/features/administration/schemas/auditLogSchemas';
 import {
   normalizeSeniorityLevel,
@@ -173,12 +174,9 @@ describe('Administration Schemas & Validation', () => {
       expect(result.success).toBe(true);
     });
 
-    it('rejects empty brandName', () => {
-      const result = clinicSettingsSchema.safeParse({
-        brandName: '',
-        shortName: 'ASCPT',
-      });
-      expect(result.success).toBe(false);
+    it('validates tenant-neutral default settings with empty branding', () => {
+      const result = clinicSettingsSchema.safeParse(DEFAULT_CLINIC_SETTINGS);
+      expect(result.success).toBe(true);
     });
   });
 

@@ -47,3 +47,18 @@ export interface UpdateStaffStatusInput {
   targetUid: string;
   active: boolean;
 }
+
+export interface StaffPage {
+  items: StaffProfile[];
+  nextCursor: string | null;
+  hasNextPage: boolean;
+  totalFetched?: number;
+}
+
+export interface StaffPageOptions {
+  pageSize?: number;
+  cursor?: string | null;
+  filter?: StaffFilter;
+  role?: UserRole;
+  activeOnly?: boolean;
+}

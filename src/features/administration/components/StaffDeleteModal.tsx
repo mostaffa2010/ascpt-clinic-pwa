@@ -20,8 +20,8 @@ export function StaffDeleteModal({ staff, isOpen, onClose }: StaffDeleteModalPro
     try {
       await deleteMutation.mutateAsync(staff.uid);
       onClose();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'حدث خطأ أثناء محاولة حذف الموظف من النظام.');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'حدث خطأ أثناء محاولة حذف الموظف من النظام.');
     }
   };
 

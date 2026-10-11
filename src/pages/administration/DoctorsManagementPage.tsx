@@ -26,7 +26,7 @@ export function DoctorsManagementPage() {
           </div>
         ) : isError ? (
           <Alert variant="error" title="خطأ في جلب البيانات">
-            {(error as any)?.message || 'تعذر تحميل بيانات الأطباء.'}
+            {error instanceof Error ? error.message : 'تعذر تحميل بيانات الأطباء.'}
           </Alert>
         ) : (
           <DoctorTable doctors={doctors || []} />

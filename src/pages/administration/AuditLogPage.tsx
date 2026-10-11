@@ -26,7 +26,7 @@ export function AuditLogPage() {
           </div>
         ) : isError ? (
           <Alert variant="error" title="خطأ">
-            {(error as any)?.message || 'تعذر تحميل سجل الحركات.'}
+            {error instanceof Error ? error.message : 'تعذر تحميل سجل الحركات.'}
           </Alert>
         ) : (
           <AuditLogViewer logs={logs || []} />

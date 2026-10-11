@@ -52,8 +52,8 @@ export function StaffCreateModal({ isOpen, onClose }: StaffCreateModalProps) {
       await createMutation.mutateAsync(data);
       reset();
       onClose();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'حدث خطأ أثناء إنشاء حساب الموظف.');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'حدث خطأ أثناء إنشاء حساب الموظف.');
     }
   };
 

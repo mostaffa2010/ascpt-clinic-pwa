@@ -20,8 +20,8 @@ export const clinicOperationalSettingsSchema = z.object({
 });
 
 export const clinicSettingsSchema = z.object({
-  brandName: z.string().min(2, 'اسم المركز مطلوب'),
-  shortName: z.string().min(2, 'الاسم المختصر مطلوب'),
+  brandName: z.string().default(''),
+  shortName: z.string().default(''),
   englishName: z.string().optional(),
   abbreviation: z.string().optional(),
   tagline: z.string().optional(),

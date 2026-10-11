@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   fetchStaffList,
+  fetchStaffPage,
   fetchDoctorProfile,
   updateDoctorConfig,
   updateStaffStatus,
+  deleteStaffUser,
+  createStaffUser,
 } from '@/features/administration/api/staffApi';
 import {
   fetchClinicSettings,
@@ -108,10 +111,33 @@ describe('Administration Feature APIs', () => {
       expect(createSpy).toHaveBeenCalledWith('audit_logs', expect.any(Object), expect.any(String));
     });
 
-    it('updates staff active status and records audit log', async () => {
-      const updateSpy = vi
-        .spyOn(firestoreAdapter, 'updateDocument')
-        .mockResolvedValueOnce(undefined);
+    it('fetches staff page with cursor and handles hasNextPage and nextCursor accurately', async () => {
+      const mockUsers = [
+        { uid: 'u-1', name: 'User 1', email: 'a@clinic.com', role: 'receptionist', active: true },
+        { uid: 'u-2', name: 'User 2', email: 'b@clinic.com', role: 'doctor', active: true },
+        { uid: 'u-3', name: 'User 3', email: 'c@clinic.com', role: 'admin', active: true },
+      ];
+
+      const querySpy = vi
+        .spyOn(firestoreAdapter, 'queryDocuments')
+        .mockResolvedValueOnce(mockUsers);
+
+      const page = await fetchStaffPage({ pageSize: 2, cursor: 'a@clinic.com' });
+
+      expect(querySpy).toHaveBeenCalledWith('users', expect.any(Array));
+      expect(page.items).toHaveLength(2);
+      expect(page.hasNextPage).toBe(true);
+      expect(page.nextCursor).toBe('b@clinic.com');
+      expect(page.totalFetched).toBe(2);
+    });
+
+    it('updates staff active status via server endpoint and records audit log', async () => {
+      const mockFetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true }),
+      });
+      global.fetch = mockFetch;
+
       const createSpy = vi
         .spyOn(firestoreAdapter, 'createDocument')
         .mockResolvedValueOnce('log-2');
@@ -119,15 +145,44 @@ describe('Administration Feature APIs', () => {
       await updateStaffStatus(
         { targetUid: 'user-rec', active: false },
         'admin-1',
-        'مدير النظام'
+        'مدير النظام',
+        'mock-token'
       );
 
-      expect(updateSpy).toHaveBeenCalledWith(
-        'users',
-        'user-rec',
-        expect.objectContaining({ active: false })
+      expect(mockFetch).toHaveBeenCalledWith(
+        '/api/admin/users',
+        expect.objectContaining({
+          method: 'PATCH',
+          headers: expect.objectContaining({
+            Authorization: 'Bearer mock-token',
+          }),
+          body: JSON.stringify({ targetUid: 'user-rec', active: false }),
+        })
       );
       expect(createSpy).toHaveBeenCalledWith('audit_logs', expect.any(Object), expect.any(String));
+    });
+
+    it('fails closed when updateStaffStatus server call fails with zero Firestore fallback', async () => {
+      const mockFetch = vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: 'Internal server error' }),
+      });
+      global.fetch = mockFetch;
+
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument');
+
+      await expect(
+        updateStaffStatus(
+          { targetUid: 'user-rec', active: false },
+          'admin-1',
+          'مدير النظام',
+          'mock-token'
+        )
+      ).rejects.toThrow();
+
+      // Zero direct Firestore fallback allowed
+      expect(updateSpy).not.toHaveBeenCalled();
     });
 
     it('creates staff user via server endpoint', async () => {
@@ -137,7 +192,6 @@ describe('Administration Feature APIs', () => {
       });
       global.fetch = mockFetch;
 
-      const { createStaffUser } = await import('@/features/administration/api/staffApi');
       const res = await createStaffUser(
         {
           name: 'موظف تجريبي',
@@ -171,7 +225,6 @@ describe('Administration Feature APIs', () => {
         .spyOn(firestoreAdapter, 'createDocument')
         .mockResolvedValueOnce('log-del');
 
-      const { deleteStaffUser } = await import('@/features/administration/api/staffApi');
       await deleteStaffUser('del-uid', 'admin-1', 'المدير', 'mock-token');
 
       expect(mockFetch).toHaveBeenCalledWith(
@@ -184,6 +237,24 @@ describe('Administration Feature APIs', () => {
         })
       );
       expect(createSpy).toHaveBeenCalledWith('audit_logs', expect.any(Object), expect.any(String));
+    });
+
+    it('fails closed when deleteStaffUser server call fails with zero Firestore fallback', async () => {
+      const mockFetch = vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: 'Internal server error' }),
+      });
+      global.fetch = mockFetch;
+
+      const deleteSpy = vi.spyOn(firestoreAdapter, 'deleteDocument');
+
+      await expect(
+        deleteStaffUser('del-uid', 'admin-1', 'المدير', 'mock-token')
+      ).rejects.toThrow();
+
+      // Zero direct Firestore fallback allowed
+      expect(deleteSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -249,17 +320,17 @@ describe('Administration Feature APIs', () => {
       expect(logs[0]?.id).toBe('log-1');
     });
 
-    it('records an audit log without throwing even on underlying failure', async () => {
+    it('propagates error when recording audit log encounters underlying failure', async () => {
       vi.spyOn(firestoreAdapter, 'createDocument').mockRejectedValueOnce(new Error('Network error'));
 
-      const result = await recordAuditLog({
-        actionType: 'تجربة',
-        description: 'وصف التجربة',
-        userId: 'admin-1',
-        userName: 'المدير',
-      });
-
-      expect(result).toBe('');
+      await expect(
+        recordAuditLog({
+          actionType: 'تجربة',
+          description: 'وصف التجربة',
+          userId: 'admin-1',
+          userName: 'المدير',
+        })
+      ).rejects.toThrow();
     });
   });
 });

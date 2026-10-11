@@ -91,8 +91,6 @@ export async function recordAuditLog(
     const docId = `log-${now}-${Math.random().toString(36).substring(2, 7)}`;
     return await createDocument('audit_logs', logData, docId);
   } catch (err) {
-    // Audit log writes must never crash critical business mutations
-    console.warn('Audit log write warning:', err);
-    return '';
+    throw normalizeError(err);
   }
 }
