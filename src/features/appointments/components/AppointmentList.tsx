@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import type { Appointment, AppointmentFilterState } from '../types/appointmentTypes';
+import type {
+  AppointmentMaster,
+  AppointmentOccurrence,
+  AppointmentFilterState,
+} from '../types/appointmentTypes';
 import {
   DEFAULT_APPT_SLOTS,
   calculateSlotOccupancy,
@@ -10,12 +14,13 @@ import { AppointmentDetailsModal } from './AppointmentDetailsModal';
 import { Button } from '@/shared/components/ui/Button';
 
 interface AppointmentListProps {
-  appointments: Appointment[];
+  appointments: Array<AppointmentOccurrence | AppointmentMaster>;
   isLoading?: boolean;
   filters: AppointmentFilterState;
   onFilterChange: (filters: AppointmentFilterState) => void;
-  onCheckIn?: (appointment: Appointment) => Promise<void>;
-  onCancel?: (appointment: Appointment, reason?: string) => Promise<void>;
+  onCheckIn?: (appointment: AppointmentOccurrence | AppointmentMaster) => Promise<void>;
+  onCancel?: (appointment: AppointmentOccurrence | AppointmentMaster, reason?: string) => Promise<void>;
+  onToggleApology?: (appointment: AppointmentOccurrence | AppointmentMaster) => Promise<void>;
   onBookNew?: () => void;
 }
 
@@ -25,12 +30,15 @@ export function AppointmentList({
   filters,
   onCheckIn,
   onCancel,
+  onToggleApology,
   onBookNew,
 }: AppointmentListProps) {
-  const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
+  const [selectedAppointment, setSelectedAppointment] = useState<
+    AppointmentOccurrence | AppointmentMaster | null
+  >(null);
   const [isActionLoading, setIsActionLoading] = useState(false);
 
-  const handleCheckInWrapper = async (appt: Appointment) => {
+  const handleCheckInWrapper = async (appt: AppointmentOccurrence | AppointmentMaster) => {
     if (!onCheckIn) return;
     setIsActionLoading(true);
     try {
@@ -40,11 +48,26 @@ export function AppointmentList({
     }
   };
 
-  const handleCancelWrapper = async (appt: Appointment, reason?: string) => {
+  const handleCancelWrapper = async (
+    appt: AppointmentOccurrence | AppointmentMaster,
+    reason?: string
+  ) => {
     if (!onCancel) return;
     setIsActionLoading(true);
     try {
       await onCancel(appt, reason);
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const handleToggleApologyWrapper = async (
+    appt: AppointmentOccurrence | AppointmentMaster
+  ) => {
+    if (!onToggleApology) return;
+    setIsActionLoading(true);
+    try {
+      await onToggleApology(appt);
     } finally {
       setIsActionLoading(false);
     }
@@ -99,10 +122,6 @@ export function AppointmentList({
     <div className="space-y-6">
       {DEFAULT_APPT_SLOTS.map((slot) => {
         const slotAppts = appointments.filter((a) => a.timeSlot === slot.key);
-        if (slotAppts.length === 0 && filters.status !== 'all') {
-          // If filtering by specific status and no matching in this slot, keep going
-        }
-
         const occupancy = calculateSlotOccupancy(appointments, slot.key, filters.date);
 
         return (
@@ -135,16 +154,20 @@ export function AppointmentList({
             {/* Appointment Cards Grid for this slot */}
             {slotAppts.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {slotAppts.map((appt) => (
-                  <AppointmentCard
-                    key={appt.id}
-                    appointment={appt}
-                    isActionLoading={isActionLoading}
-                    onCheckIn={handleCheckInWrapper}
-                    onCancel={(a) => setSelectedAppointment(a)}
-                    onSelect={(a) => setSelectedAppointment(a)}
-                  />
-                ))}
+                {slotAppts.map((appt) => {
+                  const key = 'occurrenceId' in appt ? appt.occurrenceId : appt.id;
+                  return (
+                    <AppointmentCard
+                      key={key}
+                      appointment={appt}
+                      isActionLoading={isActionLoading}
+                      onCheckIn={handleCheckInWrapper}
+                      onCancel={(a) => setSelectedAppointment(a)}
+                      onToggleApology={handleToggleApologyWrapper}
+                      onSelect={(a) => setSelectedAppointment(a)}
+                    />
+                  );
+                })}
               </div>
             ) : (
               <div className="text-xs text-slate-400 py-3 text-center italic bg-white/50 rounded-lg border border-dashed border-slate-200">
@@ -162,6 +185,7 @@ export function AppointmentList({
         onClose={() => setSelectedAppointment(null)}
         onCheckIn={handleCheckInWrapper}
         onCancel={handleCancelWrapper}
+        onToggleApology={handleToggleApologyWrapper}
         isActionLoading={isActionLoading}
       />
     </div>

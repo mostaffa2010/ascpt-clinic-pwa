@@ -4,21 +4,24 @@ import {
   useAppointments,
   useUpdateAppointmentStatus,
   useCancelAppointment,
+  useToggleApology,
   DatePicker,
   AppointmentList,
   getLocalDateStr,
   isFriday,
   getArabicDayName,
-  type Appointment,
+  type AppointmentOccurrence,
+  type AppointmentMaster,
   type AppointmentFilterState,
   type AppointmentStatus,
 } from '@/features/appointments';
+import { useDoctors } from '@/features/auth';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/Input';
-import { CLINIC_DEFAULT_DOCTORS } from '@/features/appointments/components/AppointmentForm';
 
 export function AppointmentDirectoryPage() {
   const navigate = useNavigate();
+  const { doctors } = useDoctors();
 
   // Compute safe today date (skipping Friday)
   const today = new Date();
@@ -33,9 +36,14 @@ export function AppointmentDirectoryPage() {
     search: '',
   });
 
-  const { appointments, isLoading, refetch } = useAppointments(filters);
+  const { occurrences, appointments, isLoading, refetch } = useAppointments(filters);
   const updateStatusMutation = useUpdateAppointmentStatus();
   const cancelMutation = useCancelAppointment();
+  const toggleApologyMutation = useToggleApology();
+
+  const displayItems: Array<AppointmentOccurrence | AppointmentMaster> = filters.date
+    ? occurrences
+    : appointments;
 
   // Date step helper (skips Friday automatically)
   const handleStepDay = (step: number) => {
@@ -49,19 +57,33 @@ export function AppointmentDirectoryPage() {
     setFilters((prev) => ({ ...prev, date: getLocalDateStr(next) }));
   };
 
-  const handleCheckIn = async (appointment: Appointment) => {
+  const handleCheckIn = async (appointment: AppointmentOccurrence | AppointmentMaster) => {
+    const id = 'masterId' in appointment ? appointment.masterId : appointment.id;
     await updateStatusMutation.mutateAsync({
-      id: appointment.id,
+      id,
       status: 'attended',
       meta: { attendedAt: new Date().toLocaleTimeString('ar-EG') },
     });
   };
 
-  const handleCancel = async (appointment: Appointment, reason?: string) => {
+  const handleCancel = async (
+    appointment: AppointmentOccurrence | AppointmentMaster,
+    reason?: string
+  ) => {
+    const id = 'masterId' in appointment ? appointment.masterId : appointment.id;
     await cancelMutation.mutateAsync({
-      id: appointment.id,
+      id,
       reason,
     });
+  };
+
+  const handleToggleApology = async (
+    appointment: AppointmentOccurrence | AppointmentMaster
+  ) => {
+    const masterId = 'masterId' in appointment ? appointment.masterId : appointment.id;
+    const targetDate: string = appointment.date || filters.date || '';
+    if (!masterId || !targetDate) return;
+    await toggleApologyMutation.mutateAsync({ masterId, date: targetDate });
   };
 
   const selectedDateArabicDay = filters.date ? getArabicDayName(filters.date) : '';
@@ -157,7 +179,7 @@ export function AppointmentDirectoryPage() {
               className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-primary-200"
             >
               <option value="">جميع الأطباء</option>
-              {CLINIC_DEFAULT_DOCTORS.map((d) => (
+              {doctors.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
                 </option>
@@ -207,12 +229,13 @@ export function AppointmentDirectoryPage() {
 
       {/* Main Appointment Slot List */}
       <AppointmentList
-        appointments={appointments}
+        appointments={displayItems}
         isLoading={isLoading}
         filters={filters}
         onFilterChange={setFilters}
         onCheckIn={handleCheckIn}
         onCancel={handleCancel}
+        onToggleApology={handleToggleApology}
         onBookNew={() => navigate('/appointments/new')}
       />
     </div>

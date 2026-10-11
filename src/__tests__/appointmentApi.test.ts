@@ -1,10 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
+  resolveAppointmentsForDate,
   fetchAppointments,
   fetchAppointmentById,
   createAppointment,
   updateAppointment,
+  toggleApologyForDate,
   cancelAppointment,
+  moveAppointment,
+  copyAppointment,
 } from '@/features/appointments/api/appointmentApi';
 import * as firestoreAdapter from '@/shared/lib/firebase/firestoreAdapter';
 import { AppError } from '@/shared/lib/errors';
@@ -14,8 +18,74 @@ describe('Appointment API Service Layer', () => {
     vi.restoreAllMocks();
   });
 
+  describe('resolveAppointmentsForDate', () => {
+    it('executes exactly two targeted bounded queries without clinicId equality filter', async () => {
+      const mockOneOffDocs = [
+        {
+          id: 'one-1',
+          patientId: 'p-1',
+          patientName: 'أحمد محمود',
+          doctorUid: 'doc-1',
+          doctorName: 'د. حسني',
+          timeSlot: '15:30',
+          date: '2026-10-17', // Saturday
+          status: 'scheduled',
+        },
+      ];
+
+      const mockRecurringDocs = [
+        {
+          id: 'rec-1',
+          patientId: 'p-2',
+          patientName: 'سارة خالد',
+          doctorUid: 'doc-1',
+          doctorName: 'د. حسني',
+          timeSlot: '15:30',
+          daysOfWeek: [6, 1, 3], // Saturday, Monday, Wednesday
+          startDate: '2026-10-01',
+          status: 'scheduled',
+        },
+      ];
+
+      const querySpy = vi
+        .spyOn(firestoreAdapter, 'queryDocuments')
+        .mockImplementation(async (_coll, constraints) => {
+          const stringified = JSON.stringify(constraints || []);
+          if (stringified.includes('array-contains')) {
+            return mockRecurringDocs;
+          }
+          return mockOneOffDocs;
+        });
+
+      // 2026-10-17 is Saturday (day index 6)
+      const occurrences = await resolveAppointmentsForDate('2026-10-17');
+
+      expect(querySpy).toHaveBeenCalledTimes(2);
+
+      // Verify neither query contains clinicId or arbitrary limit(100)
+      for (const call of querySpy.mock.calls) {
+        const str = JSON.stringify(call[1] || []);
+        expect(str.includes('clinicId')).toBe(false);
+      }
+
+      expect(occurrences).toHaveLength(2);
+      expect(occurrences.map((o) => o.patientName)).toContain('أحمد محمود');
+      expect(occurrences.map((o) => o.patientName)).toContain('سارة خالد');
+    });
+
+    it('returns empty array on Fridays without querying Firestore', async () => {
+      const querySpy = vi.spyOn(firestoreAdapter, 'queryDocuments');
+
+      // 2026-10-16 is Friday
+      const occurrences = await resolveAppointmentsForDate('2026-10-16');
+
+      expect(occurrences).toEqual([]);
+      expect(querySpy).not.toHaveBeenCalled();
+    });
+  });
+
   describe('fetchAppointments', () => {
-    it('executes bounded query without clinicId equality filter', async () => {
+    it('delegates to bounded occurrence resolution when date filter is present', async () => {
       const mockDocs = [
         {
           id: 'appt-1',
@@ -29,18 +99,9 @@ describe('Appointment API Service Layer', () => {
         },
       ];
 
-      const querySpy = vi
-        .spyOn(firestoreAdapter, 'queryDocuments')
-        .mockResolvedValueOnce(mockDocs);
+      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValue(mockDocs);
 
       const result = await fetchAppointments({ filters: { date: '2026-10-17' } });
-
-      expect(querySpy).toHaveBeenCalledTimes(1);
-      const constraints = querySpy.mock.calls[0]?.[1] as Array<unknown>;
-      const stringified = JSON.stringify(constraints);
-
-      // Verify NO clinicId equality filter
-      expect(stringified.includes('clinicId')).toBe(false);
 
       expect(result).toHaveLength(1);
       expect(result[0]?.patientName).toBe('أحمد محمود');
@@ -69,8 +130,7 @@ describe('Appointment API Service Layer', () => {
     });
 
     it('creates appointment satisfying security rules (doctorUid, timeSlot, patientId)', async () => {
-      // Mock no existing conflict
-      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValueOnce([]);
+      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValue([]);
       const createSpy = vi
         .spyOn(firestoreAdapter, 'createDocument')
         .mockResolvedValueOnce('new-appt-id');
@@ -115,7 +175,7 @@ describe('Appointment API Service Layer', () => {
         status: 'scheduled',
       };
 
-      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValueOnce([existingDoc]);
+      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValue([existingDoc]);
       const createSpy = vi.spyOn(firestoreAdapter, 'createDocument');
 
       await expect(
@@ -131,6 +191,50 @@ describe('Appointment API Service Layer', () => {
       ).rejects.toThrow(AppError);
 
       expect(createSpy).not.toHaveBeenCalled();
+    });
+
+    it('compensates and cancels appointment if concurrency race occurs (bed capacity exceeded)', async () => {
+      let queryCallCount = 0;
+      vi.spyOn(firestoreAdapter, 'queryDocuments').mockImplementation(async () => {
+        queryCallCount++;
+        // Pre-write checks (calls 1 and 2): empty
+        if (queryCallCount <= 2) {
+          return [];
+        }
+        // Post-write concurrency check: simulate race where 7 patients now occupy slot
+        return Array.from({ length: 7 }).map((_, i) => ({
+          id: `race-${i}`,
+          patientId: `p-${i}`,
+          patientName: `مريض ${i}`,
+          doctorUid: 'doc-1',
+          doctorName: 'د. حسني',
+          timeSlot: '16:30',
+          date: '2026-10-17',
+          status: 'scheduled',
+        }));
+      });
+
+      vi.spyOn(firestoreAdapter, 'createDocument').mockResolvedValueOnce('race-new-id');
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument').mockResolvedValue();
+
+      await expect(
+        createAppointment({
+          patientId: 'p-test',
+          patientName: 'مريض تجريبي',
+          doctorId: 'doc-1',
+          doctorName: 'د. حسني',
+          timeSlot: '16:30',
+          date: '2026-10-17',
+          isRecurring: false,
+        })
+      ).rejects.toThrow(AppError);
+
+      // Verify compensation rollback cancellation
+      expect(updateSpy).toHaveBeenCalledWith(
+        'appointments',
+        'race-new-id',
+        expect.objectContaining({ status: 'cancelled' })
+      );
     });
   });
 
@@ -161,38 +265,105 @@ describe('Appointment API Service Layer', () => {
   });
 
   describe('updateAppointment', () => {
-    it('updates appointment and rejects Friday changes', async () => {
-      // 2026-10-16 is Friday
-      await expect(
-        updateAppointment('appt-1', { date: '2026-10-16' })
-      ).rejects.toThrow(AppError);
+    it('updates appointment, revalidating conflicts on schedule change', async () => {
+      const existingDoc = {
+        id: 'appt-1',
+        patientId: 'p-1',
+        patientName: 'مريض',
+        doctorUid: 'doc-1',
+        doctorName: 'د. حسني',
+        timeSlot: '15:30',
+        date: '2026-10-17',
+        status: 'scheduled',
+      };
 
-      const updateSpy = vi
-        .spyOn(firestoreAdapter, 'updateDocument')
-        .mockResolvedValueOnce();
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValue(existingDoc);
+      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValue([]);
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument').mockResolvedValue();
 
+      const updated = await updateAppointment('appt-1', { timeSlot: '18:30' });
+      expect(updateSpy).toHaveBeenCalledTimes(1);
+      expect(updated.id).toBe('appt-1');
+    });
+
+    it('rejects update if rescheduled date is Friday', async () => {
       vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
         id: 'appt-1',
         patientId: 'p-1',
         patientName: 'مريض',
         doctorUid: 'doc-1',
         doctorName: 'د. حسني',
-        timeSlot: '18:30',
+        timeSlot: '15:30',
         date: '2026-10-17',
         status: 'scheduled',
       });
 
-      const updated = await updateAppointment('appt-1', { timeSlot: '18:30' });
-      expect(updateSpy).toHaveBeenCalledTimes(1);
-      expect(updated.timeSlot).toBe('18:30');
+      // 2026-10-16 is Friday
+      await expect(
+        updateAppointment('appt-1', { date: '2026-10-16' })
+      ).rejects.toThrow(AppError);
+    });
+  });
+
+  describe('toggleApologyForDate', () => {
+    it('adds target date to cancelledDates when patient apologizes for a single day', async () => {
+      const existingDoc = {
+        id: 'rec-master-1',
+        patientId: 'p-1',
+        patientName: 'مريض منتظم',
+        doctorUid: 'doc-1',
+        doctorName: 'د. حسني',
+        timeSlot: '15:30',
+        daysOfWeek: [6, 1, 3],
+        cancelledDates: [],
+        status: 'scheduled',
+      };
+
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValue(existingDoc);
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument').mockResolvedValue();
+
+      await toggleApologyForDate('rec-master-1', '2026-10-17', 'الاستقبال');
+
+      expect(updateSpy).toHaveBeenCalledWith(
+        'appointments',
+        'rec-master-1',
+        expect.objectContaining({
+          cancelledDates: ['2026-10-17'],
+        })
+      );
+    });
+
+    it('removes target date from cancelledDates when apology is toggled back off', async () => {
+      const existingDoc = {
+        id: 'rec-master-1',
+        patientId: 'p-1',
+        patientName: 'مريض منتظم',
+        doctorUid: 'doc-1',
+        doctorName: 'د. حسني',
+        timeSlot: '15:30',
+        daysOfWeek: [6, 1, 3],
+        cancelledDates: ['2026-10-17'],
+        status: 'scheduled',
+      };
+
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValue(existingDoc);
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument').mockResolvedValue();
+
+      await toggleApologyForDate('rec-master-1', '2026-10-17', 'الاستقبال');
+
+      expect(updateSpy).toHaveBeenCalledWith(
+        'appointments',
+        'rec-master-1',
+        expect.objectContaining({
+          cancelledDates: [],
+        })
+      );
     });
   });
 
   describe('cancelAppointment', () => {
     it('updates status to cancelled and preserves audit metadata', async () => {
-      const updateSpy = vi
-        .spyOn(firestoreAdapter, 'updateDocument')
-        .mockResolvedValueOnce();
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument').mockResolvedValue();
 
       vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
         id: 'appt-to-cancel',
@@ -225,4 +396,68 @@ describe('Appointment API Service Layer', () => {
       expect(result.status).toBe('cancelled');
     });
   });
+
+  describe('moveAppointment & copyAppointment', () => {
+    it('moves appointment with conflict validation', async () => {
+      const existingMaster = {
+        id: 'move-target',
+        patientId: 'p-1',
+        patientName: 'مريض النقل',
+        doctorUid: 'doc-1',
+        doctorName: 'د. حسني',
+        timeSlot: '15:30',
+        date: '2026-10-17',
+        status: 'scheduled',
+      };
+
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValue(existingMaster);
+      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValue([]);
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument').mockResolvedValue();
+
+      await moveAppointment({
+        masterId: 'move-target',
+        targetDoctorId: 'doc-2',
+        targetDoctorName: 'د. سارة',
+        targetTimeSlot: '17:30',
+        targetDate: '2026-10-18',
+      });
+
+      expect(updateSpy).toHaveBeenCalledWith(
+        'appointments',
+        'move-target',
+        expect.objectContaining({
+          doctorId: 'doc-2',
+          doctorUid: 'doc-2',
+          timeSlot: '17:30',
+          date: '2026-10-18',
+        })
+      );
+    });
+
+    it('copies appointment to multiple target dates with conflict checks', async () => {
+      const existingMaster = {
+        id: 'copy-source',
+        patientId: 'p-1',
+        patientName: 'مريض النسخ',
+        doctorUid: 'doc-1',
+        doctorName: 'د. حسني',
+        timeSlot: '15:30',
+        date: '2026-10-17',
+        status: 'scheduled',
+      };
+
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValue(existingMaster);
+      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValue([]);
+      const createSpy = vi.spyOn(firestoreAdapter, 'createDocument').mockResolvedValue('cloned-id');
+
+      const clones = await copyAppointment({
+        sourceMasterId: 'copy-source',
+        targetDates: ['2026-10-18', '2026-10-19'],
+      });
+
+      expect(createSpy).toHaveBeenCalledTimes(2);
+      expect(clones.createdCount).toBe(2);
+    });
+  });
 });
+

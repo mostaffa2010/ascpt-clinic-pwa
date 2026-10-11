@@ -103,4 +103,26 @@ describe('Appointment Feature Architecture Boundaries', () => {
       'appointmentApi.ts must NOT use hardcoded default-clinic fallback'
     ).toBe(false);
   });
+
+  it('ensures dynamic doctor sourcing with zero hardcoded CLINIC_DEFAULT_DOCTORS in appointments', () => {
+    for (const filePath of appointmentFiles) {
+      const relativePath = path.relative(process.cwd(), filePath);
+      const content = fs.readFileSync(filePath, 'utf-8');
+
+      expect(
+        content.includes('CLINIC_DEFAULT_DOCTORS'),
+        `Hardcoded CLINIC_DEFAULT_DOCTORS found in ${relativePath}. Doctors must be sourced dynamically from Firestore /users via useDoctors.`
+      ).toBe(false);
+    }
+  });
+
+  it('ensures zero arbitrary limit(100) in appointmentApi.ts daily occurrence queries', () => {
+    const apiFilePath = path.resolve(__dirname, '../features/appointments/api/appointmentApi.ts');
+    const content = fs.readFileSync(apiFilePath, 'utf-8');
+
+    expect(
+      content.includes('limit(100)'),
+      'appointmentApi.ts must NOT use arbitrary limit(100) queries. Use bounded indexed queries (date and daysOfWeek).'
+    ).toBe(false);
+  });
 });

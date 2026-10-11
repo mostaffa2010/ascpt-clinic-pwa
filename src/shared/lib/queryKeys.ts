@@ -11,6 +11,7 @@ export const queryKeys = {
     all: ['auth'] as const,
     currentUser: () => [...queryKeys.auth.all, 'currentUser'] as const,
     userProfile: (uid: string) => [...queryKeys.auth.all, 'profile', uid] as const,
+    doctors: () => [...queryKeys.auth.all, 'doctors'] as const,
   },
   tenant: {
     all: ['tenant'] as const,
@@ -31,6 +32,8 @@ export const queryKeys = {
       [...queryKeys.appointments.all, 'list', filters ?? {}] as const,
     byDate: (date: string) =>
       [...queryKeys.appointments.all, 'byDate', date] as const,
+    occurrences: (date: string) =>
+      [...queryKeys.appointments.all, 'occurrences', date] as const,
     detail: (id: string) =>
       [...queryKeys.appointments.all, 'detail', id] as const,
   },

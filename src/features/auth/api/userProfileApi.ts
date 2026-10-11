@@ -1,7 +1,8 @@
-import { getDocument } from '@/shared/lib/firebase/firestoreAdapter';
+import { getDocument, queryDocuments, where } from '@/shared/lib/firebase/firestoreAdapter';
 import { userProfileSchema } from '../schemas/userProfileSchemas';
 import type { UserProfile } from '../types/userProfileTypes';
 import { ROLE_PERMISSIONS, type Permission } from '../types/permissions';
+import { formatDoctorHonorific } from '@/features/patients/utils/patientUtils';
 import { AppError, normalizeError } from '@/shared/lib/errors';
 
 /**
@@ -47,6 +48,41 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile> {
       ...dto,
       permissions: mergedPermissions,
     };
+  } catch (error) {
+    throw normalizeError(error);
+  }
+}
+
+export interface DoctorSummary {
+  id: string; // Doctor UID
+  name: string; // Canonical display name with "د." prefix
+  role: string;
+  shift?: string; // 'sat_mon_wed' | 'sun_tue_thu' | 'daily'
+}
+
+/**
+ * Fetches real active doctors and clinical staff from Firestore /users
+ * Eliminates hardcoded doctor catalogs.
+ */
+export async function fetchDoctors(): Promise<DoctorSummary[]> {
+  try {
+    const rawUsers = await queryDocuments<Record<string, unknown>>('users', [
+      where('role', 'in', ['doctor', 'admin']),
+      where('active', '==', true),
+    ]);
+
+    return rawUsers.map((u) => {
+      const uid = String(u.uid || u.id || '');
+      const rawName = String(u.name || 'طبيب المركز');
+      const formattedName = formatDoctorHonorific(rawName);
+
+      return {
+        id: uid,
+        name: formattedName,
+        role: String(u.role || 'doctor'),
+        shift: u.shift ? String(u.shift) : undefined,
+      };
+    });
   } catch (error) {
     throw normalizeError(error);
   }

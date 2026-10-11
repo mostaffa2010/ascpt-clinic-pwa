@@ -88,4 +88,42 @@ describe('Appointment Schemas & Validation', () => {
     expect(normalized.timeSlotLabel).toBe('٤:٣٠ م');
     expect(normalized.status).toBe('scheduled');
   });
+
+  it('strictly throws validation AppError on malformed documents missing required fields', () => {
+    // Missing document id
+    expect(() =>
+      normalizeAppointmentDocument({
+        patientId: 'p-1',
+        doctorUid: 'doc-1',
+        timeSlot: '15:30',
+      })
+    ).toThrow();
+
+    // Missing patientId
+    expect(() =>
+      normalizeAppointmentDocument({
+        id: 'appt-x',
+        doctorUid: 'doc-1',
+        timeSlot: '15:30',
+      })
+    ).toThrow();
+
+    // Missing doctor identification
+    expect(() =>
+      normalizeAppointmentDocument({
+        id: 'appt-x',
+        patientId: 'p-1',
+        timeSlot: '15:30',
+      })
+    ).toThrow();
+
+    // Missing timeSlot
+    expect(() =>
+      normalizeAppointmentDocument({
+        id: 'appt-x',
+        patientId: 'p-1',
+        doctorUid: 'doc-1',
+      })
+    ).toThrow();
+  });
 });

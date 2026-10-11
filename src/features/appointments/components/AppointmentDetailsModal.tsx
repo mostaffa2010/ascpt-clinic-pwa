@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import type { Appointment } from '../types/appointmentTypes';
+import type {
+  AppointmentMaster,
+  AppointmentOccurrence,
+} from '../types/appointmentTypes';
 import {
   formatAppointmentStatus,
   formatRecurringDays,
@@ -9,11 +12,12 @@ import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
 
 interface AppointmentDetailsModalProps {
-  appointment: Appointment | null;
+  appointment: AppointmentOccurrence | AppointmentMaster | null;
   isOpen: boolean;
   onClose: () => void;
-  onCheckIn?: (appointment: Appointment) => Promise<void>;
-  onCancel?: (appointment: Appointment, reason?: string) => Promise<void>;
+  onCheckIn?: (appointment: AppointmentOccurrence | AppointmentMaster) => Promise<void>;
+  onCancel?: (appointment: AppointmentOccurrence | AppointmentMaster, reason?: string) => Promise<void>;
+  onToggleApology?: (appointment: AppointmentOccurrence | AppointmentMaster) => Promise<void>;
   isActionLoading?: boolean;
 }
 
@@ -23,6 +27,7 @@ export function AppointmentDetailsModal({
   onClose,
   onCheckIn,
   onCancel,
+  onToggleApology,
   isActionLoading = false,
 }: AppointmentDetailsModalProps) {
   const [cancelReason, setCancelReason] = useState('');
@@ -30,9 +35,13 @@ export function AppointmentDetailsModal({
 
   if (!appointment) return null;
 
+  const isOccurrence = 'occurrenceId' in appointment;
+  const isCancelledForDate = isOccurrence ? appointment.isCancelledForDate : appointment.status === 'cancelled';
   const statusInfo = formatAppointmentStatus(appointment.status);
   const canCheckIn = appointment.status === 'scheduled' || appointment.status === 'waiting';
   const isCancellable = appointment.status !== 'cancelled' && appointment.status !== 'completed';
+
+  const sourceMaster = isOccurrence ? appointment.sourceMaster : appointment;
 
   const handleConfirmCancel = async () => {
     if (onCancel) {
@@ -56,11 +65,11 @@ export function AppointmentDetailsModal({
           <div>
             <div className="text-xs text-slate-500 font-medium">الوقت والتاريخ</div>
             <div className="text-base font-bold text-primary-700">
-              {appointment.timeSlotLabel || appointment.timeSlot} — {appointment.date || 'موعد دوري'}
+              {appointment.timeSlotLabel || appointment.timeSlot} — {appointment.date || 'موعد دوري أسبوعي'}
             </div>
-            {appointment.daysOfWeek && appointment.daysOfWeek.length > 0 && (
+            {sourceMaster.daysOfWeek && sourceMaster.daysOfWeek.length > 0 && (
               <div className="text-xs text-slate-600 mt-0.5">
-                الأيام: {formatRecurringDays(appointment.daysOfWeek)}
+                الجدول الدوري: {formatRecurringDays(sourceMaster.daysOfWeek)}
               </div>
             )}
           </div>
@@ -74,7 +83,7 @@ export function AppointmentDetailsModal({
           <div className="bg-white border border-slate-200 rounded-lg p-3">
             <span className="text-xs text-slate-400 block mb-1">المريض</span>
             <div className="font-bold text-slate-900">{appointment.patientName}</div>
-            <div className="text-xs text-slate-500">كود: {appointment.patientId}</div>
+            <div className="text-xs text-slate-500">كود المريض: {appointment.patientId}</div>
             {appointment.patientPhone && (
               <div className="text-xs text-slate-600 mt-1">هاتف: {appointment.patientPhone}</div>
             )}
@@ -83,11 +92,19 @@ export function AppointmentDetailsModal({
           <div className="bg-white border border-slate-200 rounded-lg p-3">
             <span className="text-xs text-slate-400 block mb-1">الطبيب المعالج</span>
             <div className="font-bold text-slate-900">{appointment.doctorName}</div>
+            <div className="text-xs text-slate-500">كود الطبيب: {appointment.doctorId}</div>
             {appointment.bodyPart && (
               <div className="text-xs text-slate-600 mt-1">العضو: {appointment.bodyPart}</div>
             )}
           </div>
         </div>
+
+        {/* Apology Notice if apologized for today */}
+        {isCancelledForDate && (
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800 font-medium">
+            ⚠️ تم تسجيل اعتذار المريض عن جلسة هذا اليوم فقط (الجدول الدوري للأسابيع القادمة محفوظ).
+          </div>
+        )}
 
         {/* Notes & Extra Info */}
         {appointment.notes && (
@@ -107,21 +124,21 @@ export function AppointmentDetailsModal({
 
         {/* Audit Meta */}
         <div className="text-[11px] text-slate-400 border-t border-slate-100 pt-3 flex flex-wrap justify-between gap-2">
-          <span>تم الحجز: {new Date(appointment.createdAt).toLocaleString('ar-EG')}</span>
-          {appointment.createdBy && <span>بواسطة: {appointment.createdBy}</span>}
+          <span>تم الحجز: {new Date(sourceMaster.createdAt).toLocaleString('ar-EG')}</span>
+          {sourceMaster.createdBy && <span>بواسطة: {sourceMaster.createdBy}</span>}
         </div>
 
-        {/* Cancellation Input Box if trigger opened */}
+        {/* Cancellation Confirmation Input Box */}
         {isCancelConfirmOpen && (
           <div className="bg-danger-50/60 border border-danger-200 rounded-xl p-3.5 space-y-3">
             <div className="text-xs font-bold text-danger-800">
-              تأكيد إلغاء هذا الموعد
+              تأكيد إلغاء هذا الحجز بالكامل
             </div>
             <input
               type="text"
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
-              placeholder="سبب الإلغاء (اختياري، مثلاً: اعتذار المريض، تأجيل)..."
+              placeholder="سبب الإلغاء (اختياري، مثلاً: اعتذار المريض نهائياً)..."
               className="w-full text-xs min-h-[44px] px-3 border border-danger-300 rounded-lg bg-white"
             />
             <div className="flex items-center justify-end gap-2">
@@ -160,6 +177,26 @@ export function AppointmentDetailsModal({
           </Button>
 
           <div className="flex items-center gap-2">
+            {onToggleApology && !isCancelConfirmOpen && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isActionLoading}
+                onClick={async () => {
+                  await onToggleApology(appointment);
+                  onClose();
+                }}
+                className={`text-xs min-h-[44px] font-medium ${
+                  isCancelledForDate
+                    ? 'text-sky-700 border-sky-300 hover:bg-sky-50'
+                    : 'text-amber-700 border-amber-300 hover:bg-amber-50'
+                }`}
+              >
+                {isCancelledForDate ? 'إلغاء الاعتذار وإعادة الموعد' : 'اعتذار عن جلسة اليوم'}
+              </Button>
+            )}
+
             {canCheckIn && onCheckIn && !isCancelConfirmOpen && (
               <Button
                 type="button"
@@ -183,7 +220,7 @@ export function AppointmentDetailsModal({
                 onClick={() => setIsCancelConfirmOpen(true)}
                 className="min-h-[44px] text-xs text-danger-600 border-danger-200 hover:bg-danger-50"
               >
-                إلغاء الموعد
+                إلغاء الحجز
               </Button>
             )}
           </div>

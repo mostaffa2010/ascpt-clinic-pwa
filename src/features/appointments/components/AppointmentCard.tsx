@@ -1,13 +1,17 @@
-import type { Appointment } from '../types/appointmentTypes';
+import type {
+  AppointmentMaster,
+  AppointmentOccurrence,
+} from '../types/appointmentTypes';
 import { formatAppointmentStatus } from '../utils/appointmentUtils';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
 
 interface AppointmentCardProps {
-  appointment: Appointment;
-  onCheckIn?: (appointment: Appointment) => void;
-  onCancel?: (appointment: Appointment) => void;
-  onSelect?: (appointment: Appointment) => void;
+  appointment: AppointmentOccurrence | AppointmentMaster;
+  onCheckIn?: (appointment: AppointmentOccurrence | AppointmentMaster) => void;
+  onCancel?: (appointment: AppointmentOccurrence | AppointmentMaster) => void;
+  onToggleApology?: (appointment: AppointmentOccurrence | AppointmentMaster) => void;
+  onSelect?: (appointment: AppointmentOccurrence | AppointmentMaster) => void;
   isActionLoading?: boolean;
 }
 
@@ -15,15 +19,20 @@ export function AppointmentCard({
   appointment,
   onCheckIn,
   onCancel,
+  onToggleApology,
   onSelect,
   isActionLoading = false,
 }: AppointmentCardProps) {
+  const isOccurrence = 'occurrenceId' in appointment;
+  const isCancelledForDate = isOccurrence ? appointment.isCancelledForDate : appointment.status === 'cancelled';
   const statusInfo = formatAppointmentStatus(appointment.status);
   const isCancellable = appointment.status !== 'cancelled' && appointment.status !== 'completed';
   const canCheckIn = appointment.status === 'scheduled' || appointment.status === 'waiting';
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between gap-3">
+    <div className={`bg-white border rounded-xl p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between gap-3 ${
+      isCancelledForDate ? 'border-amber-200 bg-amber-50/20' : 'border-slate-200'
+    }`}>
       {/* Top Header: Time Slot & Status Badge */}
       <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
         <div className="flex items-center gap-2">
@@ -33,6 +42,11 @@ export function AppointmentCard({
           {appointment.isWalkIn && (
             <span className="text-xs bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full font-medium">
               حضور مباشر
+            </span>
+          )}
+          {isOccurrence && appointment.isRecurring && (
+            <span className="text-xs bg-sky-50 text-sky-800 border border-sky-200 px-2 py-0.5 rounded-full font-medium">
+              دوري أسبوعي
             </span>
           )}
         </div>
@@ -83,6 +97,23 @@ export function AppointmentCard({
         </button>
 
         <div className="flex items-center gap-2">
+          {onToggleApology && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isActionLoading}
+              onClick={() => onToggleApology(appointment)}
+              className={`text-xs min-h-[44px] px-2.5 font-medium ${
+                isCancelledForDate
+                  ? 'text-sky-700 border-sky-300 hover:bg-sky-50'
+                  : 'text-amber-700 border-amber-300 hover:bg-amber-50'
+              }`}
+            >
+              {isCancelledForDate ? 'إلغاء الاعتذار' : 'اعتذار لليوم'}
+            </Button>
+          )}
+
           {canCheckIn && onCheckIn && (
             <Button
               type="button"

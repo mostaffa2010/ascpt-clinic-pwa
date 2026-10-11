@@ -12,6 +12,7 @@ export * from './api/userProfileApi';
 // Hooks
 export * from './hooks/useAuth';
 export * from './hooks/usePermissions';
+export * from './hooks/useDoctors';
 
 // Components & Context
 export * from './context/AuthContext';

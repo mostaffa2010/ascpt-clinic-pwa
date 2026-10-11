@@ -12,22 +12,18 @@ import {
   getLocalDateStr,
   isFriday,
 } from '../utils/appointmentUtils';
+import { useDoctors } from '@/features/auth/hooks/useDoctors';
+import type { DoctorSummary } from '@/features/auth/api/userProfileApi';
 import { Input } from '@/shared/components/ui/Input';
 import { Select } from '@/shared/components/ui/Select';
 import { Button } from '@/shared/components/ui/Button';
 import { Alert } from '@/shared/components/ui/Alert';
 import { Card, CardContent } from '@/shared/components/ui/Card';
 
-export const CLINIC_DEFAULT_DOCTORS = [
-  { id: 'doc-hosny', name: 'د. حسني الجويلي', shift: 'sat_mon_wed' },
-  { id: 'doc-sara', name: 'د. سارة محمود', shift: 'sun_tue_thu' },
-  { id: 'doc-ahmed', name: 'د. أحمد خليل', shift: 'sat_mon_wed' },
-  { id: 'doc-general', name: 'طبيب عام / نوبتجية', shift: 'daily' },
-];
-
 interface AppointmentFormProps {
   initialValues?: Partial<AppointmentFormValues>;
   availablePatients?: Array<{ id: string; name: string; phone?: string }>;
+  availableDoctors?: DoctorSummary[];
   onSubmit: (values: AppointmentFormValues) => Promise<void>;
   onCancel?: () => void;
   isSubmitting?: boolean;
@@ -37,11 +33,16 @@ interface AppointmentFormProps {
 export function AppointmentForm({
   initialValues,
   availablePatients = [],
+  availableDoctors,
   onSubmit,
   onCancel,
   isSubmitting = false,
   serverError = null,
 }: AppointmentFormProps) {
+  // Retrieve real active doctors from staff directory
+  const { doctors: fetchedDoctors, isLoading: isDoctorsLoading } = useDoctors();
+  const doctors = availableDoctors && availableDoctors.length > 0 ? availableDoctors : fetchedDoctors;
+
   // Compute safe initial date: if today is Friday, pick tomorrow
   const today = new Date();
   const defaultDate = isFriday(getLocalDateStr(today))
@@ -63,8 +64,8 @@ export function AppointmentForm({
       patientId: initialValues?.patientId || '',
       patientName: initialValues?.patientName || '',
       patientPhone: initialValues?.patientPhone || '',
-      doctorId: initialValues?.doctorId || CLINIC_DEFAULT_DOCTORS[0]?.id || 'doc-hosny',
-      doctorName: initialValues?.doctorName || CLINIC_DEFAULT_DOCTORS[0]?.name || 'د. حسني الجويلي',
+      doctorId: initialValues?.doctorId || '',
+      doctorName: initialValues?.doctorName || '',
       timeSlot: initialValues?.timeSlot || DEFAULT_APPT_SLOTS[0]?.key || '15:30',
       date: initialValues?.date || defaultDate,
       isRecurring: initialValues?.isRecurring ?? false,
@@ -81,9 +82,9 @@ export function AppointmentForm({
   const selectedDoctorId = watch('doctorId');
 
   const handleDoctorChange = (docId: string) => {
-    const doc = CLINIC_DEFAULT_DOCTORS.find((d) => d.id === docId);
+    const doc = doctors.find((d) => d.id === docId);
     setValue('doctorId', docId, { shouldValidate: true });
-    setValue('doctorName', doc ? doc.name : 'طبيب عام', { shouldValidate: true });
+    setValue('doctorName', doc ? doc.name : 'طبيب المركز', { shouldValidate: true });
 
     if (doc?.shift === 'sun_tue_thu') {
       setValue('daysOfWeek', [0, 2, 4], { shouldValidate: true });
@@ -217,14 +218,19 @@ export function AppointmentForm({
                 id="doctor-select"
                 value={selectedDoctorId}
                 onChange={(e) => handleDoctorChange(e.target.value)}
+                disabled={isDoctorsLoading && doctors.length === 0}
                 className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-primary-200"
               >
-                {CLINIC_DEFAULT_DOCTORS.map((d) => (
+                <option value="">-- اضغط لاختيار الطبيب المعالج --</option>
+                {doctors.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.name} ({d.shift === 'sun_tue_thu' ? 'شفت: أحد - ثلاثاء - خميس' : 'شفت: سبت - إثنين - أربع'})
+                    {d.name} {d.shift ? `(شفت: ${d.shift === 'sun_tue_thu' ? 'أحد - ثلاثاء - خميس' : 'سبت - إثنين - أربع'})` : ''}
                   </option>
                 ))}
               </select>
+              {errors.doctorId && (
+                <p className="mt-1 text-xs text-danger-600 font-medium">{errors.doctorId.message}</p>
+              )}
             </div>
 
             <Select
