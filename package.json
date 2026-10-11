@@ -4,13 +4,54 @@
   "description": "Alexandria Specialized Center for Physical Therapy (ASCPT) Management System",
   "type": "module",
   "scripts": {
-    "test": "node -e \"const fs=require('fs'),cp=require('child_process');['js','api/admin','api/notifications'].forEach(d=>fs.readdirSync(d).filter(f=>f.endsWith('.js')).forEach(f=>cp.execSync('node --check '+d+'/'+f)));\" && node tests/calculations.test.js && node tests/sync-version-doc.test.js && node tests/ui-components.test.js && node tests/notifications.test.js && node tests/pwa-cache-lifecycle.test.js && node tests/phase2-deduplication.test.js && node tests/phase3-role-scoping.test.js && node tests/phase4-patients-delta-cache.test.js && node tests/phase5-appointments-cache.test.js && node tests/clinical-programs.test.js && node tests/audit-pagination.test.js && node tests/admin-analytics-cockpit.test.js && node tests/clinic-settings.test.js && node tests/expenses-delta-sync.test.js && node tests/sessions-delta-sync.test.js && node tests/centralized-sync-bus.test.js && node tests/programs-settings-sync.test.js && node tests/dynamic-doctor-resolution.test.js && node tests/mobile-native-feel.test.js && node tests/desktop-display-crispness.test.js && node tests/patient-sheet-sessions-sync.test.js && node tests/cycle-renewal-rollback-safeguards.test.js && node tests/doctor-prefix-systemwide.test.js",
-    "lint": "eslint ."
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:legacy": "node -e \"const fs=require('fs'),cp=require('child_process');['js','api/admin','api/notifications'].forEach(d=>fs.readdirSync(d).filter(f=>f.endsWith('.js')).forEach(f=>cp.execSync('node --check '+d+'/'+f)));\" && node tests/calculations.test.js && node tests/sync-version-doc.test.js && node tests/ui-components.test.js && node tests/notifications.test.js && node tests/pwa-cache-lifecycle.test.js && node tests/phase2-deduplication.test.js && node tests/phase3-role-scoping.test.js && node tests/phase4-patients-delta-cache.test.js && node tests/phase5-appointments-cache.test.js && node tests/clinical-programs.test.js && node tests/audit-pagination.test.js && node tests/admin-analytics-cockpit.test.js && node tests/clinic-settings.test.js && node tests/expenses-delta-sync.test.js && node tests/sessions-delta-sync.test.js && node tests/centralized-sync-bus.test.js && node tests/programs-settings-sync.test.js && node tests/dynamic-doctor-resolution.test.js && node tests/mobile-native-feel.test.js && node tests/desktop-display-crispness.test.js && node tests/patient-sheet-sessions-sync.test.js && node tests/cycle-renewal-rollback-safeguards.test.js && node tests/doctor-prefix-systemwide.test.js",
+    "test:all": "vitest run && npm run test:legacy",
+    "test:e2e": "playwright test",
+    "lint": "eslint src vite.config.ts vitest.config.ts playwright.config.ts e2e --ext .ts,.tsx",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "firebase-admin": "12.0.0"
+    "@hookform/resolvers": "^5.9.1",
+    "@tanstack/react-query": "^5.56.2",
+    "clsx": "^2.1.1",
+    "firebase": "^10.13.2",
+    "firebase-admin": "12.0.0",
+    "lucide-react": "^0.441.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-hook-form": "^7.53.0",
+    "react-router-dom": "^6.26.2",
+    "tailwind-merge": "^2.5.2",
+    "zod": "^3.23.8",
+    "zustand": "^4.5.5"
   },
   "devDependencies": {
-    "acorn": "^8.19.0"
+    "@playwright/test": "^1.47.0",
+    "@testing-library/jest-dom": "^6.5.0",
+    "@testing-library/react": "^16.0.1",
+    "@testing-library/user-event": "^14.5.2",
+    "@types/node": "^22.5.5",
+    "@types/react": "^18.3.5",
+    "@types/react-dom": "^18.3.0",
+    "@typescript-eslint/eslint-plugin": "^8.71.1",
+    "@typescript-eslint/parser": "^8.71.1",
+    "@vitejs/plugin-react": "^4.3.1",
+    "acorn": "^8.19.0",
+    "autoprefixer": "^10.4.20",
+    "eslint": "^8.57.0",
+    "eslint-plugin-react-hooks": "^4.6.2",
+    "eslint-plugin-react-refresh": "^0.4.11",
+    "jsdom": "^25.0.0",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.11",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.5",
+    "vite-plugin-pwa": "^0.20.5",
+    "vitest": "^2.1.1"
   }
 }

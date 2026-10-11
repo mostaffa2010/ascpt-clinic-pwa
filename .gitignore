@@ -9,3 +9,11 @@ docs/firestore-audit_old/
 all_code.txt
 ascpt_chunk_*
 ascpt_part_*
+
+# Build and Tooling Artifacts
+dist/
+dist-ssr/
+.vite/
+coverage/
+playwright-report/
+test-results/

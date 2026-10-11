@@ -1,0 +1,100 @@
+import {
+  doc,
+  getDoc,
+  collection,
+  query,
+  getDocs,
+  setDoc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  type QueryConstraint,
+  type UpdateData,
+  type DocumentData,
+} from 'firebase/firestore';
+import { getFirestoreInstance } from './client';
+import { normalizeError } from '../errors/AppError';
+
+/**
+ * Generic Firestore Infrastructure Adapter
+ *
+ * Exclusively provides generic data-access primitives.
+ * Contains ZERO feature or business logic. All errors are normalized to AppError.
+ */
+
+export async function getDocument<T>(collectionName: string, id: string): Promise<T | null> {
+  try {
+    const db = getFirestoreInstance();
+    const docRef = doc(db, collectionName, id);
+    const snap = await getDoc(docRef);
+
+    if (!snap.exists()) {
+      return null;
+    }
+
+    return { id: snap.id, ...(snap.data() as object) } as T;
+  } catch (error) {
+    throw normalizeError(error);
+  }
+}
+
+export async function queryDocuments<T>(
+  collectionName: string,
+  constraints: QueryConstraint[] = []
+): Promise<T[]> {
+  try {
+    const db = getFirestoreInstance();
+    const colRef = collection(db, collectionName);
+    const q = query(colRef, ...constraints);
+    const snap = await getDocs(q);
+
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) } as T));
+  } catch (error) {
+    throw normalizeError(error);
+  }
+}
+
+export async function createDocument<T extends DocumentData>(
+  collectionName: string,
+  data: T,
+  customId?: string
+): Promise<string> {
+  try {
+    const db = getFirestoreInstance();
+    if (customId) {
+      const docRef = doc(db, collectionName, customId);
+      await setDoc(docRef, data);
+      return customId;
+    } else {
+      const colRef = collection(db, collectionName);
+      const docRef = await addDoc(colRef, data);
+      return docRef.id;
+    }
+  } catch (error) {
+    throw normalizeError(error);
+  }
+}
+
+export async function updateDocument<T extends DocumentData>(
+  collectionName: string,
+  id: string,
+  data: Partial<T>
+): Promise<void> {
+  try {
+    const db = getFirestoreInstance();
+    const docRef = doc(db, collectionName, id);
+    await updateDoc(docRef, data as UpdateData<T>);
+  } catch (error) {
+    throw normalizeError(error);
+  }
+}
+
+export async function deleteDocument(collectionName: string, id: string): Promise<void> {
+  try {
+    const db = getFirestoreInstance();
+    const docRef = doc(db, collectionName, id);
+    await deleteDoc(docRef);
+  } catch (error) {
+    throw normalizeError(error);
+  }
+}
