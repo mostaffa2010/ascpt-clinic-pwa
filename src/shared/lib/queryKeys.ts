@@ -25,4 +25,13 @@ export const queryKeys = {
     search: (query: string) =>
       [...queryKeys.patients.all, 'search', query] as const,
   },
+  appointments: {
+    all: ['appointments'] as const,
+    list: (filters?: { date?: string; doctorId?: string; status?: string }) =>
+      [...queryKeys.appointments.all, 'list', filters ?? {}] as const,
+    byDate: (date: string) =>
+      [...queryKeys.appointments.all, 'byDate', date] as const,
+    detail: (id: string) =>
+      [...queryKeys.appointments.all, 'detail', id] as const,
+  },
 } as const;

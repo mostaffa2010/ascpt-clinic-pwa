@@ -7,6 +7,8 @@ import { PatientDirectoryPage } from '@/pages/patients/PatientDirectoryPage';
 import { PatientCreatePage } from '@/pages/patients/PatientCreatePage';
 import { PatientDetailPage } from '@/pages/patients/PatientDetailPage';
 import { PatientEditPage } from '@/pages/patients/PatientEditPage';
+import { AppointmentDirectoryPage } from '@/pages/appointments/AppointmentDirectoryPage';
+import { AppointmentCreatePage } from '@/pages/appointments/AppointmentCreatePage';
 import { ProtectedRoute } from '@/features/auth/components/ProtectedRoute';
 
 /**
@@ -67,6 +69,26 @@ export const routes = [
                         element: <PatientEditPage />,
                       },
                     ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            path: 'appointments',
+            element: <ProtectedRoute requiredPermission="appointments:read" />,
+            children: [
+              {
+                index: true,
+                element: <AppointmentDirectoryPage />,
+              },
+              {
+                path: 'new',
+                element: <ProtectedRoute requiredPermission="appointments:write" />,
+                children: [
+                  {
+                    index: true,
+                    element: <AppointmentCreatePage />,
                   },
                 ],
               },
