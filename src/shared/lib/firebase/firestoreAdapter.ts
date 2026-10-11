@@ -8,12 +8,25 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  where,
+  orderBy,
+  limit,
+  startAfter,
   type QueryConstraint,
   type UpdateData,
   type DocumentData,
 } from 'firebase/firestore';
 import { getFirestoreInstance } from './client';
 import { normalizeError } from '../errors/AppError';
+
+export {
+  where,
+  orderBy,
+  limit,
+  startAfter,
+  type QueryConstraint,
+  type DocumentData,
+};
 
 /**
  * Generic Firestore Infrastructure Adapter
