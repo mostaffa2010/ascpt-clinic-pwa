@@ -13,7 +13,7 @@ export const userProfileSchema = z.object({
   email: z.string().email(),
   role: userRoleSchema,
   active: z.boolean().default(true),
-  clinicId: z.string().min(1, 'clinicId is required for tenant isolation'),
+  clinicId: z.string().optional(),
   customPermissions: z.array(permissionSchema).default([]),
   shift: z.string().optional(),
   seniorityLevel: z.string().optional(),

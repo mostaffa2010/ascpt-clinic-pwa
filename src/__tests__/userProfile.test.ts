@@ -25,22 +25,21 @@ describe('User Profile Schema Validation', () => {
     }
   });
 
-  it('rejects an invalid profile document missing clinicId (tenant requirement)', () => {
+  it('accepts a profile document where clinicId is omitted (isolated Firebase project boundary)', () => {
     const rawData = {
       uid: 'user-789',
       name: 'موظف استقبال',
       email: 'reception@clinic.com',
       role: 'receptionist',
       active: true,
-      // clinicId is missing!
+      // clinicId is omitted as per SaaS architecture
     };
 
     const result = userProfileSchema.safeParse(rawData);
-    expect(result.success).toBe(false);
-
-    if (!result.success) {
-      const paths = result.error.issues.map((i) => i.path[0]);
-      expect(paths).toContain('clinicId');
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.clinicId).toBeUndefined();
+      expect(result.data.name).toBe('موظف استقبال');
     }
   });
 

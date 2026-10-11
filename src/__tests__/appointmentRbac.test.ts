@@ -19,10 +19,4 @@ describe('Appointment RBAC Capabilities', () => {
     expect(hasPermission(receptionistPermissions, 'appointments:read')).toBe(true);
     expect(hasPermission(receptionistPermissions, 'appointments:write')).toBe(true);
   });
-
-  it('grants accountant appointments:read but strictly restricts appointments:write', () => {
-    const accountantPermissions = ROLE_PERMISSIONS.accountant;
-    expect(hasPermission(accountantPermissions, 'appointments:read')).toBe(true);
-    expect(hasPermission(accountantPermissions, 'appointments:write')).toBe(false);
-  });
 });

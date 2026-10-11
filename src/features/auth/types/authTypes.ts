@@ -12,7 +12,7 @@ export interface AuthUser {
   email: string | null;
   displayName: string | null;
   role: UserRole;
-  clinicId: string;
+  clinicId?: string;
   permissions: Permission[];
   profile: UserProfile;
 }

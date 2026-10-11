@@ -19,10 +19,4 @@ describe('Clinical RBAC Capabilities', () => {
     expect(hasPermission(receptionistPermissions, 'clinical:read')).toBe(false);
     expect(hasPermission(receptionistPermissions, 'clinical:write')).toBe(false);
   });
-
-  it('strictly restricts accountant from clinical:read and clinical:write capabilities', () => {
-    const accountantPermissions = ROLE_PERMISSIONS.accountant;
-    expect(hasPermission(accountantPermissions, 'clinical:read')).toBe(false);
-    expect(hasPermission(accountantPermissions, 'clinical:write')).toBe(false);
-  });
 });

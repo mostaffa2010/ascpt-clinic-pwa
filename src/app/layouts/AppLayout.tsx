@@ -65,6 +65,11 @@ export function AppLayout() {
         <Link to="/patients" className="hover:text-primary-600 font-medium transition-colors">
           سجل المرضى
         </Link>
+        {user?.role === 'admin' && (
+          <Link to="/administration" className="hover:text-primary-600 font-medium transition-colors text-primary-700 font-semibold">
+            الإدارة والتهيئة
+          </Link>
+        )}
         <Link to="/login" className="hover:text-primary-600 font-medium transition-colors">
           شاشة الدخول
         </Link>

@@ -71,3 +71,16 @@ export async function signInWithEmailCredentials(
     throw normalizeError(error);
   }
 }
+
+export async function getCurrentUserToken(forceRefresh = false): Promise<string | null> {
+  const { auth, isConfigured } = initializeFirebase();
+  if (!isConfigured || !auth || !auth.currentUser) {
+    return null;
+  }
+
+  try {
+    return await auth.currentUser.getIdToken(forceRefresh);
+  } catch {
+    return null;
+  }
+}

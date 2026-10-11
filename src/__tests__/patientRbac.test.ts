@@ -19,10 +19,4 @@ describe('Patient RBAC Capabilities', () => {
     expect(hasPermission(receptionistPermissions, 'patients:read')).toBe(true);
     expect(hasPermission(receptionistPermissions, 'patients:write')).toBe(true);
   });
-
-  it('grants accountant patients:read but restricts patients:write', () => {
-    const accountantPermissions = ROLE_PERMISSIONS.accountant;
-    expect(hasPermission(accountantPermissions, 'patients:read')).toBe(true);
-    expect(hasPermission(accountantPermissions, 'patients:write')).toBe(false);
-  });
 });

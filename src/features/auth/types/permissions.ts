@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const ALL_ROLES = ['admin', 'doctor', 'receptionist', 'accountant'] as const;
+export const ALL_ROLES = ['admin', 'doctor', 'receptionist'] as const;
 export const userRoleSchema = z.enum(ALL_ROLES);
 export type UserRole = z.infer<typeof userRoleSchema>;
 
@@ -15,6 +15,7 @@ export const ALL_PERMISSIONS = [
   'finance:write',
   'users:manage',
   'settings:manage',
+  'audit:read',
 ] as const;
 
 export const permissionSchema = z.enum(ALL_PERMISSIONS);
@@ -35,6 +36,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'finance:write',
     'users:manage',
     'settings:manage',
+    'audit:read',
   ],
   doctor: [
     'patients:read',
@@ -49,12 +51,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'appointments:read',
     'appointments:write',
     'finance:write', // Reception registers patient cash payments at desk
-  ],
-  accountant: [
-    'finance:read',
-    'finance:write',
-    'patients:read',
-    'appointments:read',
   ],
 };
 

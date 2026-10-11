@@ -114,4 +114,45 @@ describe('Application Router & Route Guards', () => {
     expect(screen.getByText('404')).toBeInTheDocument();
     expect(screen.getByText(/الصفحة المطلوبة غير موجودة/i)).toBeInTheDocument();
   });
+
+  it('allows admin user to access /administration and renders landing dashboard', () => {
+    const memoryRouter = createMemoryRouter(routes, {
+      initialEntries: ['/administration'],
+    });
+
+    render(
+      <AppProviders initialUser={mockAuthenticatedUser}>
+        <RouterProvider router={memoryRouter} />
+      </AppProviders>
+    );
+
+    expect(
+      screen.getByRole('heading', { name: /لوحة التحكم والإدارة — ASCPT 2.0/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText('إدارة الموظفين والحسابات')).toBeInTheDocument();
+    expect(screen.getByText('إعدادات وشفتات الأطباء')).toBeInTheDocument();
+    expect(screen.getByText('إعدادات وهوية المركز')).toBeInTheDocument();
+    expect(screen.getByText('سجل حركات الرقابة والنظام')).toBeInTheDocument();
+  });
+
+  it('blocks non-admin user from accessing /administration', () => {
+    const receptionistUser: AuthUser = {
+      ...mockAuthenticatedUser,
+      role: 'receptionist',
+      permissions: ['patients:read', 'patients:write', 'appointments:read', 'appointments:write'],
+    };
+
+    const memoryRouter = createMemoryRouter(routes, {
+      initialEntries: ['/administration'],
+    });
+
+    render(
+      <AppProviders initialUser={receptionistUser}>
+        <RouterProvider router={memoryRouter} />
+      </AppProviders>
+    );
+
+    expect(screen.getByText(/غير مصرح/i)).toBeInTheDocument();
+    expect(screen.getByText(/ليس لديك الدور الوظيفي المطلوب للوصول إلى هذه الصفحة/i)).toBeInTheDocument();
+  });
 });

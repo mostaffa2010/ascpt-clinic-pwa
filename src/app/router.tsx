@@ -13,6 +13,12 @@ import { PatientClinicalPage } from '@/pages/clinical/PatientClinicalPage';
 import { NewSessionPage } from '@/pages/clinical/NewSessionPage';
 import { ClinicalQueuePage } from '@/pages/clinical/ClinicalQueuePage';
 import { SessionDetailsPage } from '@/pages/clinical/SessionDetailsPage';
+import { AdministrationDashboardPage } from '@/pages/administration/AdministrationDashboardPage';
+import { StaffManagementPage } from '@/pages/administration/StaffManagementPage';
+import { DoctorsManagementPage } from '@/pages/administration/DoctorsManagementPage';
+import { DoctorConfigPage } from '@/pages/administration/DoctorConfigPage';
+import { ClinicSettingsPage } from '@/pages/administration/ClinicSettingsPage';
+import { AuditLogPage } from '@/pages/administration/AuditLogPage';
 import { ProtectedRoute } from '@/features/auth/components/ProtectedRoute';
 
 /**
@@ -135,6 +141,41 @@ export const routes = [
               {
                 path: ':sessionId',
                 element: <SessionDetailsPage />,
+              },
+            ],
+          },
+          {
+            path: 'administration',
+            element: <ProtectedRoute requiredRole="admin" />,
+            children: [
+              {
+                index: true,
+                element: <AdministrationDashboardPage />,
+              },
+              {
+                path: 'users',
+                element: <StaffManagementPage />,
+              },
+              {
+                path: 'doctors',
+                children: [
+                  {
+                    index: true,
+                    element: <DoctorsManagementPage />,
+                  },
+                  {
+                    path: ':doctorId',
+                    element: <DoctorConfigPage />,
+                  },
+                ],
+              },
+              {
+                path: 'settings',
+                element: <ClinicSettingsPage />,
+              },
+              {
+                path: 'audit-log',
+                element: <AuditLogPage />,
               },
             ],
           },
