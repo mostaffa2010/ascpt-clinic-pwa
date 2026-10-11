@@ -21,7 +21,7 @@
 import type { ClinicalSession } from '../types/clinicalSessionTypes';
 import type { ApprovalCycle, CycleSanitizationResult } from '../types/sequenceTypes';
 import {
-  sequencePatientSessionsChronologically,
+  resolvePatientSessionSequence,
   normalizeIsoDate,
 } from './sessionSequenceService';
 
@@ -71,16 +71,12 @@ export function sanitizePatientCycles(
   }
 
   // Case 2: Patient has remaining sessions and multi-cycle approval configuration
-  const approvedTotal = patient.approvedSessions ? Number(patient.approvedSessions) : 12;
   const hasMultiCycles =
     Array.isArray(patient.approvalCycles) && patient.approvalCycles.length > 1;
   const hasExplicitRenewal = Boolean(patient.lastRenewalDate || hasMultiCycles);
 
   if (hasExplicitRenewal && hasMultiCycles && patient.approvalCycles) {
-    const seqMap = sequencePatientSessionsChronologically(therapySessions, approvedTotal, {
-      currentApprovalStartDate: patient.currentApprovalStartDate,
-      approvalCycles: patient.approvalCycles,
-    });
+    const seqMap = resolvePatientSessionSequence(patient, therapySessions);
 
     const activeCycleNumbers = new Set<number>();
     therapySessions.forEach((s) => {

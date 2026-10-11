@@ -67,6 +67,25 @@ export async function queryDocuments<T>(
   }
 }
 
+export async function queryDocumentsWithCursor<T>(
+  collectionName: string,
+  constraints: QueryConstraint[] = []
+): Promise<{ docs: T[]; lastDoc: DocumentData | null }> {
+  try {
+    const db = getFirestoreInstance();
+    const colRef = collection(db, collectionName);
+    const q = query(colRef, ...constraints);
+    const snap = await getDocs(q);
+
+    const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) } as T));
+    const lastDoc = snap.docs.length > 0 ? (snap.docs[snap.docs.length - 1] ?? null) : null;
+
+    return { docs, lastDoc };
+  } catch (error) {
+    throw normalizeError(error);
+  }
+}
+
 export async function createDocument<T extends DocumentData>(
   collectionName: string,
   data: T,

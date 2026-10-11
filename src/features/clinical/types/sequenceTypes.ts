@@ -14,6 +14,13 @@ export interface CycleOptions {
   approvalCycles?: ApprovalCycle[];
 }
 
+export interface PatientSequenceContext {
+  id?: string;
+  approvedSessions?: number;
+  currentApprovalStartDate?: string;
+  approvalCycles?: ApprovalCycle[];
+}
+
 export interface SessionSequenceInfo {
   sessionNumber: number; // 1-based index within the cycle (e.g. 1..12)
   cycleNumber: number; // 1-based cycle index (1, 2, 3...)

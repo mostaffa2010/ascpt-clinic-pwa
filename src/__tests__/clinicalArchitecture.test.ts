@@ -115,4 +115,20 @@ describe('Clinical Feature Architecture Boundaries', () => {
       }
     }
   });
+
+  it('ensures bounded daily queries and cursor pagination in clinicalSessionApi', () => {
+    const apiPath = path.resolve(clinicalDir, 'api/clinicalSessionApi.ts');
+    const content = fs.readFileSync(apiPath, 'utf-8');
+
+    // Bounded queries
+    expect(content.includes('MAX_DAILY_CLINICAL_SESSIONS')).toBe(true);
+    expect(content.includes('limit(MAX_DAILY_CLINICAL_SESSIONS)')).toBe(true);
+
+    // Cursor pagination completeness
+    expect(content.includes('fetchAllPatientTherapySessions')).toBe(true);
+    expect(content.includes('queryDocumentsWithCursor')).toBe(true);
+
+    // Single source of truth for sequence resolution
+    expect(content.includes('resolvePatientSessionSequence')).toBe(true);
+  });
 });

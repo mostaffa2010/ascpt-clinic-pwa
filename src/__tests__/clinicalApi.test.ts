@@ -1,21 +1,61 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   fetchSessionsForPatient,
+  fetchAllPatientTherapySessions,
   fetchDailySessions,
   fetchDoctorDailySessions,
   fetchSessionById,
   createClinicalSession,
   deleteClinicalSession,
+  MAX_DAILY_CLINICAL_SESSIONS,
 } from '@/features/clinical/api/clinicalSessionApi';
 import {
   fetchClinicalProfile,
   updateClinicalProfile,
 } from '@/features/clinical/api/clinicalProfileApi';
 import * as firestoreAdapter from '@/shared/lib/firebase/firestoreAdapter';
+import type { DocumentData } from '@/shared/lib/firebase/firestoreAdapter';
 
 describe('Clinical Session API Service Layer', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  describe('fetchAllPatientTherapySessions', () => {
+    it('fetches complete history across multiple cursor pages', async () => {
+      const page1 = Array.from({ length: 100 }, (_, i) => ({
+        id: `sess-${i + 1}`,
+        patientId: 'pat-multi',
+        doctorId: 'doc-1',
+        doctorName: 'د. سمير',
+        date: '2026-01-01',
+        type: 'session',
+      }));
+      const page2 = Array.from({ length: 45 }, (_, i) => ({
+        id: `sess-${i + 101}`,
+        patientId: 'pat-multi',
+        doctorId: 'doc-1',
+        doctorName: 'د. سمير',
+        date: '2026-02-01',
+        type: 'session',
+      }));
+
+      const cursorSpy = vi
+        .spyOn(firestoreAdapter, 'queryDocumentsWithCursor')
+        .mockResolvedValueOnce({
+          docs: page1 as Record<string, unknown>[],
+          lastDoc: { id: 'sess-100' } as unknown as DocumentData,
+        })
+        .mockResolvedValueOnce({
+          docs: page2 as Record<string, unknown>[],
+          lastDoc: null,
+        });
+
+      const all = await fetchAllPatientTherapySessions('pat-multi');
+
+      expect(cursorSpy).toHaveBeenCalledTimes(2);
+      expect(all).toHaveLength(145);
+    });
   });
 
   describe('fetchSessionsForPatient', () => {
@@ -43,23 +83,24 @@ describe('Clinical Session API Service Layer', () => {
         },
       ];
 
-      const querySpy = vi
-        .spyOn(firestoreAdapter, 'queryDocuments')
-        .mockResolvedValue(mockDocs as any);
+      const cursorSpy = vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockResolvedValue({
+        docs: mockDocs as unknown as DocumentData[],
+        lastDoc: null,
+      });
 
       vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValue({
         id: 'pat-1',
         approvedSessions: 12,
         approvalCycles: [],
-      } as any);
+      } as unknown as DocumentData);
 
       const result = await fetchSessionsForPatient('pat-1');
 
-      expect(querySpy).toHaveBeenCalledTimes(1);
-      const call = querySpy.mock.calls[0]!;
+      expect(cursorSpy).toHaveBeenCalledTimes(1);
+      const call = cursorSpy.mock.calls[0]!;
       const [collection, constraints] = call;
       expect(collection).toBe('sessions');
-      // Assert constraints contain patientId and limit
+      // Assert constraints contain patientId
       expect(JSON.stringify(constraints)).toContain('pat-1');
       expect(result).toHaveLength(2);
       // Returned sorted descending by date (newest first for UI presentation)
@@ -71,7 +112,7 @@ describe('Clinical Session API Service Layer', () => {
   });
 
   describe('fetchDailySessions', () => {
-    it('queries sessions strictly by date filter', async () => {
+    it('queries sessions strictly by date filter with bounded limit', async () => {
       const mockDocs = [
         {
           id: 'sess-d1',
@@ -87,7 +128,7 @@ describe('Clinical Session API Service Layer', () => {
 
       const querySpy = vi
         .spyOn(firestoreAdapter, 'queryDocuments')
-        .mockResolvedValue(mockDocs as any);
+        .mockResolvedValue(mockDocs as unknown as DocumentData[]);
 
       const result = await fetchDailySessions('2026-05-10');
 
@@ -96,13 +137,14 @@ describe('Clinical Session API Service Layer', () => {
       const [collection, constraints] = call;
       expect(collection).toBe('sessions');
       expect(JSON.stringify(constraints)).toContain('2026-05-10');
+      expect(JSON.stringify(constraints)).toContain(String(MAX_DAILY_CLINICAL_SESSIONS));
       expect(result).toHaveLength(1);
       expect(result[0]!.id).toBe('sess-d1');
     });
   });
 
   describe('fetchDoctorDailySessions', () => {
-    it('queries sessions by date and doctorUid', async () => {
+    it('queries sessions by date and doctorUid with bounded limit', async () => {
       const mockDocs = [
         {
           id: 'sess-doc1',
@@ -118,7 +160,7 @@ describe('Clinical Session API Service Layer', () => {
 
       const querySpy = vi
         .spyOn(firestoreAdapter, 'queryDocuments')
-        .mockResolvedValue(mockDocs as any);
+        .mockResolvedValue(mockDocs as unknown as DocumentData[]);
 
       const result = await fetchDoctorDailySessions('doc-123', '2026-05-10');
 
@@ -128,6 +170,7 @@ describe('Clinical Session API Service Layer', () => {
       expect(collection).toBe('sessions');
       expect(JSON.stringify(constraints)).toContain('doc-123');
       expect(JSON.stringify(constraints)).toContain('2026-05-10');
+      expect(JSON.stringify(constraints)).toContain(String(MAX_DAILY_CLINICAL_SESSIONS));
       expect(result).toHaveLength(1);
     });
   });
@@ -143,7 +186,7 @@ describe('Clinical Session API Service Layer', () => {
         date: '2026-05-12',
         type: 'session',
         status: 'completed',
-      } as any);
+      } as unknown as DocumentData);
 
       const session = await fetchSessionById('sess-single');
       expect(session).not.toBeNull();
@@ -173,6 +216,10 @@ describe('Clinical Session API Service Layer', () => {
         return null;
       });
 
+      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockResolvedValue({
+        docs: [],
+        lastDoc: null,
+      });
       vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValue([]);
       const createSpy = vi.spyOn(firestoreAdapter, 'createDocument').mockResolvedValue('new-sess-id');
       const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument').mockResolvedValue();
@@ -239,6 +286,10 @@ describe('Clinical Session API Service Layer', () => {
       const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument').mockResolvedValue();
 
       // Remaining sessions after deletion: 0 sessions
+      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockResolvedValue({
+        docs: [],
+        lastDoc: null,
+      });
       vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValue([]);
 
       await deleteClinicalSession('sess-to-del', 'المسؤول');
@@ -248,6 +299,43 @@ describe('Clinical Session API Service Layer', () => {
       expect(updateSpy).toHaveBeenCalledWith('patients', 'pat-1', expect.objectContaining({
         approvalCycles: [],
       }));
+    });
+
+    it('surfaces cycle sanitization update failure as AppError', async () => {
+      vi.spyOn(firestoreAdapter, 'getDocument').mockImplementation(async (coll, id) => {
+        if (coll === 'sessions') {
+          return {
+            id,
+            patientId: 'pat-1',
+            doctorId: 'doc-1',
+            date: '2026-06-01',
+            type: 'session',
+          };
+        }
+        if (coll === 'patients') {
+          return {
+            id,
+            approvedSessions: 12,
+            approvalCycles: [
+              { cycleNumber: 1, startDate: '2026-05-01', approvedSessions: 12 },
+              { cycleNumber: 2, startDate: '2026-06-01', approvedSessions: 12 },
+            ],
+            lastRenewalDate: '2026-06-01',
+          };
+        }
+        return null;
+      });
+
+      vi.spyOn(firestoreAdapter, 'deleteDocument').mockResolvedValue();
+      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockResolvedValue({
+        docs: [],
+        lastDoc: null,
+      });
+      vi.spyOn(firestoreAdapter, 'updateDocument').mockRejectedValue(new Error('Firestore write quota exceeded'));
+
+      await expect(deleteClinicalSession('sess-to-del', 'المسؤول')).rejects.toThrow(
+        'تم حذف الجلسة لكن تعذر تعقيم دورات المريض تلقائياً'
+      );
     });
   });
 });
@@ -267,7 +355,7 @@ describe('Clinical Profile API (clinicalSheet)', () => {
         procedures: [],
         exercises: [],
       },
-    } as any);
+    } as unknown as DocumentData);
 
     const profile = await fetchClinicalProfile('pat-1');
     expect(profile).not.toBeNull();
@@ -278,7 +366,7 @@ describe('Clinical Profile API (clinicalSheet)', () => {
     vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValue({
       id: 'pat-1',
       clinicalSheet: {},
-    } as any);
+    } as unknown as DocumentData);
 
     const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument').mockResolvedValue();
 

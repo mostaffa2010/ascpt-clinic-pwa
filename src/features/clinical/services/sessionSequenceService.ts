@@ -17,7 +17,46 @@ import type {
   CycleOptions,
   ApprovalCycle,
   SessionSequenceInfo,
+  PatientSequenceContext,
 } from '../types/sequenceTypes';
+
+/**
+ * Deterministically compares two clinical sessions in ascending chronological order:
+ * 1. date ASC
+ * 2. createdAt / recordedAt ASC
+ * 3. id ASC
+ */
+export function compareSessionsChronologicallyAsc(
+  a: ClinicalSession,
+  b: ClinicalSession
+): number {
+  const dateA = normalizeIsoDate(a.date);
+  const dateB = normalizeIsoDate(b.date);
+  const dComp = dateA.localeCompare(dateB);
+  if (dComp !== 0) return dComp;
+
+  const tA = a.createdAt || '';
+  const tB = b.createdAt || '';
+  if (tA && tB) {
+    const tComp = tA.localeCompare(tB);
+    if (tComp !== 0) return tComp;
+  }
+
+  return (a.id || '').localeCompare(b.id || '');
+}
+
+/**
+ * Deterministically compares two clinical sessions in descending chronological order:
+ * 1. date DESC
+ * 2. createdAt / recordedAt DESC
+ * 3. id DESC
+ */
+export function compareSessionsChronologicallyDesc(
+  a: ClinicalSession,
+  b: ClinicalSession
+): number {
+  return compareSessionsChronologicallyAsc(b, a);
+}
 
 /**
  * Normalizes any Arabic/English date string to standard ISO YYYY-MM-DD
@@ -184,4 +223,57 @@ export function sequencePatientSessionsChronologically(
   }
 
   return resultMap;
+}
+
+/**
+ * Canonical Single Source of Truth for resolving a patient's session sequence.
+ * Parameterized by the full patient approval configuration and all therapy sessions.
+ */
+export function resolvePatientSessionSequence(
+  patientContext: PatientSequenceContext | null | undefined,
+  sessions: ClinicalSession[]
+): Map<string, SessionSequenceInfo> {
+  const approvedTotal =
+    patientContext?.approvedSessions && patientContext.approvedSessions > 0
+      ? patientContext.approvedSessions
+      : 12;
+
+  const cycleOptions: CycleOptions = {
+    currentApprovalStartDate: patientContext?.currentApprovalStartDate,
+    approvalCycles: Array.isArray(patientContext?.approvalCycles)
+      ? patientContext.approvalCycles
+      : undefined,
+  };
+
+  return sequencePatientSessionsChronologically(sessions, approvedTotal, cycleOptions);
+}
+
+/**
+ * Enriches an array of sessions with canonical numbering based on complete patient context.
+ * Examinations strictly receive undefined sessionNumber and cycleNumber.
+ */
+export function enrichSessionsWithCanonicalSequence(
+  sessions: ClinicalSession[],
+  patientContext: PatientSequenceContext | null | undefined
+): ClinicalSession[] {
+  const seqMap = resolvePatientSessionSequence(patientContext, sessions);
+
+  return sessions.map((s) => {
+    if (s.entryType === 'examination') {
+      return {
+        ...s,
+        sessionNumber: undefined,
+        cycleNumber: undefined,
+      };
+    }
+    const seq = seqMap.get(s.id);
+    if (seq) {
+      return {
+        ...s,
+        sessionNumber: seq.sessionNumber,
+        cycleNumber: seq.cycleNumber,
+      };
+    }
+    return s;
+  });
 }

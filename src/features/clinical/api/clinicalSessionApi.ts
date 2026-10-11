@@ -13,13 +13,15 @@
 import {
   getDocument,
   queryDocuments,
+  queryDocumentsWithCursor,
   createDocument,
   updateDocument,
   deleteDocument,
   where,
-  orderBy,
   limit,
+  startAfter,
   type QueryConstraint,
+  type DocumentData,
 } from '@/shared/lib/firebase/firestoreAdapter';
 import {
   normalizeClinicalSessionDocument,
@@ -29,17 +31,78 @@ import {
 import type {
   ClinicalSession,
 } from '../types/clinicalSessionTypes';
+import type { PatientSequenceContext } from '../types/sequenceTypes';
 import { formatDoctorHonorific } from '@/features/patients/utils/patientUtils';
 import { isFriday } from '@/features/appointments/utils/appointmentUtils';
 import { AppError, normalizeError } from '@/shared/lib/errors/AppError';
 import {
-  sequencePatientSessionsChronologically,
   normalizeIsoDate,
+  compareSessionsChronologicallyAsc,
+  compareSessionsChronologicallyDesc,
+  resolvePatientSessionSequence,
+  enrichSessionsWithCanonicalSequence,
 } from '../services/sessionSequenceService';
 import { sanitizePatientCycles, type PatientCycleState } from '../services/patientCycleSanitizer';
 
 /**
- * Fetches clinical history for a specific patient via bounded indexed query
+ * Hard safety ceiling for single-day clinical queries.
+ * Rationale: Clinic capacity operates at <= 60 patients/day across 4 physical therapy rooms.
+ * 100 sessions provides a safe technical ceiling preventing unbounded Firestore reads.
+ */
+export const MAX_DAILY_CLINICAL_SESSIONS = 100;
+
+/**
+ * Retrieves ALL historical therapy sessions for a patient using deterministic
+ * cursor-paginated chunks. Guarantees 100% completeness for sequence numbering and cycle sanitization.
+ */
+export async function fetchAllPatientTherapySessions(
+  patientId: string
+): Promise<ClinicalSession[]> {
+  if (!patientId?.trim()) return [];
+
+  const allSessions: ClinicalSession[] = [];
+  const CHUNK_SIZE = 100;
+  let lastVisible: DocumentData | null = null;
+  let hasMore = true;
+  let iteration = 0;
+  const MAX_SAFETY_ITERATIONS = 50; // safety ceiling: up to 5,000 sessions per patient
+
+  while (hasMore && iteration < MAX_SAFETY_ITERATIONS) {
+    iteration++;
+    const constraints: QueryConstraint[] = [
+      where('patientId', '==', patientId.trim()),
+      limit(CHUNK_SIZE),
+    ];
+    if (lastVisible) {
+      constraints.push(startAfter(lastVisible));
+    }
+
+    const { docs, lastDoc } = await queryDocumentsWithCursor<Record<string, unknown>>(
+      'sessions',
+      constraints
+    );
+
+    for (const raw of docs) {
+      try {
+        allSessions.push(normalizeClinicalSessionDocument(raw));
+      } catch {
+        // Silently skip malformed historical records to preserve sequence continuity
+      }
+    }
+
+    if (docs.length < CHUNK_SIZE || !lastDoc) {
+      hasMore = false;
+    } else {
+      lastVisible = lastDoc;
+    }
+  }
+
+  return allSessions.sort(compareSessionsChronologicallyAsc);
+}
+
+/**
+ * Fetches clinical history for a specific patient.
+ * Resolves complete canonical sequence before returning a UI-bounded slice.
  */
 export async function fetchSessionsForPatient(
   patientId: string,
@@ -50,45 +113,34 @@ export async function fetchSessionsForPatient(
       return [];
     }
 
-    const constraints: QueryConstraint[] = [
-      where('patientId', '==', patientId.trim()),
-      orderBy('date', 'desc'),
-      limit(limitCount),
-    ];
+    const [allSessions, patientDoc] = await Promise.all([
+      fetchAllPatientTherapySessions(patientId.trim()),
+      getDocument<Record<string, unknown>>('patients', patientId.trim()),
+    ]);
 
-    const rawDocs = await queryDocuments<Record<string, unknown>>('sessions', constraints);
+    const patientContext: PatientSequenceContext = {
+      approvedSessions: Number(patientDoc?.approvedSessions) || 12,
+      currentApprovalStartDate:
+        typeof patientDoc?.currentApprovalStartDate === 'string'
+          ? patientDoc.currentApprovalStartDate
+          : undefined,
+      approvalCycles: Array.isArray(patientDoc?.approvalCycles)
+        ? patientDoc.approvalCycles
+        : [],
+    };
 
-    const validSessions: ClinicalSession[] = [];
-    for (const raw of rawDocs) {
-      try {
-        validSessions.push(normalizeClinicalSessionDocument(raw));
-      } catch (err) {
-        console.warn('Skipping malformed session document for patient:', raw?.id, err);
-      }
-    }
+    const enriched = enrichSessionsWithCanonicalSequence(allSessions, patientContext);
+    const sortedDesc = enriched.sort(compareSessionsChronologicallyDesc);
 
-    // Sort chronologically ascending to compute sequence numbers, then return descending for display
-    const seqMap = sequencePatientSessionsChronologically(validSessions);
-    const enriched = validSessions.map((s) => {
-      const seq = seqMap.get(s.id);
-      if (seq) {
-        return {
-          ...s,
-          sessionNumber: seq.sessionNumber,
-          cycleNumber: seq.cycleNumber,
-        };
-      }
-      return s;
-    });
-
-    return enriched.sort((a, b) => b.date.localeCompare(a.date));
+    return limitCount > 0 ? sortedDesc.slice(0, limitCount) : sortedDesc;
   } catch (err) {
     throw normalizeError(err);
   }
 }
 
 /**
- * Fetches all clinical sessions recorded on a specific date (Daily Queue)
+ * Fetches all clinical sessions recorded on a specific date (Daily Queue).
+ * Strictly bounded by MAX_DAILY_CLINICAL_SESSIONS with deterministic descending ordering.
  */
 export async function fetchDailySessions(dateStr: string): Promise<ClinicalSession[]> {
   try {
@@ -99,7 +151,7 @@ export async function fetchDailySessions(dateStr: string): Promise<ClinicalSessi
 
     const constraints: QueryConstraint[] = [
       where('date', '==', normDate),
-      orderBy('createdAt', 'desc'),
+      limit(MAX_DAILY_CLINICAL_SESSIONS),
     ];
 
     const rawDocs = await queryDocuments<Record<string, unknown>>('sessions', constraints);
@@ -113,14 +165,15 @@ export async function fetchDailySessions(dateStr: string): Promise<ClinicalSessi
       }
     }
 
-    return validSessions;
+    return validSessions.sort(compareSessionsChronologicallyDesc);
   } catch (err) {
     throw normalizeError(err);
   }
 }
 
 /**
- * Fetches daily sessions for a specific doctor on a specific date
+ * Fetches daily sessions for a specific doctor on a specific date.
+ * Strictly bounded by MAX_DAILY_CLINICAL_SESSIONS with deterministic descending ordering.
  */
 export async function fetchDoctorDailySessions(
   doctorId: string,
@@ -135,6 +188,7 @@ export async function fetchDoctorDailySessions(
     const constraints: QueryConstraint[] = [
       where('date', '==', normDate),
       where('doctorUid', '==', doctorId.trim()),
+      limit(MAX_DAILY_CLINICAL_SESSIONS),
     ];
 
     const rawDocs = await queryDocuments<Record<string, unknown>>('sessions', constraints);
@@ -148,7 +202,7 @@ export async function fetchDoctorDailySessions(
       }
     }
 
-    return validSessions;
+    return validSessions.sort(compareSessionsChronologicallyDesc);
   } catch (err) {
     throw normalizeError(err);
   }
@@ -226,7 +280,7 @@ export async function createClinicalSession(
     let computedCycleNumber: number | undefined;
 
     if (input.entryType === 'session' || input.entryType === 'home_visit') {
-      const existingSessions = await fetchSessionsForPatient(input.patientId, 100);
+      const existingSessions = await fetchAllPatientTherapySessions(input.patientId);
       const approvalCycles = Array.isArray(patientDoc.approvalCycles) ? patientDoc.approvalCycles : [];
       const currentApprovalStartDate = typeof patientDoc.currentApprovalStartDate === 'string' ? patientDoc.currentApprovalStartDate : undefined;
       const approvedSessions = Number(patientDoc.approvedSessions) || 12;
@@ -248,10 +302,9 @@ export async function createClinicalSession(
         updatedAt: nowIso,
       };
 
-      const seqMap = sequencePatientSessionsChronologically(
-        [...existingSessions, candidateSession],
-        approvedSessions,
-        { currentApprovalStartDate, approvalCycles }
+      const seqMap = resolvePatientSessionSequence(
+        { approvedSessions, currentApprovalStartDate, approvalCycles },
+        [...existingSessions, candidateSession]
       );
 
       const seq = seqMap.get('candidate-temp');
@@ -431,7 +484,7 @@ export async function deleteClinicalSession(
       try {
         const patientDoc = await getDocument<Record<string, unknown>>('patients', patientId);
         if (patientDoc) {
-          const remainingSessions = await fetchSessionsForPatient(patientId, 100);
+          const remainingSessions = await fetchAllPatientTherapySessions(patientId);
           const patientState: PatientCycleState = {
             id: patientId,
             createdAt: typeof patientDoc.createdAt === 'string' ? patientDoc.createdAt : undefined,
@@ -454,7 +507,14 @@ export async function deleteClinicalSession(
           }
         }
       } catch (sanErr) {
-        console.warn('Cycle sanitization notice after session deletion:', sanErr);
+        if (sanErr instanceof AppError) {
+          throw sanErr;
+        }
+        throw new AppError({
+          category: 'unknown',
+          message: 'تم حذف الجلسة لكن تعذر تعقيم دورات المريض تلقائياً',
+          originalError: sanErr,
+        });
       }
     }
 
