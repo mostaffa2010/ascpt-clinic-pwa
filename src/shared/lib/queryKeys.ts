@@ -37,4 +37,17 @@ export const queryKeys = {
     detail: (id: string) =>
       [...queryKeys.appointments.all, 'detail', id] as const,
   },
+  clinical: {
+    all: ['clinical'] as const,
+    sessionDetail: (sessionId: string) =>
+      [...queryKeys.clinical.all, 'session', sessionId] as const,
+    patientHistory: (patientId: string) =>
+      [...queryKeys.clinical.all, 'patientHistory', patientId] as const,
+    patientProfile: (patientId: string) =>
+      [...queryKeys.clinical.all, 'patientProfile', patientId] as const,
+    dailyQueue: (date: string) =>
+      [...queryKeys.clinical.all, 'dailyQueue', date] as const,
+    doctorDailyQueue: (doctorId: string, date: string) =>
+      [...queryKeys.clinical.all, 'doctorDailyQueue', doctorId, date] as const,
+  },
 } as const;

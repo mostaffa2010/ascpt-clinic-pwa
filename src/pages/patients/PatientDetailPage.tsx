@@ -70,17 +70,27 @@ export function PatientDetailPage() {
           </div>
         </div>
 
-        {canEdit && (
-          <Link to={`/patients/${patient.id}/edit`}>
-            <Button variant="outline" className="w-full sm:w-auto">
-              <Edit className="w-4 h-4 ml-2" />
-              تعديل بيانات الملف
-            </Button>
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {hasPermission('clinical:read') && (
+            <Link to={`/patients/${patient.id}/clinical`}>
+              <Button variant="outline" className="w-full sm:w-auto">
+                <FileText className="w-4 h-4 ml-2" />
+                الملف السريري والجلسات
+              </Button>
+            </Link>
+          )}
+          {canEdit && (
+            <Link to={`/patients/${patient.id}/edit`}>
+              <Button variant="outline" className="w-full sm:w-auto">
+                <Edit className="w-4 h-4 ml-2" />
+                تعديل بيانات الملف
+              </Button>
+            </Link>
+          )}
+        </div>
       </div>
 
-      {/* Extension Navigation Tabs (Phase 4 Foundation Shell) */}
+      {/* Extension Navigation Tabs */}
       <div className="border-b border-slate-200">
         <nav className="flex space-x-reverse space-x-4" aria-label="أقسام ملف المريض">
           <button
@@ -90,22 +100,29 @@ export function PatientDetailPage() {
           >
             البيانات الأساسية والملف
           </button>
-          <button
-            type="button"
-            disabled
-            className="py-2.5 px-3 text-sm font-medium text-slate-400 cursor-not-allowed"
-            title="سيتوفر في المرحلة 5"
+          {hasPermission('clinical:read') ? (
+            <Link
+              to={`/patients/${patient.id}/clinical`}
+              className="py-2.5 px-3 text-sm font-medium text-slate-600 hover:text-primary-700 hover:border-b-2 hover:border-primary-500 transition-colors"
+            >
+              سجل الجلسات والشيت الطبي
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="py-2.5 px-3 text-sm font-medium text-slate-400 cursor-not-allowed"
+              title="غير مصرح"
+            >
+              سجل الجلسات (غير مصرح)
+            </button>
+          )}
+          <Link
+            to={`/appointments`}
+            className="py-2.5 px-3 text-sm font-medium text-slate-600 hover:text-primary-700 transition-colors"
           >
-            سجل الجلسات (قريباً)
-          </button>
-          <button
-            type="button"
-            disabled
-            className="py-2.5 px-3 text-sm font-medium text-slate-400 cursor-not-allowed"
-            title="سيتوفر في المرحلة 6"
-          >
-            المواعيد (قريباً)
-          </button>
+            المواعيد
+          </Link>
           <button
             type="button"
             disabled

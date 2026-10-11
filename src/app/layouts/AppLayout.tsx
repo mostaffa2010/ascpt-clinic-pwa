@@ -20,7 +20,7 @@ export function AppLayout() {
             ASCPT 2.0
           </Link>
           <span className="text-xs bg-primary-50 text-primary-700 px-2.5 py-0.5 rounded-full font-semibold border border-primary-200">
-            Phase 5
+            Phase 6
           </span>
         </div>
 
@@ -58,6 +58,9 @@ export function AppLayout() {
         </Link>
         <Link to="/appointments" className="hover:text-primary-600 font-medium transition-colors">
           جدول المواعيد
+        </Link>
+        <Link to="/sessions" className="hover:text-primary-600 font-medium transition-colors">
+          سجل الجلسات اليومية
         </Link>
         <Link to="/patients" className="hover:text-primary-600 font-medium transition-colors">
           سجل المرضى

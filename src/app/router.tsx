@@ -9,6 +9,10 @@ import { PatientDetailPage } from '@/pages/patients/PatientDetailPage';
 import { PatientEditPage } from '@/pages/patients/PatientEditPage';
 import { AppointmentDirectoryPage } from '@/pages/appointments/AppointmentDirectoryPage';
 import { AppointmentCreatePage } from '@/pages/appointments/AppointmentCreatePage';
+import { PatientClinicalPage } from '@/pages/clinical/PatientClinicalPage';
+import { NewSessionPage } from '@/pages/clinical/NewSessionPage';
+import { ClinicalQueuePage } from '@/pages/clinical/ClinicalQueuePage';
+import { SessionDetailsPage } from '@/pages/clinical/SessionDetailsPage';
 import { ProtectedRoute } from '@/features/auth/components/ProtectedRoute';
 
 /**
@@ -20,6 +24,12 @@ import { ProtectedRoute } from '@/features/auth/components/ProtectedRoute';
  * - /patients/new : New patient registration (requires patients:write)
  * - /patients/:id : Patient profile shell (requires patients:read)
  * - /patients/:id/edit : Patient profile editing (requires patients:write)
+ * - /patients/:id/clinical : Patient clinical sheet & sessions (requires clinical:read)
+ * - /patients/:id/clinical/new : New session record (requires clinical:write)
+ * - /appointments : Appointments calendar & directory (requires appointments:read)
+ * - /appointments/new : New appointment booking (requires appointments:write)
+ * - /sessions : Daily clinical session queue (requires clinical:read)
+ * - /sessions/:sessionId : Single session details (requires clinical:read)
  * - /login : Authentication screen (auto-redirects if already authenticated)
  * - /* : Wildcard 404 handler
  */
@@ -70,6 +80,26 @@ export const routes = [
                       },
                     ],
                   },
+                  {
+                    path: 'clinical',
+                    element: <ProtectedRoute requiredPermission="clinical:read" />,
+                    children: [
+                      {
+                        index: true,
+                        element: <PatientClinicalPage />,
+                      },
+                      {
+                        path: 'new',
+                        element: <ProtectedRoute requiredPermission="clinical:write" />,
+                        children: [
+                          {
+                            index: true,
+                            element: <NewSessionPage />,
+                          },
+                        ],
+                      },
+                    ],
+                  },
                 ],
               },
             ],
@@ -91,6 +121,20 @@ export const routes = [
                     element: <AppointmentCreatePage />,
                   },
                 ],
+              },
+            ],
+          },
+          {
+            path: 'sessions',
+            element: <ProtectedRoute requiredPermission="clinical:read" />,
+            children: [
+              {
+                index: true,
+                element: <ClinicalQueuePage />,
+              },
+              {
+                path: ':sessionId',
+                element: <SessionDetailsPage />,
               },
             ],
           },
