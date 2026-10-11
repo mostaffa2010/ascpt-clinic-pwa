@@ -21,8 +21,23 @@ const PROGRAMS_COLLECTION = 'clinical_options';
 const PROGRAMS_DOC_ID = 'programs';
 
 /**
+ * Validates that an authenticated actor UID is present.
+ * Fails closed without inventing fallback identities.
+ */
+function assertAuthenticatedActor(actorUid?: string): void {
+  if (!actorUid || !actorUid.trim()) {
+    throw new AppError({
+      category: 'permission',
+      code: 'unauthenticated',
+      message: 'يجب توفر هوية مستخدم معتمد لإجراء هذه العملية.',
+    });
+  }
+}
+
+/**
  * Fetches the master therapeutic programs catalog.
  * Guarantees the built-in protected "regular" program is always present and active.
+ * Fails closed if the catalog document exists but contains malformed data.
  */
 export async function fetchProgramCatalog(): Promise<TherapeuticProgram[]> {
   try {
@@ -36,7 +51,16 @@ export async function fetchProgramCatalog(): Promise<TherapeuticProgram[]> {
     }
 
     const parsed = programCatalogDocSchema.safeParse(rawDoc);
-    const items: TherapeuticProgram[] = parsed.success ? parsed.data.items : [];
+    if (!parsed.success) {
+      throw new AppError({
+        category: 'validation',
+        code: 'malformed-program-catalog',
+        message: 'دليل البرامج العلاجية يحتوي على بيانات غير صالحة ويجب تصحيحها.',
+        originalError: parsed.error,
+      });
+    }
+
+    const items: TherapeuticProgram[] = parsed.data.items;
 
     // Ensure built-in 'regular' program is always present
     const hasRegular = items.some((p) => p.id.toLowerCase() === 'regular');
@@ -66,9 +90,13 @@ export async function fetchProgramCatalog(): Promise<TherapeuticProgram[]> {
 export async function createProgram(
   input: CreateProgramInput,
   actorUid: string,
-  actorName: string
+  actorName?: string,
+  actorRole?: string
 ): Promise<TherapeuticProgram> {
   try {
+    assertAuthenticatedActor(actorUid);
+    const resolvedActorName = actorName?.trim() || actorUid;
+
     const validated = createProgramInputSchema.parse(input);
     const cleanId = validated.id.trim().toLowerCase();
 
@@ -101,7 +129,7 @@ export async function createProgram(
     const payload = {
       items: updatedCatalog,
       updatedAt: new Date().toISOString(),
-      updatedBy: actorName || actorUid,
+      updatedBy: resolvedActorName,
     };
 
     try {
@@ -112,10 +140,10 @@ export async function createProgram(
 
     await recordAuditLog({
       actionType: 'إنشاء برنامج علاجي',
-      description: `تم إنشاء البرنامج العلاجي (${newProgram.name}) بواسطة ${actorName || actorUid}`,
+      description: `تم إنشاء البرنامج العلاجي (${newProgram.name}) بواسطة ${resolvedActorName}`,
       userId: actorUid,
-      userName: actorName,
-      userRole: 'admin',
+      userName: resolvedActorName,
+      userRole: actorRole,
       details: { programId: newProgram.id, name: newProgram.name, patientPrice: newProgram.defaultPatientPrice },
     });
 
@@ -133,9 +161,13 @@ export async function updateProgram(
   programId: string,
   input: UpdateProgramInput,
   actorUid: string,
-  actorName: string
+  actorName?: string,
+  actorRole?: string
 ): Promise<TherapeuticProgram> {
   try {
+    assertAuthenticatedActor(actorUid);
+    const resolvedActorName = actorName?.trim() || actorUid;
+
     const validated = updateProgramInputSchema.parse(input);
     const cleanId = programId.trim().toLowerCase();
 
@@ -179,7 +211,7 @@ export async function updateProgram(
     const payload = {
       items: newCatalog,
       updatedAt: new Date().toISOString(),
-      updatedBy: actorName || actorUid,
+      updatedBy: resolvedActorName,
     };
 
     try {
@@ -190,10 +222,10 @@ export async function updateProgram(
 
     await recordAuditLog({
       actionType: 'تعديل برنامج علاجي',
-      description: `تم تحديث بيانات وأسعار البرنامج العلاجي (${updatedProgram.name}) بواسطة ${actorName || actorUid}`,
+      description: `تم تحديث بيانات وأسعار البرنامج العلاجي (${updatedProgram.name}) بواسطة ${resolvedActorName}`,
       userId: actorUid,
-      userName: actorName,
-      userRole: 'admin',
+      userName: resolvedActorName,
+      userRole: actorRole,
       details: { programId: updatedProgram.id, updates: validated },
     });
 
@@ -211,9 +243,11 @@ export async function toggleProgramActive(
   programId: string,
   active: boolean,
   actorUid: string,
-  actorName: string
+  actorName?: string,
+  actorRole?: string
 ): Promise<TherapeuticProgram> {
   try {
+    assertAuthenticatedActor(actorUid);
     const cleanId = programId.trim().toLowerCase();
 
     if (cleanId === 'regular' && !active) {
@@ -224,7 +258,7 @@ export async function toggleProgramActive(
       });
     }
 
-    return await updateProgram(cleanId, { isActive: active }, actorUid, actorName);
+    return await updateProgram(cleanId, { isActive: active }, actorUid, actorName, actorRole);
   } catch (err) {
     throw normalizeError(err);
   }
@@ -237,9 +271,12 @@ export async function toggleProgramActive(
 export async function deleteProgram(
   programId: string,
   actorUid: string,
-  actorName: string
+  actorName?: string,
+  actorRole?: string
 ): Promise<void> {
   try {
+    assertAuthenticatedActor(actorUid);
+    const resolvedActorName = actorName?.trim() || actorUid;
     const cleanId = programId.trim().toLowerCase();
 
     if (cleanId === 'regular') {
@@ -266,7 +303,7 @@ export async function deleteProgram(
     const payload = {
       items: updatedCatalog,
       updatedAt: new Date().toISOString(),
-      updatedBy: actorName || actorUid,
+      updatedBy: resolvedActorName,
     };
 
     try {
@@ -277,10 +314,10 @@ export async function deleteProgram(
 
     await recordAuditLog({
       actionType: 'حذف برنامج علاجي',
-      description: `تم حذف البرنامج العلاجي (${targetProgram.name}) بواسطة ${actorName || actorUid}`,
+      description: `تم حذف البرنامج العلاجي (${targetProgram.name}) بواسطة ${resolvedActorName}`,
       userId: actorUid,
-      userName: actorName,
-      userRole: 'admin',
+      userName: resolvedActorName,
+      userRole: actorRole,
       details: { programId: cleanId, name: targetProgram.name },
     });
   } catch (err) {

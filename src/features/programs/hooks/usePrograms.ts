@@ -11,6 +11,7 @@ import type {
   UpdateProgramInput,
 } from '../types/programTypes';
 import { useAuth } from '@/features/auth/hooks/useAuth';
+import { AppError } from '@/shared/lib/errors';
 
 export const programsQueryKeys = {
   all: ['programs'] as const,
@@ -25,17 +26,34 @@ export function useProgramCatalog() {
   });
 }
 
+/**
+ * Extracts verified authenticated actor details.
+ * Throws AppError if unauthenticated. Never invents a fake actor or fallback identity.
+ */
+function getAuthenticatedActor(user: ReturnType<typeof useAuth>['user']) {
+  if (!user || !user.uid) {
+    throw new AppError({
+      category: 'permission',
+      code: 'unauthenticated',
+      message: 'يجب تسجيل الدخول لإجراء هذه العملية.',
+    });
+  }
+  const name = user.displayName?.trim() || user.email?.trim() || user.uid;
+  return {
+    uid: user.uid,
+    name,
+    role: user.role,
+  };
+}
+
 export function useCreateProgram() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
   return useMutation({
     mutationFn: async (input: CreateProgramInput) => {
-      return await createProgram(
-        input,
-        user?.uid || 'admin',
-        user?.displayName || 'مدير المركز'
-      );
+      const actor = getAuthenticatedActor(user);
+      return await createProgram(input, actor.uid, actor.name, actor.role);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: programsQueryKeys.all });
@@ -49,12 +67,8 @@ export function useUpdateProgram() {
 
   return useMutation({
     mutationFn: async ({ programId, input }: { programId: string; input: UpdateProgramInput }) => {
-      return await updateProgram(
-        programId,
-        input,
-        user?.uid || 'admin',
-        user?.displayName || 'مدير المركز'
-      );
+      const actor = getAuthenticatedActor(user);
+      return await updateProgram(programId, input, actor.uid, actor.name, actor.role);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: programsQueryKeys.all });
@@ -68,12 +82,8 @@ export function useToggleProgramStatus() {
 
   return useMutation({
     mutationFn: async ({ programId, active }: { programId: string; active: boolean }) => {
-      return await toggleProgramActive(
-        programId,
-        active,
-        user?.uid || 'admin',
-        user?.displayName || 'مدير المركز'
-      );
+      const actor = getAuthenticatedActor(user);
+      return await toggleProgramActive(programId, active, actor.uid, actor.name, actor.role);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: programsQueryKeys.all });
@@ -87,11 +97,8 @@ export function useDeleteProgram() {
 
   return useMutation({
     mutationFn: async (programId: string) => {
-      await deleteProgram(
-        programId,
-        user?.uid || 'admin',
-        user?.displayName || 'مدير المركز'
-      );
+      const actor = getAuthenticatedActor(user);
+      await deleteProgram(programId, actor.uid, actor.name, actor.role);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: programsQueryKeys.all });

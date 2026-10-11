@@ -97,7 +97,7 @@ export const updateProgramInputSchema = z.object({
 });
 
 export const programCatalogDocSchema = z.object({
-  items: z.array(rawProgramItemSchema).default([]),
+  items: z.array(rawProgramItemSchema),
   updatedAt: z.string().optional(),
   updatedBy: z.string().optional(),
 });

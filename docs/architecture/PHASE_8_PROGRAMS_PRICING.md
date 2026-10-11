@@ -167,9 +167,29 @@ The `regular` program serves as the clinic's core reference:
 
 All unit, API, invariant, and UI component tests pass with 100% coverage across all 30 specified requirements:
 - `src/__tests__/programsValidationAndEngine.test.ts` (19 tests)
-- `src/__tests__/programsApi.test.ts` (10 tests)
+- `src/__tests__/programsApi.test.ts` (27 tests)
+- `src/__tests__/programsValidationAndEngine.test.ts` (27 tests)
 - `src/__tests__/programsComponents.test.tsx` (6 tests)
+- `src/__tests__/programsHooks.test.tsx` (5 tests)
 - Zero TypeScript diagnostics (`tsc --noEmit` = 0 errors).
 - Zero ESLint violations (`npm run lint` = 0 errors).
 - Zero `any`, `as any`, `@ts-ignore`, `@ts-nocheck` in `src/features/programs/**`.
 - Zero modifications to legacy files (`js/*`, `css/*`, `api/*`, `firestore.rules`).
+
+---
+
+## 9. Phase 8.1 — Integrity Hardening
+
+Phase 8.1 implements two critical architectural hardening measures:
+
+### 1. Fail-Closed Malformed Catalog Loader
+- **Invariant:** If the Firestore program catalog document exists but is corrupted, missing the `items` array, or contains invalid program entries, `fetchProgramCatalog()` **fails closed** and throws an `AppError` (`category: 'validation'`, `code: 'malformed-program-catalog'`).
+- **Write-Safety Guarantee:** Mutations (`createProgram`, `updateProgram`, `toggleProgramActive`, `deleteProgram`) read the catalog before modifying it. A malformed document halts execution immediately, completely preventing destructive read-modify-write operations against an empty array.
+- Missing documents continue to safely return the baseline protected `[BUILT_IN_REGULAR_PROGRAM]`.
+
+### 2. Strict Authenticated Actor Enforcement
+- **Invariant:** Program mutations require a verified authenticated Firebase user.
+- **Zero Fabricated Identities:** Fallbacks like `user?.uid || 'admin'` or `user?.displayName || 'مدير المركز'` are strictly eliminated from both `programsApi.ts` and `usePrograms.ts`.
+- If an unauthenticated caller attempts a program mutation, an `AppError` (`category: 'permission'`, `code: 'unauthenticated'`) is thrown before any write or audit log call.
+- Verified authenticated user details (`uid`, `displayName` / `email`, `role`) are directly propagated to Firestore document metadata and the tamper-evident audit log.
+

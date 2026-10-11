@@ -80,6 +80,48 @@ describe('Therapeutic Programs API & Invariant Protection', () => {
       expect(catalog).toHaveLength(2);
       expect(catalog.some((p) => p.id === 'regular')).toBe(true);
     });
+
+    it('throws AppError when Firestore document exists but items is not an array', async () => {
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
+        items: 'corrupted-not-an-array',
+      });
+
+      await expect(fetchProgramCatalog()).rejects.toThrow(AppError);
+    });
+
+    it('throws AppError when Firestore document exists but lacks items field', async () => {
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
+        corruptedField: true,
+      });
+
+      await expect(fetchProgramCatalog()).rejects.toThrow(AppError);
+    });
+
+    it('throws AppError when a program in catalog has invalid negative rate or price', async () => {
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
+        items: [
+          {
+            ...BUILT_IN_REGULAR_PROGRAM,
+            juniorDoctorRate: -50,
+          },
+        ],
+      });
+
+      await expect(fetchProgramCatalog()).rejects.toThrow(AppError);
+    });
+
+    it('throws AppError when a program in catalog has invalid ID format', async () => {
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
+        items: [
+          {
+            ...BUILT_IN_REGULAR_PROGRAM,
+            id: 'invalid id with spaces!',
+          },
+        ],
+      });
+
+      await expect(fetchProgramCatalog()).rejects.toThrow(AppError);
+    });
   });
 
   describe('createProgram', () => {
@@ -345,6 +387,184 @@ describe('Therapeutic Programs API & Invariant Protection', () => {
       await expect(
         deleteProgram('ghost-program', 'admin-uid', 'مدير المركز')
       ).rejects.toThrow(AppError);
+    });
+  });
+
+  describe('Catalog Integrity & Write Safety (Fail Closed)', () => {
+    it('prevents createProgram from executing a destructive write when catalog is malformed', async () => {
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
+        items: 'malformed_items_string',
+      });
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument');
+      const createDocSpy = vi.spyOn(firestoreAdapter, 'createDocument');
+
+      await expect(
+        createProgram(
+          {
+            id: 'sports',
+            name: 'تأهيل رياضي',
+            defaultPatientPrice: 150,
+            juniorDoctorRate: 40,
+            seniorDoctorRate: 60,
+          },
+          'usr-123',
+          'د. مصطفى'
+        )
+      ).rejects.toThrow(AppError);
+
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(createDocSpy).not.toHaveBeenCalled();
+    });
+
+    it('prevents updateProgram from executing a write when catalog is malformed', async () => {
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
+        items: [{ id: 'corrupted', defaultPatientPrice: -99 }],
+      });
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument');
+
+      await expect(
+        updateProgram(
+          'regular',
+          { seniorDoctorRate: 55 },
+          'usr-123',
+          'د. مصطفى'
+        )
+      ).rejects.toThrow(AppError);
+
+      expect(updateSpy).not.toHaveBeenCalled();
+    });
+
+    it('prevents deleteProgram from executing a write when catalog is malformed', async () => {
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
+        invalidCatalogData: 12345,
+      });
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument');
+
+      await expect(
+        deleteProgram('any-program', 'usr-123', 'د. مصطفى')
+      ).rejects.toThrow(AppError);
+
+      expect(updateSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Authentication Identity & Actor Verification', () => {
+    it('rejects createProgram when actorUid is empty or unauthenticated without writing or logging', async () => {
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument');
+      const auditSpy = vi.spyOn(auditLogApi, 'recordAuditLog');
+
+      await expect(
+        createProgram(
+          {
+            id: 'sports',
+            name: 'تأهيل رياضي',
+            defaultPatientPrice: 150,
+            juniorDoctorRate: 40,
+            seniorDoctorRate: 60,
+          },
+          '',
+          ''
+        )
+      ).rejects.toThrow(AppError);
+
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(auditSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects updateProgram when actorUid is missing or whitespace', async () => {
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument');
+      const auditSpy = vi.spyOn(auditLogApi, 'recordAuditLog');
+
+      await expect(
+        updateProgram('regular', { seniorDoctorRate: 55 }, '   ', '')
+      ).rejects.toThrow(AppError);
+
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(auditSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects deleteProgram when actorUid is missing', async () => {
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument');
+      const auditSpy = vi.spyOn(auditLogApi, 'recordAuditLog');
+
+      await expect(
+        deleteProgram('scoliosis', '')
+      ).rejects.toThrow(AppError);
+
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(auditSpy).not.toHaveBeenCalled();
+    });
+
+    it('records real authenticated actor UID, name, and role in audit log and payload without fake admin identity', async () => {
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
+        items: [BUILT_IN_REGULAR_PROGRAM],
+      });
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument').mockResolvedValueOnce();
+      const auditSpy = vi.spyOn(auditLogApi, 'recordAuditLog').mockResolvedValueOnce('log-actor-1');
+
+      await createProgram(
+        {
+          id: 'cardio',
+          name: 'تأهيل قلبي',
+          defaultPatientPrice: 180,
+          juniorDoctorRate: 50,
+          seniorDoctorRate: 70,
+        },
+        'usr-real-99',
+        'د. حسني الجويلي',
+        'doctor'
+      );
+
+      expect(updateSpy).toHaveBeenCalledWith(
+        'clinical_options',
+        'programs',
+        expect.objectContaining({
+          updatedBy: 'د. حسني الجويلي',
+        })
+      );
+
+      expect(auditSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'usr-real-99',
+          userName: 'د. حسني الجويلي',
+          userRole: 'doctor',
+        })
+      );
+    });
+
+    it('uses real actor UID as name if actorName is empty, never fabricating a fake identity', async () => {
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
+        items: [BUILT_IN_REGULAR_PROGRAM],
+      });
+      const updateSpy = vi.spyOn(firestoreAdapter, 'updateDocument').mockResolvedValueOnce();
+      const auditSpy = vi.spyOn(auditLogApi, 'recordAuditLog').mockResolvedValueOnce('log-actor-2');
+
+      await createProgram(
+        {
+          id: 'neuro',
+          name: 'تأهيل عصبي',
+          defaultPatientPrice: 200,
+          juniorDoctorRate: 50,
+          seniorDoctorRate: 70,
+        },
+        'usr-actor-no-name',
+        ''
+      );
+
+      expect(updateSpy).toHaveBeenCalledWith(
+        'clinical_options',
+        'programs',
+        expect.objectContaining({
+          updatedBy: 'usr-actor-no-name',
+        })
+      );
+
+      expect(auditSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'usr-actor-no-name',
+          userName: 'usr-actor-no-name',
+        })
+      );
     });
   });
 });
