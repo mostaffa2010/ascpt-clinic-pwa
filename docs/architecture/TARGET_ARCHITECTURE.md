@@ -1,6 +1,6 @@
 # ASCPT 2.0 — Target Architecture Blueprint
-**Version:** 2.0.0 | **Phase:** Phase 1.5 — Architecture Review & Implementation-Ready Blueprint  
-**Target Stack:** React 18+ | TypeScript (Strict) | Vite | TanStack Query v5 | Zustand | Tailwind CSS | Firebase Modular SDK v12+  
+**Version:** 2.0.0 | **Phase:** Phase 1.6 — Final Architecture Consistency Specification  
+**Target Stack:** React 18+ | TypeScript (Strict) | Vite | TanStack Query v5 | Zustand | Tailwind CSS | Firebase Modular SDK  
 **Architecture Pattern:** Feature-Sliced Design (FSD) + Multi-Tenant SaaS Configuration Adapter  
 
 ---
@@ -49,7 +49,7 @@ flowchart TD
 
     subgraph DAL ["Data Access Layer (DAL)"]
         FeatureAPI["Feature API Services (/features/*/api)"]
-        FirebaseAdapter["Firebase Infrastructure Adapter (/shared/lib/firebase)"]
+        FirebaseAdapter["Firebase Infrastructure Adapters (/shared/lib/firebase)"]
     end
 
     subgraph Infrastructure ["Multi-Tenant Cloud Infrastructure"]
@@ -75,23 +75,23 @@ flowchart TD
 
 ### 2.1 Technology Responsibilities Matrix
 
-| Technology | Selected Version | Concrete Architectural Responsibility | Explicitly Forbidden Usage |
+| Technology | Selection | Concrete Architectural Responsibility | Explicitly Forbidden Usage |
 | :--- | :--- | :--- | :--- |
-| **React** | `18.3+` | Declarative UI rendering, component lifecycle, virtual DOM reconciliation. | Direct DOM mutations (`innerHTML`, `document.getElementById`). |
-| **TypeScript** | `5.5+` (Strict) | Compile-time type verification, exhaustiveness checking, interface contracts. | `any`, `@ts-ignore`, `@ts-nocheck`, unvalidated `unknown`. |
-| **Vite** | `5.x+` | Fast ES module HMR, optimized production tree-shaking, bundle splitting. | Legacy script inclusion or unbundled production delivery. |
-| **React Router** | `v6.x` | Declarative routing, nested layouts, programmatic navigation, role route guards. | Window `hashchange` or imperative history state hijacking. |
-| **TanStack Query** | `v5.x` | Server-state caching, request deduplication, background revalidation, optimistic mutations. | Storing transient client UI state (e.g. sidebar open/close). |
-| **Zustand** | `4.x / 5.x` | Ephemeral client UI state (sidebar open/collapsed, active theme, modal stacks). | Storing server collections, patient lists, or user auth credentials. |
-| **React Hook Form** | `7.x` | Form state management, input registration, performant field validation without re-renders. | Controlled form state with excessive parent re-renders. |
-| **Zod** | `3.x` | Runtime schema validation at all external boundaries (Firestore docs, API responses, forms). | Type assertions without runtime parsing (`as Patient`). |
-| **Tailwind CSS** | `3.4+` | Design system implementation via utility classes, mobile responsiveness, RTL styling. | Raw inline styles (`style="..."`) or breaking specificity with `!important`. |
-| **Firebase SDK** | `v12.x` (Modular) | Low-level driver for Auth, Firestore persistent cache, and Cloud Storage uploads. | Direct imports inside React UI components or hooks. |
-| **Lucide React** | `Latest` | Consistent, accessible, tree-shakable iconography. | Heavy font icon stylesheets (e.g. FontAwesome CDN). |
-| **TanStack Table** | `v8.x` | Headless sorting, filtering, and column management for complex data tables. | Hardcoded HTML table string concatenation. |
-| **@tanstack/react-virtual** | `v3.x` | Virtualized windowing for large patient registries and session queues (>100 items). | Rendering thousands of raw DOM nodes simultaneously. |
-| **Vitest & RTL** | `Latest` | Unit testing of domain calculations and component interaction verification. | Testing implementation details rather than user behavior. |
-| **Playwright** | `Latest` | Critical end-to-end regression workflows (booking, clinical sheet, print frame geometry). | Running against live production databases. |
+| **React** | React 18+ | Declarative UI rendering, component lifecycle, virtual DOM reconciliation. | Direct DOM mutations (`innerHTML`, `document.getElementById`). |
+| **TypeScript** | Strict Mode | Compile-time type verification, exhaustiveness checking, interface contracts. | `any`, `@ts-ignore`, `@ts-nocheck`, unvalidated `unknown`. |
+| **Vite** | Build Tool | Fast ES module HMR, optimized production tree-shaking, bundle splitting. | Legacy script inclusion or unbundled production delivery. |
+| **React Router** | v6 | Declarative routing, nested layouts, programmatic navigation, role route guards. | Window `hashchange` or imperative history state hijacking. |
+| **TanStack Query** | v5 | Server-state caching, request deduplication, background revalidation, cache updates. | Storing transient client UI state (e.g. sidebar open/close). |
+| **Zustand** | UI Store | Ephemeral client UI state (sidebar open/collapsed, active theme, modal stacks). | Storing server collections, patient lists, or user auth credentials. |
+| **React Hook Form** | Form Engine | Form state management, input registration, performant field validation without re-renders. | Controlled form state with excessive parent re-renders. |
+| **Zod** | Validation | Runtime schema validation at all external boundaries (Firestore docs, API responses, forms). | Type assertions without runtime parsing (`as Patient`). |
+| **Tailwind CSS** | Styling | Design system implementation via utility classes, mobile responsiveness, RTL styling. | Raw inline styles (`style="..."`) or breaking specificity with `!important`. |
+| **Firebase SDK** | Modular SDK | Low-level driver for Auth, Firestore persistent cache, and Cloud Storage uploads. | Direct imports inside React UI components or hooks. |
+| **Lucide React** | Icons | Consistent, accessible, tree-shakable iconography. | Heavy font icon stylesheets (e.g. FontAwesome CDN). |
+| **TanStack Table** | Headless Table | Headless sorting, filtering, and column management for complex data tables. | Hardcoded HTML table string concatenation. |
+| **@tanstack/react-virtual** | Virtualizer | Virtualized windowing for large patient registries and session queues (>100 items). | Rendering thousands of raw DOM nodes simultaneously. |
+| **Vitest & RTL** | Testing | Unit testing of domain calculations and component interaction verification. | Testing implementation details rather than user behavior. |
+| **Playwright** | E2E Testing | Critical end-to-end regression workflows (booking, clinical sheet, print frame geometry). | Running against live production databases. |
 
 ---
 
@@ -141,7 +141,60 @@ flowchart LR
 
 ---
 
-## 4. Directory Structure: Feature-Sliced Design (FSD)
+## 4. Dual Caching Architecture: Firestore SDK vs. TanStack Query
+
+ASCPT 2.0 employs two complementary caching layers operating at distinct tiers of the application:
+
+```mermaid
+flowchart TD
+    subgraph BrowserInfrastructure ["Infrastructure Tier (Local Storage / Browser)"]
+        IDBCache["Firestore SDK Persistent Cache (IndexedDB)"]
+    end
+
+    subgraph NetworkTier ["Cloud / Network Tier"]
+        CloudFirestore["Google Cloud Firestore"]
+    end
+
+    subgraph DAL ["Data Access Tier"]
+        Adapter["Firestore Infrastructure Adapter"]
+        FeatureAPI["Feature API Service"]
+    end
+
+    subgraph ReactStateTier ["Application State Tier"]
+        TQCache["TanStack Query Cache (In-Memory Server State)"]
+    end
+
+    subgraph UITier ["Presentation Tier"]
+        ReactUI["React Components"]
+    end
+
+    CloudFirestore <-->|Network Sync / Offline Queue| IDBCache
+    IDBCache -->|SDK Cache Reads| Adapter
+    CloudFirestore -->|Live Reads| Adapter
+    Adapter --> FeatureAPI
+    FeatureAPI -->|Parsed Domain Data| TQCache
+    TQCache -->|Reactive Subscriptions| ReactUI
+```
+
+### 4.1 Firestore Persistent Cache (Infrastructure Persistence)
+- **Role:** Low-level offline persistence and network synchronization managed natively by the Firebase Modular SDK.
+- **Responsibilities:**
+  - Caches raw Firestore documents in IndexedDB.
+  - Serves offline document reads when network connectivity is absent.
+  - Queues supported client writes locally while offline and flushes them upon reconnection.
+- **Access Rule:** React components MUST NOT access this cache directly. It is transparently managed by the Firebase SDK underneath the infrastructure adapter.
+
+### 4.2 TanStack Query Cache (React Server-State Layer)
+- **Role:** In-memory server-state orchestration for the React component tree.
+- **Responsibilities:**
+  - Manages query lifecycle, fresh vs. stale state, and cache lifetimes (`staleTime`, `gcTime`).
+  - Deduplicates in-flight requests from multiple mounting components.
+  - Orchestrates mutation lifecycles, optimistic updates, rollbacks, and targeted cache invalidations.
+  - Provides declarative loading, error, and data states to React components.
+
+---
+
+## 5. Directory Structure: Feature-Sliced Design (FSD)
 
 The codebase is organized into four strictly segregated architectural tiers:
 
@@ -180,91 +233,103 @@ The codebase is organized into four strictly segregated architectural tiers:
     ├── components/                   # Primitive UI components (Button, Modal, DataTable, etc.)
     ├── hooks/                        # Generic utility hooks (useDebounce, useMediaQuery)
     ├── lib/                          # Infrastructure wrappers (Firebase adapter, Storage adapter)
+    │   └── firebase/                 # Authoritative Firebase Infrastructure Adapter
+    │       ├── config.ts             # Vercel env-driven configuration
+    │       ├── client.ts             # Firebase app & Firestore initialization
+    │       ├── firestoreAdapter.ts   # Generic typed CRUD adapters
+    │       └── realtimeAdapter.ts    # Generic query/document subscription adapter
     ├── stores/                       # Zustand UI stores (useUIStore, useThemeStore)
     ├── types/                        # Global ambient types
     └── utils/                        # Pure domain functions (dateUtils, formatters, sanitization)
 ```
 
-### 4.1 Internal Anatomy of a Feature Slice
-Each directory in `/src/features/[feature]/` contains strictly partitioned sub-modules:
-- `api/`: Domain-specific API service functions (e.g., `patientsApi.ts`). Calls `/shared/lib/firebase`.
-- `components/`: UI components exclusive to this feature (e.g., `PatientFormModal.tsx`).
-- `hooks/`: TanStack Query hooks wrapping the API functions (e.g., `usePatients.ts`, `useSavePatient.ts`).
-- `schemas/`: Zod schemas validating this feature's domain models (e.g., `patient.schema.ts`).
-- `types/`: TypeScript types derived from the schemas (e.g., `patient.types.ts`).
-
 ---
 
-## 5. Data Access Layer (DAL) & Adapter Boundary
+## 6. Data Access Layer (DAL) & Adapter Boundary
 
 A common architectural trap is allowing generic database adapters to accumulate business logic (e.g., calculating doctor dues or filtering shifts inside the database adapter). ASCPT 2.0 establishes an impenetrable boundary:
 
-```mermaid
-flowchart TD
-    subgraph UI ["UI Component Layer"]
-        Comp["PatientList.tsx"]
-    end
-
-    subgraph FeatureHook ["Feature Hook Layer"]
-        Hook["usePatients(filters)"]
-    end
-
-    subgraph TQ ["Server-State Layer"]
-        Query["TanStack Query (Cache Key: ['patients', 'list', filters])"]
-    end
-
-    subgraph FeatureAPI ["Feature Service Layer (Business Queries & Logic)"]
-        Service["patientsApi.getPatients(filters)"]
-        Parser["PatientSchema.parse(raw)"]
-    end
-
-    subgraph InfraAdapter ["Infrastructure Adapter Layer (/shared/lib/firebase)"]
-        Adapter["firestoreAdapter.queryDocuments(collection, constraints)"]
-    end
-
-    subgraph Cloud ["Cloud Firestore"]
-        Firestore["Google Cloud Firestore SDK"]
-    end
-
-    Comp --> Hook
-    Hook --> Query
-    Query --> Service
-    Service --> Adapter
-    Adapter --> Firestore
-    Firestore --> Adapter
-    Adapter --> Service
-    Service --> Parser
-    Parser --> Query
-    Query --> Hook
-    Hook --> Comp
+### 6.1 Standard Query Flow
+```text
+[UI Component / Screen]
+         │ (Calls Hook)
+         ▼
+[/src/features/[feature]/hooks] (e.g. usePatients)
+         │ (Uses TanStack Query)
+         ▼
+[/src/features/[feature]/api] (e.g. patientsApi.getPatients)
+         │ (Calls Generic Typed Adapter)
+         ▼
+[/src/shared/lib/firebase/firestoreAdapter.ts]
+         │ (Executes Modular Firebase SDK Call)
+         ▼
+[Google Cloud Firestore]
 ```
 
-### 5.1 Infrastructure Responsibilities (`/shared/lib/firebase/`)
-- Initializing Firebase App and Firestore with IndexedDB multi-tab persistence.
-- Exporting typed low-level reference factories (`getCollectionRef`, `getDocRef`).
-- Generic CRUD wrappers (`getDocument`, `queryDocuments`, `setDocument`, `updateDocument`, `deleteDocument`).
-- Low-level Firestore error normalization (`FirebaseError` → `AppError`).
-- Reading and validating environment variables (`import.meta.env`).
-- **MUST NOT contain:** Any patient logic, appointment shift logic, financial formulas, or collection-specific transformations.
+### 6.2 Realtime Subscription Flow
+Realtime synchronization follows the **exact same architectural boundary** as normal queries. Components and feature hooks NEVER import `firebase/firestore` primitives directly:
 
-### 5.2 Feature API Responsibilities (`/src/features/[feature]/api/`)
-- Assembling specific Firestore query constraints (`where('active', '==', true)`, `orderBy('createdAt')`).
-- Parsing raw Firestore data through feature Zod schemas.
-- Applying feature-specific calculations (e.g., calculating doctor dues based on seniority level).
-- Executing multi-collection operations (e.g., checking in an appointment and creating a session).
+```text
+[UI Component / Screen]
+         │ (Calls Hook)
+         ▼
+[/src/features/[feature]/hooks] (e.g. useRealtimeWaitingList)
+         │ (Uses Feature Realtime Service)
+         ▼
+[/src/features/[feature]/api/realtime.ts] (Builds query constraints & parses via Zod)
+         │ (Calls Generic Infrastructure Realtime Adapter)
+         ▼
+[/src/shared/lib/firebase/realtimeAdapter.ts] (subscribeToQuery / subscribeToDoc)
+         │ (Executes onSnapshot on Firestore SDK)
+         ▼
+[Google Cloud Firestore onSnapshot]
+         │ (Emits raw doc snapshots)
+         ▼
+[/src/features/[feature]/api/realtime.ts] (Validates via Feature Zod Schema)
+         │ (Pipes validated domain models)
+         ▼
+[TanStack Query Cache (queryClient.setQueryData)]
+         │ (Re-renders subscribers)
+         ▼
+[UI Component]
+```
+
+- **Infrastructure Responsibilities (`/shared/lib/firebase/`):** Generic reference helpers, low-level error normalization, generic document CRUD, and generic subscription wrappers (`subscribeToQuery`, `subscribeToDoc`). Zero business logic.
+- **Feature API Responsibilities (`/src/features/[feature]/api/`):** Building query constraints, parsing raw data through Zod schemas, calculations (e.g. doctor dues), and multi-collection coordination.
 
 ---
 
-## 6. Type Boundary & The Zod Validation Law
+## 7. Mutation Architecture: Safe Optimism vs. Server Confirmation
+
+In a clinical and financial system, mandating optimistic updates for every mutation is dangerous. ASCPT 2.0 establishes an explicit **Risk-Graded Mutation Policy**:
+
+### 7.1 Policy Principle
+> **Rule:** Optimistic updates are preferred for safe, reversible, low-risk UI operations when they provide meaningful UX improvement. For sensitive clinical, legal, or financial operations, **server confirmation is required before UI commitment**.
+
+### 7.2 Mutation Categorization
+
+| Mutation Category | Risk Level | Strategy | Examples |
+| :--- | :--- | :--- | :--- |
+| **Low-Risk UI Operations** | Low | **Optimistic Update** (`onMutate` rollback) | Toggling patient queue status (arrived/waiting), UI preference updates, dismissing alerts. |
+| **Financial Transactions** | High | **Server-Confirmed** (Awaits backend write) | Cash receipts, recording payments, logging expenses, cash drawer handoffs. |
+| **Clinical Records & Evaluation** | High | **Server-Confirmed** (Awaits backend write) | Physiotherapy clinical evaluation sheet saves, deleting historical clinical records. |
+| **Insurance & Approval Cycles** | High | **Server-Confirmed** (Awaits backend write) | Incrementing approval cycles, cycle rollback, claim batch submission. |
+
+### 7.3 Conceptual Flows
+- **Safe Optimistic Mutation:** User Action → `onMutate` → Optimistic TanStack Query Cache Update → Server Mutation → Success (reconcile) / Failure (rollback + toast).
+- **Sensitive Mutation:** User Action → Loading State → Server Mutation → Server Confirmation → Update TanStack Query Cache → Success Toast.
+
+---
+
+## 8. Type Boundary & The Zod Validation Law
 
 The rule regarding TypeScript typing must be precise:
 
 1. **`any` is Permanently Banned:** The keyword `any` is forbidden across the entire codebase.
 2. **`@ts-ignore` and `@ts-nocheck` are Permanently Banned:** No compiler suppression directives are allowed.
 3. **Validated `unknown` is Explicitly Permitted at External Boundaries:**  
-   External data (raw Firestore document snapshots, JSON responses from serverless functions, form submissions, and `localStorage` strings) is untrusted and enters the system typed as `unknown`. It MUST be immediately parsed by a Zod schema to become a typed domain model:
+   External data (raw Firestore document snapshots, JSON responses from serverless functions, form submissions, and `localStorage` strings) enters the system typed as `unknown`. It MUST be immediately parsed by a Zod schema before use:
    ```typescript
-   // Correct Architectural Pattern:
    export async function getPatientById(id: string): Promise<Patient> {
      const rawData: unknown = await firestoreAdapter.getDocument('patients', id);
      if (!rawData) throw new AppError('NOT_FOUND', `Patient ${id} does not exist`);
@@ -275,19 +340,21 @@ The rule regarding TypeScript typing must be precise:
 
 ---
 
-## 7. Read-Budget Control Principles
+## 9. Realistic Offline & PWA Strategy
 
-Rather than treating a quota number (such as 50,000 reads/day) as an arbitrary per-query law, ASCPT 2.0 enforces **intentional read behavior** through architectural design:
+The application avoids unrealistic promises of "100% offline functionality" and instead defines clear operational guarantees:
 
-1. **Bounded Queries by Default:** Every collection query MUST define an explicit `limit()` or be scoped to a single day (`where('date', '==', today)`). Unbounded `getDocs(collection(db, 'patients'))` is forbidden.
-2. **Stale-While-Revalidate Caching:** TanStack Query caches records in memory. Revisiting a screen within the `staleTime` window serves data instantly from cache with **zero Firestore reads**.
-3. **Selective Realtime Subscriptions:** Only high-urgency, shared operational queues (reception waiting list, unread notifications) use realtime `onSnapshot` listeners. Master directories and historical ledgers use standard on-demand queries.
-4. **Targeted Cache Invalidation:** When a mutation occurs, update the TanStack Query cache directly or invalidate only the specific query key affected (e.g., `['patients', 'detail', id]`), never the entire cache.
-5. **Separation of Binary Media:** Clinical X-rays, MRI scans, and posture assessment photos are stored in **Firebase Cloud Storage**, not as base64 strings in Firestore. Firestore stores only lightweight metadata and HTTPS download URLs.
+1. **App Shell Offline Support:** PWA Service Worker is designed to support offline loading of previously cached static assets (HTML, JS, CSS, fonts).
+2. **Firestore Offline Support:** The Firestore SDK persistent cache provides read access to previously cached documents in IndexedDB according to Firebase SDK behavior.
+3. **Offline Writes:** The Firestore SDK may queue supported document writes locally while offline and synchronize when connectivity returns.
+4. **Critical Workflow Policy:** Clinical and financial workflows define whether they require:
+   - **Offline Support:** Queue check-in and basic session registration can be queued locally.
+   - **Online Confirmation Required:** Cash drawer custody handoffs (`cash_handoffs`) and staff management (`/api/admin/users`) strictly require verified online connectivity.
+   - **UI Status Indicators:** Where relevant, the UI communicates whether records are *Pending Local Sync* or *Confirmed on Server*.
 
 ---
 
-## 8. Multi-Tenant SaaS Architecture
+## 10. Multi-Tenant SaaS Architecture
 
 ASCPT 2.0 separates the **Clinic Application** from the **Future SaaS Control Plane**:
 
@@ -316,38 +383,14 @@ flowchart TD
     FutureSaaS -.->|Future API Configuration| Deployments
 ```
 
-### 8.1 Current Scope: Dedicated Firebase Projects per Tenant
-- Each clinic customer has its own dedicated Vercel project deployment and its own independent Google Firebase project.
+### 10.1 Dedicated Firebase Projects per Tenant
+- Each clinic customer has its own dedicated Vercel deployment and its own independent Google Firebase project.
 - Tenant isolation is absolute at the cloud infrastructure boundary: Clinic A cannot access Clinic B's database because they use completely different Firebase credentials and project IDs.
 - Zero clinic-specific configuration (names, branding, credentials) is hardcoded in the repository. All tenant identifiers and keys are injected via environment variables at deployment.
 
-### 8.2 Future Scope: SaaS Control Plane Boundary
-- The current clinic application reads its feature entitlements from `clinic_settings/branding` or an injected configuration object.
-- The architecture maintains clean boundaries so that a future central management plane can administer clinics, issue license tokens, and toggle feature flags without requiring changes to the clinic application's core architecture.
-
 ---
 
-## 9. Feature Entitlements & Access Gating
-
-The application separates authorization into four distinct levels:
-
-```text
-1. Feature Exists in Code    -> Code is compiled and shipped in the bundle.
-        ↓
-2. Feature Enabled for Clinic -> Tenant's ClinicConfig enables feature (e.g. features.insuranceClaims = true).
-        ↓
-3. Feature Visible in UI     -> User's active role is permitted to see navigation item (e.g. role !== 'doctor').
-        ↓
-4. Action Authorized         -> Firestore Security Rules & backend API permit mutation.
-```
-
-- **Feature Flags (`useFeatureFlag`):** Governs whether a clinic's subscription or operational mode enables a module (e.g., Insurance Claims, Attendance Cards).
-- **Role Guards (`useUserRole`, `RoleGuard`):** Governs whether the logged-in staff member has the necessary privilege (`admin`, `receptionist`, `doctor`) to access a route or view.
-- **Backend Rules (`firestore.rules`):** The true security boundary enforcing field-level permissions regardless of client-side logic.
-
----
-
-## 10. Production Cutover & Safety Strategy
+## 11. Production Cutover & Safety Strategy
 
 Because ASCPT is a live medical center handling daily physical therapy patients:
 
@@ -355,7 +398,7 @@ Because ASCPT is a live medical center handling daily physical therapy patients:
 > **Zero Dual-Writing / Zero Shadow Writing to Live Production:**  
 > The new React application MUST NEVER write to, dual-write to, or shadow-test against the live production database during development.
 
-### 10.1 Phased Migration Pipeline
+### 11.1 Phased Migration Pipeline
 1. **Local Development:** Developers use mock data or an offline Firebase Local Emulator Suite.
 2. **Staging / Cloned Test Environment:** A dedicated Firebase staging project cloned from an anonymized production backup. ASCPT 2.0 is validated here against realistic clinic workloads.
 3. **Production Compatibility Verification:** Verify that ASCPT 2.0 schemas seamlessly read real production Firestore documents without crashing on legacy fields.

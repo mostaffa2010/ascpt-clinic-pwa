@@ -17,6 +17,7 @@
 - [ADR-008: Strict Separation of Clinic Application from Future SaaS Control Plane](#adr-008-strict-separation-of-clinic-application-from-future-saas-control-plane)
 - [ADR-009: Clean-Slate Greenfield Rewrite over Incremental Legacy Hybrid](#adr-009-clean-slate-greenfield-rewrite-over-incremental-legacy-hybrid)
 - [ADR-010: Staged Cloned Environment Cutover over Shadow Dual-Writing](#adr-010-staged-cloned-environment-cutover-over-shadow-dual-writing)
+- [ADR-011: Risk-Graded Mutation Strategy: Safe Optimistic Updates vs. Server Confirmation](#adr-011-risk-graded-mutation-strategy-safe-optimistic-updates-vs-server-confirmation)
 
 ---
 
@@ -47,7 +48,7 @@ We choose **React 18+ with TypeScript (Strict Mode) bundled via Vite as an offli
 ## ADR-002: TanStack Query v5 as Server-State Orchestration & Caching Layer
 
 ### Context
-Firestore charges per document read, and the clinic operates on Firebase Spark's 50,000 reads/day quota (~10,000 reads/day target). The legacy system created custom caching engines (`AsyncIdbCache` + in-memory caches) that suffered from race conditions and split references. We need an authoritative server-state orchestrator.
+Firestore charges per document read, and the clinic operates on Firebase Spark's 50,000 reads/day quota (~10,000 reads/day target). The legacy system created custom caching engines (`AsyncIdbCache` + in-memory caches) that suffered from race conditions and split references. We need an authoritative server-state orchestrator that harmoniously coexists with Firebase's persistent storage.
 
 ### Alternatives Considered
 1. **Raw `useEffect` + Local State:** Fetch data manually in components and store in `useState`.
@@ -55,16 +56,19 @@ Firestore charges per document read, and the clinic operates on Firebase Spark's
 3. **TanStack Query v5 (React Query):** Dedicated server-state management library.
 
 ### Chosen Approach
-We choose **TanStack Query v5** as the sole server-state cache and query orchestrator.
+We choose **TanStack Query v5** as the sole in-memory server-state cache and query orchestrator, operating cleanly above Firestore's low-level offline cache.
 
 ### Why the Chosen Approach Was Selected
-1. **Automatic Request Deduplication:** Prevents multiple simultaneous components from firing duplicate Firestore queries for the same patient or session.
-2. **Configurable Stale-Time Caching:** Allows setting declarative `staleTime` (e.g. 24 hours for clinical options, 30 minutes for patient directory), serving repeated screen visits with **zero Firestore reads**.
-3. **Declarative Optimistic Updates:** Native support for `onMutate` rollback context, enabling instant UI feedback with automatic error recovery.
+1. **Clear Dual-Cache Separation:** Clarifies the architectural responsibility between memory and persistent storage:
+   - **Firestore SDK (`persistentLocalCache` in IndexedDB):** Low-level infrastructure offline storage and write synchronization queue. React components never interact directly with IndexedDB.
+   - **TanStack Query v5 (In-Memory QueryClient):** The React application server-state orchestration layer. It manages component subscriptions, declarative `staleTime`/`gcTime`, in-flight request deduplication, optimistic rollbacks, and explicit query invalidation.
+2. **Automatic Request Deduplication:** Prevents multiple simultaneous components from firing duplicate Firestore queries for the same patient or session.
+3. **Configurable Stale-Time Caching:** Allows setting declarative `staleTime` (e.g. 24 hours for clinical options, 30 minutes for patient directory), serving repeated screen visits with **zero Firestore reads**.
+4. **Risk-Graded Mutation Handling:** Provides first-class support for both safe optimistic updates (`onMutate` rollback context) for non-critical reversible UI workflows, and server-confirmed mutations for sensitive financial and clinical operations (see ADR-011).
 
 ### Consequences
-- **Positive:** Drastically reduced Firestore read costs, zero manual cache synchronization bugs, standardized loading and error states.
-- **Negative:** Requires team discipline to manage query keys consistently via a centralized key factory.
+- **Positive:** Drastically reduced Firestore read costs, zero manual cache synchronization bugs, standardized loading and error states, transparent coexistence with Firestore offline persistence.
+- **Negative:** Requires team discipline to manage query keys consistently via a centralized key factory (`queryKeys`).
 
 ---
 
@@ -92,28 +96,34 @@ We choose **Zustand strictly for transient Client UI State**.
 
 ---
 
-## ADR-004: Data Access Layer Boundary: Infrastructure Adapter vs. Feature API Services
+## ADR-004: Data Access Layer Boundary: Infrastructure Adapters vs. Feature API Services
 
 ### Context
-Directly calling Firebase in UI components creates vendor lock-in and untestable code. Conversely, creating a single "Firebase Adapter" that houses all queries causes that adapter to become a bloated God object (just like the legacy 6,212-line `db.js`).
+Directly calling Firebase in UI components or React hooks creates tight vendor lock-in, bypasses schema validation, and makes unit testing impossible. Conversely, creating a single "Firebase Adapter" that houses all application queries causes that adapter to become a bloated God object (just like the legacy 6,212-line `db.js`).
 
 ### Alternatives Considered
-1. **Direct Firestore Calls in Components:** Components import `getDoc` and `collection` directly.
-2. **Monolithic DB Adapter:** All queries (patients, dues, appointments) placed in one adapter file.
-3. **Segregated DAL (Infrastructure Adapter vs. Feature API Services):** Infrastructure layer handles generic Firebase mechanics; feature API services handle domain queries and business rules.
+1. **Direct Firestore Calls in Components/Hooks:** Components and hooks import `getDoc`, `collection`, `query`, and `onSnapshot` directly from `firebase/firestore`.
+2. **Monolithic DB Adapter:** All queries (patients, dues, appointments, waiting lists) placed in one adapter file.
+3. **Segregated DAL (Infrastructure Adapters vs. Feature API Services):** Infrastructure layer handles generic Firebase mechanics (both one-time queries and realtime subscriptions); feature API services handle domain queries and business rules.
 
 ### Chosen Approach
-We choose a **Two-Tier Data Access Layer**:
-1. `/shared/lib/firebase/firestoreAdapter.ts`: Pure infrastructure (generic CRUD helpers, error normalization, client instances). Zero business logic.
-2. `/features/[feature]/api/`: Feature-specific API services (query constraints, Zod parsing, dues calculations, doctor shift lookups).
+We choose a **Two-Tier Data Access Layer** covering both one-time and realtime operations:
+1. **Generic Infrastructure Adapters (`/shared/lib/firebase/`):**
+   - `firestoreAdapter.ts`: Pure infrastructure for generic CRUD (`getDocById`, `queryCollection`, `createDoc`, `updateDoc`, `deleteDoc`). Zero business logic.
+   - `realtimeAdapter.ts`: Pure infrastructure for generic realtime streams (`subscribeToQuery`, `subscribeToDoc`). Accepts Firestore constraints, returns unsubscribe handles, and wraps errors. Zero business logic.
+2. **Feature-Specific API Services (`/features/[feature]/api/`):**
+   - Domain-specific API services (e.g. `appointmentsApi.ts`, `appointmentsRealtime.ts`, `financeApi.ts`) that construct specific query constraints, call the infrastructure adapters, parse data with Zod schemas, and execute domain calculations.
+3. **Boundary Enforcement:** Direct imports of `firebase/firestore` are strictly forbidden inside React components and React hooks (`/src/pages/**`, `/src/features/**/components/**`, `/src/features/**/hooks/**`). All data access must pass through Feature API services.
 
 ### Why the Chosen Approach Was Selected
-1. **Prevents God Objects:** `firestoreAdapter.ts` remains small (<250 lines) and strictly focused on low-level Firebase SDK calls.
-2. **Encapsulates Business Logic:** Complex queries (e.g. `getSessionsForDoctorWithSeniority`) live in their respective feature slice (`/features/finance/api/financeApi.ts`).
-3. **Testability:** Feature API services can be unit-tested cleanly by mocking the generic infrastructure adapter.
+1. **Prevents God Objects:** `firestoreAdapter.ts` and `realtimeAdapter.ts` remain small (<250 lines) and strictly focused on low-level Firebase SDK calls.
+2. **Preserves Realtime Architecture Boundary:** Ensures realtime listeners obey the exact same architectural boundary as standard queries:
+   `UI Component → Feature Hook → Feature Realtime Service → realtimeAdapter.ts → Firestore onSnapshot`.
+3. **Encapsulates Business Logic:** Complex queries (e.g. `getSessionsForDoctorWithSeniority`) live in their respective feature slice (`/features/finance/api/financeApi.ts`).
+4. **Testability:** Feature API services can be unit-tested cleanly by mocking the generic infrastructure adapters.
 
 ### Consequences
-- **Positive:** Clean architecture, high maintainability, zero God objects.
+- **Positive:** Clean architecture, high maintainability, zero God objects, 100% testable services.
 - **Negative:** Requires an extra function hop between the feature hook and the raw SDK.
 
 ---
@@ -126,18 +136,21 @@ The legacy ASCPT 1.0 architecture attempted to coordinate all clinic devices usi
 ### Alternatives Considered
 1. **Keep the Global Sync Bus (`meta/syncVersion`):** Re-implement the custom version incrementing engine.
 2. **Make Every Collection Realtime:** Attach `onSnapshot` listeners to `patients`, `sessions`, `appointments`, and `finance`.
-3. **Selective Realtime Subscriptions via TanStack Query:** Reserve `onSnapshot` strictly for high-urgency shared queues (reception waiting list, doctor queue, notifications); use standard cached `getDocs` queries for everything else.
+3. **Selective Realtime Subscriptions via Generic Infrastructure Adapter:** Reserve `onSnapshot` strictly for high-urgency shared queues (reception waiting list, doctor queue, notifications) routed through `realtimeAdapter.ts` and feeding TanStack Query; use standard cached `getDocs` queries for everything else.
 
 ### Chosen Approach
-We choose **Selective Realtime Subscriptions**.
+We choose **Selective Realtime Subscriptions via Generic Infrastructure Adapter**.
 
 ### Why the Chosen Approach Was Selected
 1. **Eliminates Race Conditions:** Removing `meta/syncVersion` eliminates custom delta-synchronization race conditions entirely.
 2. **Protects Read Budget:** Listening to the entire database would burn through the 50,000 reads/day quota in hours.
 3. **Matches Clinical Needs:** Receptionists need instant updates for patients walking through the clinic door; they do NOT need realtime updates for 2-year-old financial reports or archived clinical sheets.
+4. **Clean DAL Integration:** Realtime subscriptions follow the strict DAL boundary:
+   `UI Component → Feature Hook (useRealtimeWaitingList) → Feature Realtime Service (appointmentsRealtime.ts) → Generic Infrastructure Adapter (realtimeAdapter.ts) → Firestore onSnapshot`.
+   Incoming snapshot deltas are validated via Zod schemas and populated directly into the TanStack Query cache (`queryClient.setQueryData`), ensuring consistent state across the entire application without component-level SDK leaks.
 
 ### Consequences
-- **Positive:** Zero sync bus concurrency bugs, minimal Firestore read consumption, reliable realtime where it actually matters.
+- **Positive:** Zero sync bus concurrency bugs, minimal Firestore read consumption, reliable realtime where it actually matters, strict boundary adherence.
 - **Negative:** Master patient list requires manual refresh or mutation invalidation to reflect changes made on other devices.
 
 ---
@@ -145,24 +158,30 @@ We choose **Selective Realtime Subscriptions**.
 ## ADR-006: Offline Resilience via Firestore Persistent Cache & TanStack Query
 
 ### Context
-Physical therapy clinics cannot halt treatments or patient check-ins if the local internet connection drops momentarily. The system must support offline operation without risking corrupted medical data.
+Physical therapy clinics cannot halt treatments or patient check-ins if the local internet connection drops momentarily. However, healthcare applications cannot make unrealistic "100% offline" claims, especially regarding financial drawer handoffs, user provisioning, or complex concurrency conflicts.
 
 ### Alternatives Considered
 1. **Online-Only Operation:** Fail immediately if the network disconnects.
-2. **Custom IndexedDB Queue Engine:** Build an in-house offline synchronization engine with manual conflict resolution.
-3. **Firestore Persistent Multi-Tab Cache + TanStack Query:** Leverage Google Cloud Firestore's native `persistentLocalCache` with multi-tab coordination, backed by Service Worker asset caching.
+2. **Custom IndexedDB Queue Engine:** Build an in-house offline synchronization engine with manual conflict resolution (fraught with race conditions).
+3. **Tiered Offline Strategy via Firestore Native Multi-Tab Persistent Cache + TanStack Query:** Leverage Google Cloud Firestore's native `persistentLocalCache` with multi-tab coordination and Service Worker caching, while enforcing explicit online requirements for sensitive operations.
 
 ### Chosen Approach
-We choose **Firestore Native Multi-Tab Persistent Cache + TanStack Query**.
+We choose a **Tiered Offline Strategy via Firestore Native Multi-Tab Persistent Cache + TanStack Query**.
+
+### Realistic Offline Tiers
+1. **Tier 1 — App Shell & Static Assets (100% Offline):** Service Worker caches application bundles, routes, and styling. The app boots instantly regardless of internet connectivity.
+2. **Tier 2 — Cached Data Read-Browsing (High Resilience):** All previously queried patients, appointments, session history, and clinical options are served from Firestore's IndexedDB persistent cache with zero network latency.
+3. **Tier 3 — Low-Risk Queued Writes (Eventual Consistency):** Reversible operations (e.g. marking patient arrived in waiting queue, doctor attendance toggle, clinical evaluation draft) are queued locally by Firestore SDK and automatically flushed upon reconnection.
+4. **Tier 4 — Network-Confirmed Operations (Online Only):** High-risk financial operations (end-of-day cash drawer custody handoffs, expense approvals) and administrative functions (staff user creation, password updates) explicitly require active network connectivity and are blocked offline with informative UI notifications.
 
 ### Why the Chosen Approach Was Selected
 1. **Proven Robustness:** Firestore's offline engine handles indexed local storage, transaction queues, and reconnection sync automatically.
 2. **Zero Maintenance:** Eliminates the hundreds of lines of fragile custom IndexedDB transaction code found in legacy `db.js`.
-3. **Safety First:** Actions that require strict consistency (such as end-of-day cash drawer custody handoffs) are explicitly gated by network connectivity checks to prevent financial discrepancies.
+3. **Realistic Clinical Safety:** Prevents financial discrepancies, double-spending, and custody disputes by acknowledging that financial handoffs cannot occur in disconnected isolation.
 
 ### Consequences
-- **Positive:** Seamless offline browsing of cached patient records, automatic background flush upon reconnection.
-- **Negative:** Requires educating clinic staff that critical financial handoffs require internet connectivity.
+- **Positive:** Seamless offline browsing of cached patient records, automatic background flush upon reconnection, zero data corruption on financial records.
+- **Negative:** Requires informative UI badges notifying clinic staff when the application is offline and disabling online-only actions.
 
 ---
 
@@ -237,7 +256,7 @@ We choose a **Clean-Slate Greenfield Rewrite on an Isolated Branch**.
 
 ---
 
-## 10. ADR-010: Staged Cloned Environment Cutover over Shadow Dual-Writing
+## ADR-010: Staged Cloned Environment Cutover over Shadow Dual-Writing
 
 ### Context
 We must decide how to verify the new React application against real production clinic data before decommissioning the legacy Vanilla JS application.
@@ -258,3 +277,45 @@ We choose a **Staged Cloned Environment Cutover**.
 ### Consequences
 - **Positive:** 100% patient data safety, zero risk of live clinic operational disruption.
 - **Negative:** Requires setting up a staging Firebase project and taking a production backup.
+
+---
+
+## ADR-011: Risk-Graded Mutation Strategy: Safe Optimistic Updates vs. Server Confirmation
+
+### Context
+In single-page applications, optimistic UI updates give the illusion of zero-latency user interaction. However, applying optimistic updates indiscriminately across financial ledgers and clinical evaluations risks creating phantom balances, missed error handling, and silent divergence between client state and database state. Conversely, requiring blocking server confirmation for every minor UI toggle degrades responsiveness for receptionists and doctors.
+
+### Alternatives Considered
+1. **Universal Optimistic Updates (All Actions):** Optimistically mutate TanStack Query cache for all operations (payments, waiting queue, clinical evaluations, drawer handoffs) with rollback on error.
+2. **Universal Server-Confirmed Mutations (All Actions):** Block all UI interactions with loaders until Firestore confirms write completion over the network.
+3. **Risk-Graded Mutation Strategy:** Partition mutations into two distinct architectural classes based on financial/clinical irreversibility and business criticality:
+   - **Flow A (Safe Optimistic Updates):** For low-risk, easily reversible, or local UI state mutations.
+   - **Flow B (Server-Confirmed Mutations):** For sensitive clinical evaluations, financial transactions, cycle lifecycle alterations, and destructive actions.
+
+### Chosen Approach
+We choose a **Risk-Graded Mutation Strategy**.
+
+### Mutation Categorization Rules
+1. **Flow A — Safe Optimistic Mutations (`onMutate` -> Snapshot Context -> Rollback on Error):**
+   - Marking a patient as arrived or departed in reception waiting list.
+   - Doctor attendance toggling.
+   - UI preferences, column visibility, active filter state.
+   - *Behavior:* UI updates instantaneously; query cache updated via `queryClient.setQueryData`; rollback executed if write rejects.
+2. **Flow B — Server-Confirmed Mutations (Await Network Confirmation):**
+   - Financial ledger writes (recording patient payments, discounts, expense vouchers).
+   - Cash drawer custody handoffs and shift reconciliation.
+   - Treatment cycle status alterations (renewing cycle, cancelling cycle, completing cycle).
+   - Clinical evaluation sheets and diagnostic treatment plans.
+   - Doctor pricing/commission override rules.
+   - Irreversible entity deletions (archiving patient record, voiding transaction).
+   - *Behavior:* Mutation function awaits Firestore network resolution; button displays loading/pending state; UI cache is invalidated or updated only after server confirmation; error toast alerts user on failure with zero phantom state.
+
+### Why the Chosen Approach Was Selected
+1. **Financial Integrity:** Prevents receptionists from handing over cash or issuing paper receipts based on uncommitted local optimistic state.
+2. **Clinical Safety:** Protects physical therapists from believing critical evaluation notes were saved when a network drop or rule rejection prevented persistence.
+3. **Optimized User Experience:** Receptionists still get instant snappiness on high-frequency queue interactions without sacrificing audit-grade consistency for money and medical records.
+
+### Consequences
+- **Positive:** Guaranteed consistency for high-value clinic records, zero phantom accounting records, snappy reception queues.
+- **Negative:** Financial and clinical save buttons display short network spinners while awaiting Firestore resolution.
+

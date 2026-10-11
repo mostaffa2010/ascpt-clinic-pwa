@@ -46,19 +46,17 @@ These 11 Engineering Laws are **absolute and non-negotiable**. Any pull request,
 
 ## Law 3: Unidirectional Data Flow & Layer Boundaries
 
-> **Rule:** Direct imports of `firebase/firestore`, `firebase/auth`, or `firebase/storage` inside React UI components or custom hooks outside the Data Access Layer are **STRICTLY PROHIBITED**.
+> **Rule:** Direct imports of `firebase/firestore`, `firebase/auth`, or `firebase/storage` inside React UI components or custom hooks outside the Data Access Layer are **STRICTLY PROHIBITED**. Realtime subscriptions must follow this exact same boundary.
 
 Data flow MUST follow this exact unidirectional hierarchy:
 
+### Standard Queries & Mutations:
 ```text
 [UI Component / Screen]
          │ (Calls Hook)
          ▼
 [/src/features/[feature]/hooks] (e.g. usePatients)
          │ (Uses TanStack Query)
-         ▼
-[TanStack Query (Cache / Stale Policy / Deduplication)]
-         │ (Invokes API Service)
          ▼
 [/src/features/[feature]/api] (e.g. patientsApi.getPatients)
          │ (Calls Typed Infrastructure Adapter)
@@ -69,35 +67,57 @@ Data flow MUST follow this exact unidirectional hierarchy:
 [Google Cloud Firestore]
 ```
 
-- **Infrastructure vs. Feature Separation:** The Firebase adapter in `/shared/lib/firebase` is restricted strictly to infrastructure concerns (init, client instances, low-level error normalization, generic document helpers). It MUST NOT contain business queries, calculation logic, or feature-specific rules. Business queries belong strictly in `/src/features/[feature]/api/`.
+### Realtime Subscriptions:
+```text
+[UI Component / Screen]
+         │ (Calls Hook)
+         ▼
+[/src/features/[feature]/hooks] (e.g. useRealtimeWaitingList)
+         │ (Calls Feature Realtime Service)
+         ▼
+[/src/features/[feature]/api/realtime.ts] (Assembles queries & parses through Zod)
+         │ (Calls Generic Infrastructure Realtime Adapter)
+         ▼
+[/src/shared/lib/firebase/realtimeAdapter.ts] (subscribeToQuery / subscribeToDoc)
+         │ (Executes onSnapshot on Firestore SDK)
+         ▼
+[Google Cloud Firestore onSnapshot]
+```
+
+- **Infrastructure vs. Feature Separation:** The Firebase adapters in `/shared/lib/firebase` are restricted strictly to infrastructure concerns (init, client instances, low-level error normalization, generic document helpers, generic `onSnapshot` subscription wrappers). They MUST NOT contain business queries, calculation logic, or feature-specific rules. Business queries belong strictly in `/src/features/[feature]/api/`.
 
 ---
 
-## Law 4: Server State vs. Client State Separation
+## Law 4: Server State vs. Client State Separation & Dual Cache Clarity
 
 > **Rule:** Server data belongs strictly to TanStack Query. Zustand is strictly for transient client UI state. Authentication state belongs to Firebase Auth via `AuthProvider`.
 
 1. **No Server State in Zustand:** Zustand stores MUST NOT hold collections of patients, sessions, appointments, or financial ledgers. Duplicating server state in Zustand creates competing sources of truth and is strictly banned.
-2. **Zustand Scope:** Permitted uses of Zustand are limited to client UI preferences:
+2. **Dual Caching Roles:**
+   - **Firestore Persistent Cache (IndexedDB):** Infrastructure-level offline persistence managed by the Firebase SDK. React components MUST NOT access it directly.
+   - **TanStack Query Cache:** The React-facing server-state layer managing freshness, stale times, request deduplication, optimistic updates, and background refetching.
+3. **Zustand Scope:** Permitted uses of Zustand are limited to transient client UI preferences:
    - Sidebar open/collapsed state (`isSidebarOpen`)
    - Active UI theme (`theme: 'light' | 'dark'`)
    - Modal stack management (`activeModalId`)
    - Multi-step workflow wizard indices
-3. **Auth State Scope:** Current user authentication status and profile data are managed through Firebase Auth and exposed via a dedicated `AuthContext` / `AuthProvider`, NOT through Zustand.
+4. **Auth State Scope:** Current user authentication status and profile data are managed through Firebase Auth and exposed via a dedicated `AuthContext` / `AuthProvider`, NOT through Zustand.
 
 ---
 
-## Law 5: Intentional Read-Budget & Query Principles
+## Law 5: Intentional Read-Budget & Risk-Graded Mutation Principles
 
-> **Rule:** Every query must be intentionally designed to prevent unnecessary Firestore reads and respect clinic operational budgets.
+> **Rule:** Queries must be intentionally designed to prevent unnecessary Firestore reads, and mutations must be risk-graded rather than blindly optimistic.
 
 1. **No Unbounded Queries:** Every collection query MUST define an explicit `limit()` or be scoped to a single date (`where('date', '==', today)`).
-2. **Intentional Caching Policies:** Queries must define explicit, intentional `staleTime` and `gcTime` values matching the data's update frequency:
+2. **Intentional Caching Policies:** Queries must define explicit, intentional `staleTime` and `gcTime` values matching the data's update velocity:
    - Reference data / catalogs: `staleTime >= 12h`.
    - Master directories (patients): `staleTime >= 30m`.
    - Daily queues: `staleTime >= 5m`.
-3. **Avoid Unnecessary Listeners:** Realtime `onSnapshot` subscriptions are reserved strictly for high-urgency shared queues (e.g., reception waiting room, notification counter). Historical ledgers, patient directories, and monthly financial reports must use standard `getDocs()` queries.
-4. **Optimistic Mutations:** Create, update, and delete mutations must update the local TanStack Query cache optimistically to give instant user feedback and eliminate redundant collection refetches.
+3. **Selective Realtime Subscriptions:** Realtime `onSnapshot` subscriptions are reserved strictly for high-urgency shared operational queues (reception waiting room, unread notifications). Historical ledgers, patient directories, and monthly financial reports must use standard `getDocs()` queries.
+4. **Risk-Graded Mutation Policy (Optimistic vs. Server-Confirmed):**
+   - **Safe Optimistic Updates:** Permitted and preferred for safe, reversible, low-risk UI operations (queue status toggles, UI preference updates) where rollback is clean.
+   - **Server-Confirmed Mutations Required:** Sensitive clinical and financial operations (financial transactions, cash handoffs, historical clinical record deletion, clinical evaluation sheet saves, approval cycle renewals) **MUST await server confirmation before UI commitment**. Business safety takes priority over perceived latency.
 5. **Binary Media in Cloud Storage:** Medical photos, X-rays, and posture scans MUST be uploaded to Firebase Cloud Storage. Storing base64 image strings in Firestore documents is strictly forbidden.
 
 ---
