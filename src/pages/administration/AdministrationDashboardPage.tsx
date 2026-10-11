@@ -19,6 +19,13 @@ export function AdministrationDashboardPage() {
       badge: 'الأطباء',
     },
     {
+      title: 'دليل البرامج العلاجية والتسعير',
+      description: 'إدارة كتالوج البرامج العلاجية، أسعار المرضى، وأتعاب الأطباء (Senior/Junior).',
+      href: '/administration/programs',
+      iconText: '🏷️',
+      badge: 'البرامج',
+    },
+    {
       title: 'إعدادات وهوية المركز',
       description: 'تعديل اسم المركز، الشعار، بيانات التواصل، ترويسة وتذييل الإيصالات.',
       href: '/administration/settings',

@@ -19,6 +19,7 @@ import { DoctorsManagementPage } from '@/pages/administration/DoctorsManagementP
 import { DoctorConfigPage } from '@/pages/administration/DoctorConfigPage';
 import { ClinicSettingsPage } from '@/pages/administration/ClinicSettingsPage';
 import { AuditLogPage } from '@/pages/administration/AuditLogPage';
+import { ProgramsManagementPage } from '@/pages/administration/ProgramsManagementPage';
 import { ProtectedRoute } from '@/features/auth/components/ProtectedRoute';
 
 /**
@@ -168,6 +169,10 @@ export const routes = [
                     element: <DoctorConfigPage />,
                   },
                 ],
+              },
+              {
+                path: 'programs',
+                element: <ProgramsManagementPage />,
               },
               {
                 path: 'settings',

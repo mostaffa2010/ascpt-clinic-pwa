@@ -7,6 +7,7 @@ import { Select } from '@/shared/components/ui/Select';
 import { Alert } from '@/shared/components/ui/Alert';
 import { Card } from '@/shared/components/ui/Card';
 import { useUpdateDoctorConfig } from '../hooks/useDoctorConfig';
+import { useProgramCatalog } from '@/features/programs/hooks/usePrograms';
 
 export interface DoctorConfigFormProps {
   doctor: DoctorProfile;
@@ -32,6 +33,11 @@ interface FormValues {
 export function DoctorConfigForm({ doctor, onSuccess }: DoctorConfigFormProps) {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [customRates, setCustomRates] = useState<Record<string, number>>(() => ({
+    ...(doctor.rateConfig.customProgramRates || {}),
+  }));
+
+  const { data: programCatalog } = useProgramCatalog();
   const updateMutation = useUpdateDoctorConfig();
 
   const { register, handleSubmit, watch } = useForm<FormValues>({
@@ -58,6 +64,13 @@ export function DoctorConfigForm({ doctor, onSuccess }: DoctorConfigFormProps) {
     setErrorMsg(null);
     setSuccessMsg(null);
 
+    const sanitizedCustomRates: Record<string, number> = {};
+    for (const [key, val] of Object.entries(customRates)) {
+      if (typeof val === 'number' && val > 0) {
+        sanitizedCustomRates[key] = val;
+      }
+    }
+
     const payload: UpdateDoctorConfigInput = {
       targetUid: doctor.uid,
       name: values.name,
@@ -71,6 +84,7 @@ export function DoctorConfigForm({ doctor, onSuccess }: DoctorConfigFormProps) {
         seniorityLevel: values.seniorityLevel,
         canExamine: values.canExamine,
         examinationRate: values.examinationRate,
+        customProgramRates: sanitizedCustomRates,
         legacyRates: {
           regularSessionRate: values.regularSessionRate,
           scoliosisRate: values.scoliosisRate,
@@ -244,6 +258,50 @@ export function DoctorConfigForm({ doctor, onSuccess }: DoctorConfigFormProps) {
           </div>
         </div>
       </Card>
+
+      {/* Custom Program Rates */}
+      {programCatalog && programCatalog.length > 0 && (
+        <Card className="p-5 space-y-4">
+          <div>
+            <h3 className="font-bold text-slate-800 text-base">
+              أتعاب البرامج السريرية الخاصة (Custom Program Rates)
+            </h3>
+            <p className="text-xs text-slate-500 mt-1">
+              تحديد أتعاب مخصصة لهذا الطبيب يلغي تسعيرة الدليل العامة. إذا تُرِك الحقل فارغاً أو 0، يتم تطبيق أتعاب الدليل تلقائياً وفقاً للمستوى المهني للطبيب ({watch('seniorityLevel') === 'senior' ? 'استشاري Senior' : 'ممارس Junior'}).
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+            {programCatalog
+              .filter((prog) => prog.id.toLowerCase() !== 'regular')
+              .map((prog) => {
+                const currentVal = customRates[prog.id] ?? 0;
+                const isSenior = watch('seniorityLevel') === 'senior';
+                const defaultRate = isSenior ? prog.seniorDoctorRate : prog.juniorDoctorRate;
+
+                return (
+                  <div key={prog.id} className="space-y-1">
+                    <Input
+                      label={`${prog.name} (ج.م)`}
+                      type="number"
+                      min={0}
+                      placeholder={`الدليل: ${defaultRate} ج.م`}
+                      value={currentVal > 0 ? currentVal : ''}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        setCustomRates((prev) => ({
+                          ...prev,
+                          [prog.id]: val,
+                        }));
+                      }}
+                      helperText={currentVal > 0 ? 'مخصصة لهذا الطبيب' : `تطبيق الدليل (${defaultRate} ج.م)`}
+                    />
+                  </div>
+                );
+              })}
+          </div>
+        </Card>
+      )}
 
       <div className="flex items-center justify-end gap-3">
         <Button

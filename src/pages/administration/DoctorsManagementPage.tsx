@@ -1,4 +1,6 @@
+import { Link } from 'react-router-dom';
 import { PageContainer } from '@/shared/components/layout/PageContainer';
+import { Button } from '@/shared/components/ui/Button';
 import { Spinner } from '@/shared/components/ui/Spinner';
 import { Alert } from '@/shared/components/ui/Alert';
 import { DoctorTable } from '@/features/administration/components/DoctorTable';
@@ -12,11 +14,19 @@ export function DoctorsManagementPage() {
   return (
     <PageContainer>
       <div className="space-y-6 text-right">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">إعدادات وأسعار الأطباء</h1>
-          <p className="text-sm text-slate-600 mt-1">
-            إدارة شفتات الأطباء، المستويات المهنية (Seniority)، وأتعاب الكشف والجلسات العلاجية.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">إعدادات وأسعار الأطباء</h1>
+            <p className="text-sm text-slate-600 mt-1">
+              إدارة شفتات الأطباء، المستويات المهنية (Seniority)، وأتعاب الكشف والجلسات العلاجية.
+            </p>
+          </div>
+
+          <Link to="/administration/programs">
+            <Button variant="outline" type="button">
+              دليل البرامج العلاجية والتسعير ←
+            </Button>
+          </Link>
         </div>
 
         {isLoading ? (
