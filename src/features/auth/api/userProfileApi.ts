@@ -38,14 +38,13 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile> {
 
     const dto = parseResult.data;
     const basePermissions = ROLE_PERMISSIONS[dto.role] ?? [];
-    
-    // Merge any custom permissions if defined
-    const customPerms = (dto.customPermissions ?? []) as Permission[];
-    const mergedPermissions = Array.from(new Set([...basePermissions, ...customPerms]));
+
+    // Merge validated custom permissions with role defaults (Zod has already validated Permission[])
+    const customPerms = dto.customPermissions;
+    const mergedPermissions: Permission[] = Array.from(new Set([...basePermissions, ...customPerms]));
 
     return {
       ...dto,
-      role: dto.role,
       permissions: mergedPermissions,
     };
   } catch (error) {

@@ -1,10 +1,9 @@
 import type { UserProfileDto } from '../schemas/userProfileSchemas';
-import type { UserRole, Permission } from './permissions';
+import type { Permission } from './permissions';
 
 /**
  * Normalized application-level UserProfile model with resolved permissions
  */
-export interface UserProfile extends Omit<UserProfileDto, 'role'> {
-  role: UserRole;
+export interface UserProfile extends UserProfileDto {
   permissions: Permission[];
 }

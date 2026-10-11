@@ -1,6 +1,6 @@
 import type { TenantConfigDto } from '../schemas/tenantSchemas';
 
-export type TenantStatus = 'active' | 'suspended' | 'trial';
+export type TenantStatus = 'active' | 'suspended' | 'trial' | 'invalid' | 'unknown';
 
 /**
  * Tenant / Clinic Context Contract

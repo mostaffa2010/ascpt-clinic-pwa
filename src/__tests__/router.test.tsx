@@ -30,6 +30,7 @@ const mockAuthenticatedUser: AuthUser = {
     role: 'admin',
     active: true,
     clinicId: 'clinic-ascpt-main',
+    customPermissions: [],
     permissions: [
       'patients:read',
       'patients:write',

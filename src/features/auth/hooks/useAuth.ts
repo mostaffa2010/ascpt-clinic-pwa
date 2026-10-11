@@ -1,4 +1,4 @@
-import { useAuthContext } from '@/app/providers/AuthProvider';
+import { useAuthContext } from '../context/AuthContext';
 
 /**
  * Accesses application authentication and profile state

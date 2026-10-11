@@ -57,13 +57,23 @@ export function DashboardPage() {
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle>هوية العيادة (Tenant Context)</CardTitle>
-              <Badge variant="success">{status}</Badge>
+              <Badge
+                variant={
+                  status === 'active'
+                    ? 'success'
+                    : status === 'suspended' || status === 'invalid'
+                    ? 'danger'
+                    : 'neutral'
+                }
+              >
+                {status}
+              </Badge>
             </div>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <div className="flex justify-between border-b border-slate-100 pb-2">
               <span className="text-slate-500">اسم العيادة:</span>
-              <span className="font-semibold text-slate-900">{clinicName || 'المركز التخصصي'}</span>
+              <span className="font-semibold text-slate-900">{clinicName || 'غير متوفر'}</span>
             </div>
             <div className="flex justify-between border-b border-slate-100 pb-2">
               <span className="text-slate-500">معرف العيادة (clinicId):</span>

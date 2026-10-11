@@ -15,7 +15,7 @@ export default defineConfig({
         name: 'ASCPT 2.0 Clinic Management',
         short_name: 'ASCPT 2.0',
         description: 'Alexandria Specialized Center for Physical Therapy Management System',
-        theme_color: '#2563eb',
+        theme_color: '#0284c7',
         background_color: '#f8fafc',
         display: 'standalone',
         dir: 'rtl',
@@ -48,6 +48,7 @@ export default defineConfig({
             req.url === '/index.html' ||
             (req.url &&
               !req.url.includes('.') &&
+              !req.url.startsWith('/api/') &&
               !req.url.startsWith('/@') &&
               !req.url.startsWith('/src/') &&
               !req.url.startsWith('/node_modules/'))

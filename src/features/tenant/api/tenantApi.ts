@@ -21,12 +21,11 @@ export async function fetchTenantConfig(clinicId: string): Promise<TenantConfigD
     const rawData = await getDocument<Record<string, unknown>>('clinic_settings', clinicId);
 
     if (!rawData) {
-      // Fallback: If no custom branding doc exists for this clinicId, provide clean baseline
-      return {
-        clinicId,
-        clinicName: 'المركز التخصصي',
-        status: 'active',
-      };
+      throw new AppError({
+        category: 'not-found',
+        code: 'tenant-config-not-found',
+        message: `إعدادات العيادة (${clinicId}) غير موجودة بالنظام.`,
+      });
     }
 
     const parseResult = tenantConfigSchema.safeParse({

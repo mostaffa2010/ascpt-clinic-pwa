@@ -25,11 +25,17 @@ export function useTenant(): TenantContextValue {
     staleTime: 1000 * 60 * 60 * 24, // 24 hours per DATA_ARCHITECTURE.md
   });
 
+  const tenantStatus: TenantStatus = config
+    ? config.status
+    : error
+    ? 'invalid'
+    : 'unknown';
+
   return {
     clinicId,
-    clinicName: config?.clinicName ?? (clinicId ? 'المركز التخصصي' : ''),
+    clinicName: config?.clinicName ?? '',
     shortName: config?.shortName,
-    status: (config?.status ?? 'active') as TenantStatus,
+    status: tenantStatus,
     config: config ?? null,
     isLoading: isAuthLoading || (!!clinicId && isTenantLoading),
     error: (error as Error) ?? null,

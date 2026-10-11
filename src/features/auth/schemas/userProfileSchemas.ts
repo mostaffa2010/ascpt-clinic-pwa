@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { userRoleSchema, permissionSchema } from '../types/permissions';
 
-export const userRoleSchema = z.enum(['admin', 'doctor', 'receptionist', 'accountant']);
+export { userRoleSchema, permissionSchema };
 
 /**
  * Strict Zod Schema for external Firestore /users/{uid} document data.
@@ -13,7 +14,7 @@ export const userProfileSchema = z.object({
   role: userRoleSchema,
   active: z.boolean().default(true),
   clinicId: z.string().min(1, 'clinicId is required for tenant isolation'),
-  customPermissions: z.array(z.string()).optional(),
+  customPermissions: z.array(permissionSchema).default([]),
   shift: z.string().optional(),
   seniorityLevel: z.string().optional(),
   canExamine: z.boolean().optional(),

@@ -56,4 +56,56 @@ describe('User Profile Schema Validation', () => {
     const result = userProfileSchema.safeParse(rawData);
     expect(result.success).toBe(false);
   });
+
+  it('accepts valid canonical custom permissions', () => {
+    const rawData = {
+      uid: 'doc-user-123',
+      name: 'د. سارة فوزي',
+      email: 'sara@clinic.com',
+      role: 'doctor',
+      active: true,
+      clinicId: 'ascpt-branch-01',
+      customPermissions: ['finance:read', 'finance:write'],
+    };
+
+    const result = userProfileSchema.safeParse(rawData);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.customPermissions).toEqual(['finance:read', 'finance:write']);
+    }
+  });
+
+  it('rejects unknown or invalid custom permission strings at the Zod boundary', () => {
+    const rawData = {
+      uid: 'doc-user-123',
+      name: 'د. سارة فوزي',
+      email: 'sara@clinic.com',
+      role: 'doctor',
+      active: true,
+      clinicId: 'ascpt-branch-01',
+      customPermissions: ['finance:read', 'arbitrary:god_mode'], // Invalid permission!
+    };
+
+    const result = userProfileSchema.safeParse(rawData);
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const issue = result.error.issues.find((i) => i.path.includes('customPermissions'));
+      expect(issue).toBeDefined();
+    }
+  });
+
+  it('rejects malformed non-string custom permissions array', () => {
+    const rawData = {
+      uid: 'doc-user-123',
+      name: 'د. سارة فوزي',
+      email: 'sara@clinic.com',
+      role: 'doctor',
+      active: true,
+      clinicId: 'ascpt-branch-01',
+      customPermissions: [123, null],
+    };
+
+    const result = userProfileSchema.safeParse(rawData);
+    expect(result.success).toBe(false);
+  });
 });

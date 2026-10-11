@@ -18,6 +18,7 @@ const testUser: AuthUser = {
     role: 'doctor',
     active: true,
     clinicId: 'clinic-1',
+    customPermissions: [],
     permissions: ['patients:read', 'clinical:read', 'clinical:write'],
   },
 };

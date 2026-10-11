@@ -1,16 +1,24 @@
-export type UserRole = 'admin' | 'doctor' | 'receptionist' | 'accountant';
+import { z } from 'zod';
 
-export type Permission =
-  | 'patients:read'
-  | 'patients:write'
-  | 'appointments:read'
-  | 'appointments:write'
-  | 'clinical:read'
-  | 'clinical:write'
-  | 'finance:read'
-  | 'finance:write'
-  | 'users:manage'
-  | 'settings:manage';
+export const ALL_ROLES = ['admin', 'doctor', 'receptionist', 'accountant'] as const;
+export const userRoleSchema = z.enum(ALL_ROLES);
+export type UserRole = z.infer<typeof userRoleSchema>;
+
+export const ALL_PERMISSIONS = [
+  'patients:read',
+  'patients:write',
+  'appointments:read',
+  'appointments:write',
+  'clinical:read',
+  'clinical:write',
+  'finance:read',
+  'finance:write',
+  'users:manage',
+  'settings:manage',
+] as const;
+
+export const permissionSchema = z.enum(ALL_PERMISSIONS);
+export type Permission = z.infer<typeof permissionSchema>;
 
 /**
  * Canonical Role-to-Permissions Mapping for ASCPT 2.0

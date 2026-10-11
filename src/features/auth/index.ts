@@ -13,6 +13,7 @@ export * from './api/userProfileApi';
 export * from './hooks/useAuth';
 export * from './hooks/usePermissions';
 
-// Components
+// Components & Context
+export * from './context/AuthContext';
 export * from './components/LoginForm';
 export * from './components/ProtectedRoute';
