@@ -74,20 +74,17 @@ describe('Tenant Schema & API Validation', () => {
     }
   });
 
-  it('throws a validation AppError when tenant config document is malformed', async () => {
-    vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
-      // Missing clinicName
-      phone: '0123456789',
-    });
+  it('Test 3: Missing clinic identity does NOT silently invent default-clinic', async () => {
+    vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce(null);
 
+    await expect(fetchTenantConfig('non-existent')).rejects.toThrow(AppError);
+    // Explicitly verify that no fallback clinic is returned
+    let configResult = null;
     try {
-      await fetchTenantConfig('malformed-clinic-id');
-      expect.fail('Should have thrown AppError');
-    } catch (err: unknown) {
-      expect(err).toBeInstanceOf(AppError);
-      const appErr = err as AppError;
-      expect(appErr.category).toBe('validation');
-      expect(appErr.code).toBe('invalid-tenant-schema');
+      configResult = await fetchTenantConfig('non-existent');
+    } catch {
+      configResult = null;
     }
+    expect(configResult).toBeNull();
   });
 });

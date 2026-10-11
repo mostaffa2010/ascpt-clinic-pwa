@@ -187,12 +187,14 @@ src/pages/patients/
 
 ---
 
-## 8. Multi-Tenant Isolation Guarantees
+## 8. Tenant Isolation Model
 
-1. **Context Guarantee**: All hooks (`usePatients`, `usePatient`, `useCreatePatient`, `useUpdatePatient`) resolve `clinicId` from `useTenant()`.
-2. **Query Scoping**: Every Firestore read specifies `where('clinicId', '==', clinicId)`.
-3. **Cross-Tenant Breach Defense**: `fetchPatientById` explicitly validates `docData.clinicId === clinicId`. If a document exists but belongs to another tenant, it immediately throws `AppError({ category: 'permission', code: 'tenant-mismatch' })`.
-4. **Cache Partitioning**: All TanStack Query cache keys are prefixed with `['tenants', clinicId, ...]`, preventing cache bleed in multi-tenant environments.
+ASCPT uses isolated Firebase projects per clinic. One clinic maps to one Firebase project and one application deployment. The Firebase project is the primary tenant isolation and security boundary.
+
+1. **Infrastructure Boundary**: Tenant isolation is absolute at the cloud infrastructure boundary (dedicated Firebase project per clinic deployment).
+2. **Query Architecture**: Patient queries do NOT use `where('clinicId', '==', clinicId)` for isolation; isolation is intrinsic to the connected Firebase database instance.
+3. **Legacy Document Support**: Historical documents without `clinicId` are fully valid and supported. `clinicId`, when present, serves solely as optional business/platform metadata.
+4. **Cache Partitioning**: Each deployment connects exclusively to its assigned Firebase project, preventing any cross-tenant data access.
 
 ---
 

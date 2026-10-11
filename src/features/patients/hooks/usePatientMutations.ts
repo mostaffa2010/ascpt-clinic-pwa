@@ -7,11 +7,10 @@ import type { PatientFormValues } from '../schemas/patientSchemas';
 export function useCreatePatient() {
   const queryClient = useQueryClient();
   const { clinicId, user } = useAuth();
-  const effectiveClinicId = clinicId ?? '';
 
   return useMutation({
     mutationFn: (values: PatientFormValues) =>
-      createPatient(effectiveClinicId, values, user?.displayName || undefined),
+      createPatient(values, user?.displayName || undefined, clinicId || undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: queryKeys.patients.all,
@@ -22,8 +21,7 @@ export function useCreatePatient() {
 
 export function useUpdatePatient() {
   const queryClient = useQueryClient();
-  const { clinicId, user } = useAuth();
-  const effectiveClinicId = clinicId ?? '';
+  const { user } = useAuth();
 
   return useMutation({
     mutationFn: ({
@@ -32,13 +30,13 @@ export function useUpdatePatient() {
     }: {
       patientId: string;
       values: Partial<PatientFormValues>;
-    }) => updatePatient(effectiveClinicId, patientId, values, user?.displayName || undefined),
+    }) => updatePatient(patientId, values, user?.displayName || undefined),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: queryKeys.patients.all,
       });
       queryClient.invalidateQueries({
-        queryKey: queryKeys.patients.detail(effectiveClinicId, variables.patientId),
+        queryKey: queryKeys.patients.detail(variables.patientId),
       });
     },
   });

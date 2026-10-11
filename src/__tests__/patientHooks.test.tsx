@@ -98,7 +98,7 @@ describe('Patient React Hooks', () => {
         expect(result.current.isLoading).toBe(false);
       });
 
-      expect(searchSpy).toHaveBeenCalledWith('clinic-ascpt-test', 'ياسمين');
+      expect(searchSpy).toHaveBeenCalledWith('ياسمين');
       expect(result.current.patients).toHaveLength(1);
     });
   });

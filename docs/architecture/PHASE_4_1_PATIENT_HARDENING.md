@@ -163,7 +163,7 @@ The search mechanism in `searchPatients` is hardened to prevent accidental full-
      `where('clinicId', '==', clinicId).where('phone', '==', cleanDigits).limit(10)`
 3. **Name Search**:
    - Executes a bounded prefix range query:  
-     `where('clinicId', '==', clinicId).where('name', '>=', query).where('name', '<=', query + '\uf8ff').limit(15)`
+     `where('name', '>=', query).where('name', '<=', query + '\uf8ff').limit(15)`
 4. **Empty Search Protection**:
    - Whitespace-only queries return `[]` immediately with zero Firestore queries.
 5. **No Client-Side Bulk Download**:
@@ -179,15 +179,16 @@ The search mechanism in `searchPatients` is hardened to prevent accidental full-
 
 ---
 
-## 8. Tenant & RBAC Boundary Guarantees
+## 8. Tenant Isolation & RBAC Boundary Model
 
-1. **Tenant Identity Source**:
-   - Originates strictly from `useAuth()` (`user.clinicId`), rooted in verified Firebase Authentication tokens and the user profile document.
-   - Client URL parameters, query strings, and localStorage clinic selectors are completely ignored.
+ASCPT uses isolated Firebase projects per clinic. One clinic maps to one Firebase project and one application deployment. The Firebase project is the primary tenant isolation and security boundary.
+
+`clinicId`, when present, is business/platform metadata only and is not required for Firestore tenant isolation or Patient queries. Historical documents without `clinicId` are valid and supported.
+
+1. **Infrastructure Boundary**: Tenant isolation is guaranteed at the cloud infrastructure level (isolated Firebase project per clinic deployment).
 2. **Access Control**:
    - Reads: Gated by `hasPermission('patients:read')`.
    - Writes: Gated by `hasPermission('patients:write')`.
-   - Cross-tenant requests: `fetchPatientById` compares `rawDoc.clinicId` with `clinicId` and raises `AppError({ category: 'permission', code: 'tenant-mismatch' })`.
 3. **Mutation Safety**:
    - `updatePatient` uses explicit patch semantics via `updateDocument` (`updateDoc` in Firestore). It updates only demographic fields and never overwrites unowned fields such as `clinicalSheet` or `approvalCycles`.
 

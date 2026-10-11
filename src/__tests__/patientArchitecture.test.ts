@@ -72,4 +72,22 @@ describe('Patient Feature Architecture Boundaries', () => {
       ).toBe(false);
     }
   });
+
+  it('Test 5: prevents Patient queries from introducing a clinicId equality filter for tenant isolation', () => {
+    const apiFilePath = path.resolve(__dirname, '../features/patients/api/patientApi.ts');
+    const content = fs.readFileSync(apiFilePath, 'utf-8');
+
+    // Forbidden: where('clinicId', ...)
+    const forbiddenFilterRegex = /where\(\s*['"]clinicId['"]\s*,/g;
+    expect(
+      forbiddenFilterRegex.test(content),
+      'patientApi.ts must NOT use where("clinicId", ...) for tenant isolation. Firebase Project is the isolation boundary.'
+    ).toBe(false);
+
+    // Forbidden: default-clinic
+    expect(
+      content.includes('default-clinic'),
+      'patientApi.ts must NOT use hardcoded default-clinic fallback'
+    ).toBe(false);
+  });
 });

@@ -12,7 +12,7 @@ import {
 } from '@/features/patients/utils/patientUtils';
 import { normalizeFirestoreDate } from '@/shared/lib/firebase/firestoreNormalizer';
 
-describe('Patient Schemas & Utilities (Phase 4.1 Hardening)', () => {
+describe('Patient Schemas & Utilities (Phase 4.2 Architecture)', () => {
   describe('Utilities: normalizePhone & formatDoctorHonorific', () => {
     it('converts Arabic-Indic numerals to standard English digits and strips non-digits', () => {
       expect(normalizePhone('٠١٠١٢٣٤٥٦٧٨')).toBe('01012345678');
@@ -84,19 +84,35 @@ describe('Patient Schemas & Utilities (Phase 4.1 Hardening)', () => {
     });
   });
 
-  describe('Legacy & Historical Document Normalization: normalizePatientDocument', () => {
-    it('successfully normalizes a historical record missing clinicId, using context fallback', () => {
-      const legacyDoc = {
-        id: 'legacy-p-1',
+  describe('Test 1 & Test 6: Legacy & Historical Document Compatibility', () => {
+    it('Test 1: successfully parses and represents a legacy patient WITHOUT clinicId', () => {
+      const legacyPatientDoc = {
+        id: 'legacy-p-001',
+        name: 'Legacy Patient',
+        phone: '01000000000',
+      };
+
+      const normalized = normalizePatientDocument(legacyPatientDoc);
+      expect(normalized.id).toBe('legacy-p-001');
+      expect(normalized.clinicId).toBeUndefined(); // clinicId is not required for patient records
+      expect(normalized.name).toBe('Legacy Patient');
+      expect(normalized.phone).toBe('01000000000');
+      expect(normalized.displayPhone).toBe('010 0000 0000');
+      expect(normalized.billing).toBe('cash');
+      expect(normalized.gender).toBe('male');
+    });
+
+    it('Test 6: normalizes historical records with missing optional fields and Arabic gender', () => {
+      const historicalDoc = {
+        id: 'legacy-p-hist',
         name: 'إبراهيم يوسف سالم',
         phone: '٠١٠٥٥٤٤٣٣٢٢',
         gender: 'ذكر',
         lastUpdatedAt: '2025-12-20T10:00:00.000Z',
       };
 
-      const normalized = normalizePatientDocument(legacyDoc, 'clinic-ascpt');
-      expect(normalized.id).toBe('legacy-p-1');
-      expect(normalized.clinicId).toBe('clinic-ascpt');
+      const normalized = normalizePatientDocument(historicalDoc);
+      expect(normalized.id).toBe('legacy-p-hist');
       expect(normalized.name).toBe('إبراهيم يوسف سالم');
       expect(normalized.phone).toBe('01055443322');
       expect(normalized.gender).toBe('male');
@@ -108,7 +124,6 @@ describe('Patient Schemas & Utilities (Phase 4.1 Hardening)', () => {
     it('normalizes legacy insurance aliases (payType and insuranceName)', () => {
       const legacyDoc = {
         id: 'legacy-ins-2',
-        clinicId: 'clinic-ascpt',
         name: 'مروة عبد الرحمن',
         phone: '01233445566',
         gender: 'أنثى',
@@ -117,7 +132,7 @@ describe('Patient Schemas & Utilities (Phase 4.1 Hardening)', () => {
         contractType: 'indirect',
       };
 
-      const normalized = normalizePatientDocument(legacyDoc, 'clinic-ascpt');
+      const normalized = normalizePatientDocument(legacyDoc);
       expect(normalized.billing).toBe('insurance');
       expect(normalized.insuranceCompany).toBe('نقابة التجاريين');
       expect(normalized.contractType).toBe('indirect');
@@ -129,7 +144,6 @@ describe('Patient Schemas & Utilities (Phase 4.1 Hardening)', () => {
     it('preserves existing clinicalSheet and approvalCycles without dropping them', () => {
       const docWithClinical = {
         id: 'pat-clinical-3',
-        clinicId: 'clinic-ascpt',
         name: 'سامح فوزي',
         phone: '01011112222',
         clinicalSheet: {
@@ -141,7 +155,7 @@ describe('Patient Schemas & Utilities (Phase 4.1 Hardening)', () => {
         ],
       };
 
-      const normalized = normalizePatientDocument(docWithClinical, 'clinic-ascpt');
+      const normalized = normalizePatientDocument(docWithClinical);
       expect(normalized.clinicalSheet).toBeDefined();
       expect(normalized.clinicalSheet?.modalities).toEqual(['US', 'TENS']);
       expect(normalized.approvalCycles).toHaveLength(1);
@@ -153,15 +167,14 @@ describe('Patient Schemas & Utilities (Phase 4.1 Hardening)', () => {
         phone: '01012345678',
       };
 
-      expect(() => normalizePatientDocument(badDoc, 'clinic-ascpt')).toThrow();
+      expect(() => normalizePatientDocument(badDoc)).toThrow();
     });
   });
 
   describe('Boundary Schema: patientDtoSchema', () => {
-    it('parses valid patient data into normalized canonical Patient', () => {
+    it('parses valid patient data into normalized canonical Patient without clinicId required', () => {
       const raw = {
         id: 'p-dto-1',
-        clinicId: 'ascpt-clinic',
         name: 'كريم عبد العزيز',
         phone: '01012345678',
         billing: 'cash',
@@ -171,6 +184,7 @@ describe('Patient Schemas & Utilities (Phase 4.1 Hardening)', () => {
       if (result.success) {
         expect(result.data.name).toBe('كريم عبد العزيز');
         expect(result.data.displayPhone).toBe('010 1234 5678');
+        expect(result.data.clinicId).toBeUndefined();
       }
     });
   });

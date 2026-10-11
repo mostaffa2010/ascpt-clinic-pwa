@@ -153,6 +153,7 @@ Data flow MUST follow this exact unidirectional hierarchy:
 1. **Environment Variable Injection:** All Firebase configuration parameters must be read from environment variables (`import.meta.env`) and validated using Zod at startup (`/shared/lib/firebase/config.ts`).
 2. **Shared Codebase Across Tenants:** One codebase must support multiple clinics by deploying independent Vercel projects pointing to distinct Firebase projects.
 3. **Feature Entitlements Verification:** Modular clinic features (e.g., Insurance Claims, Attendance Cards) must be guarded via the `useFeatureFlag` hook.
+4. **Tenant Isolation Model:** ASCPT uses isolated Firebase projects per clinic. One clinic maps to one Firebase project and one application deployment. The Firebase project is the primary tenant isolation and security boundary. `clinicId`, when present, is business/platform metadata only and is not required for Firestore tenant isolation or Patient queries. Historical documents without `clinicId` are valid and must remain supported.
 
 ---
 

@@ -18,11 +18,11 @@ export const queryKeys = {
   },
   patients: {
     all: ['patients'] as const,
-    list: (clinicId: string, filters?: { search?: string; billing?: string; page?: number }) =>
-      [...queryKeys.patients.all, clinicId, 'list', filters ?? {}] as const,
-    detail: (clinicId: string, id: string) =>
-      [...queryKeys.patients.all, clinicId, 'detail', id] as const,
-    search: (clinicId: string, query: string) =>
-      [...queryKeys.patients.all, clinicId, 'search', query] as const,
+    list: (filters?: { search?: string; billing?: string; page?: number }) =>
+      [...queryKeys.patients.all, 'list', filters ?? {}] as const,
+    detail: (id: string) =>
+      [...queryKeys.patients.all, 'detail', id] as const,
+    search: (query: string) =>
+      [...queryKeys.patients.all, 'search', query] as const,
   },
 } as const;

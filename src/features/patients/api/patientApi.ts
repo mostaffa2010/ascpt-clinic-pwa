@@ -24,41 +24,27 @@ import { AppError, normalizeError } from '@/shared/lib/errors';
 const DEFAULT_PAGE_LIMIT = 25;
 
 /**
- * Validates that an incoming clinicId is non-empty
- */
-function assertClinicId(clinicId: string): void {
-  if (!clinicId || typeof clinicId !== 'string' || clinicId.trim() === '') {
-    throw new AppError({
-      category: 'validation',
-      code: 'missing-clinic-id',
-      message: 'معرف العيادة (clinicId) غير محدد. تم منع الاستعلام لضمان عزل البيانات.',
-    });
-  }
-}
-
-/**
- * Fetches bounded list of patients for the specified clinic.
+ * Fetches bounded list of patients from the clinic's isolated Firestore project.
+ *
  * Implements bounded first-page loading with deterministic ordering (`createdAt desc`).
+ * Tenant isolation is enforced at the cloud infrastructure level (isolated Firebase project per clinic).
+ * Queries do NOT depend on `clinicId` equality filters.
  */
 export async function fetchPatients(
-  clinicId: string,
   options?: {
     limitCount?: number;
     cursor?: string;
     filters?: PatientFilterState;
   }
 ): Promise<Patient[]> {
-  assertClinicId(clinicId);
-
   try {
-    const constraints: QueryConstraint[] = [
-      where('clinicId', '==', clinicId),
-      orderBy('createdAt', 'desc'),
-    ];
+    const constraints: QueryConstraint[] = [];
 
     if (options?.filters?.billing && options.filters.billing !== 'all') {
-      constraints.splice(1, 0, where('billing', '==', options.filters.billing));
+      constraints.push(where('billing', '==', options.filters.billing));
     }
+
+    constraints.push(orderBy('createdAt', 'desc'));
 
     if (options?.cursor) {
       constraints.push(startAfter(options.cursor));
@@ -71,7 +57,7 @@ export async function fetchPatients(
     const validatedPatients: Patient[] = [];
     for (const raw of rawDocs) {
       try {
-        const patient = normalizePatientDocument(raw, clinicId);
+        const patient = normalizePatientDocument(raw);
         validatedPatients.push(patient);
       } catch (err) {
         console.warn(`[patientApi] Skipping malformed patient doc id=${String(raw.id)}:`, err);
@@ -85,11 +71,9 @@ export async function fetchPatients(
 }
 
 /**
- * Fetches a single patient by ID with strict tenant boundary verification
+ * Fetches a single patient by ID from the clinic's isolated Firestore project.
  */
-export async function fetchPatientById(clinicId: string, patientId: string): Promise<Patient> {
-  assertClinicId(clinicId);
-
+export async function fetchPatientById(patientId: string): Promise<Patient> {
   if (!patientId || typeof patientId !== 'string' || patientId.trim() === '') {
     throw new AppError({
       category: 'validation',
@@ -109,17 +93,7 @@ export async function fetchPatientById(clinicId: string, patientId: string): Pro
       });
     }
 
-    // Strict Tenant Boundary Check:
-    // If the document has a clinicId and it does not match, reject immediately.
-    if (rawDoc.clinicId && rawDoc.clinicId !== clinicId) {
-      throw new AppError({
-        category: 'permission',
-        code: 'tenant-mismatch',
-        message: 'غير مصرح بالوصول إلى بيانات مريض تابع لعيادة أخرى.',
-      });
-    }
-
-    return normalizePatientDocument(rawDoc, clinicId);
+    return normalizePatientDocument(rawDoc);
   } catch (error) {
     throw normalizeError(error);
   }
@@ -128,13 +102,13 @@ export async function fetchPatientById(clinicId: string, patientId: string): Pro
 /**
  * Executes a targeted, bounded search across phone numbers or name prefixes.
  *
+ * Bounded by limit(10) or limit(15) to preserve the Firestore Spark budget.
+ *
  * Distinguishes:
  * - Phone queries: only when input contains NO letters and has at least 6 digits.
  * - Name queries: when input contains Arabic or Latin letters.
  */
-export async function searchPatients(clinicId: string, searchInput: string): Promise<Patient[]> {
-  assertClinicId(clinicId);
-
+export async function searchPatients(searchInput: string): Promise<Patient[]> {
   const queryText = searchInput.trim();
   if (!queryText) return [];
 
@@ -145,14 +119,12 @@ export async function searchPatients(clinicId: string, searchInput: string): Pro
       const cleanDigits = normalizePhone(queryText);
       // 1. Search by exact phone match (strictly bounded)
       rawDocs = await queryDocuments<Record<string, unknown>>('patients', [
-        where('clinicId', '==', clinicId),
         where('phone', '==', cleanDigits),
         limit(10),
       ]);
     } else {
       // 2. Search by name prefix (lexicographically bounded)
       rawDocs = await queryDocuments<Record<string, unknown>>('patients', [
-        where('clinicId', '==', clinicId),
         where('name', '>=', queryText),
         where('name', '<=', queryText + '\uf8ff'),
         limit(15),
@@ -162,7 +134,7 @@ export async function searchPatients(clinicId: string, searchInput: string): Pro
     const validated: Patient[] = [];
     for (const raw of rawDocs) {
       try {
-        const patient = normalizePatientDocument(raw, clinicId);
+        const patient = normalizePatientDocument(raw);
         validated.push(patient);
       } catch (err) {
         console.warn(`[patientApi] Skipping search match id=${String(raw.id)}:`, err);
@@ -176,19 +148,17 @@ export async function searchPatients(clinicId: string, searchInput: string): Pro
 }
 
 /**
- * Registers a new patient record in Firestore
+ * Registers a new patient record in Firestore.
+ * `clinicId` is optional deployment/business metadata, NOT a security boundary.
  */
 export async function createPatient(
-  clinicId: string,
   values: PatientFormValues,
-  authorName?: string
+  authorName?: string,
+  clinicId?: string
 ): Promise<string> {
-  assertClinicId(clinicId);
-
   try {
     const now = new Date().toISOString();
     const payload: Record<string, unknown> = {
-      clinicId,
       name: values.name.trim(),
       phone: normalizePhone(values.phone),
       age: values.age ?? null,
@@ -211,6 +181,10 @@ export async function createPatient(
       lastUpdatedBy: authorName || 'استقبال المركز',
     };
 
+    if (clinicId && clinicId.trim() !== '') {
+      payload.clinicId = clinicId.trim();
+    }
+
     const newId = await createDocument('patients', payload);
     return newId;
   } catch (error) {
@@ -223,13 +197,10 @@ export async function createPatient(
  * Preserves all unowned operational data (clinical evaluation sheets, cycles, etc.).
  */
 export async function updatePatient(
-  clinicId: string,
   patientId: string,
   values: Partial<PatientFormValues>,
   authorName?: string
 ): Promise<void> {
-  assertClinicId(clinicId);
-
   if (!patientId) {
     throw new AppError({
       category: 'validation',
@@ -239,8 +210,8 @@ export async function updatePatient(
   }
 
   try {
-    // Verify tenant ownership before applying update
-    await fetchPatientById(clinicId, patientId);
+    // Verify document existence before applying update
+    await fetchPatientById(patientId);
 
     const now = new Date().toISOString();
     const updatePayload: Record<string, unknown> = {

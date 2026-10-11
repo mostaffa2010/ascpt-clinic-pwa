@@ -13,7 +13,7 @@ import type {
  */
 export interface Patient {
   id: string;
-  clinicId: string;
+  clinicId?: string; // Optional business/deployment metadata (not a security boundary)
   name: string;
   phone: string;
   displayPhone: string;

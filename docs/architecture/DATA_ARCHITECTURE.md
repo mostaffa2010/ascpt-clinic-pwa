@@ -513,5 +513,5 @@ export class AppError extends Error {
    Zod schema validation, UI role checks, and disabled buttons exist exclusively to provide clean UX and prevent accidental input errors.
 2. **Firestore Security Rules are the True Perimeter:**  
    Security is enforced server-side by `firestore.rules`. Unauthorized operations are rejected by Google Cloud regardless of client-side code.
-3. **Tenant Boundary:**  
-   Tenant isolation is established at the Google Cloud Project level. Each clinic operates within its own dedicated Firebase project, guaranteeing that data cannot leak across clinics.
+3. **Tenant Boundary & Isolation Model:**  
+   ASCPT uses isolated Firebase projects per clinic. One clinic maps to one Firebase project and one application deployment. The Firebase project is the primary tenant isolation and security boundary. `clinicId`, when present, is business/platform metadata only and is not required for Firestore tenant isolation or Patient queries. Historical documents without `clinicId` are valid and must remain supported.

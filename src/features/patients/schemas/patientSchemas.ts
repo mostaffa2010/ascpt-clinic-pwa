@@ -23,7 +23,7 @@ export const EGYPTIAN_MOBILE_REGEX = /^01[0125][0-9]{8}$/;
  */
 export const patientDomainSchema = z.object({
   id: z.string().min(1, 'معرف المريض مطلوب'),
-  clinicId: z.string().min(1, 'معرف العيادة مطلوب لعزل المستأجر'),
+  clinicId: z.string().optional(),
   name: z.string().min(2, 'اسم المريض يجب أن يتكون من حرفين على الأقل'),
   phone: z.string().min(1, 'رقم الهاتف مطلوب'),
   displayPhone: z.string().default(''),
@@ -64,7 +64,7 @@ export const patientDomainSchema = z.object({
  * Normalizes raw/historical Firestore patient documents into canonical Patient domain models.
  *
  * Handles:
- * - Missing or legacy clinicId (injected from authenticated context)
+ * - Historical records without clinicId (clinicId is optional deployment metadata)
  * - Firestore Timestamps, JavaScript Dates, epoch numbers, or ISO strings
  * - Legacy field aliases: lastUpdatedAt -> updatedAt, insuranceName -> insuranceCompany, payType -> billing
  * - Arabic gender representations: "ذكر" -> "male", "أنثى" -> "female"
@@ -72,17 +72,16 @@ export const patientDomainSchema = z.object({
  * - Preservation of clinical sheets, approval cycles, and doctor UIDs
  */
 export function normalizePatientDocument(
-  raw: Record<string, unknown>,
-  fallbackClinicId: string
+  raw: Record<string, unknown>
 ): Patient {
   const id = String(raw.id || '').trim();
   if (!id) {
     throw new Error('وثيقة المريض لا تحتوي على معرف صالح (id).');
   }
 
-  const rawClinicId = typeof raw.clinicId === 'string' && raw.clinicId.trim() !== ''
+  const clinicId = typeof raw.clinicId === 'string' && raw.clinicId.trim() !== ''
     ? raw.clinicId.trim()
-    : fallbackClinicId;
+    : undefined;
 
   const rawName = String(raw.name || '').trim();
   const name = rawName.length >= 2 ? rawName : rawName || 'مريض';
@@ -169,7 +168,7 @@ export function normalizePatientDocument(
 
   const candidate = {
     id,
-    clinicId: rawClinicId,
+    clinicId,
     name,
     phone,
     displayPhone,
@@ -217,16 +216,14 @@ export const patientDtoSchema = z.custom<Patient>((data) => {
   if (!data || typeof data !== 'object') return false;
   try {
     const raw = data as unknown as Record<string, unknown>;
-    const clinicId = typeof raw.clinicId === 'string' && raw.clinicId ? raw.clinicId : 'default-clinic';
-    normalizePatientDocument(raw, clinicId);
+    normalizePatientDocument(raw);
     return true;
   } catch {
     return false;
   }
 }).transform((data) => {
   const raw = data as unknown as Record<string, unknown>;
-  const clinicId = typeof raw.clinicId === 'string' && raw.clinicId ? raw.clinicId : 'default-clinic';
-  return normalizePatientDocument(raw, clinicId);
+  return normalizePatientDocument(raw);
 });
 
 export type PatientDto = Patient;

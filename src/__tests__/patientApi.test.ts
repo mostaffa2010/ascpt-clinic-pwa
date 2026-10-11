@@ -9,22 +9,16 @@ import {
 import * as firestoreAdapter from '@/shared/lib/firebase/firestoreAdapter';
 import { AppError } from '@/shared/lib/errors';
 
-describe('Patient Feature API', () => {
+describe('Patient Feature API (Phase 4.2 Firebase Project Tenant Architecture)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
-  describe('fetchPatients', () => {
-    it('throws validation error if clinicId is empty', async () => {
-      await expect(fetchPatients('')).rejects.toThrow(AppError);
-      await expect(fetchPatients('   ')).rejects.toThrow(AppError);
-    });
-
-    it('queries Firestore with clinicId boundary and parses valid patients', async () => {
+  describe('Test 2: fetchPatients bounded queries without clinicId constraint', () => {
+    it('queries Firestore with bounded limits and does NOT require or filter on clinicId', async () => {
       const mockDocs = [
         {
           id: 'p-1',
-          clinicId: 'clinic-ascpt',
           name: 'طارق عبد المنعم',
           phone: '01011112222',
           billing: 'cash',
@@ -35,13 +29,21 @@ describe('Patient Feature API', () => {
         .spyOn(firestoreAdapter, 'queryDocuments')
         .mockResolvedValueOnce(mockDocs);
 
-      const result = await fetchPatients('clinic-ascpt');
+      const result = await fetchPatients();
       expect(querySpy).toHaveBeenCalledTimes(1);
+      const passedConstraints = querySpy.mock.calls[0]?.[1] as Array<unknown>;
+      expect(passedConstraints).toBeDefined();
+
+      // Verify no constraint filters on 'clinicId'
+      const stringifiedConstraints = JSON.stringify(passedConstraints);
+      expect(stringifiedConstraints.includes('clinicId')).toBe(false);
+
       expect(result).toHaveLength(1);
       expect(result[0]?.name).toBe('طارق عبد المنعم');
+      expect(result[0]?.clinicId).toBeUndefined(); // Legacy patient without clinicId is valid
     });
 
-    it('gracefully handles and normalizes historical records without failing query', async () => {
+    it('gracefully handles and normalizes historical records without clinicId', async () => {
       const mockDocs = [
         {
           id: 'p-hist',
@@ -55,11 +57,11 @@ describe('Patient Feature API', () => {
 
       vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValueOnce(mockDocs);
 
-      const result = await fetchPatients('clinic-ascpt');
+      const result = await fetchPatients();
       expect(result).toHaveLength(1);
-      expect(result[0]?.clinicId).toBe('clinic-ascpt');
       expect(result[0]?.billing).toBe('insurance');
       expect(result[0]?.insuranceCompany).toBe('نقابة المهندسين');
+      expect(result[0]?.clinicId).toBeUndefined();
     });
   });
 
@@ -68,7 +70,7 @@ describe('Patient Feature API', () => {
       vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce(null);
 
       try {
-        await fetchPatientById('clinic-ascpt', 'non-existent-id');
+        await fetchPatientById('non-existent-id');
         expect.fail('Should have thrown AppError');
       } catch (err: unknown) {
         expect(err).toBeInstanceOf(AppError);
@@ -78,97 +80,75 @@ describe('Patient Feature API', () => {
       }
     });
 
-    it('throws permission AppError if patient clinicId does not match current tenant', async () => {
-      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
-        id: 'p-alien',
-        clinicId: 'different-clinic-id', // Mismatch!
-        name: 'مريض من عيادة أخرى',
-        phone: '01200000000',
-        billing: 'cash',
-      });
-
-      try {
-        await fetchPatientById('clinic-ascpt', 'p-alien');
-        expect.fail('Should have blocked cross-tenant access');
-      } catch (err: unknown) {
-        expect(err).toBeInstanceOf(AppError);
-        const appErr = err as AppError;
-        expect(appErr.category).toBe('permission');
-        expect(appErr.code).toBe('tenant-mismatch');
-      }
-    });
-
-    it('returns valid patient when clinicId matches tenant', async () => {
+    it('returns valid patient without requiring clinicId on document', async () => {
       vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
         id: 'p-valid',
-        clinicId: 'clinic-ascpt',
         name: 'كريم محمود',
         phone: '01512345678',
         billing: 'cash',
       });
 
-      const patient = await fetchPatientById('clinic-ascpt', 'p-valid');
+      const patient = await fetchPatientById('p-valid');
       expect(patient.id).toBe('p-valid');
       expect(patient.name).toBe('كريم محمود');
+      expect(patient.clinicId).toBeUndefined();
     });
   });
 
   describe('searchPatients', () => {
     it('returns empty array when search input is empty', async () => {
-      const res = await searchPatients('clinic-ascpt', '   ');
+      const res = await searchPatients('   ');
       expect(res).toEqual([]);
     });
 
-    it('routes to phone search when input contains 6 or more digits', async () => {
+    it('routes to phone search bounded by limit(10) without clinicId constraint', async () => {
       const querySpy = vi
         .spyOn(firestoreAdapter, 'queryDocuments')
         .mockResolvedValueOnce([
           {
             id: 'p-phone',
-            clinicId: 'clinic-ascpt',
             name: 'يوسف شريف',
             phone: '01012345678',
             billing: 'cash',
           },
         ]);
 
-      const res = await searchPatients('clinic-ascpt', '01012345678');
+      const res = await searchPatients('01012345678');
       expect(querySpy).toHaveBeenCalledTimes(1);
+      const passedConstraints = querySpy.mock.calls[0]?.[1] as Array<unknown>;
+      expect(JSON.stringify(passedConstraints).includes('clinicId')).toBe(false);
       expect(res).toHaveLength(1);
       expect(res[0]?.name).toBe('يوسف شريف');
     });
 
-    it('routes to name prefix search when query contains letters even if numbers are present', async () => {
+    it('routes to name prefix search bounded by limit(15) without clinicId constraint', async () => {
       const querySpy = vi
         .spyOn(firestoreAdapter, 'queryDocuments')
         .mockResolvedValueOnce([
           {
             id: 'p-name',
-            clinicId: 'clinic-ascpt',
             name: 'محمد 2024',
             phone: '01099887766',
             billing: 'cash',
           },
         ]);
 
-      const res = await searchPatients('clinic-ascpt', 'محمد 2024');
+      const res = await searchPatients('محمد 2024');
       expect(querySpy).toHaveBeenCalledTimes(1);
-      // Verify query is structured with name bounds rather than phone equality
-      const constraints = querySpy.mock.calls[0]?.[1] as Array<{ type?: string }>;
-      expect(constraints).toBeDefined();
+      const passedConstraints = querySpy.mock.calls[0]?.[1] as Array<unknown>;
+      expect(JSON.stringify(passedConstraints).includes('clinicId')).toBe(false);
       expect(res).toHaveLength(1);
       expect(res[0]?.name).toBe('محمد 2024');
     });
   });
 
   describe('createPatient & updatePatient', () => {
-    it('attaches clinicId and normalizes doctor honorific prefix on create', async () => {
+    it('normalizes doctor honorific prefix on create and treats clinicId as optional metadata', async () => {
       const createSpy = vi
         .spyOn(firestoreAdapter, 'createDocument')
         .mockResolvedValueOnce('new-doc-id');
 
       const newId = await createPatient(
-        'clinic-ascpt',
         {
           name: 'سمير خليل',
           phone: '01122334455',
@@ -176,21 +156,21 @@ describe('Patient Feature API', () => {
           billing: 'cash',
           doctor: 'حسني الجويلي',
         },
-        'موظف استقبال'
+        'موظف استقبال',
+        'clinic-optional-meta'
       );
 
       expect(newId).toBe('new-doc-id');
       expect(createSpy).toHaveBeenCalledTimes(1);
       const payload = createSpy.mock.calls[0]?.[1] as Record<string, unknown>;
-      expect(payload.clinicId).toBe('clinic-ascpt');
+      expect(payload.clinicId).toBe('clinic-optional-meta');
       expect(payload.doctor).toBe('د. حسني الجويلي');
       expect(payload.createdBy).toBe('موظف استقبال');
     });
 
-    it('updates patient only after confirming tenant ownership', async () => {
+    it('updates patient without requiring clinicId check', async () => {
       vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
         id: 'p-update',
-        clinicId: 'clinic-ascpt',
         name: 'قديم',
         phone: '01000000000',
         billing: 'cash',
@@ -201,7 +181,6 @@ describe('Patient Feature API', () => {
         .mockResolvedValueOnce();
 
       await updatePatient(
-        'clinic-ascpt',
         'p-update',
         {
           name: 'اسم جديد',

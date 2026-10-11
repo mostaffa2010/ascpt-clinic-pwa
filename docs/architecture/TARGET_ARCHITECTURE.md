@@ -388,6 +388,13 @@ flowchart TD
 - Tenant isolation is absolute at the cloud infrastructure boundary: Clinic A cannot access Clinic B's database because they use completely different Firebase credentials and project IDs.
 - Zero clinic-specific configuration (names, branding, credentials) is hardcoded in the repository. All tenant identifiers and keys are injected via environment variables at deployment.
 
+### 10.2 Tenant Isolation Model
+ASCPT uses isolated Firebase projects per clinic.
+One clinic maps to one Firebase project and one application deployment.
+The Firebase project is the primary tenant isolation and security boundary.
+`clinicId`, when present, is business/platform metadata only and is not required for Firestore tenant isolation or Patient queries.
+Historical documents without `clinicId` are valid and must remain supported.
+
 ---
 
 ## 11. Production Cutover & Safety Strategy
