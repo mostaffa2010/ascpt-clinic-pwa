@@ -3,16 +3,11 @@ import { render, screen } from '@testing-library/react';
 import { App } from '@/app/App';
 
 describe('Root Application Component (Smoke Test)', () => {
-  it('renders root application skeleton and layout without errors', () => {
+  it('renders root application and directs unauthenticated session to login', () => {
     render(<App />);
 
-    // Checks header brand
-    expect(screen.getByText('ASCPT 2.0')).toBeInTheDocument();
-    expect(screen.getByText('Foundation Skeleton')).toBeInTheDocument();
-
-    // Checks default index route content
-    expect(
-      screen.getByText(/لوحة التحكم — الهيكل الأساسي/i)
-    ).toBeInTheDocument();
+    // Unauthenticated user is protected and routed to login
+    expect(screen.getByRole('heading', { name: /تسجيل الدخول/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /تسجيل الدخول/i })).toBeInTheDocument();
   });
 });

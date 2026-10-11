@@ -6,16 +6,16 @@ import {
   useCallback,
   type ReactNode,
 } from 'react';
-import type { AuthUser, AuthContextValue, UserRole } from '@/shared/types/auth';
+import type { AuthUser, AuthContextValue, AuthStatus } from '@/features/auth/types/authTypes';
 import {
-  subscribeToAuthState,
-  signOutUser,
-  signInWithEmailCredentials,
-} from '@/shared/lib/firebase/authAdapter';
-import { initializeFirebase } from '@/shared/lib/firebase/client';
+  loginWithCredentials,
+  logoutUser,
+  subscribeToAuthStatus,
+} from '@/features/auth/api/authApi';
+import { fetchUserProfile } from '@/features/auth/api/userProfileApi';
 import { normalizeError } from '@/shared/lib/errors';
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export interface AuthProviderProps {
   children: ReactNode;
@@ -23,41 +23,78 @@ export interface AuthProviderProps {
 }
 
 /**
- * Application-level Authentication Provider
+ * ASCPT 2.0 Application Authentication Provider
  *
- * Exposes a normalized auth contract without leaking Firebase Auth specifics to UI.
- * Uses authAdapter for low-level SDK communication.
- * Safely defaults to an unauthenticated state if Firebase credentials are not yet configured.
+ * Implements strict separation:
+ * 1. Firebase Auth provides verified identity (UID, email)
+ * 2. Firestore /users/{uid} provides application profile, role, clinicId, and permissions
+ *
+ * ZERO silent admin fallbacks when offline or unconfigured.
  */
 export function AuthProvider({ children, initialUser }: AuthProviderProps) {
   const [user, setUser] = useState<AuthUser | null>(initialUser ?? null);
-  const [isLoading, setIsLoading] = useState<boolean>(initialUser === undefined);
+  const [status, setStatus] = useState<AuthStatus>(
+    initialUser !== undefined
+      ? initialUser
+        ? 'authenticated'
+        : 'unauthenticated'
+      : 'loading'
+  );
+  const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    // If an initial mock user is supplied (e.g. in tests), skip Firebase Auth listener
+    // If an explicit mock user was provided (e.g. in test suites), do not listen to Firebase Auth
     if (initialUser !== undefined) {
-      setIsLoading(false);
       return;
     }
 
-    const unsubscribe = subscribeToAuthState(
-      (firebaseUser) => {
-        if (firebaseUser) {
-          setUser({
+    const unsubscribe = subscribeToAuthStatus(
+      async (firebaseUser) => {
+        if (!firebaseUser) {
+          setUser(null);
+          setStatus('unauthenticated');
+          setError(null);
+          return;
+        }
+
+        try {
+          // Resolve application profile from Firestore
+          const profile = await fetchUserProfile(firebaseUser.uid);
+
+          if (!profile.active) {
+            // Inactive staff accounts cannot access the application
+            await logoutUser();
+            setUser(null);
+            setStatus('unauthenticated');
+            setError(new Error('حساب المستخدم معطل من قبل الإدارة.'));
+            return;
+          }
+
+          const resolvedUser: AuthUser = {
             uid: firebaseUser.uid,
             email: firebaseUser.email,
-            displayName: firebaseUser.displayName,
-            role: null, // Custom claims / Firestore user profile resolved in Phase 3
-          });
-        } else {
+            displayName: profile.name || firebaseUser.displayName,
+            role: profile.role,
+            clinicId: profile.clinicId,
+            permissions: profile.permissions,
+            profile,
+          };
+
+          setUser(resolvedUser);
+          setStatus('authenticated');
+          setError(null);
+        } catch (err: unknown) {
+          console.error('[AuthProvider] Failed to resolve application profile:', err);
           setUser(null);
+          setStatus('error');
+          setError(normalizeError(err));
         }
-        setIsLoading(false);
       },
-      (error) => {
-        console.error('[AuthProvider] Auth listener error:', error);
+      (listenerError) => {
+        console.error('[AuthProvider] Auth listener error:', listenerError);
         setUser(null);
-        setIsLoading(false);
+        setStatus('error');
+        setError(listenerError);
       }
     );
 
@@ -65,49 +102,67 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
   }, [initialUser]);
 
   const logout = useCallback(async () => {
-    await signOutUser();
-    setUser(null);
+    try {
+      await logoutUser();
+    } catch (err) {
+      console.error('[AuthProvider] Error during logout:', err);
+    } finally {
+      setUser(null);
+      setStatus('unauthenticated');
+      setError(null);
+    }
   }, []);
 
   const loginWithEmail = useCallback(async (email: string, password: string) => {
-    const { isConfigured } = initializeFirebase();
-    if (!isConfigured) {
-      // In dev/placeholder mode when Firebase is not connected, set a placeholder development user
-      setUser({
-        uid: 'dev-user-001',
-        email,
-        displayName: 'Development User',
-        role: 'admin' as UserRole,
-      });
-      return;
-    }
+    setStatus('loading');
+    setError(null);
 
     try {
-      const fbUser = await signInWithEmailCredentials(email, password);
-      setUser({
+      const fbUser = await loginWithCredentials(email, password);
+      const profile = await fetchUserProfile(fbUser.uid);
+
+      if (!profile.active) {
+        await logoutUser();
+        throw new Error('حساب المستخدم معطل من قبل الإدارة.');
+      }
+
+      const resolvedUser: AuthUser = {
         uid: fbUser.uid,
         email: fbUser.email,
-        displayName: fbUser.displayName,
-        role: null,
-      });
-    } catch (error) {
-      throw normalizeError(error);
+        displayName: profile.name || fbUser.displayName,
+        role: profile.role,
+        clinicId: profile.clinicId,
+        permissions: profile.permissions,
+        profile,
+      };
+
+      setUser(resolvedUser);
+      setStatus('authenticated');
+    } catch (err: unknown) {
+      const normalized = normalizeError(err);
+      setError(normalized);
+      setStatus('unauthenticated');
+      throw normalized;
     }
   }, []);
 
   const value: AuthContextValue = {
     user,
     role: user?.role ?? null,
-    isAuthenticated: !!user,
-    isLoading,
-    logout,
+    clinicId: user?.clinicId ?? null,
+    permissions: user?.permissions ?? [],
+    status,
+    isAuthenticated: status === 'authenticated' && !!user,
+    isLoading: status === 'loading',
+    error,
     loginWithEmail,
+    logout,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function useAuth(): AuthContextValue {
+export function useAuthContext(): AuthContextValue {
   const context = useContext(AuthContext);
   if (!context) {
     throw new Error('useAuth must be used within an AuthProvider');

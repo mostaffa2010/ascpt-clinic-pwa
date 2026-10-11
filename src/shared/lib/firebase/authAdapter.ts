@@ -8,6 +8,8 @@ import {
 import { initializeFirebase } from './client';
 import { normalizeError, type AppError } from '../errors/AppError';
 
+export type { FirebaseUser, Unsubscribe };
+
 /**
  * Generic Firebase Auth Infrastructure Adapter
  *

@@ -1,37 +1,102 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { routes } from '@/app/router';
+import type { AuthUser } from '@/features/auth/types/authTypes';
 
-describe('Application Router Smoke Tests', () => {
-  it('renders index route at "/"', () => {
+const mockAuthenticatedUser: AuthUser = {
+  uid: 'usr-admin-1',
+  email: 'admin@clinic.com',
+  displayName: 'د. حسني الجويلي',
+  role: 'admin',
+  clinicId: 'clinic-ascpt-main',
+  permissions: [
+    'patients:read',
+    'patients:write',
+    'appointments:read',
+    'appointments:write',
+    'clinical:read',
+    'clinical:write',
+    'finance:read',
+    'finance:write',
+    'users:manage',
+    'settings:manage',
+  ],
+  profile: {
+    uid: 'usr-admin-1',
+    name: 'د. حسني الجويلي',
+    email: 'admin@clinic.com',
+    role: 'admin',
+    active: true,
+    clinicId: 'clinic-ascpt-main',
+    permissions: [
+      'patients:read',
+      'patients:write',
+      'appointments:read',
+      'appointments:write',
+      'clinical:read',
+      'clinical:write',
+      'finance:read',
+      'finance:write',
+      'users:manage',
+      'settings:manage',
+    ],
+  },
+};
+
+describe('Application Router & Route Guards', () => {
+  it('redirects unauthenticated user visiting "/" to "/login"', () => {
     const memoryRouter = createMemoryRouter(routes, {
       initialEntries: ['/'],
     });
 
     render(
-      <AppProviders>
+      <AppProviders initialUser={null}>
         <RouterProvider router={memoryRouter} />
       </AppProviders>
     );
 
-    expect(screen.getByText(/لوحة التحكم — الهيكل الأساسي/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /تسجيل الدخول/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /تسجيل الدخول/i })).toBeInTheDocument();
   });
 
-  it('renders login route at "/login"', () => {
+  it('allows authenticated user to access protected "/" and renders dashboard', () => {
+    const memoryRouter = createMemoryRouter(routes, {
+      initialEntries: ['/'],
+    });
+
+    render(
+      <AppProviders initialUser={mockAuthenticatedUser}>
+        <RouterProvider router={memoryRouter} />
+      </AppProviders>
+    );
+
+    expect(
+      screen.getByRole('heading', { name: /لوحة التحكم — الهيكل الأساسي/i })
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('د. حسني الجويلي').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('admin')).toBeInTheDocument();
+    expect(screen.getByText('clinic-ascpt-main')).toBeInTheDocument();
+  });
+
+  it('redirects authenticated user visiting "/login" to "/"', async () => {
     const memoryRouter = createMemoryRouter(routes, {
       initialEntries: ['/login'],
     });
 
     render(
-      <AppProviders>
+      <AppProviders initialUser={mockAuthenticatedUser}>
         <RouterProvider router={memoryRouter} />
       </AppProviders>
     );
 
-    expect(screen.getByText(/تسجيل الدخول — ASCPT 2.0/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /دخول/i })).toBeInTheDocument();
+    // Should redirect to protected dashboard
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /لوحة التحكم — الهيكل الأساسي/i })
+      ).toBeInTheDocument();
+    });
   });
 
   it('renders 404 page on unknown route', () => {
@@ -40,7 +105,7 @@ describe('Application Router Smoke Tests', () => {
     });
 
     render(
-      <AppProviders>
+      <AppProviders initialUser={mockAuthenticatedUser}>
         <RouterProvider router={memoryRouter} />
       </AppProviders>
     );

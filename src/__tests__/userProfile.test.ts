@@ -1,0 +1,59 @@
+import { describe, it, expect } from 'vitest';
+import { userProfileSchema } from '@/features/auth/schemas/userProfileSchemas';
+
+describe('User Profile Schema Validation', () => {
+  it('successfully validates a well-formed Firestore user profile document', () => {
+    const rawData = {
+      uid: 'doc-user-456',
+      name: 'د. حسني أحمد الجويلي',
+      email: 'hosny@clinic.com',
+      role: 'doctor',
+      active: true,
+      clinicId: 'ascpt-main-branch',
+      shift: 'sat_mon_wed',
+      seniorityLevel: 'consultant',
+      canExamine: true,
+    };
+
+    const result = userProfileSchema.safeParse(rawData);
+    expect(result.success).toBe(true);
+
+    if (result.success) {
+      expect(result.data.name).toBe('د. حسني أحمد الجويلي');
+      expect(result.data.role).toBe('doctor');
+      expect(result.data.clinicId).toBe('ascpt-main-branch');
+    }
+  });
+
+  it('rejects an invalid profile document missing clinicId (tenant requirement)', () => {
+    const rawData = {
+      uid: 'user-789',
+      name: 'موظف استقبال',
+      email: 'reception@clinic.com',
+      role: 'receptionist',
+      active: true,
+      // clinicId is missing!
+    };
+
+    const result = userProfileSchema.safeParse(rawData);
+    expect(result.success).toBe(false);
+
+    if (!result.success) {
+      const paths = result.error.issues.map((i) => i.path[0]);
+      expect(paths).toContain('clinicId');
+    }
+  });
+
+  it('rejects an invalid profile document with an invalid role', () => {
+    const rawData = {
+      uid: 'user-000',
+      name: 'مخترق محتمل',
+      email: 'hacker@clinic.com',
+      role: 'super_root_admin', // Invalid role enum!
+      clinicId: 'ascpt-main',
+    };
+
+    const result = userProfileSchema.safeParse(rawData);
+    expect(result.success).toBe(false);
+  });
+});

@@ -1,59 +1,73 @@
 import { Outlet, Link } from 'react-router-dom';
-import { useAuth } from '@/app/providers/AuthProvider';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import { Button } from '@/shared/components/ui/Button';
 
 /**
  * ASCPT 2.0 Structural Shell Layout
  *
  * Provides a minimal, unopinionated structural layout for future features.
- * Does NOT reproduce legacy ASCPT navigation or layout styles.
+ * Aligned with Phase 3 design tokens and component primitives.
  */
 export function AppLayout() {
   const { user, logout } = useAuth();
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50 text-gray-900">
-      {/* Header Placeholder */}
-      <header className="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+      {/* Header */}
+      <header className="bg-white border-b border-slate-200 px-6 py-3.5 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-3">
-          <span className="font-bold text-xl text-blue-600">ASCPT 2.0</span>
-          <span className="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-medium">
-            Foundation Skeleton
+          <Link to="/" className="font-bold text-xl text-primary-600 hover:text-primary-700 transition-colors">
+            ASCPT 2.0
+          </Link>
+          <span className="text-xs bg-primary-50 text-primary-700 px-2.5 py-0.5 rounded-full font-semibold border border-primary-200">
+            Phase 3
           </span>
         </div>
 
         <div className="flex items-center gap-4 text-sm">
           {user ? (
             <>
-              <span className="text-gray-600">{user.email || user.displayName || 'مستخدم مسجل'}</span>
-              <button
+              <span className="text-slate-600 font-medium">
+                {user.displayName || user.email || 'مستخدم مسجل'}
+              </span>
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => logout()}
-                className="text-red-600 hover:text-red-800 font-medium transition-colors"
+                className="text-danger-700 hover:bg-danger-50 hover:text-danger-800"
               >
                 تسجيل الخروج
-              </button>
+              </Button>
             </>
           ) : (
-            <Link to="/login" className="text-blue-600 hover:text-blue-800 font-medium">
+            <Link
+              to="/login"
+              className="text-primary-600 hover:text-primary-700 font-medium text-sm"
+            >
               تسجيل الدخول
             </Link>
           )}
         </div>
       </header>
 
-      {/* Navigation Placeholder */}
-      <nav className="bg-gray-100 border-b border-gray-200 px-6 py-2 text-xs text-gray-600 flex gap-4">
-        <Link to="/" className="hover:text-blue-600">الرئيسية</Link>
-        <Link to="/login" className="hover:text-blue-600">شاشة الدخول</Link>
+      {/* Navigation */}
+      <nav className="bg-slate-100/80 border-b border-slate-200 px-6 py-2 text-xs text-slate-600 flex gap-4">
+        <Link to="/" className="hover:text-primary-600 font-medium transition-colors">
+          الرئيسية
+        </Link>
+        <Link to="/login" className="hover:text-primary-600 font-medium transition-colors">
+          شاشة الدخول
+        </Link>
       </nav>
 
       {/* Main Content Outlet */}
-      <main className="flex-1 p-6 max-w-7xl w-full mx-auto">
+      <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
         <Outlet />
       </main>
 
-      {/* Footer Placeholder */}
-      <footer className="bg-white border-t border-gray-200 px-6 py-3 text-center text-xs text-gray-500">
+      {/* Footer */}
+      <footer className="bg-white border-t border-slate-200 px-6 py-3 text-center text-xs text-slate-500">
         نظام إدارة المركز التخصصي للعلاج الطبيعي — ASCPT 2.0
       </footer>
     </div>
