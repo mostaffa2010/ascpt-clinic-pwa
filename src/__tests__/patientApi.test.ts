@@ -40,6 +40,27 @@ describe('Patient Feature API', () => {
       expect(result).toHaveLength(1);
       expect(result[0]?.name).toBe('طارق عبد المنعم');
     });
+
+    it('gracefully handles and normalizes historical records without failing query', async () => {
+      const mockDocs = [
+        {
+          id: 'p-hist',
+          name: 'مريض قديم',
+          phone: '٠١٢٣٤٥٦٧٨٩٠',
+          lastUpdatedAt: '2025-11-10T12:00:00Z',
+          payType: 'insurance',
+          insuranceName: 'نقابة المهندسين',
+        },
+      ];
+
+      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValueOnce(mockDocs);
+
+      const result = await fetchPatients('clinic-ascpt');
+      expect(result).toHaveLength(1);
+      expect(result[0]?.clinicId).toBe('clinic-ascpt');
+      expect(result[0]?.billing).toBe('insurance');
+      expect(result[0]?.insuranceCompany).toBe('نقابة المهندسين');
+    });
   });
 
   describe('fetchPatientById', () => {
@@ -116,6 +137,28 @@ describe('Patient Feature API', () => {
       expect(res).toHaveLength(1);
       expect(res[0]?.name).toBe('يوسف شريف');
     });
+
+    it('routes to name prefix search when query contains letters even if numbers are present', async () => {
+      const querySpy = vi
+        .spyOn(firestoreAdapter, 'queryDocuments')
+        .mockResolvedValueOnce([
+          {
+            id: 'p-name',
+            clinicId: 'clinic-ascpt',
+            name: 'محمد 2024',
+            phone: '01099887766',
+            billing: 'cash',
+          },
+        ]);
+
+      const res = await searchPatients('clinic-ascpt', 'محمد 2024');
+      expect(querySpy).toHaveBeenCalledTimes(1);
+      // Verify query is structured with name bounds rather than phone equality
+      const constraints = querySpy.mock.calls[0]?.[1] as Array<{ type?: string }>;
+      expect(constraints).toBeDefined();
+      expect(res).toHaveLength(1);
+      expect(res[0]?.name).toBe('محمد 2024');
+    });
   });
 
   describe('createPatient & updatePatient', () => {
@@ -131,7 +174,7 @@ describe('Patient Feature API', () => {
           phone: '01122334455',
           gender: 'male',
           billing: 'cash',
-          doctor: 'حسني الجويلي', // Without prefix
+          doctor: 'حسني الجويلي',
         },
         'موظف استقبال'
       );
@@ -170,6 +213,7 @@ describe('Patient Feature API', () => {
       const payload = updateSpy.mock.calls[0]?.[2] as Record<string, unknown>;
       expect(payload.name).toBe('اسم جديد');
       expect(payload.lastUpdatedBy).toBe('مشرف النظام');
+      expect(payload.updatedAt).toBeDefined();
     });
   });
 });

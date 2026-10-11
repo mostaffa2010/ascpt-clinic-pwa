@@ -33,6 +33,8 @@ const mockPatient: Patient = {
   clinicId: 'clinic-ascpt-test',
   name: 'ياسمين أحمد',
   phone: '01099887766',
+  displayPhone: '010 9988 7766',
+  gender: 'female',
   billing: 'cash',
   address: '',
   insuranceCompany: '',
@@ -41,6 +43,8 @@ const mockPatient: Patient = {
   doctor: '',
   programType: 'regular',
   notes: '',
+  createdAt: '2026-10-11T00:00:00Z',
+  updatedAt: '2026-10-11T00:00:00Z',
 };
 
 function createWrapper() {

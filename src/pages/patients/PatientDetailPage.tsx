@@ -210,7 +210,7 @@ export function PatientDetailPage() {
             </div>
             <div className="flex justify-between pt-1 text-xs text-slate-500">
               <span>آخر تحديث بواسطة:</span>
-              <span>{patient.lastUpdatedBy || 'استقبال المركز'}</span>
+              <span>{patient.updatedBy || patient.lastUpdatedBy || 'استقبال المركز'}</span>
             </div>
           </CardContent>
         </Card>

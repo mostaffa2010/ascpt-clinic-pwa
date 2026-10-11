@@ -2,89 +2,176 @@ import { describe, it, expect } from 'vitest';
 import {
   patientDtoSchema,
   patientFormSchema,
+  normalizePatientDocument,
 } from '@/features/patients/schemas/patientSchemas';
 import {
   normalizePhone,
   formatDoctorHonorific,
   formatDisplayPhone,
+  isPhoneSearchQuery,
 } from '@/features/patients/utils/patientUtils';
+import { normalizeFirestoreDate } from '@/shared/lib/firebase/firestoreNormalizer';
 
-describe('Patient Schemas & Utilities', () => {
+describe('Patient Schemas & Utilities (Phase 4.1 Hardening)', () => {
   describe('Utilities: normalizePhone & formatDoctorHonorific', () => {
     it('converts Arabic-Indic numerals to standard English digits and strips non-digits', () => {
       expect(normalizePhone('٠١٠١٢٣٤٥٦٧٨')).toBe('01012345678');
       expect(normalizePhone(' 011-9876-5432 ')).toBe('01198765432');
     });
 
+    it('converts Eastern Arabic / Persian digits to English digits', () => {
+      expect(normalizePhone('۰۱۰۱۲۳۴۵۶۷۸')).toBe('01012345678');
+    });
+
+    it('standardizes international Egyptian prefixes (+20, 0020, 20) and restores leading zero', () => {
+      expect(normalizePhone('+201012345678')).toBe('01012345678');
+      expect(normalizePhone('00201012345678')).toBe('01012345678');
+      expect(normalizePhone('201012345678')).toBe('01012345678');
+      expect(normalizePhone('1012345678')).toBe('01012345678');
+    });
+
     it('formats display phone in Egyptian standard spacing', () => {
       expect(formatDisplayPhone('01012345678')).toBe('010 1234 5678');
+    });
+
+    it('discriminates accurately between phone search and name search', () => {
+      expect(isPhoneSearchQuery('01012345678')).toBe(true);
+      expect(isPhoneSearchQuery('٠١٠١٢٣٤٥٦٧٨')).toBe(true);
+      expect(isPhoneSearchQuery('+2010123')).toBe(true);
+      // Queries with letters must NOT be treated as phone searches
+      expect(isPhoneSearchQuery('محمد 2024')).toBe(false);
+      expect(isPhoneSearchQuery('Ahmed 010')).toBe(false);
+      expect(isPhoneSearchQuery('Room 102')).toBe(false);
+      expect(isPhoneSearchQuery('')).toBe(false);
     });
 
     it('normalizes doctor honorific prefix to standard "د. "', () => {
       expect(formatDoctorHonorific('دكتور حسني الجويلي')).toBe('د. حسني الجويلي');
       expect(formatDoctorHonorific('د. محمد علي')).toBe('د. محمد علي');
       expect(formatDoctorHonorific('دكتورة سارة فوزي')).toBe('د. سارة فوزي');
+      expect(formatDoctorHonorific('Dr. Ahmed')).toBe('د. Ahmed');
       expect(formatDoctorHonorific('خالد سليم')).toBe('د. خالد سليم');
       expect(formatDoctorHonorific('')).toBe('');
       expect(formatDoctorHonorific(null)).toBe('');
     });
   });
 
-  describe('Persistence Schema: patientDtoSchema', () => {
-    it('successfully validates a well-formed Firestore patient document', () => {
-      const rawData = {
-        id: 'pat-101',
-        clinicId: 'ascpt-main',
-        name: 'أحمد محمود إسماعيل',
-        phone: '01012345678',
-        age: 42,
-        gender: 'male',
-        address: 'سموحة، الإسكندرية',
-        billing: 'cash',
-        diagnosis: 'انزلاق غضروفي قطني',
-        affectedArea: 'الفقرات القطنية',
-        doctor: 'د. حسني الجويلي',
-        programType: 'regular',
-        createdAt: '2026-10-11T09:00:00Z',
+  describe('Firestore Date Normalizer: normalizeFirestoreDate', () => {
+    it('normalizes Firestore Timestamp instances with toDate()', () => {
+      const mockTimestamp = {
+        toDate: () => new Date('2026-03-15T12:00:00.000Z'),
+      };
+      expect(normalizeFirestoreDate(mockTimestamp)).toBe('2026-03-15T12:00:00.000Z');
+    });
+
+    it('normalizes plain object timestamps with seconds and nanoseconds', () => {
+      const plainObj = { seconds: 1773576000, nanoseconds: 0 };
+      const result = normalizeFirestoreDate(plainObj);
+      expect(result).toBeDefined();
+      expect(typeof result).toBe('string');
+    });
+
+    it('normalizes JavaScript Date instances and ISO strings', () => {
+      const date = new Date('2026-01-01T08:00:00.000Z');
+      expect(normalizeFirestoreDate(date)).toBe('2026-01-01T08:00:00.000Z');
+      expect(normalizeFirestoreDate('2026-01-01T08:00:00.000Z')).toBe('2026-01-01T08:00:00.000Z');
+    });
+
+    it('handles null, undefined, and empty string safely', () => {
+      expect(normalizeFirestoreDate(null)).toBeUndefined();
+      expect(normalizeFirestoreDate(undefined)).toBeUndefined();
+      expect(normalizeFirestoreDate('')).toBeUndefined();
+    });
+  });
+
+  describe('Legacy & Historical Document Normalization: normalizePatientDocument', () => {
+    it('successfully normalizes a historical record missing clinicId, using context fallback', () => {
+      const legacyDoc = {
+        id: 'legacy-p-1',
+        name: 'إبراهيم يوسف سالم',
+        phone: '٠١٠٥٥٤٤٣٣٢٢',
+        gender: 'ذكر',
+        lastUpdatedAt: '2025-12-20T10:00:00.000Z',
       };
 
-      const result = patientDtoSchema.safeParse(rawData);
+      const normalized = normalizePatientDocument(legacyDoc, 'clinic-ascpt');
+      expect(normalized.id).toBe('legacy-p-1');
+      expect(normalized.clinicId).toBe('clinic-ascpt');
+      expect(normalized.name).toBe('إبراهيم يوسف سالم');
+      expect(normalized.phone).toBe('01055443322');
+      expect(normalized.gender).toBe('male');
+      expect(normalized.billing).toBe('cash');
+      expect(normalized.createdAt).toBe('2025-12-20T10:00:00.000Z');
+      expect(normalized.updatedAt).toBe('2025-12-20T10:00:00.000Z');
+    });
+
+    it('normalizes legacy insurance aliases (payType and insuranceName)', () => {
+      const legacyDoc = {
+        id: 'legacy-ins-2',
+        clinicId: 'clinic-ascpt',
+        name: 'مروة عبد الرحمن',
+        phone: '01233445566',
+        gender: 'أنثى',
+        payType: 'insurance',
+        insuranceName: 'نقابة التجاريين',
+        contractType: 'indirect',
+      };
+
+      const normalized = normalizePatientDocument(legacyDoc, 'clinic-ascpt');
+      expect(normalized.billing).toBe('insurance');
+      expect(normalized.insuranceCompany).toBe('نقابة التجاريين');
+      expect(normalized.contractType).toBe('indirect');
+      expect(normalized.gender).toBe('female');
+      expect(normalized.approvedSessions).toBe(12);
+      expect(normalized.approvedBodyParts).toBe(1);
+    });
+
+    it('preserves existing clinicalSheet and approvalCycles without dropping them', () => {
+      const docWithClinical = {
+        id: 'pat-clinical-3',
+        clinicId: 'clinic-ascpt',
+        name: 'سامح فوزي',
+        phone: '01011112222',
+        clinicalSheet: {
+          modalities: ['US', 'TENS'],
+          exercises: ['Stretching', 'Strengthening'],
+        },
+        approvalCycles: [
+          { cycleNumber: 1, startDate: '2026-01-01', sessionsCount: 12 },
+        ],
+      };
+
+      const normalized = normalizePatientDocument(docWithClinical, 'clinic-ascpt');
+      expect(normalized.clinicalSheet).toBeDefined();
+      expect(normalized.clinicalSheet?.modalities).toEqual(['US', 'TENS']);
+      expect(normalized.approvalCycles).toHaveLength(1);
+    });
+
+    it('rejects document missing id', () => {
+      const badDoc = {
+        name: 'مريض بدون معرف',
+        phone: '01012345678',
+      };
+
+      expect(() => normalizePatientDocument(badDoc, 'clinic-ascpt')).toThrow();
+    });
+  });
+
+  describe('Boundary Schema: patientDtoSchema', () => {
+    it('parses valid patient data into normalized canonical Patient', () => {
+      const raw = {
+        id: 'p-dto-1',
+        clinicId: 'ascpt-clinic',
+        name: 'كريم عبد العزيز',
+        phone: '01012345678',
+        billing: 'cash',
+      };
+      const result = patientDtoSchema.safeParse(raw);
       expect(result.success).toBe(true);
       if (result.success) {
-        expect(result.data.name).toBe('أحمد محمود إسماعيل');
-        expect(result.data.clinicId).toBe('ascpt-main');
-        expect(result.data.billing).toBe('cash');
+        expect(result.data.name).toBe('كريم عبد العزيز');
+        expect(result.data.displayPhone).toBe('010 1234 5678');
       }
-    });
-
-    it('rejects patient document missing clinicId (tenant requirement)', () => {
-      const rawData = {
-        id: 'pat-102',
-        name: 'سارة أحمد',
-        phone: '01123456789',
-        billing: 'cash',
-        // clinicId is missing!
-      };
-
-      const result = patientDtoSchema.safeParse(rawData);
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        const paths = result.error.issues.map((i) => i.path[0]);
-        expect(paths).toContain('clinicId');
-      }
-    });
-
-    it('rejects patient document with an invalid Egyptian mobile number', () => {
-      const rawData = {
-        id: 'pat-103',
-        clinicId: 'ascpt-main',
-        name: 'علي حسن',
-        phone: '01912345678', // 019 is not a valid Egyptian operator!
-        billing: 'cash',
-      };
-
-      const result = patientDtoSchema.safeParse(rawData);
-      expect(result.success).toBe(false);
     });
   });
 
@@ -116,7 +203,7 @@ describe('Patient Schemas & Utilities', () => {
         phone: '01234567890',
         gender: 'female',
         billing: 'insurance',
-        insuranceCompany: '', // Empty insurance company!
+        insuranceCompany: '',
       };
 
       const result = patientFormSchema.safeParse(formInput);

@@ -13,6 +13,7 @@ const mockPatient: Patient = {
   clinicId: 'c-1',
   name: 'محمد عبد الله',
   phone: '01012345678',
+  displayPhone: '010 1234 5678',
   age: 38,
   gender: 'male',
   billing: 'cash',
@@ -23,6 +24,8 @@ const mockPatient: Patient = {
   insuranceCompany: '',
   programType: 'regular',
   notes: '',
+  createdAt: '2026-10-11T00:00:00Z',
+  updatedAt: '2026-10-11T00:00:00Z',
 };
 
 describe('Patient UI Components', () => {

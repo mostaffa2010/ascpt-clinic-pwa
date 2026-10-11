@@ -6,11 +6,19 @@ import {
   where,
   orderBy,
   limit,
+  startAfter,
   type QueryConstraint,
 } from '@/shared/lib/firebase/firestoreAdapter';
-import { patientDtoSchema, type PatientDto, type PatientFormValues } from '../schemas/patientSchemas';
+import {
+  normalizePatientDocument,
+  type PatientFormValues,
+} from '../schemas/patientSchemas';
 import type { Patient, PatientFilterState } from '../types/patientTypes';
-import { formatDoctorHonorific, normalizePhone } from '../utils/patientUtils';
+import {
+  formatDoctorHonorific,
+  isPhoneSearchQuery,
+  normalizePhone,
+} from '../utils/patientUtils';
 import { AppError, normalizeError } from '@/shared/lib/errors';
 
 const DEFAULT_PAGE_LIMIT = 25;
@@ -29,12 +37,14 @@ function assertClinicId(clinicId: string): void {
 }
 
 /**
- * Fetches bounded list of patients for the specified clinic
+ * Fetches bounded list of patients for the specified clinic.
+ * Implements bounded first-page loading with deterministic ordering (`createdAt desc`).
  */
 export async function fetchPatients(
   clinicId: string,
   options?: {
     limitCount?: number;
+    cursor?: string;
     filters?: PatientFilterState;
   }
 ): Promise<Patient[]> {
@@ -44,22 +54,27 @@ export async function fetchPatients(
     const constraints: QueryConstraint[] = [
       where('clinicId', '==', clinicId),
       orderBy('createdAt', 'desc'),
-      limit(options?.limitCount ?? DEFAULT_PAGE_LIMIT),
     ];
 
     if (options?.filters?.billing && options.filters.billing !== 'all') {
       constraints.splice(1, 0, where('billing', '==', options.filters.billing));
     }
 
+    if (options?.cursor) {
+      constraints.push(startAfter(options.cursor));
+    }
+
+    constraints.push(limit(options?.limitCount ?? DEFAULT_PAGE_LIMIT));
+
     const rawDocs = await queryDocuments<Record<string, unknown>>('patients', constraints);
 
     const validatedPatients: Patient[] = [];
     for (const raw of rawDocs) {
-      const parseResult = patientDtoSchema.safeParse(raw);
-      if (parseResult.success) {
-        validatedPatients.push(parseResult.data);
-      } else {
-        console.warn(`[patientApi] Skipping malformed patient doc id=${String(raw.id)}:`, parseResult.error.issues);
+      try {
+        const patient = normalizePatientDocument(raw, clinicId);
+        validatedPatients.push(patient);
+      } catch (err) {
+        console.warn(`[patientApi] Skipping malformed patient doc id=${String(raw.id)}:`, err);
       }
     }
 
@@ -94,8 +109,9 @@ export async function fetchPatientById(clinicId: string, patientId: string): Pro
       });
     }
 
-    // Strict Tenant Boundary Check
-    if (rawDoc.clinicId !== clinicId) {
+    // Strict Tenant Boundary Check:
+    // If the document has a clinicId and it does not match, reject immediately.
+    if (rawDoc.clinicId && rawDoc.clinicId !== clinicId) {
       throw new AppError({
         category: 'permission',
         code: 'tenant-mismatch',
@@ -103,27 +119,18 @@ export async function fetchPatientById(clinicId: string, patientId: string): Pro
       });
     }
 
-    const parseResult = patientDtoSchema.safeParse(rawDoc);
-    if (!parseResult.success) {
-      const issueDetails = parseResult.error.issues
-        .map((i) => `${i.path.join('.')}: ${i.message}`)
-        .join(', ');
-
-      throw new AppError({
-        category: 'validation',
-        code: 'invalid-patient-schema',
-        message: `بيانات المريض غير مطابقة للمواصفات (${issueDetails})`,
-      });
-    }
-
-    return parseResult.data;
+    return normalizePatientDocument(rawDoc, clinicId);
   } catch (error) {
     throw normalizeError(error);
   }
 }
 
 /**
- * Executes a targeted, bounded search across phone numbers or name prefixes
+ * Executes a targeted, bounded search across phone numbers or name prefixes.
+ *
+ * Distinguishes:
+ * - Phone queries: only when input contains NO letters and has at least 6 digits.
+ * - Name queries: when input contains Arabic or Latin letters.
  */
 export async function searchPatients(clinicId: string, searchInput: string): Promise<Patient[]> {
   assertClinicId(clinicId);
@@ -131,20 +138,19 @@ export async function searchPatients(clinicId: string, searchInput: string): Pro
   const queryText = searchInput.trim();
   if (!queryText) return [];
 
-  const cleanDigits = normalizePhone(queryText);
-
   try {
     let rawDocs: Record<string, unknown>[] = [];
 
-    if (cleanDigits.length >= 6) {
-      // 1. Search by exact phone match
+    if (isPhoneSearchQuery(queryText)) {
+      const cleanDigits = normalizePhone(queryText);
+      // 1. Search by exact phone match (strictly bounded)
       rawDocs = await queryDocuments<Record<string, unknown>>('patients', [
         where('clinicId', '==', clinicId),
         where('phone', '==', cleanDigits),
         limit(10),
       ]);
     } else {
-      // 2. Search by Arabic name prefix
+      // 2. Search by name prefix (lexicographically bounded)
       rawDocs = await queryDocuments<Record<string, unknown>>('patients', [
         where('clinicId', '==', clinicId),
         where('name', '>=', queryText),
@@ -155,9 +161,11 @@ export async function searchPatients(clinicId: string, searchInput: string): Pro
 
     const validated: Patient[] = [];
     for (const raw of rawDocs) {
-      const parseResult = patientDtoSchema.safeParse(raw);
-      if (parseResult.success) {
-        validated.push(parseResult.data);
+      try {
+        const patient = normalizePatientDocument(raw, clinicId);
+        validated.push(patient);
+      } catch (err) {
+        console.warn(`[patientApi] Skipping search match id=${String(raw.id)}:`, err);
       }
     }
 
@@ -179,7 +187,7 @@ export async function createPatient(
 
   try {
     const now = new Date().toISOString();
-    const payload: Omit<PatientDto, 'id'> = {
+    const payload: Record<string, unknown> = {
       clinicId,
       name: values.name.trim(),
       phone: normalizePhone(values.phone),
@@ -198,6 +206,7 @@ export async function createPatient(
       notes: values.notes?.trim() ?? '',
       createdAt: now,
       createdBy: authorName || 'استقبال المركز',
+      updatedAt: now,
       lastUpdatedAt: now,
       lastUpdatedBy: authorName || 'استقبال المركز',
     };
@@ -210,7 +219,8 @@ export async function createPatient(
 }
 
 /**
- * Updates an existing patient's demographic or clinical profile
+ * Updates an existing patient's profile using explicit patch semantics.
+ * Preserves all unowned operational data (clinical evaluation sheets, cycles, etc.).
  */
 export async function updatePatient(
   clinicId: string,
@@ -234,7 +244,9 @@ export async function updatePatient(
 
     const now = new Date().toISOString();
     const updatePayload: Record<string, unknown> = {
+      updatedAt: now,
       lastUpdatedAt: now,
+      updatedBy: authorName || 'طاقم المركز',
       lastUpdatedBy: authorName || 'طاقم المركز',
     };
 
