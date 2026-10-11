@@ -59,15 +59,21 @@ export function StaffManagementPage() {
 
   // Filter items in current page by search term if provided
   const rawItems = pageData?.items || [];
-  const filteredStaff = searchTerm.trim()
+  const isSearchActive = searchTerm.trim().length > 0;
+  const filteredStaff = isSearchActive
     ? rawItems.filter((staff) => {
-        const query = searchTerm.toLowerCase();
+        const query = searchTerm.toLowerCase().trim();
         return (
           staff.name.toLowerCase().includes(query) ||
           staff.email.toLowerCase().includes(query)
         );
       })
     : rawItems;
+
+  const emptyMessage =
+    rawItems.length === 0
+      ? 'لا يوجد موظفون في هذه الصفحة.'
+      : 'لا يوجد موظفون مطابقون لبحثك في الصفحة الحالية.';
 
   return (
     <PageContainer>
@@ -93,11 +99,14 @@ export function StaffManagementPage() {
 
         {/* Filters */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 bg-white p-4 rounded-lg border border-slate-200">
-          <Input
-            placeholder="بحث بالاسم أو البريد الإلكتروني..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
+          <div className="md:col-span-2">
+            <Input
+              placeholder="بحث داخل الصفحة الحالية بالاسم أو البريد الإلكتروني..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              helperText="البحث يفلتر الموظفين الظاهرين في الصفحة الحالية فقط."
+            />
+          </div>
 
           <Select
             value={roleFilter}
@@ -128,6 +137,7 @@ export function StaffManagementPage() {
               currentUserId={user?.uid}
               onToggleStatus={handleToggleStatus}
               isUpdatingStatus={updateStatusMutation.isPending}
+              emptyMessage={emptyMessage}
             />
 
             {/* Pagination Controls */}

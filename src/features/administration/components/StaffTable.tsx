@@ -11,6 +11,7 @@ export interface StaffTableProps {
   currentUserId?: string;
   onToggleStatus: (targetUid: string, active: boolean) => void;
   isUpdatingStatus?: boolean;
+  emptyMessage?: string;
 }
 
 export function StaffTable({
@@ -18,6 +19,7 @@ export function StaffTable({
   currentUserId,
   onToggleStatus,
   isUpdatingStatus = false,
+  emptyMessage,
 }: StaffTableProps) {
   const [deleteTarget, setDeleteTarget] = useState<StaffProfile | null>(null);
 
@@ -50,7 +52,7 @@ export function StaffTable({
   if (staffList.length === 0) {
     return (
       <Card className="p-8 text-center text-slate-500">
-        لا يوجد موظفون مطابقون لشروط البحث.
+        {emptyMessage || 'لا يوجد موظفون في هذه الصفحة.'}
       </Card>
     );
   }

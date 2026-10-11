@@ -74,6 +74,7 @@ This phase corrects architectural and security vulnerabilities identified during
   - Implemented `fetchStaffPage` in `staffApi.ts` querying `users` ordered by `email`, applying `startAfter(cursor)` when a cursor is provided, and requesting `pageSize + 1` records to efficiently detect `hasNextPage` and compute `nextCursor`.
   - Added `useStaffPage` hook in `useStaff.ts`.
   - Upgraded `StaffManagementPage.tsx` with cursor history tracking, Next / Previous page controls, and active page count indicator.
+  - **Explicit Search Semantics:** Staff directory pagination is cursor-based and bounded. The current search field filters only the currently loaded page; it is not a global staff-directory search. Distinct empty states clearly differentiate between an empty page ("لا يوجد موظفون في هذه الصفحة.") and no search matches on the current page ("لا يوجد موظفون مطابقون لبحثك في الصفحة الحالية.").
 
 ### 2.5 Fail-Closed Audit Log Semantics
 - **Problem:** `recordAuditLog` previously swallowed Firestore write failures using `console.warn` and returned `''`.
