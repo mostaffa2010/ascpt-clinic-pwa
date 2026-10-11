@@ -20,6 +20,7 @@ import { DoctorConfigPage } from '@/pages/administration/DoctorConfigPage';
 import { ClinicSettingsPage } from '@/pages/administration/ClinicSettingsPage';
 import { AuditLogPage } from '@/pages/administration/AuditLogPage';
 import { ProgramsManagementPage } from '@/pages/administration/ProgramsManagementPage';
+import { FinanceOverviewPage } from '@/pages/finance/FinanceOverviewPage';
 import { ProtectedRoute } from '@/features/auth/components/ProtectedRoute';
 
 /**
@@ -142,6 +143,16 @@ export const routes = [
               {
                 path: ':sessionId',
                 element: <SessionDetailsPage />,
+              },
+            ],
+          },
+          {
+            path: 'finance',
+            element: <ProtectedRoute requiredRole={['admin', 'receptionist', 'doctor']} />,
+            children: [
+              {
+                index: true,
+                element: <FinanceOverviewPage />,
               },
             ],
           },
