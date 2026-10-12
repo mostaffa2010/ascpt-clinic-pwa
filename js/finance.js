@@ -867,6 +867,12 @@ export class FinanceManager {
           ? db._patientsCache
           : ((typeof db.getPatients === 'function') ? await db.getPatients() : []);
 
+    const patientMap = new Map();
+    allPatients.forEach(p => {
+      if (p.id) patientMap.set(p.id, p);
+      if (p.name) patientMap.set(p.name.trim(), p);
+    });
+
     // All active doctors & clinic director who conducted sessions or are on duty today
     const sessionDocNames = allSessions.map(s => s.doctor).filter(Boolean);
     const activeDailyDoctorObjects = doctorObjects.filter(d => {
@@ -1035,12 +1041,6 @@ export class FinanceManager {
       if (doctors.length === 0) {
         docDailyTbody.innerHTML = '<tr><td colspan="4" class="expenses-table-empty-cell">لا توجد جلسات أو أطباء مسجلين لهذا اليوم.</td></tr>';
       } else {
-        const patientMap = new Map();
-        allPatients.forEach(p => {
-          if (p.id) patientMap.set(p.id, p);
-          if (p.name) patientMap.set(p.name.trim(), p);
-        });
-
         const doctorStats = doctors.map(doc => {
           const cleanTarget = cleanDoctorName(doc);
           const docObj = doctorObjects.find(d =>
