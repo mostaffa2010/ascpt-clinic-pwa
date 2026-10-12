@@ -1480,8 +1480,12 @@ class FirestoreDatabaseService {
         }
       }
 
-      // Check persistent IndexedDB disk cache for day (0 Firestore reads across tab/device reloads)
-      if (!forceRefresh) {
+      const todayStr = getLocalDateStr();
+      const isToday = (filterDate === todayStr);
+
+      // Check persistent IndexedDB disk cache for past days only (past days are historical and never change).
+      // For today, clinic operations are live — do not let a partial disk snapshot hide new sessions!
+      if (!isToday && !forceRefresh) {
         try {
           const idbData = await idbCache.get('ascpt_sessions_date_' + filterDate);
           if (Array.isArray(idbData) && idbData.length > 0) {
@@ -2017,6 +2021,14 @@ class FirestoreDatabaseService {
         try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
         this.invalidateDoctorSessionsCache();
         if (this._sessionsByPatientCache) this._sessionsByPatientCache.clear();
+        if (this._sessionsByDateCache) this._sessionsByDateCache.clear();
+        this._sessionsCache = null;
+        const curToday = getLocalDateStr();
+        const curMonth = curToday.substring(0, 7);
+        try {
+          idbCache.delete('ascpt_sessions_date_' + curToday);
+          idbCache.delete('ascpt_sessions_month_' + curMonth);
+        } catch (_) {}
         this._dispatchSessionsChange({
           action: 'retroactive_refresh',
           version: currentVersion
