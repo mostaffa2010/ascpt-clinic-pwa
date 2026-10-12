@@ -182,3 +182,43 @@ Phase 9.1 addressed critical architectural and data integrity blockers discovere
 - Integrated `RecordPaymentModal` directly into `SessionDetailsPage` and `ClinicalQueuePage` (`SessionDetailsModal`).
 - Renders payment status badges (`مسدد` vs `غير مسدد`) and provides authorized payment recording actions.
 
+---
+
+## 8. Phase 9.1.1 Hardening — Transaction Consistency & Firestore Immutability
+
+### 1. Payment Compensation & Recovery Strategy (Blocker #1)
+- **Narrowly Scoped Compensation Delete in Firestore Rules**: Rather than broad delete permissions, deletion of a financial transaction is strictly permitted ONLY when:
+  1. Actor is active `admin` or `receptionist`.
+  2. Actor matches `resource.data.createdBy`.
+  3. Status is `'posted'`.
+  4. Attached session exists in `sessions/{sessionId}`.
+  5. Session document was NEVER synced with this transaction (`session.paymentTxId != transaction.id` or `paymentTxId` absent).
+  Once the session is synced, deletion is permanently forbidden for all users.
+- **Fail-Closed Compensation Handling**: When session sync fails during `postPatientPayment`, `deleteDocument` is awaited directly. If compensation fails, `session-sync-and-compensation-failed` is thrown rather than silently swallowed.
+- **Deterministic Orphan Recovery on Retry**: If a prior payment attempt succeeded in writing the transaction but failed at session sync, a subsequent payment attempt detects that `sessionDoc.paymentTxId !== deterministicId`. It compensates by removing the orphaned transaction before creating the fresh payment, preventing false duplicate rejections.
+
+### 2. Payment Void / Session Synchronization Behavior (Blocker #2)
+- **Fail-Closed Void Session Sync**: When voiding a transaction, the session update to reverse `amountPaid` is required. If the session update fails:
+  - The error is NEVER swallowed.
+  - No false success audit log is written.
+  - A clear `AppError` (`void-session-sync-failed`) is thrown to the caller.
+- **Deterministic Reversal Reconciliation on Retry**: If `voidTransaction` is retried on an already-voided transaction whose attached session is still un-reversed (`session.amountPaid > 0`), it completes the session reversal, logs `FINANCIAL_TRANSACTION_VOID_RECONCILED`, and returns successfully. If the session is already reversed, it throws `already-voided`.
+- **UI Consistency**: Session detail views verify `sessionTx?.status !== 'voided'` before displaying the session as paid.
+
+### 3. Firestore Financial Immutability Rules (Blocker #3)
+- **`financial_transactions`**:
+  - Update is strictly limited to the `posted → voided` transition.
+  - `diff().affectedKeys()` is constrained to `['status', 'voidedAt', 'voidedBy', 'voidReason']`.
+  - Immutable business fields (id, type, amount, paymentMethod, date, occurredAt, createdAt, createdBy) cannot be modified.
+  - Voided transactions can never be modified again.
+- **`expenses`**:
+  - Update is strictly limited to the `posted → voided` transition.
+  - `diff().affectedKeys()` is constrained to `['status', 'voidedAt', 'voidedBy', 'voidReason']`.
+  - Deletions are strictly forbidden (`allow delete: if false;`).
+- **`cash_handoffs`**:
+  - Once created, confirmed daily custody handoffs are completely immutable (`allow update: if false; allow delete: if false;`).
+
+### 4. Known Consistency Boundary
+- The client-side Firestore architecture maintains consistency through deterministic document IDs (`tx_session_${sessionId}`), strictly guarded compensation rules, idempotent retries, and observable failure states without silent errors.
+
+

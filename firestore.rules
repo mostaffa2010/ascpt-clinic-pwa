@@ -112,10 +112,24 @@ service cloud.firestore {
         request.resource.data.amount > 0 &&
         request.resource.data.category is string &&
         request.resource.data.description is string;
-      allow update: if isUserActive() && (
-        isAdmin() ||
-        (isReceptionist() && request.resource.data.status == 'voided' && resource.data.status == 'posted')
-      );
+
+      // Update: strictly limited to posted -> voided transition; immutable business fields cannot be changed
+      allow update: if isUserActive() && (isAdmin() || isReceptionist()) &&
+        resource.data.status == 'posted' &&
+        request.resource.data.status == 'voided' &&
+        request.resource.data.voidedBy == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'voidedAt', 'voidedBy', 'voidReason']) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.amount == resource.data.amount &&
+        request.resource.data.category == resource.data.category &&
+        request.resource.data.description == resource.data.description &&
+        request.resource.data.paymentMethod == resource.data.paymentMethod &&
+        request.resource.data.date == resource.data.date &&
+        request.resource.data.occurredAt == resource.data.occurredAt &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.createdBy == resource.data.createdBy;
+
+      // Deletions strictly forbidden
       allow delete: if false;
     }
 
@@ -152,7 +166,9 @@ service cloud.firestore {
         request.resource.data.status == 'confirmed' &&
         request.resource.data.actualCash is number &&
         request.resource.data.expectedCash is number;
-      allow update: if isUserActive() && isAdmin();
+
+      // Confirmed cash handoff is historical custody information and immutable
+      allow update: if false;
       allow delete: if false;
     }
 
@@ -172,14 +188,34 @@ service cloud.firestore {
         request.resource.data.status == 'posted' &&
         request.resource.data.type is string &&
         request.resource.data.amount is number &&
+        request.resource.data.amount >= 0 &&
         request.resource.data.paymentMethod is string;
 
-      // Voiding transactions: Admin only, or Receptionist voiding posted transaction; deletion strictly forbidden
-      allow update: if isUserActive() && (
-        isAdmin() ||
-        (isReceptionist() && request.resource.data.status == 'voided' && resource.data.status == 'posted')
-      );
-      allow delete: if false;
+      // Update: strictly limited to posted -> voided transition; immutable business fields cannot be changed
+      allow update: if isUserActive() && (isAdmin() || isReceptionist()) &&
+        resource.data.status == 'posted' &&
+        request.resource.data.status == 'voided' &&
+        request.resource.data.voidedBy == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'voidedAt', 'voidedBy', 'voidReason']) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.type == resource.data.type &&
+        request.resource.data.amount == resource.data.amount &&
+        request.resource.data.paymentMethod == resource.data.paymentMethod &&
+        request.resource.data.date == resource.data.date &&
+        request.resource.data.occurredAt == resource.data.occurredAt &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.createdBy == resource.data.createdBy;
+
+      // Deletion is strictly permitted ONLY for the exact uncompleted payment session-sync compensation
+      allow delete: if isUserActive() && (isAdmin() || isReceptionist()) &&
+        resource.data.createdBy == request.auth.uid &&
+        resource.data.status == 'posted' &&
+        resource.data.sessionId is string &&
+        exists(/databases/$(database)/documents/sessions/$(resource.data.sessionId)) &&
+        (
+          !('paymentTxId' in get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data) ||
+          get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data.paymentTxId != resource.data.id
+        );
     }
 
     // ================= 5. Clinical Options & Insurance Companies =================

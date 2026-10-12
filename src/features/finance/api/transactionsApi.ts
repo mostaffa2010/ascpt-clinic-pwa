@@ -60,11 +60,21 @@ export async function postPatientPayment(
     const input = postPatientPaymentInputSchema.parse(rawInput);
     const deterministicId = `tx_session_${input.sessionId}`;
 
-    // 1. Idempotency Check: Reject duplicate posted payments for the same session
+    // 1. Idempotency Check: Fetch existing transaction record if any
     const existingRaw = await getDocument<Record<string, unknown>>(
       TRANSACTIONS_COLLECTION,
       deterministicId
     );
+
+    // 2. Validate Session Document Existence
+    const sessionDoc = await getDocument<Record<string, unknown>>('sessions', input.sessionId);
+    if (!sessionDoc) {
+      throw new AppError({
+        category: 'not-found',
+        code: 'session-not-found',
+        message: 'الجلسة السريرية المرتبطة بالدفعة المالية غير موجودة في النظام.',
+      });
+    }
 
     if (existingRaw) {
       const parsedExisting = financialTransactionSchema.safeParse(existingRaw);
@@ -78,22 +88,18 @@ export async function postPatientPayment(
       }
 
       if (parsedExisting.data.status === 'posted') {
-        throw new AppError({
-          category: 'validation',
-          code: 'duplicate-financial-transaction',
-          message: 'تم تسجيل دفعة مالية سابقة لهذه الجلسة بالفعل ولا يمكن تكرار الدفع.',
-        });
+        if (sessionDoc.paymentTxId === deterministicId) {
+          // Confirmed completed payment: session was synced
+          throw new AppError({
+            category: 'validation',
+            code: 'duplicate-financial-transaction',
+            message: 'تم تسجيل دفعة مالية سابقة لهذه الجلسة بالفعل ولا يمكن تكرار الدفع.',
+          });
+        } else {
+          // Orphaned transaction from previous failed session sync: compensate before creating fresh payment
+          await deleteDocument(TRANSACTIONS_COLLECTION, deterministicId);
+        }
       }
-    }
-
-    // 2. Validate Session Document Existence
-    const sessionDoc = await getDocument<Record<string, unknown>>('sessions', input.sessionId);
-    if (!sessionDoc) {
-      throw new AppError({
-        category: 'not-found',
-        code: 'session-not-found',
-        message: 'الجلسة السريرية المرتبطة بالدفعة المالية غير موجودة في النظام.',
-      });
     }
 
     // 3. Fail-Closed Prerequisites Load: Never approximate or fallback silently for financial writes
@@ -178,11 +184,21 @@ export async function postPatientPayment(
       });
     } catch (syncErr) {
       // Deterministic Compensation: Remove orphaned transaction so future retry can succeed without duplicate rejection
-      await deleteDocument(TRANSACTIONS_COLLECTION, deterministicId).catch(() => {});
+      try {
+        await deleteDocument(TRANSACTIONS_COLLECTION, deterministicId);
+      } catch (compensationErr) {
+        throw new AppError({
+          category: 'conflict',
+          code: 'session-sync-and-compensation-failed',
+          message: 'فشل تحديث بيانات الجلسة السريرية وتعذر التراجع التلقائي عن الحركة المالية. تتطلب العملية تدخلاً تقنياً.',
+          originalError: compensationErr,
+        });
+      }
+
       throw new AppError({
         category: 'conflict',
         code: 'session-sync-failed',
-        message: 'فشل تحديث بيانات الجلسة السريرية المرتبطة بالدفعة المالية. تم إلغاء العملية لضمان اتساق البيانات.',
+        message: 'فشل تحديث بيانات الجلسة السريرية المرتبطة بالدفعة المالية. تم التراجع عن العملية لضمان اتساق البيانات.',
         originalError: syncErr,
       });
     }
@@ -247,7 +263,32 @@ export async function voidTransaction(
 
     const existing = parsedExisting.data;
 
+    // Deterministic Reconciliation / Idempotency handling
     if (existing.status === 'voided') {
+      // Check if attached session was already reconciled
+      if (existing.sessionId) {
+        const sessionDoc = await getDocument<Record<string, unknown>>('sessions', existing.sessionId);
+        if (sessionDoc && (sessionDoc.amountPaid as number) > 0) {
+          // Reconcile uncompleted session reversal
+          await updateDocument('sessions', existing.sessionId, {
+            amountPaid: 0,
+            paymentVoidedAt: existing.voidedAt || new Date().toISOString(),
+          });
+          await recordAuditLog({
+            actionType: 'FINANCIAL_TRANSACTION_VOID_RECONCILED',
+            description: `تسوية وإلغاء سداد الجلسة السريرية المرتبطة بالحركة الملغاة ${input.transactionId}`,
+            userId: actor.uid,
+            userName: actor.name,
+            userRole: actor.role,
+            details: {
+              transactionId: input.transactionId,
+              sessionId: existing.sessionId,
+            },
+          });
+          return;
+        }
+      }
+
       throw new AppError({
         category: 'validation',
         code: 'already-voided',
@@ -257,6 +298,7 @@ export async function voidTransaction(
 
     const voidedAt = new Date().toISOString();
 
+    // 1. Update financial transaction to voided
     await updateDocument(TRANSACTIONS_COLLECTION, input.transactionId, {
       status: 'voided',
       voidedAt,
@@ -264,18 +306,27 @@ export async function voidTransaction(
       voidReason: input.reason,
     });
 
-    // Synchronize session document if attached
+    // 2. Synchronize session document if attached
     if (existing.sessionId) {
       try {
         await updateDocument('sessions', existing.sessionId, {
           amountPaid: 0,
           paymentVoidedAt: voidedAt,
         });
-      } catch {
-        // Non-critical session reversal sync
+      } catch (sessionSyncErr) {
+        // Blocker #2: Never swallow session-sync failure!
+        // No false success audit!
+        // Throw clear AppError to preserve observable error state for recovery.
+        throw new AppError({
+          category: 'conflict',
+          code: 'void-session-sync-failed',
+          message: 'تم إلغاء الحركة المالية ولكن تعذر تحديث بيانات الجلسة السريرية المرتبطة. يرجى إعادة المحاولة لتسوية اتساق السجلات.',
+          originalError: sessionSyncErr,
+        });
       }
     }
 
+    // 3. Audit Log: Recorded ONLY after verified completion of both transaction void and session sync
     await recordAuditLog({
       actionType: 'FINANCIAL_TRANSACTION_VOIDED',
       description: `إلغاء المعاملة المالية ${input.transactionId} لسبب: ${input.reason}`,
@@ -284,6 +335,7 @@ export async function voidTransaction(
       userRole: actor.role,
       details: {
         transactionId: input.transactionId,
+        sessionId: existing.sessionId,
         reason: input.reason,
       },
     });

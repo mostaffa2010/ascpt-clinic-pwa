@@ -171,7 +171,7 @@ export function SessionDetailsPage() {
               <div>
                 <span className="text-xs text-slate-500 block">حالة السداد المالي:</span>
                 <div className="flex items-center gap-2 mt-0.5">
-                  {session.amountPaid && session.amountPaid > 0 ? (
+                  {session.amountPaid && session.amountPaid > 0 && sessionTx?.status !== 'voided' ? (
                     <>
                       <Badge variant="success" className="text-xs font-bold">
                         مسدد ({session.amountPaid} ج.م - {session.payType === 'cash' ? 'نقدي' : session.payType === 'contract' ? 'تعاقد' : 'تأمين'})
