@@ -89,29 +89,30 @@ export default async function handler(req, res) {
   const prefix = `CLM-${monthKey}-`;
 
   try {
-    // Baseline discovery is needed only for first initialization. It is intentionally
-    // outside the counter transaction; once the counter exists, concurrent allocations
-    // are serialized by the counter document itself.
-    const baselineSnap = await services.db
-      .collection(CLAIMS_COLLECTION)
-      .where('claimCode', '>=', prefix)
-      .where('claimCode', '<=', `${prefix}\uf8ff`)
-      .orderBy('claimCode', 'desc')
-      .limit(50)
-      .get();
+    const counterRef = services.db.collection('meta').doc(counterId);
+    const initialCounterSnap = await counterRef.get();
 
-    let maxSequence = 0;
-    for (const doc of baselineSnap.docs) {
-      const claimCode = doc.get('claimCode');
-      if (typeof claimCode !== 'string' || !claimCode.startsWith(prefix)) continue;
-      const sequence = Number.parseInt(claimCode.slice(prefix.length), 10);
-      if (Number.isInteger(sequence) && sequence > maxSequence) maxSequence = sequence;
+    let baselineSequence = 0;
+    if (!initialCounterSnap.exists) {
+      const baselineSnap = await services.db
+        .collection(CLAIMS_COLLECTION)
+        .where('claimCode', '>=', prefix)
+        .where('claimCode', '<=', `${prefix}\uf8ff`)
+        .orderBy('claimCode', 'desc')
+        .limit(50)
+        .get();
+
+      for (const doc of baselineSnap.docs) {
+        const claimCode = doc.get('claimCode');
+        if (typeof claimCode !== 'string' || !claimCode.startsWith(prefix)) continue;
+        const sequence = Number.parseInt(claimCode.slice(prefix.length), 10);
+        if (Number.isInteger(sequence) && sequence > baselineSequence) baselineSequence = sequence;
+      }
     }
 
     const nextSequence = await services.db.runTransaction(async (transaction) => {
-      const counterRef = services.db.collection('meta').doc(counterId);
       const counterSnap = await transaction.get(counterRef);
-      let currentSequence = maxSequence;
+      let currentSequence = baselineSequence;
 
       if (counterSnap.exists) {
         const data = counterSnap.data() || {};
