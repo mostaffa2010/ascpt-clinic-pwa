@@ -397,6 +397,22 @@ Historical documents without `clinicId` are valid and must remain supported.
 
 ---
 
+## 10.3 Phase 10: Insurance, Claims & Settlements Architecture
+
+ASCPT 2.0 structures health syndicate and insurance fund interactions into an audited, bounded lifecycle:
+
+```text
+Clinical Session → Insurance Claim (CLM-YYMM-XX) → Insurance Settlement → Financial Transaction → Cash Drawer / Reporting
+```
+
+- **Insurance Claims (`insurance_claims`)**: Bounded cohorts with deterministic codes `CLM-YYMM-XX`, itemized patient session calculations, and reconciliation balances (`settledAmount`, `deductions`, `remainingAmount`).
+- **Insurance Settlements (`insurance_settlements`)**: Records clearing claims with deduction explanations, linked to financial transactions via deterministic ID `tx_settlement_${settlementId}`.
+- **Physical Cash Integration**: Cash settlements directly update daily physical drawer expected cash (`cashPayments + cashInsuranceSettlements - cashExpenses`), while bank transfers credit operational revenue without affecting physical drawer counts.
+- **Fail-Closed Compensation**: Reconciles claim balance atomically and guarantees compensation deletion of orphaned financial transactions if settlement persistence fails.
+- **Firestore Immutability**: Hard deletion of settlements is permanently disabled; status transitions are restricted to `posted` → `voided`.
+
+---
+
 ## 11. Production Cutover & Safety Strategy
 
 Because ASCPT is a live medical center handling daily physical therapy patients:

@@ -43,7 +43,7 @@ export interface DoctorDueSnapshot {
  * Canonical Financial Transaction Model for ASCPT 2.0.
  * Decouples what happened clinically (ClinicalSession) from what happened financially.
  */
-export type TransactionType = 'patient_payment' | 'expense' | 'doctor_due';
+export type TransactionType = 'patient_payment' | 'expense' | 'doctor_due' | 'insurance_settlement';
 
 export type PaymentMethod =
   | 'cash'
@@ -55,13 +55,17 @@ export type PaymentMethod =
 export type TransactionStatus = 'posted' | 'voided';
 
 export interface FinancialTransaction {
-  id: string; // Deterministic idempotency key e.g. tx_session_{sessionId}
+  id: string; // Deterministic idempotency key e.g. tx_session_{sessionId} or tx_settlement_{settlementId}
   type: TransactionType;
   patientId?: string;
   patientName?: string;
   sessionId?: string;
   doctorId?: string;
   doctorName?: string;
+  claimId?: string;
+  companyName?: string;
+  settlementId?: string;
+  referenceNumber?: string;
 
   amount: number;
   paymentMethod: PaymentMethod;
@@ -190,9 +194,11 @@ export interface CashDrawerSummary {
   date: string; // YYYY-MM-DD
   cashPayments: number; // Sum of patient cash payments
   cashExpenses: number; // Sum of cash expenses
-  expectedCash: number; // cashPayments - cashExpenses
+  expectedCash: number; // cashPayments + cashInsuranceSettlements - cashExpenses
   contractPayments: number; // Revenue tracked, not in physical drawer
   insurancePayments: number; // Insurance intake, not in physical drawer
+  cashInsuranceSettlements?: number; // Cash received from insurance settlements
+  nonCashInsuranceSettlements?: number; // Non-cash insurance settlements (bank/check)
   totalTransactionsCount: number;
   handoffStatus: 'open' | 'handed_over';
   handoff?: CashHandoff;

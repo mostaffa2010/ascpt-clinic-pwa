@@ -255,13 +255,40 @@ service cloud.firestore {
     // ================= 8. Insurance Claim Settlements =================
     match /insurance_settlements/{settlementId} {
       allow read: if isUserActive();
-      allow create, update, delete: if isAdmin() || isReceptionist();
+      allow create: if isUserActive() && (isAdmin() || isReceptionist()) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.status == 'posted' &&
+        request.resource.data.grossAmount is number &&
+        request.resource.data.grossAmount > 0 &&
+        request.resource.data.netAmount is number &&
+        request.resource.data.netAmount >= 0;
+
+      // Settlement status can only transition from posted -> voided, immutable financial fields preserved
+      allow update: if isUserActive() && (isAdmin() || isReceptionist()) &&
+        resource.data.status == 'posted' &&
+        request.resource.data.status == 'voided' &&
+        request.resource.data.voidedBy == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'voidedAt', 'voidedBy', 'voidReason']) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.grossAmount == resource.data.grossAmount &&
+        request.resource.data.netAmount == resource.data.netAmount &&
+        request.resource.data.companyName == resource.data.companyName;
+
+      // Deletion is strictly forbidden for financial settlements
+      allow delete: if false;
     }
 
     // ================= 8.أ. Insurance Claims (سجل مطالبات التأمين الصادرة) =================
     match /insurance_claims/{claimId} {
       allow read: if isUserActive();
-      allow create, update, delete: if isAdmin() || isReceptionist();
+      allow create: if isUserActive() && (isAdmin() || isReceptionist()) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.totalAmount is number &&
+        request.resource.data.totalAmount >= 0;
+      allow update: if isUserActive() && (isAdmin() || isReceptionist());
+      // Only un-settled claims can be deleted by admin
+      allow delete: if isUserActive() && isAdmin() &&
+        (resource.data.settledAmount == 0 || !('settledAmount' in resource.data));
     }
 
     // ================= 9. Metadata & Synchronization Triggers =================

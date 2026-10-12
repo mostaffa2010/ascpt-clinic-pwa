@@ -123,6 +123,14 @@ export function aggregateMonthlyFinancialReport(
       } else if (tx.paymentMethod === 'insurance') {
         insuranceIncome += tx.amount;
       }
+    } else if (tx.type === 'insurance_settlement') {
+      grossIncome += tx.amount;
+
+      if (tx.paymentMethod === 'cash') {
+        cashIncome += tx.amount;
+      } else {
+        insuranceIncome += tx.amount;
+      }
     }
   }
 

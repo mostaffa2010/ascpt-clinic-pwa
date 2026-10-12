@@ -30,12 +30,16 @@ export const doctorDueSnapshotSchema = z.object({
 
 export const financialTransactionSchema = z.object({
   id: z.string().min(1, 'معرف الحركة المالية مطلوب'),
-  type: z.enum(['patient_payment', 'expense', 'doctor_due']),
+  type: z.enum(['patient_payment', 'expense', 'doctor_due', 'insurance_settlement']),
   patientId: z.string().optional(),
   patientName: z.string().optional(),
   sessionId: z.string().optional(),
   doctorId: z.string().optional(),
   doctorName: z.string().optional(),
+  claimId: z.string().optional(),
+  companyName: z.string().optional(),
+  settlementId: z.string().optional(),
+  referenceNumber: z.string().optional(),
   amount: z.number().min(0, 'المبلغ لا يمكن أن يكون سالباً').finite('المبلغ يجب أن يكون رقماً صالحاً'),
   paymentMethod: z.enum(['cash', 'contract', 'insurance', 'bank', 'other']),
   pricingSnapshot: pricingSnapshotSchema.optional(),

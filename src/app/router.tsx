@@ -21,6 +21,8 @@ import { ClinicSettingsPage } from '@/pages/administration/ClinicSettingsPage';
 import { AuditLogPage } from '@/pages/administration/AuditLogPage';
 import { ProgramsManagementPage } from '@/pages/administration/ProgramsManagementPage';
 import { FinanceOverviewPage } from '@/pages/finance/FinanceOverviewPage';
+import { InsuranceOverviewPage } from '@/pages/insurance/InsuranceOverviewPage';
+import { ClaimDetailPage } from '@/pages/insurance/ClaimDetailPage';
 import { ProtectedRoute } from '@/features/auth/components/ProtectedRoute';
 
 /**
@@ -153,6 +155,20 @@ export const routes = [
               {
                 index: true,
                 element: <FinanceOverviewPage />,
+              },
+            ],
+          },
+          {
+            path: 'insurance',
+            element: <ProtectedRoute requiredRole={['admin', 'receptionist', 'doctor']} />,
+            children: [
+              {
+                index: true,
+                element: <InsuranceOverviewPage />,
+              },
+              {
+                path: 'claims/:claimId',
+                element: <ClaimDetailPage />,
               },
             ],
           },

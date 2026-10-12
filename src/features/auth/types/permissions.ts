@@ -13,6 +13,8 @@ export const ALL_PERMISSIONS = [
   'clinical:write',
   'finance:read',
   'finance:write',
+  'insurance:read',
+  'insurance:write',
   'users:manage',
   'settings:manage',
   'audit:read',
@@ -34,6 +36,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'clinical:write',
     'finance:read',
     'finance:write',
+    'insurance:read',
+    'insurance:write',
     'users:manage',
     'settings:manage',
     'audit:read',
@@ -44,6 +48,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'appointments:write',
     'clinical:read',
     'clinical:write',
+    'insurance:read',
   ],
   receptionist: [
     'patients:read',
@@ -51,6 +56,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'appointments:read',
     'appointments:write',
     'finance:write', // Reception registers patient cash payments at desk
+    'insurance:read',
+    'insurance:write',
   ],
 };
 

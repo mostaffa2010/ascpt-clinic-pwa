@@ -20,7 +20,7 @@ export function AppLayout() {
             ASCPT 2.0
           </Link>
           <span className="text-xs bg-primary-50 text-primary-700 px-2.5 py-0.5 rounded-full font-semibold border border-primary-200">
-            Phase 9
+            Phase 10
           </span>
         </div>
 
@@ -68,6 +68,11 @@ export function AppLayout() {
         {user && (
           <Link to="/finance" className="hover:text-primary-600 font-medium transition-colors text-emerald-700 font-semibold">
             الحسابات والمالية
+          </Link>
+        )}
+        {user && (
+          <Link to="/insurance" className="hover:text-primary-600 font-medium transition-colors text-blue-700 font-semibold">
+            التأمين والمطالبات
           </Link>
         )}
         {user?.role === 'admin' && (

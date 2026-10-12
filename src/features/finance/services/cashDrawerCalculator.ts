@@ -29,6 +29,8 @@ export function calculateDailyCashDrawer(
   let cashPayments = 0;
   let contractPayments = 0;
   let insurancePayments = 0;
+  let cashInsuranceSettlements = 0;
+  let nonCashInsuranceSettlements = 0;
 
   for (const tx of activeTx) {
     if (tx.type === 'patient_payment') {
@@ -38,6 +40,12 @@ export function calculateDailyCashDrawer(
         contractPayments += tx.amount;
       } else if (tx.paymentMethod === 'insurance') {
         insurancePayments += tx.amount;
+      }
+    } else if (tx.type === 'insurance_settlement') {
+      if (tx.paymentMethod === 'cash') {
+        cashInsuranceSettlements += tx.amount;
+      } else {
+        nonCashInsuranceSettlements += tx.amount;
       }
     }
   }
@@ -53,7 +61,7 @@ export function calculateDailyCashDrawer(
     }
   }
 
-  const expectedCash = cashPayments - cashExpenses;
+  const expectedCash = cashPayments + cashInsuranceSettlements - cashExpenses;
 
   return {
     date,
@@ -62,6 +70,8 @@ export function calculateDailyCashDrawer(
     expectedCash,
     contractPayments,
     insurancePayments,
+    cashInsuranceSettlements,
+    nonCashInsuranceSettlements,
     totalTransactionsCount: activeTx.length,
     handoffStatus: handoff ? 'handed_over' : 'open',
     handoff: handoff || undefined,
