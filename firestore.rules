@@ -345,22 +345,24 @@ service cloud.firestore {
     match /meta/{metaId} {
       allow read: if isUserActive() && (isAdmin() || isReceptionist());
 
-      // Dedicated rule for monthly claim code counters:
-      // Ordinary users or doctors cannot manipulate counters.
-      // Admins and Receptionists can initialize (create) or increment only by 1.
-      allow create: if isUserActive() && (isAdmin() || isReceptionist()) &&
-        metaId.matches('^claims_counter_[0-9]{4}$') &&
-        request.resource.data.currentSequence is int &&
-        request.resource.data.currentSequence >= 1 &&
-        request.resource.data.monthKey is string;
+      // Claim-code counters are server-owned metadata. Browser clients must not
+    // initialize, increment, or otherwise manipulate these documents.
+    // Allocation is performed only by the privileged Firebase Admin SDK endpoint.
+    allow read: if isUserActive() &&
+      (isAdmin() || isReceptionist()) &&
+      !metaId.matches('^claims_counter_[0-9]{4}
+    }
 
-      allow update: if isUserActive() && (isAdmin() || isReceptionist()) &&
-        metaId.matches('^claims_counter_[0-9]{4}$') &&
-        request.resource.data.currentSequence is int &&
-        request.resource.data.currentSequence == resource.data.currentSequence + 1 &&
-        request.resource.data.monthKey == resource.data.monthKey;
+    // ================= 10. Clinic Profile & Branding Settings =================
+    match /clinic_settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
+);
 
-      allow delete: if false;
+    allow create, update, delete: if false;
     }
 
     // ================= 10. Clinic Profile & Branding Settings =================
