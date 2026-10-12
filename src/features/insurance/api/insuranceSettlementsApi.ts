@@ -656,6 +656,30 @@ export async function voidInsuranceSettlement(
         ? await trx.get<FinancialTransaction>(TRANSACTIONS_COLLECTION, settlement.financialTransactionId)
         : null;
 
+      let parsedClaim: InsuranceClaim | null = null;
+      if (settlement.claimId) {
+        const rawClaim = await trx.get<InsuranceClaim>(CLAIMS_COLLECTION, settlement.claimId);
+        if (!rawClaim) {
+          throw new AppError({
+            category: 'not-found',
+            code: 'claim_not_found',
+            message: 'مطالبة التأمين المرتبطة بسند التحصيل غير موجودة.',
+          });
+        }
+
+        const parsed = insuranceClaimSchema.safeParse(rawClaim);
+        if (!parsed.success) {
+          throw new AppError({
+            category: 'validation',
+            code: 'malformed-insurance-claim',
+            message: `مطالبة التأمين ${settlement.claimId} تالفة أو غير صالحة أثناء إلغاء التحصيل.`,
+            originalError: parsed.error,
+          });
+        }
+        parsedClaim = parsed.data;
+      }
+
+      // All transaction reads are complete before any writes.
       if (financialTx && financialTx.status !== 'voided') {
         trx.update(TRANSACTIONS_COLLECTION, settlement.financialTransactionId!, {
           status: 'voided',
@@ -672,27 +696,8 @@ export async function voidInsuranceSettlement(
         voidReason: validated.reason,
       });
 
-      if (settlement.claimId) {
-        const rawClaim = await trx.get<InsuranceClaim>(CLAIMS_COLLECTION, settlement.claimId);
-        if (!rawClaim) {
-          throw new AppError({
-            category: 'not-found',
-            code: 'claim_not_found',
-            message: 'مطالبة التأمين المرتبطة بسند التحصيل غير موجودة.',
-          });
-        }
-
-        const parsedClaim = insuranceClaimSchema.safeParse(rawClaim);
-        if (!parsedClaim.success) {
-          throw new AppError({
-            category: 'validation',
-            code: 'malformed-insurance-claim',
-            message: `مطالبة التأمين ${settlement.claimId} تالفة أو غير صالحة أثناء إلغاء التحصيل.`,
-            originalError: parsedClaim.error,
-          });
-        }
-
-        const reconciliation = applySettlementDeltaToClaim(parsedClaim.data, settlement, 'remove');
+      if (settlement.claimId && parsedClaim) {
+        const reconciliation = applySettlementDeltaToClaim(parsedClaim, settlement, 'remove');
         trx.update(CLAIMS_COLLECTION, settlement.claimId, {
           settledAmount: reconciliation.settledAmount,
           deductions: reconciliation.deductions,
