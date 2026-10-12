@@ -16,6 +16,7 @@ import {
 import { useDoctors } from '@/features/auth';
 import { usePermissions } from '@/features/auth/hooks/usePermissions';
 import { DatePicker } from '@/features/appointments/components/DatePicker';
+import { RecordPaymentModal } from '@/features/finance/components/RecordPaymentModal';
 import {
   getLocalDateStr,
   isFriday,
@@ -31,6 +32,7 @@ export function ClinicalQueuePage() {
   const { doctors } = useDoctors();
   const { hasPermission } = usePermissions();
   const canDeleteSession = hasPermission('clinical:write');
+  const canPostPayment = hasPermission('finance:write');
 
   // Compute safe initial date (skipping Friday)
   const today = new Date();
@@ -42,6 +44,7 @@ export function ClinicalQueuePage() {
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedSession, setSelectedSession] = useState<ClinicalSession | null>(null);
+  const [payingSession, setPayingSession] = useState<ClinicalSession | null>(null);
 
   const { sessions, isLoading, refetch } = useDailySessions(selectedDate);
   const { useDeleteClinicalSession } = useClinicalMutations();
@@ -224,7 +227,32 @@ export function ClinicalQueuePage() {
         canDelete={canDeleteSession}
         onDeleteSession={handleDeleteSession}
         isActionLoading={deleteMutation.isPending}
+        canPostPayment={canPostPayment}
+        onOpenPaymentModal={() => {
+          setPayingSession(selectedSession);
+          setSelectedSession(null);
+        }}
       />
+
+      {/* Record Payment Modal */}
+      {payingSession && (
+        <RecordPaymentModal
+          isOpen={Boolean(payingSession)}
+          onClose={() => setPayingSession(null)}
+          session={{
+            id: payingSession.id,
+            patientId: payingSession.patientId,
+            patientName: payingSession.patientName,
+            doctorId: payingSession.doctorUid || payingSession.doctorId || '',
+            doctorName: payingSession.doctorName,
+            date: payingSession.date,
+            programId: payingSession.programType,
+            bodyPartsCount: payingSession.bodyParts?.length || 1,
+            entryType: payingSession.entryType,
+            isSpecial: payingSession.programType !== 'regular',
+          }}
+        />
+      )}
     </div>
   );
 }

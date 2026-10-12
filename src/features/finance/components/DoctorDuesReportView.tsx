@@ -1,10 +1,10 @@
 import React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/shared/components/ui/Card';
 import { Badge } from '@/shared/components/ui/Badge';
-import { Input } from '@/shared/components/ui/Input';
 import { Select } from '@/shared/components/ui/Select';
 import { Spinner } from '@/shared/components/ui/Spinner';
 import type { DoctorDuesReport } from '../types/financeTypes';
+import { DatePicker } from '@/features/appointments/components/DatePicker';
 import { Stethoscope, Award, FileText, CheckCircle2 } from 'lucide-react';
 
 export interface DoctorDuesReportViewProps {
@@ -33,27 +33,21 @@ export const DoctorDuesReportView: React.FC<DoctorDuesReportViewProps> = ({
       {/* Filter Toolbar */}
       <Card className="p-4 shadow-sm bg-slate-50/50">
         <div className="flex flex-wrap items-end gap-4">
-          <div className="w-full sm:w-auto">
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
-              من تاريخ
-            </label>
-            <Input
-              type="date"
+          <div className="w-full sm:w-60">
+            <DatePicker
+              label="من تاريخ"
               value={startDate}
-              onChange={(e) => onDateRangeChange(e.target.value, endDate)}
-              className="bg-white"
+              onChange={(newStart) => onDateRangeChange(newStart, endDate)}
+              allowFridays={true}
             />
           </div>
 
-          <div className="w-full sm:w-auto">
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
-              إلى تاريخ
-            </label>
-            <Input
-              type="date"
+          <div className="w-full sm:w-60">
+            <DatePicker
+              label="إلى تاريخ"
               value={endDate}
-              onChange={(e) => onDateRangeChange(startDate, e.target.value)}
-              className="bg-white"
+              onChange={(newEnd) => onDateRangeChange(startDate, newEnd)}
+              allowFridays={true}
             />
           </div>
 

@@ -2,12 +2,15 @@
  * ASCPT 2.0 Single Session Details Page (/sessions/:sessionId)
  */
 
+import { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   useClinicalSession,
   useClinicalMutations,
 } from '@/features/clinical';
 import { usePermissions } from '@/features/auth/hooks/usePermissions';
+import { RecordPaymentModal } from '@/features/finance/components/RecordPaymentModal';
+import { useTransactionForSession } from '@/features/finance/hooks/useFinance';
 import { Card, CardContent } from '@/shared/components/ui/Card';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
@@ -16,6 +19,7 @@ import { Alert } from '@/shared/components/ui/Alert';
 import {
   ArrowRight,
   Calendar,
+  CreditCard,
   Trash2,
 } from 'lucide-react';
 
@@ -27,6 +31,10 @@ export function SessionDetailsPage() {
   const deleteMutation = useDeleteClinicalSession();
   const { hasPermission } = usePermissions();
   const canDeleteSession = hasPermission('clinical:write');
+  const canPostPayment = hasPermission('finance:write');
+
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const { data: sessionTx } = useTransactionForSession(sessionId || '');
 
   if (isLoading) {
     return (
@@ -156,6 +164,47 @@ export function SessionDetailsPage() {
             </div>
           )}
 
+          {/* Financial Payment Status & Action */}
+          <div className="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+            <div className="flex items-center gap-2">
+              <CreditCard className="w-4 h-4 text-slate-500" />
+              <div>
+                <span className="text-xs text-slate-500 block">حالة السداد المالي:</span>
+                <div className="flex items-center gap-2 mt-0.5">
+                  {session.amountPaid && session.amountPaid > 0 ? (
+                    <>
+                      <Badge variant="success" className="text-xs font-bold">
+                        مسدد ({session.amountPaid} ج.م - {session.payType === 'cash' ? 'نقدي' : session.payType === 'contract' ? 'تعاقد' : 'تأمين'})
+                      </Badge>
+                      {sessionTx?.status === 'posted' && (
+                        <span className="text-[11px] text-slate-400 font-mono">
+                          (إيصال: {sessionTx.id})
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <Badge variant="warning" className="text-xs font-bold">
+                      غير مسدد
+                    </Badge>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {canPostPayment && (!session.amountPaid || session.amountPaid === 0) && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => setIsPaymentModalOpen(true)}
+                className="text-xs min-h-[38px] gap-1.5"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                تحصيل وسداد الرسوم
+              </Button>
+            )}
+          </div>
+
           {session.notes && (
             <div>
               <span className="text-xs font-bold text-slate-700 block mb-1">الملاحظات:</span>
@@ -166,6 +215,24 @@ export function SessionDetailsPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Record Payment Modal */}
+      <RecordPaymentModal
+        isOpen={isPaymentModalOpen}
+        onClose={() => setIsPaymentModalOpen(false)}
+        session={{
+          id: session.id,
+          patientId: session.patientId,
+          patientName: session.patientName,
+          doctorId: session.doctorUid || session.doctorId || '',
+          doctorName: session.doctorName,
+          date: session.date,
+          programId: session.programType,
+          bodyPartsCount: session.bodyParts?.length || 1,
+          entryType: session.entryType,
+          isSpecial: session.programType !== 'regular',
+        }}
+      />
     </div>
   );
 }

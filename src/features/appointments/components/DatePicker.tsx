@@ -2,12 +2,13 @@ import { useState, useRef, useEffect } from 'react';
 import { isFriday, getLocalDateStr, getArabicDayName } from '../utils/appointmentUtils';
 import { Button } from '@/shared/components/ui/Button';
 
-interface DatePickerProps {
+export interface DatePickerProps {
   value: string; // YYYY-MM-DD
   onChange: (value: string) => void;
   label?: string;
   error?: string;
   disabled?: boolean;
+  allowFridays?: boolean;
 }
 
 const MONTH_NAMES_AR = [
@@ -40,7 +41,7 @@ const WEEKDAY_NAMES_AR = [
  *
  * NON-NEGOTIABLE ARCHITECTURAL RULES:
  * - Replaces native HTML date input with custom accessible calendar picker.
- * - Fridays (Day 5) are strictly disabled across all months.
+ * - Fridays (Day 5) are strictly disabled across all months unless allowFridays=true.
  * - Touch targets >= 44px for clinic tablets and desktop receptionists.
  */
 export function DatePicker({
@@ -49,6 +50,7 @@ export function DatePicker({
   label = 'تاريخ الموعد',
   error,
   disabled = false,
+  allowFridays = false,
 }: DatePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -124,7 +126,7 @@ export function DatePicker({
   const handleTodayClick = () => {
     const today = new Date();
     const todayStr = getLocalDateStr(today);
-    if (!isFriday(todayStr)) {
+    if (allowFridays || !isFriday(todayStr)) {
       onChange(todayStr);
       setViewYear(today.getFullYear());
       setViewMonth(today.getMonth());
@@ -235,7 +237,7 @@ export function DatePicker({
               const monthStr = String(viewMonth + 1).padStart(2, '0');
               const dayStr = String(dayNum).padStart(2, '0');
               const cellDateStr = `${viewYear}-${monthStr}-${dayStr}`;
-              const isCellFriday = isFriday(cellDateStr);
+              const isCellFriday = !allowFridays && isFriday(cellDateStr);
               const isSelected = value === cellDateStr;
 
               return (

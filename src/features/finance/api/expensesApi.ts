@@ -2,10 +2,13 @@ import {
   getDocument,
   createDocument,
   updateDocument,
-  queryDocuments,
+  queryDocumentsWithCursor,
   where,
+  orderBy,
   limit,
+  startAfter,
   type QueryConstraint,
+  type DocumentData,
 } from '@/shared/lib/firebase/firestoreAdapter';
 import { AppError, normalizeError } from '@/shared/lib/errors';
 import { recordAuditLog } from '@/features/administration/api/auditLogApi';
@@ -86,6 +89,7 @@ export async function createExpense(
 
 /**
  * Voids an operational clinic expense.
+ * Fails closed if expense is missing or malformed.
  */
 export async function voidExpense(
   rawInput: VoidExpenseInput,
@@ -95,15 +99,30 @@ export async function voidExpense(
     assertAuthenticatedActor(actor);
 
     const input = voidExpenseInputSchema.parse(rawInput);
-    const existing = await getDocument<ClinicExpense>(EXPENSES_COLLECTION, input.expenseId);
+    const existingRaw = await getDocument<Record<string, unknown>>(
+      EXPENSES_COLLECTION,
+      input.expenseId
+    );
 
-    if (!existing) {
+    if (!existingRaw) {
       throw new AppError({
         category: 'not-found',
         code: 'expense-not-found',
         message: 'المصروف المطلوب إلغاؤه غير موجود.',
       });
     }
+
+    const parsedExisting = clinicExpenseSchema.safeParse(existingRaw);
+    if (!parsedExisting.success) {
+      throw new AppError({
+        category: 'validation',
+        code: 'malformed-clinic-expense',
+        message: 'سجل المصروف المطلوب إلغاؤه يحتوي على بيانات تالفة.',
+        originalError: parsedExisting.error,
+      });
+    }
+
+    const existing = parsedExisting.data;
 
     if (existing.status === 'voided') {
       throw new AppError({
@@ -139,34 +158,73 @@ export async function voidExpense(
 }
 
 /**
- * Fetches expenses within a date range (YYYY-MM-DD to YYYY-MM-DD).
- * Bounded with limit(500) to protect memory and Firebase Spark quota.
+ * Fetches expenses within a date range (YYYY-MM-DD to YYYY-MM-DD)
+ * using true cursor-based pagination.
+ *
+ * Implements Phase 9.1 Hardening:
+ * 1. Bounded chunk queries with cursors until complete matching period is consumed.
+ * 2. Deterministic ordering by 'date'.
+ * 3. Strict safety ceiling (5,000 records) to protect against memory bloat.
+ * 4. Fail-closed parsing: malformed records throw AppError rather than being silently omitted.
  */
 export async function fetchExpensesByDateRange(
   startDate: string,
   endDate: string
 ): Promise<ClinicExpense[]> {
   try {
-    const constraints: QueryConstraint[] = [
-      where('date', '>=', startDate),
-      where('date', '<=', endDate),
-      limit(500),
-    ];
+    const allExpenses: ClinicExpense[] = [];
+    const CHUNK_SIZE = 100;
+    let lastVisible: DocumentData | null = null;
+    let hasMore = true;
+    let iteration = 0;
+    const MAX_SAFETY_ITERATIONS = 50; // Safety ceiling: up to 5,000 records
 
-    const rawDocs = await queryDocuments<Record<string, unknown>>(
-      EXPENSES_COLLECTION,
-      constraints
-    );
+    while (hasMore && iteration < MAX_SAFETY_ITERATIONS) {
+      iteration++;
+      const constraints: QueryConstraint[] = [
+        where('date', '>=', startDate),
+        where('date', '<=', endDate),
+        orderBy('date', 'asc'),
+        limit(CHUNK_SIZE),
+      ];
+      if (lastVisible) {
+        constraints.push(startAfter(lastVisible));
+      }
 
-    const expenses: ClinicExpense[] = [];
-    for (const raw of rawDocs) {
-      const parsed = clinicExpenseSchema.safeParse(raw);
-      if (parsed.success) {
-        expenses.push(parsed.data);
+      const { docs, lastDoc } = await queryDocumentsWithCursor<Record<string, unknown>>(
+        EXPENSES_COLLECTION,
+        constraints
+      );
+
+      for (const raw of docs) {
+        const parsed = clinicExpenseSchema.safeParse(raw);
+        if (!parsed.success) {
+          throw new AppError({
+            category: 'validation',
+            code: 'malformed-clinic-expense',
+            message: `سجل المصروف رقم ${raw.id || 'غير معروف'} يحتوي على بيانات غير صالحة ولا يمكن احتساب التقرير المالي ببيانات ناقصة.`,
+            originalError: parsed.error,
+          });
+        }
+        allExpenses.push(parsed.data);
+      }
+
+      if (docs.length < CHUNK_SIZE || !lastDoc) {
+        hasMore = false;
+      } else {
+        lastVisible = lastDoc;
       }
     }
 
-    return expenses;
+    if (hasMore && iteration >= MAX_SAFETY_ITERATIONS) {
+      throw new AppError({
+        category: 'validation',
+        code: 'financial-query-ceiling-exceeded',
+        message: 'تجاوزت استعلامات المصروفات السقف الأقصى للأمان (5000 سجل). يرجى تقليص نطاق التاريخ لضمان دقة التقارير.',
+      });
+    }
+
+    return allExpenses;
   } catch (err) {
     throw normalizeError(err);
   }

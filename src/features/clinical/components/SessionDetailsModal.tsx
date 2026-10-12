@@ -12,16 +12,19 @@ import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
 import {
   Calendar,
+  CreditCard,
   Trash2,
 } from 'lucide-react';
 
-interface SessionDetailsModalProps {
+export interface SessionDetailsModalProps {
   session: ClinicalSession | null;
   isOpen: boolean;
   onClose: () => void;
   canDelete?: boolean;
   onDeleteSession?: (sessionId: string) => Promise<void>;
   isActionLoading?: boolean;
+  canPostPayment?: boolean;
+  onOpenPaymentModal?: () => void;
 }
 
 export function SessionDetailsModal({
@@ -31,6 +34,8 @@ export function SessionDetailsModal({
   canDelete = false,
   onDeleteSession,
   isActionLoading = false,
+  canPostPayment = false,
+  onOpenPaymentModal,
 }: SessionDetailsModalProps) {
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
 
@@ -141,6 +146,38 @@ export function SessionDetailsModal({
               </p>
             </div>
           )}
+
+          {/* Financial Payment Status & Action */}
+          <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs">
+            <div className="flex items-center gap-2">
+              <CreditCard className="w-4 h-4 text-slate-500" />
+              <div>
+                <span className="text-slate-400 block mb-0.5">حالة السداد:</span>
+                {session.amountPaid && session.amountPaid > 0 ? (
+                  <Badge variant="success" className="text-xs font-bold">
+                    مسدد ({session.amountPaid} ج.م - {session.payType === 'cash' ? 'نقدي' : session.payType === 'contract' ? 'تعاقد' : 'تأمين'})
+                  </Badge>
+                ) : (
+                  <Badge variant="warning" className="text-xs font-bold">
+                    غير مسدد
+                  </Badge>
+                )}
+              </div>
+            </div>
+
+            {canPostPayment && (!session.amountPaid || session.amountPaid === 0) && onOpenPaymentModal && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={onOpenPaymentModal}
+                className="text-xs min-h-[36px] gap-1.5"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                تحصيل وسداد الرسوم
+              </Button>
+            )}
+          </div>
 
           {/* Audit Metadata */}
           <div className="pt-2 border-t border-slate-200 text-[11px] text-slate-400 space-y-1">

@@ -4,6 +4,8 @@ import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/Input';
 import { Select } from '@/shared/components/ui/Select';
 import { Alert } from '@/shared/components/ui/Alert';
+import { DatePicker } from '@/features/appointments/components/DatePicker';
+import { useProgramCatalog } from '@/features/programs/hooks/usePrograms';
 import { usePostPatientPayment } from '../hooks/useFinance';
 import type { ClinicalEntryType } from '@/features/clinical/types/clinicalSessionTypes';
 
@@ -30,6 +32,7 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   onClose,
   session,
 }) => {
+  const { data: catalog } = useProgramCatalog();
   const [amountStr, setAmountStr] = useState<string>(
     session.defaultPrice !== undefined ? String(session.defaultPrice) : '0'
   );
@@ -40,13 +43,26 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setAmountStr(session.defaultPrice !== undefined ? String(session.defaultPrice) : '0');
+      let resolvedPrice = session.defaultPrice;
+      if (resolvedPrice === undefined && catalog) {
+        const progId = (session.programId || 'regular').trim().toLowerCase();
+        const matched = catalog.find(
+          (p) =>
+            p.id.toLowerCase() === progId ||
+            (p.shortName && p.shortName.toLowerCase() === progId)
+        );
+        if (matched && matched.defaultPatientPrice > 0) {
+          resolvedPrice = matched.defaultPatientPrice;
+        }
+      }
+
+      setAmountStr(resolvedPrice !== undefined ? String(resolvedPrice) : '0');
       setDate(session.date || new Date().toISOString().split('T')[0]!);
       setPaymentMethod('cash');
       setNotes('');
       setErrorMsg(null);
     }
-  }, [isOpen, session]);
+  }, [isOpen, session, catalog]);
 
   const postPaymentMutation = usePostPatientPayment();
 
@@ -144,14 +160,11 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-slate-700 mb-1">
-            تاريخ المعاملة المالية *
-          </label>
-          <Input
-            type="date"
+          <DatePicker
+            label="تاريخ المعاملة المالية *"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
+            onChange={(newDate) => setDate(newDate)}
+            allowFridays={true}
           />
         </div>
 

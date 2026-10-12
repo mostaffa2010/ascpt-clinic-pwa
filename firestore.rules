@@ -104,8 +104,19 @@ service cloud.firestore {
 
     // ================= 4. Expenses & Clinic Financials =================
     match /expenses/{expenseId} {
-      allow read, create: if isAdmin() || isReceptionist();
-      allow update, delete: if isAdmin();
+      allow read: if isUserActive() && (isAdmin() || isReceptionist());
+      allow create: if isUserActive() && (isAdmin() || isReceptionist()) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.status == 'posted' &&
+        request.resource.data.amount is number &&
+        request.resource.data.amount > 0 &&
+        request.resource.data.category is string &&
+        request.resource.data.description is string;
+      allow update: if isUserActive() && (
+        isAdmin() ||
+        (isReceptionist() && request.resource.data.status == 'voided' && resource.data.status == 'posted')
+      );
+      allow delete: if false;
     }
 
     // ================= 4.أ. Weekly Appointments Schedule (fixed recurring template) =================
@@ -134,8 +145,41 @@ service cloud.firestore {
 
     // ================= 4.ج. Daily Cash Drawer Custody Handoffs =================
     match /cash_handoffs/{dateStr} {
-      allow read, create, update: if isAdmin() || isReceptionist();
-      allow delete: if isAdmin();
+      allow read: if isUserActive() && (isAdmin() || isReceptionist());
+      allow create: if isUserActive() && (isAdmin() || isReceptionist()) &&
+        request.resource.data.handedByUid == request.auth.uid &&
+        request.resource.data.date == dateStr &&
+        request.resource.data.status == 'confirmed' &&
+        request.resource.data.actualCash is number &&
+        request.resource.data.expectedCash is number;
+      allow update: if isUserActive() && isAdmin();
+      allow delete: if false;
+    }
+
+    // ================= 4.د. Canonical Financial Transactions =================
+    match /financial_transactions/{txId} {
+      // Doctor can only read their own financial transactions for doctor dues calculation
+      // Admin and Receptionist can read financial transactions
+      allow read: if isUserActive() && (
+        isAdmin() ||
+        isReceptionist() ||
+        (isDoctor() && resource.data.doctorId == request.auth.uid)
+      );
+
+      // Writes restricted to Admin and Receptionist for desk patient payment collection
+      allow create: if isUserActive() && (isAdmin() || isReceptionist()) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.status == 'posted' &&
+        request.resource.data.type is string &&
+        request.resource.data.amount is number &&
+        request.resource.data.paymentMethod is string;
+
+      // Voiding transactions: Admin only, or Receptionist voiding posted transaction; deletion strictly forbidden
+      allow update: if isUserActive() && (
+        isAdmin() ||
+        (isReceptionist() && request.resource.data.status == 'voided' && resource.data.status == 'posted')
+      );
+      allow delete: if false;
     }
 
     // ================= 5. Clinical Options & Insurance Companies =================

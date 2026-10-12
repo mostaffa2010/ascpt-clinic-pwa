@@ -123,13 +123,62 @@ export interface FinancialTransaction {
 
 ---
 
+---
+
 ## 6. Test Suite & Verification Results
 
-All 37 test files and 317 tests pass with 0 errors:
+All test files pass with 0 errors:
 - `src/__tests__/financeSnapshotsAndDue.test.ts` (9 tests)
 - `src/__tests__/financeTransactionsApi.test.ts` (8 tests)
 - `src/__tests__/financeExpensesAndDrawer.test.ts` (6 tests)
 - `src/__tests__/financeAggregatorAndReports.test.ts` (5 tests)
 - `src/__tests__/financeComponentsAndRbac.test.tsx` (7 tests)
-- Full suite: 37 test files, 317 tests passed.
+- `src/__tests__/financeHardening.test.ts` (12 tests)
+- `src/__tests__/financeRbac.test.ts` (9 tests)
+- Full suite: 39 test files, 338 tests passed.
 - Production build: `npm run build` succeeds cleanly.
+
+---
+
+## 7. Phase 9.1 Hardening — Production Safety & Data Integrity
+
+Phase 9.1 addressed critical architectural and data integrity blockers discovered during architecture review:
+
+### 1. Firestore Security Rules Hardening (`firestore.rules`)
+- **`financial_transactions`**: Writes restricted to `admin` and `receptionist` with schema constraints (status must be `'posted'`, valid amounts, timestamp formats). Reads restricted to `admin`, `receptionist`, and `doctor` (scoped strictly to own transactions: `resource.data.doctorId == request.auth.uid`). Deletions are forbidden.
+- **`expenses`**: Restricted to `admin` and `receptionist`. Receptionist can update only to transition status to `'voided'`. Deletions forbidden.
+- **`cash_handoffs`**: Document ID keyed deterministically by `dateStr`. Updates and deletions forbidden. Doctors completely forbidden.
+- **RBAC**: Strictly confined to canonical roles (`admin`, `doctor`, `receptionist`). Fictional `accountant` role is not supported.
+
+### 2. Fail-Closed Writes & Zero Silent Approximations
+- Replaced `Promise.allSettled` and default catalog fallbacks with strict `Promise.all` in `postPatientPayment`.
+- Fails closed immediately if doctor profile or program catalog cannot be loaded or is empty.
+- Validates clinical session document existence in Firestore prior to creating financial transactions.
+
+### 3. Session Synchronization & Deterministic Compensation
+- Two-phase financial transaction write:
+  1. Transaction record created with deterministic ID `tx_session_${sessionId}`.
+  2. Clinical session updated with `amountPaid`, `payType`, `paymentRecordedAt`, `paymentTxId`.
+- If session update fails, transaction is deterministically deleted (`deleteDocument`), compensating state and unblocking future retry attempts.
+
+### 4. Fail-Closed Malformed Document Handling
+- Replaced silent `.filter()` omission with explicit `AppError` throwing (`malformed-financial-transaction`, `malformed-clinic-expense`, `malformed-cash-handoff`).
+- Reports fail closed rather than generating inaccurate or incomplete financial figures from corrupted data.
+
+### 5. Cursor-Based Pagination & Safety Bounds
+- Replaced unbounded array retrieval with deterministic cursor-based pagination loop (`queryDocumentsWithCursor`) using 100-doc chunks.
+- Enforces hard safety ceiling: 50 chunks (5,000 records). Throws `financial-query-ceiling-exceeded` instead of silently truncating data or risking out-of-memory errors.
+
+### 6. Cash Handoff Determinism & Idempotency
+- Rejects conflicting confirmation attempts on the same date with `cash-handoff-already-confirmed`.
+- Idempotently accepts identical re-submissions without creating duplicate writes or audit noise.
+
+### 7. Canonical DatePicker Enforcement
+- Added `allowFridays?: boolean` prop to canonical Arabic `DatePicker`.
+- Completely removed native `<input type="date">` from all finance views (`FinanceOverviewPage`, `DoctorDuesReportView`, `ExpenseModal`, `RecordPaymentModal`).
+- Verified zero native date inputs exist across `src/features/finance` and `src/pages/finance`.
+
+### 8. End-to-End Clinical Session Payment Workflow
+- Integrated `RecordPaymentModal` directly into `SessionDetailsPage` and `ClinicalQueuePage` (`SessionDetailsModal`).
+- Renders payment status badges (`مسدد` vs `غير مسدد`) and provides authorized payment recording actions.
+

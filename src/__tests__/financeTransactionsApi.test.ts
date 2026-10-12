@@ -41,8 +41,14 @@ describe('Financial Transactions API & Idempotency', () => {
 
   describe('postPatientPayment', () => {
     it('creates financial transaction with deterministic ID and snapshots', async () => {
-      // Mock: no existing transaction
-      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce(null);
+      // Mock: no existing transaction, and valid existing session
+      vi.spyOn(firestoreAdapter, 'getDocument')
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          id: 'session-200',
+          patientId: 'pat-100',
+          doctorId: 'doc-300',
+        });
 
       // Mock doctor profile & catalog
       vi.spyOn(staffApi, 'fetchDoctorProfile').mockResolvedValueOnce({
@@ -161,8 +167,14 @@ describe('Financial Transactions API & Idempotency', () => {
       vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
         id: 'tx_session_session-200',
         sessionId: 'session-200',
-        status: 'posted',
+        type: 'patient_payment',
         amount: 150,
+        paymentMethod: 'cash',
+        date: '2026-05-15',
+        occurredAt: '2026-05-15T10:00:00Z',
+        createdAt: '2026-05-15T10:00:00Z',
+        createdBy: 'user-1',
+        status: 'posted',
       });
 
       const updateDocSpy = vi
@@ -210,6 +222,13 @@ describe('Financial Transactions API & Idempotency', () => {
     it('rejects voiding an already voided transaction', async () => {
       vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
         id: 'tx_session_session-200',
+        type: 'patient_payment',
+        amount: 150,
+        paymentMethod: 'cash',
+        date: '2026-05-15',
+        occurredAt: '2026-05-15T10:00:00Z',
+        createdAt: '2026-05-15T10:00:00Z',
+        createdBy: 'user-1',
         status: 'voided',
       });
 
@@ -241,19 +260,22 @@ describe('Financial Transactions API & Idempotency', () => {
 
   describe('fetchTransactionsByDateRange & fetchTransactionForSession', () => {
     it('fetches transactions by date range', async () => {
-      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValueOnce([
-        {
-          id: 'tx_1',
-          type: 'patient_payment',
-          amount: 200,
-          paymentMethod: 'cash',
-          status: 'posted',
-          date: '2026-05-15',
-          occurredAt: '2026-05-15T10:00:00Z',
-          createdAt: '2026-05-15T10:00:00Z',
-          createdBy: 'user-1',
-        },
-      ]);
+      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockResolvedValueOnce({
+        docs: [
+          {
+            id: 'tx_1',
+            type: 'patient_payment',
+            amount: 200,
+            paymentMethod: 'cash',
+            status: 'posted',
+            date: '2026-05-15',
+            occurredAt: '2026-05-15T10:00:00Z',
+            createdAt: '2026-05-15T10:00:00Z',
+            createdBy: 'user-1',
+          },
+        ],
+        lastDoc: null,
+      });
 
       const list = await fetchTransactionsByDateRange('2026-05-01', '2026-05-31');
       expect(list).toHaveLength(1);

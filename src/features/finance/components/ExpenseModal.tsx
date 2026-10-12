@@ -4,6 +4,7 @@ import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/Input';
 import { Select } from '@/shared/components/ui/Select';
 import { Alert } from '@/shared/components/ui/Alert';
+import { DatePicker } from '@/features/appointments/components/DatePicker';
 import { useCreateExpense } from '../hooks/useFinance';
 import type { ExpenseCategory } from '../types/financeTypes';
 
@@ -150,14 +151,11 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-slate-700 mb-1">
-            تاريخ الصرف *
-          </label>
-          <Input
-            type="date"
+          <DatePicker
+            label="تاريخ الصرف *"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
+            onChange={(newDate) => setDate(newDate)}
+            allowFridays={true}
           />
         </div>
 

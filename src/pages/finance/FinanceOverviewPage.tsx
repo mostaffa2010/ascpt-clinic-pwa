@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { PageContainer } from '@/shared/components/layout/PageContainer';
 import { Button } from '@/shared/components/ui/Button';
-import { Input } from '@/shared/components/ui/Input';
+import { DatePicker } from '@/features/appointments/components/DatePicker';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { useStaffList } from '@/features/administration/hooks/useStaff';
 import {
@@ -197,13 +197,12 @@ export const FinanceOverviewPage: React.FC = () => {
         {/* Tab 1: Cash Drawer */}
         {activeTab === 'drawer' && (
           <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-semibold text-slate-600">اختر تاريخ الوردية:</span>
-              <Input
-                type="date"
+            <div className="w-full sm:w-64">
+              <DatePicker
+                label="اختر تاريخ الوردية:"
                 value={drawerDate}
-                onChange={(e) => setDrawerDate(e.target.value)}
-                className="w-auto bg-white"
+                onChange={(newDate) => setDrawerDate(newDate)}
+                allowFridays={true}
               />
             </div>
 
@@ -220,23 +219,21 @@ export const FinanceOverviewPage: React.FC = () => {
         {activeTab === 'expenses' && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-4 bg-slate-50 p-3 rounded-lg border border-slate-200">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-slate-600">من تاريخ:</span>
-                <Input
-                  type="date"
+              <div className="w-full sm:w-60">
+                <DatePicker
+                  label="من تاريخ"
                   value={expensesStartDate}
-                  onChange={(e) => setExpensesStartDate(e.target.value)}
-                  className="bg-white"
+                  onChange={(newDate) => setExpensesStartDate(newDate)}
+                  allowFridays={true}
                 />
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-slate-600">إلى تاريخ:</span>
-                <Input
-                  type="date"
+              <div className="w-full sm:w-60">
+                <DatePicker
+                  label="إلى تاريخ"
                   value={expensesEndDate}
-                  onChange={(e) => setExpensesEndDate(e.target.value)}
-                  className="bg-white"
+                  onChange={(newDate) => setExpensesEndDate(newDate)}
+                  allowFridays={true}
                 />
               </div>
             </div>

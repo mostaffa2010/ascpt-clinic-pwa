@@ -241,9 +241,15 @@ describe('Expenses & Cash Drawer Calculations', () => {
     it('voids an expense properly', async () => {
       vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce({
         id: 'exp_123',
+        category: 'بوفيه ونظافة',
         amount: 75,
         status: 'posted',
         description: 'شراء شاي',
+        date: '2026-05-20',
+        paymentMethod: 'cash',
+        occurredAt: '2026-05-20T10:00:00Z',
+        createdAt: '2026-05-20T10:00:00Z',
+        createdBy: 'u1',
       });
 
       const updateDocSpy = vi
@@ -274,6 +280,8 @@ describe('Expenses & Cash Drawer Calculations', () => {
 
   describe('Cash Handoff API layer', () => {
     it('records cash handoff and accurately calculates difference', async () => {
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValueOnce(null);
+
       const createDocSpy = vi
         .spyOn(firestoreAdapter, 'createDocument')
         .mockResolvedValueOnce('2026-05-20');

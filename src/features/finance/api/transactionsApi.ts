@@ -2,16 +2,19 @@ import {
   getDocument,
   createDocument,
   updateDocument,
-  queryDocuments,
+  deleteDocument,
+  queryDocumentsWithCursor,
   where,
+  orderBy,
   limit,
+  startAfter,
   type QueryConstraint,
+  type DocumentData,
 } from '@/shared/lib/firebase/firestoreAdapter';
 import { AppError, normalizeError } from '@/shared/lib/errors';
 import { recordAuditLog } from '@/features/administration/api/auditLogApi';
 import { fetchDoctorProfile } from '@/features/administration/api/staffApi';
 import { fetchProgramCatalog } from '@/features/programs/api/programsApi';
-import { BUILT_IN_REGULAR_PROGRAM } from '@/features/programs/services/fallbackRates';
 import { calculateDoctorDue } from '../services/doctorDueCalculator';
 import { capturePricingSnapshot } from '../services/pricingSnapshotService';
 import {
@@ -40,12 +43,12 @@ function assertAuthenticatedActor(actor?: { uid: string; name: string; role?: st
 /**
  * Posts a patient payment tied to a clinical session.
  *
- * Implements:
- * 1. Deterministic Idempotency Key (tx_session_${sessionId})
- * 2. Immutable pricing snapshot capture
- * 3. Immutable doctor due snapshot capture
- * 4. Backward-compatible session update (amountPaid, payType)
- * 5. Strict Audit Logging
+ * Implements Phase 9.1 Hardening:
+ * 1. Strict Deterministic Idempotency Key (tx_session_${sessionId})
+ * 2. Fail-Closed prerequisite loading: doctor profile and catalog must load authoritatively.
+ * 3. Session document existence validation.
+ * 4. Two-phase consistency with deterministic compensation if session sync fails.
+ * 5. Strict Audit Logging on verified success only.
  */
 export async function postPatientPayment(
   rawInput: PostPatientPaymentInput,
@@ -58,29 +61,64 @@ export async function postPatientPayment(
     const deterministicId = `tx_session_${input.sessionId}`;
 
     // 1. Idempotency Check: Reject duplicate posted payments for the same session
-    const existingTx = await getDocument<FinancialTransaction>(
+    const existingRaw = await getDocument<Record<string, unknown>>(
       TRANSACTIONS_COLLECTION,
       deterministicId
     );
 
-    if (existingTx && existingTx.status === 'posted') {
+    if (existingRaw) {
+      const parsedExisting = financialTransactionSchema.safeParse(existingRaw);
+      if (!parsedExisting.success) {
+        throw new AppError({
+          category: 'validation',
+          code: 'malformed-financial-transaction',
+          message: 'المعاملة المالية السابقة المسجلة لهذه الجلسة تحتوي على بيانات تالفة.',
+          originalError: parsedExisting.error,
+        });
+      }
+
+      if (parsedExisting.data.status === 'posted') {
+        throw new AppError({
+          category: 'validation',
+          code: 'duplicate-financial-transaction',
+          message: 'تم تسجيل دفعة مالية سابقة لهذه الجلسة بالفعل ولا يمكن تكرار الدفع.',
+        });
+      }
+    }
+
+    // 2. Validate Session Document Existence
+    const sessionDoc = await getDocument<Record<string, unknown>>('sessions', input.sessionId);
+    if (!sessionDoc) {
       throw new AppError({
-        category: 'validation',
-        code: 'duplicate-financial-transaction',
-        message: 'تم تسجيل دفعة مالية سابقة لهذه الجلسة بالفعل ولا يمكن تكرار الدفع.',
+        category: 'not-found',
+        code: 'session-not-found',
+        message: 'الجلسة السريرية المرتبطة بالدفعة المالية غير موجودة في النظام.',
       });
     }
 
-    // 2. Fetch Doctor Profile & Program Catalog for snapshot resolution
-    const [doctorProfileResult, catalogResult] = await Promise.allSettled([
+    // 3. Fail-Closed Prerequisites Load: Never approximate or fallback silently for financial writes
+    const [doctorProfile, catalog] = await Promise.all([
       fetchDoctorProfile(input.doctorId),
       fetchProgramCatalog(),
     ]);
 
-    const doctorProfile = doctorProfileResult.status === 'fulfilled' ? doctorProfileResult.value : null;
-    const catalog = catalogResult.status === 'fulfilled' ? catalogResult.value : [BUILT_IN_REGULAR_PROGRAM];
+    if (!doctorProfile) {
+      throw new AppError({
+        category: 'not-found',
+        code: 'doctor-not-found',
+        message: 'بيانات الطبيب غير متوفرة لحساب المستحقات المالية.',
+      });
+    }
 
-    // 3. Generate Immutable Doctor Due Snapshot
+    if (!catalog || !Array.isArray(catalog) || catalog.length === 0) {
+      throw new AppError({
+        category: 'unknown',
+        code: 'catalog-unavailable',
+        message: 'دليل البرامج العلاجية غير متوفر لحساب التسعيرة والمستحقات.',
+      });
+    }
+
+    // 4. Generate Immutable Doctor Due Snapshot
     const doctorDueSnapshot = calculateDoctorDue({
       session: {
         entryType: input.entryType,
@@ -91,12 +129,12 @@ export async function postPatientPayment(
       doctor: {
         id: input.doctorId,
         name: input.doctorName,
-        rateConfig: doctorProfile?.rateConfig,
+        rateConfig: doctorProfile.rateConfig,
       },
       catalog,
     });
 
-    // 4. Generate Immutable Pricing Snapshot
+    // 5. Generate Immutable Pricing Snapshot
     const pricingSnapshot = capturePricingSnapshot({
       programId: input.programId,
       catalog,
@@ -127,10 +165,10 @@ export async function postPatientPayment(
       notes: input.notes,
     };
 
-    // 5. Store Transaction Document
+    // 6. Write Financial Transaction Document
     await createDocument(TRANSACTIONS_COLLECTION, transaction, deterministicId);
 
-    // 6. Dual Compatibility: Update session document with paid status
+    // 7. Synchronize Session Document with Compensation Strategy
     try {
       await updateDocument('sessions', input.sessionId, {
         amountPaid: input.amount,
@@ -138,11 +176,18 @@ export async function postPatientPayment(
         paymentRecordedAt: nowIso,
         paymentTxId: deterministicId,
       });
-    } catch {
-      // In test or legacy environments, session document might not exist or fail non-critically
+    } catch (syncErr) {
+      // Deterministic Compensation: Remove orphaned transaction so future retry can succeed without duplicate rejection
+      await deleteDocument(TRANSACTIONS_COLLECTION, deterministicId).catch(() => {});
+      throw new AppError({
+        category: 'conflict',
+        code: 'session-sync-failed',
+        message: 'فشل تحديث بيانات الجلسة السريرية المرتبطة بالدفعة المالية. تم إلغاء العملية لضمان اتساق البيانات.',
+        originalError: syncErr,
+      });
     }
 
-    // 7. Audit Log
+    // 8. Audit Log: Recorded ONLY after verified completion of both transaction and session sync
     await recordAuditLog({
       actionType: 'FINANCIAL_PAYMENT_POSTED',
       description: `تسجيل دفعة نقدية/سداد للمريض ${input.patientName} بمبلغ ${input.amount} ج.م`,
@@ -177,18 +222,30 @@ export async function voidTransaction(
     assertAuthenticatedActor(actor);
 
     const input = voidTransactionInputSchema.parse(rawInput);
-    const existing = await getDocument<FinancialTransaction>(
+    const existingRaw = await getDocument<Record<string, unknown>>(
       TRANSACTIONS_COLLECTION,
       input.transactionId
     );
 
-    if (!existing) {
+    if (!existingRaw) {
       throw new AppError({
         category: 'not-found',
         code: 'transaction-not-found',
         message: 'المعاملة المالية المطلوب إلغاؤها غير موجودة.',
       });
     }
+
+    const parsedExisting = financialTransactionSchema.safeParse(existingRaw);
+    if (!parsedExisting.success) {
+      throw new AppError({
+        category: 'validation',
+        code: 'malformed-financial-transaction',
+        message: 'المعاملة المالية المطلوب إلغاؤها تحتوي على بيانات تالفة.',
+        originalError: parsedExisting.error,
+      });
+    }
+
+    const existing = parsedExisting.data;
 
     if (existing.status === 'voided') {
       throw new AppError({
@@ -207,7 +264,7 @@ export async function voidTransaction(
       voidReason: input.reason,
     });
 
-    // Dual compatibility: update session record if attached
+    // Synchronize session document if attached
     if (existing.sessionId) {
       try {
         await updateDocument('sessions', existing.sessionId, {
@@ -215,7 +272,7 @@ export async function voidTransaction(
           paymentVoidedAt: voidedAt,
         });
       } catch {
-        // Non-critical session sync
+        // Non-critical session reversal sync
       }
     }
 
@@ -236,34 +293,73 @@ export async function voidTransaction(
 }
 
 /**
- * Fetches transactions within a date range (YYYY-MM-DD to YYYY-MM-DD).
- * Bounded with limit(500) to protect memory and Firebase Spark quota.
+ * Fetches transactions within a date range (YYYY-MM-DD to YYYY-MM-DD)
+ * using true cursor-based pagination.
+ *
+ * Implements Phase 9.1 Hardening:
+ * 1. Bounded chunk queries with cursors until complete matching period is consumed.
+ * 2. Deterministic ordering by 'date'.
+ * 3. Strict safety ceiling (5,000 records) to protect against memory bloat.
+ * 4. Fail-closed parsing: malformed records throw AppError rather than being silently omitted.
  */
 export async function fetchTransactionsByDateRange(
   startDate: string,
   endDate: string
 ): Promise<FinancialTransaction[]> {
   try {
-    const constraints: QueryConstraint[] = [
-      where('date', '>=', startDate),
-      where('date', '<=', endDate),
-      limit(500),
-    ];
+    const allTransactions: FinancialTransaction[] = [];
+    const CHUNK_SIZE = 100;
+    let lastVisible: DocumentData | null = null;
+    let hasMore = true;
+    let iteration = 0;
+    const MAX_SAFETY_ITERATIONS = 50; // Safety ceiling: up to 5,000 transactions
 
-    const rawDocs = await queryDocuments<Record<string, unknown>>(
-      TRANSACTIONS_COLLECTION,
-      constraints
-    );
+    while (hasMore && iteration < MAX_SAFETY_ITERATIONS) {
+      iteration++;
+      const constraints: QueryConstraint[] = [
+        where('date', '>=', startDate),
+        where('date', '<=', endDate),
+        orderBy('date', 'asc'),
+        limit(CHUNK_SIZE),
+      ];
+      if (lastVisible) {
+        constraints.push(startAfter(lastVisible));
+      }
 
-    const transactions: FinancialTransaction[] = [];
-    for (const raw of rawDocs) {
-      const parsed = financialTransactionSchema.safeParse(raw);
-      if (parsed.success) {
-        transactions.push(parsed.data);
+      const { docs, lastDoc } = await queryDocumentsWithCursor<Record<string, unknown>>(
+        TRANSACTIONS_COLLECTION,
+        constraints
+      );
+
+      for (const raw of docs) {
+        const parsed = financialTransactionSchema.safeParse(raw);
+        if (!parsed.success) {
+          throw new AppError({
+            category: 'validation',
+            code: 'malformed-financial-transaction',
+            message: `المعاملة المالية رقم ${raw.id || 'غير معروف'} تحتوي على بيانات غير صالحة ولا يمكن احتساب التقرير المالي ببيانات ناقصة.`,
+            originalError: parsed.error,
+          });
+        }
+        allTransactions.push(parsed.data);
+      }
+
+      if (docs.length < CHUNK_SIZE || !lastDoc) {
+        hasMore = false;
+      } else {
+        lastVisible = lastDoc;
       }
     }
 
-    return transactions;
+    if (hasMore && iteration >= MAX_SAFETY_ITERATIONS) {
+      throw new AppError({
+        category: 'validation',
+        code: 'financial-query-ceiling-exceeded',
+        message: 'تجاوزت الاستعلامات المالية السقف الأقصى للأمان (5000 سجل). يرجى تقليص نطاق التاريخ لضمان دقة التقارير.',
+      });
+    }
+
+    return allTransactions;
   } catch (err) {
     throw normalizeError(err);
   }
@@ -271,6 +367,7 @@ export async function fetchTransactionsByDateRange(
 
 /**
  * Fetches a financial transaction associated with a specific session ID.
+ * Fails closed if document exists but is malformed.
  */
 export async function fetchTransactionForSession(
   sessionId: string
@@ -281,7 +378,16 @@ export async function fetchTransactionForSession(
     if (!raw) return null;
 
     const parsed = financialTransactionSchema.safeParse(raw);
-    return parsed.success ? parsed.data : null;
+    if (!parsed.success) {
+      throw new AppError({
+        category: 'validation',
+        code: 'malformed-financial-transaction',
+        message: `المعاملة المالية المرتبطة بالجلسة ${sessionId} تالفة أو تحتوي على بيانات غير صالحة.`,
+        originalError: parsed.error,
+      });
+    }
+
+    return parsed.data;
   } catch (err) {
     throw normalizeError(err);
   }

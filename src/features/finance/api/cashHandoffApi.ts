@@ -27,6 +27,7 @@ function assertAuthenticatedActor(actor?: { uid: string; name: string; role?: st
 
 /**
  * Fetches the daily cash handoff record for a specific business date (YYYY-MM-DD).
+ * Fails closed if record exists but is malformed.
  */
 export async function fetchCashHandoffForDate(date: string): Promise<CashHandoff | null> {
   try {
@@ -34,14 +35,29 @@ export async function fetchCashHandoffForDate(date: string): Promise<CashHandoff
     if (!raw) return null;
 
     const parsed = cashHandoffSchema.safeParse(raw);
-    return parsed.success ? parsed.data : null;
+    if (!parsed.success) {
+      throw new AppError({
+        category: 'validation',
+        code: 'malformed-cash-handoff',
+        message: `سجل تسليم عهدة النقدية ليوم ${date} تالف أو يحتوي على بيانات غير صالحة.`,
+        originalError: parsed.error,
+      });
+    }
+
+    return parsed.data;
   } catch (err) {
     throw normalizeError(err);
   }
 }
 
 /**
- * Records or updates the daily cash handoff custody for a specific date.
+ * Records daily cash handoff custody for a specific date.
+ *
+ * Implements Phase 9.1 Hardening:
+ * 1. Deterministic daily identity (date YYYY-MM-DD).
+ * 2. Prevents accidental duplicate confirmation or overwriting of confirmed handoffs.
+ * 3. Safe idempotent return on exact retry.
+ * 4. Fails closed on malformed existing records.
  */
 export async function recordCashHandoff(
   rawInput: RecordCashHandoffInput,
@@ -52,6 +68,27 @@ export async function recordCashHandoff(
     assertAuthenticatedActor(actor);
 
     const input = recordCashHandoffInputSchema.parse(rawInput);
+
+    // Check existing handoff for this date
+    const existing = await fetchCashHandoffForDate(input.date);
+    if (existing && existing.status === 'confirmed') {
+      // Idempotency: If exact same custody figures and actor, safely return confirmed record
+      if (
+        existing.actualCash === input.actualCash &&
+        existing.expectedCash === expectedCash &&
+        existing.handedByUid === actor.uid
+      ) {
+        return existing;
+      }
+
+      // Accidental duplicate attempt or conflicting figures: reject explicitly
+      throw new AppError({
+        category: 'validation',
+        code: 'cash-handoff-already-confirmed',
+        message: `تم تسليم واعتماد عهدة النقدية ليوم ${input.date} مسبقاً ولا يمكن تكرار التسليم أو التعديل فوقه.`,
+      });
+    }
+
     const difference = input.actualCash - expectedCash;
     const now = new Date();
     const time = now.toLocaleTimeString('ar-EG-u-nu-latn', {
