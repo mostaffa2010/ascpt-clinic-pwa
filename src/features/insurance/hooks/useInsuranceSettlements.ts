@@ -4,6 +4,7 @@ import {
   fetchSettlementById,
   recordInsuranceSettlement,
   voidInsuranceSettlement,
+  recoverInsuranceSettlementReconciliation,
 } from '../api/insuranceSettlementsApi';
 import type {
   RecordInsuranceSettlementInput,
@@ -119,3 +120,29 @@ export function useVoidInsuranceSettlement() {
     },
   });
 }
+
+/**
+ * Hook to recover an uncompleted settlement reconciliation.
+ */
+export function useRecoverSettlementReconciliation() {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+
+  return useMutation({
+    mutationFn: (settlementId: string) => {
+      const actor = getAuthenticatedActor(user);
+      return recoverInsuranceSettlementReconciliation(settlementId, actor);
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: insuranceSettlementsQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: insuranceClaimsQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: financeQueryKeys.all });
+      if (result.claim?.id) {
+        queryClient.invalidateQueries({
+          queryKey: insuranceClaimsQueryKeys.detail(result.claim.id),
+        });
+      }
+    },
+  });
+}
+

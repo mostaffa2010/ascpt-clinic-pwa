@@ -206,15 +206,28 @@ service cloud.firestore {
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.createdBy == resource.data.createdBy;
 
-      // Deletion is strictly permitted ONLY for the exact uncompleted payment session-sync compensation/recovery
+      // Deletion is strictly permitted ONLY for exact uncompleted compensation/recovery:
+      // Case 1: Uncompleted patient payment where session document was not synced
+      // Case 2: Uncompleted insurance settlement where settlement document failed to be written
       allow delete: if isUserActive() && (isAdmin() || isReceptionist()) &&
-        resource.data.type == 'patient_payment' &&
-        resource.data.status == 'posted' &&
-        resource.data.sessionId is string &&
-        exists(/databases/$(database)/documents/sessions/$(resource.data.sessionId)) &&
         (
-          !('paymentTxId' in get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data) ||
-          get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data.paymentTxId != resource.data.id
+          (
+            resource.data.type == 'patient_payment' &&
+            resource.data.status == 'posted' &&
+            resource.data.sessionId is string &&
+            exists(/databases/$(database)/documents/sessions/$(resource.data.sessionId)) &&
+            (
+              !('paymentTxId' in get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data) ||
+              get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data.paymentTxId != resource.data.id
+            )
+          )
+          ||
+          (
+            resource.data.type == 'insurance_settlement' &&
+            resource.data.status == 'posted' &&
+            resource.data.settlementId is string &&
+            !exists(/databases/$(database)/documents/insurance_settlements/$(resource.data.settlementId))
+          )
         );
     }
 
@@ -283,9 +296,46 @@ service cloud.firestore {
       allow read: if isUserActive();
       allow create: if isUserActive() && (isAdmin() || isReceptionist()) &&
         request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.id == claimId &&
+        request.resource.data.claimCode is string &&
+        request.resource.data.companyName is string &&
         request.resource.data.totalAmount is number &&
-        request.resource.data.totalAmount >= 0;
-      allow update: if isUserActive() && (isAdmin() || isReceptionist());
+        request.resource.data.totalAmount >= 0 &&
+        request.resource.data.settledAmount == 0 &&
+        request.resource.data.deductions == 0 &&
+        request.resource.data.remainingAmount == request.resource.data.totalAmount &&
+        request.resource.data.status in ['draft', 'submitted'];
+
+      // Controlled Updates:
+      // Sensitive core fields (id, claimCode, companyName, totalAmount, createdAt, createdBy) are immutable
+      allow update: if isUserActive() && (isAdmin() || isReceptionist()) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.claimCode == resource.data.claimCode &&
+        request.resource.data.companyName == resource.data.companyName &&
+        request.resource.data.totalAmount == resource.data.totalAmount &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        (
+          // Case 1: Status lifecycle transition / voiding
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'updatedBy', 'voidedAt', 'voidedBy', 'voidReason', 'notes']) &&
+            request.resource.data.settledAmount == resource.data.settledAmount &&
+            request.resource.data.deductions == resource.data.deductions &&
+            request.resource.data.remainingAmount == resource.data.remainingAmount
+          )
+          ||
+          // Case 2: Controlled settlement balance reconciliation
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settledAmount', 'deductions', 'remainingAmount', 'status', 'settledDate', 'settlementIds', 'updatedAt', 'updatedBy']) &&
+            request.resource.data.settledAmount is number &&
+            request.resource.data.settledAmount >= 0 &&
+            request.resource.data.deductions is number &&
+            request.resource.data.deductions >= 0 &&
+            request.resource.data.remainingAmount is number &&
+            request.resource.data.remainingAmount >= 0
+          )
+        );
+
       // Only un-settled claims can be deleted by admin
       allow delete: if isUserActive() && isAdmin() &&
         (resource.data.settledAmount == 0 || !('settledAmount' in resource.data));

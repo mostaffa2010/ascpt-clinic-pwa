@@ -8,6 +8,7 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  runTransaction,
   where,
   orderBy,
   limit,
@@ -130,3 +131,45 @@ export async function deleteDocument(collectionName: string, id: string): Promis
     throw normalizeError(error);
   }
 }
+
+export interface TransactionHandler {
+  get: <T>(collectionName: string, id: string) => Promise<T | null>;
+  set: <T extends DocumentData>(collectionName: string, id: string, data: T, merge?: boolean) => void;
+  update: <T extends DocumentData>(collectionName: string, id: string, data: Partial<T>) => void;
+  delete: (collectionName: string, id: string) => void;
+}
+
+export async function runInTransaction<T>(
+  updateFunction: (transaction: TransactionHandler) => Promise<T>
+): Promise<T> {
+  try {
+    const db = getFirestoreInstance();
+    return await runTransaction(db, async (transaction) => {
+      const handler: TransactionHandler = {
+        get: async <D>(collectionName: string, id: string): Promise<D | null> => {
+          const docRef = doc(db, collectionName, id);
+          const snap = await transaction.get(docRef);
+          if (!snap.exists()) return null;
+          return { id: snap.id, ...(snap.data() as object) } as D;
+        },
+        set: <D extends DocumentData>(collectionName: string, id: string, data: D, merge = true) => {
+          const docRef = doc(db, collectionName, id);
+          transaction.set(docRef, data, { merge });
+        },
+        update: <D extends DocumentData>(collectionName: string, id: string, data: Partial<D>) => {
+          const docRef = doc(db, collectionName, id);
+          transaction.update(docRef, data as UpdateData<D>);
+        },
+        delete: (collectionName: string, id: string) => {
+          const docRef = doc(db, collectionName, id);
+          transaction.delete(docRef);
+        },
+      };
+
+      return await updateFunction(handler);
+    });
+  } catch (error) {
+    throw normalizeError(error);
+  }
+}
+

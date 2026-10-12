@@ -27,7 +27,7 @@ import {
   normalizeClaimStatus,
 } from '../schemas/insuranceClaimSchemas';
 import {
-  generateClaimCode,
+  allocateNextClaimCode,
   calculateClaimTotals,
 } from '../services/claimBatchingService';
 import { assertLegalClaimTransition } from '../services/claimLifecycleEngine';
@@ -65,29 +65,8 @@ export async function createInsuranceClaim(
       });
     }
 
-    // Determine sequence number for claim code (CLM-YYMM-XX)
-    const date = new Date(validatedInput.claimDate);
-    const validDate = isNaN(date.getTime()) ? new Date() : date;
-    const yy = String(validDate.getFullYear()).slice(-2);
-    const mm = String(validDate.getMonth() + 1).padStart(2, '0');
-    const prefix = `CLM-${yy}${mm}-`;
-
-    const recentSnapshot = await queryDocumentsWithCursor<InsuranceClaim>(CLAIMS_COLLECTION, [
-      orderBy('createdAt', 'desc'),
-      limit(50),
-    ]);
-
-    let maxSeq = 0;
-    for (const doc of recentSnapshot.docs) {
-      if (doc.claimCode && doc.claimCode.startsWith(prefix)) {
-        const seqPart = parseInt(doc.claimCode.substring(prefix.length), 10);
-        if (!isNaN(seqPart) && seqPart > maxSeq) {
-          maxSeq = seqPart;
-        }
-      }
-    }
-
-    const claimCode = generateClaimCode(validatedInput.claimDate, maxSeq + 1);
+    // Allocate unique, atomic sequential claim code (CLM-YYMM-XX)
+    const { claimCode } = await allocateNextClaimCode(validatedInput.claimDate);
     const claimId = `claim_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const nowIso = new Date().toISOString();
 
@@ -125,7 +104,7 @@ export async function createInsuranceClaim(
     const parsedClaim = insuranceClaimSchema.parse(claimData);
     await createDocument(CLAIMS_COLLECTION, parsedClaim, claimId);
 
-    // Audit log
+    // Audit log (awaited for integrity)
     await recordAuditLog({
       actionType: 'insurance_claim_create',
       description: `إصدار مطالبة تأمين ${claimCode} لشركة ${parsedClaim.companyName}`,
@@ -138,8 +117,6 @@ export async function createInsuranceClaim(
         totalAmount: parsedClaim.totalAmount,
         totalPatients: parsedClaim.totalPatients,
       },
-    }).catch(() => {
-      // Audit non-fatal
     });
 
     return parsedClaim;
@@ -182,24 +159,30 @@ export async function fetchClaims(options?: {
 
     const claims: InsuranceClaim[] = [];
     for (const raw of docs) {
-      try {
-        const normalized = {
-          ...raw,
-          status: normalizeClaimStatus(raw.status),
-          settledAmount: Number(raw.settledAmount) || 0,
-          deductions: Number(raw.deductions) || 0,
-          remainingAmount:
-            raw.remainingAmount !== undefined
-              ? Number(raw.remainingAmount)
-              : Math.max(0, (Number(raw.totalAmount) || 0) - ((Number(raw.settledAmount) || 0) + (Number(raw.deductions) || 0))),
-          totalPatients: Number(raw.totalPatients) || (raw.patientsData ? raw.patientsData.length : 0),
-          totalSessions: Number(raw.totalSessions) || 0,
-          totalAmount: Number(raw.totalAmount) || 0,
-        };
-        claims.push(insuranceClaimSchema.parse(normalized));
-      } catch {
-        // Skip corrupt record or log
+      const normalized = {
+        ...raw,
+        status: normalizeClaimStatus(raw.status),
+        settledAmount: Number(raw.settledAmount) || 0,
+        deductions: Number(raw.deductions) || 0,
+        remainingAmount:
+          raw.remainingAmount !== undefined
+            ? Number(raw.remainingAmount)
+            : Math.max(0, (Number(raw.totalAmount) || 0) - ((Number(raw.settledAmount) || 0) + (Number(raw.deductions) || 0))),
+        totalPatients: Number(raw.totalPatients) || (raw.patientsData ? raw.patientsData.length : 0),
+        totalSessions: Number(raw.totalSessions) || 0,
+        totalAmount: Number(raw.totalAmount) || 0,
+      };
+
+      const parsed = insuranceClaimSchema.safeParse(normalized);
+      if (!parsed.success) {
+        throw new AppError({
+          category: 'validation',
+          code: 'malformed-insurance-claim',
+          message: `مطالبة التأمين تالفة أو تحتوي على بيانات غير صالحة (معرف: ${raw.id || 'غير معروف'}). تم إيقاف العملية لمنع إخفاء أو تشويه السجلات.`,
+          originalError: parsed.error,
+        });
       }
+      claims.push(parsed.data);
     }
 
     return {
@@ -232,7 +215,17 @@ export async function fetchClaimById(claimId: string): Promise<InsuranceClaim | 
           : Math.max(0, (Number(raw.totalAmount) || 0) - ((Number(raw.settledAmount) || 0) + (Number(raw.deductions) || 0))),
     };
 
-    return insuranceClaimSchema.parse(normalized);
+    const parsed = insuranceClaimSchema.safeParse(normalized);
+    if (!parsed.success) {
+      throw new AppError({
+        category: 'validation',
+        code: 'malformed-insurance-claim',
+        message: `مطالبة التأمين تالفة أو تحتوي على بيانات غير صالحة (معرف: ${claimId}). تم إيقاف العملية لمنع قراءة بيانات مشوهة.`,
+        originalError: parsed.error,
+      });
+    }
+
+    return parsed.data;
   } catch (error) {
     throw normalizeError(error);
   }
@@ -287,7 +280,7 @@ export async function updateClaimStatus(
         toStatus: validated.status,
         reason: validated.reason,
       },
-    }).catch(() => {});
+    });
 
     return {
       ...existing,
@@ -354,7 +347,7 @@ export async function voidInsuranceClaim(
         claimCode: existing.claimCode,
         reason: validated.reason,
       },
-    }).catch(() => {});
+    });
 
     return {
       ...existing,

@@ -1,4 +1,14 @@
 import { ClaimPatientItem } from '../types/insuranceClaimTypes';
+import {
+  runInTransaction,
+  queryDocuments,
+  where,
+  orderBy,
+  limit,
+} from '@/shared/lib/firebase/firestoreAdapter';
+
+export const META_COLLECTION = 'meta';
+const CLAIMS_COLLECTION = 'insurance_claims';
 
 /**
  * Generates canonical ASCPT insurance claim code: CLM-YYMM-XX
@@ -55,4 +65,64 @@ export function calculateClaimTotals(patients: ClaimPatientItem[]): {
     totalSessions,
     totalAmount: Math.round(totalAmount * 100) / 100,
   };
+}
+
+/**
+ * Atomically allocates the next unique sequential claim code using a scoped
+ * Firestore transaction counter under /meta/claims_counter_{YYMM}.
+ *
+ * Prevents race condition collisions when multiple staff members create claims concurrently.
+ */
+export async function allocateNextClaimCode(claimDate: string): Promise<{
+  claimCode: string;
+  sequence: number;
+}> {
+  const date = new Date(claimDate);
+  const validDate = isNaN(date.getTime()) ? new Date() : date;
+  const yy = String(validDate.getFullYear()).slice(-2);
+  const mm = String(validDate.getMonth() + 1).padStart(2, '0');
+  const counterId = `claims_counter_${yy}${mm}`;
+  const prefix = `CLM-${yy}${mm}-`;
+
+  // Baseline discovery: check highest existing claim code if counter doesn't exist
+  let baselineSeq = 0;
+  try {
+    const existingMax = await queryDocuments<{ claimCode: string }>(CLAIMS_COLLECTION, [
+      where('claimCode', '>=', `${prefix}01`),
+      where('claimCode', '<=', `${prefix}99`),
+      orderBy('claimCode', 'desc'),
+      limit(1),
+    ]);
+
+    if (existingMax.length > 0 && existingMax[0]?.claimCode) {
+      const seqPart = parseInt(existingMax[0].claimCode.substring(prefix.length), 10);
+      if (!isNaN(seqPart) && seqPart > 0) {
+        baselineSeq = seqPart;
+      }
+    }
+  } catch {
+    // Non-fatal if index not yet provisioned; transaction counter handles progression
+  }
+
+  const nextSequence = await runInTransaction(async (trx) => {
+    const doc = await trx.get<{ currentSequence?: number }>(META_COLLECTION, counterId);
+    let current = 0;
+    if (doc && typeof doc.currentSequence === 'number') {
+      current = doc.currentSequence;
+    } else {
+      current = baselineSeq;
+    }
+
+    const next = current + 1;
+    trx.set(META_COLLECTION, counterId, {
+      currentSequence: next,
+      monthKey: `${yy}${mm}`,
+      updatedAt: new Date().toISOString(),
+    });
+
+    return next;
+  });
+
+  const claimCode = generateClaimCode(claimDate, nextSequence);
+  return { claimCode, sequence: nextSequence };
 }

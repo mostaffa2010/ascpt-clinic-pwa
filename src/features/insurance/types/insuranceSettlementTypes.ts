@@ -47,6 +47,7 @@ export interface RecordInsuranceSettlementInput {
   deductionReason?: string;
   referenceNumber?: string;
   notes?: string;
+  idempotencyKey?: string;
 }
 
 export interface VoidInsuranceSettlementInput {

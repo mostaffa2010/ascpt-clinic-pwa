@@ -3,6 +3,7 @@ import {
   generateClaimCode,
   calculatePatientItemTotals,
   calculateClaimTotals,
+  allocateNextClaimCode,
 } from '@/features/insurance/services/claimBatchingService';
 import {
   isLegalClaimTransition,
@@ -14,6 +15,8 @@ import {
 } from '@/features/insurance/schemas/insuranceClaimSchemas';
 import {
   createInsuranceClaim,
+  fetchClaims,
+  fetchClaimById,
   updateClaimStatus,
   voidInsuranceClaim,
   CLAIMS_COLLECTION,
@@ -22,7 +25,7 @@ import * as firestoreAdapter from '@/shared/lib/firebase/firestoreAdapter';
 import * as auditLogApi from '@/features/administration/api/auditLogApi';
 import type { InsuranceClaim, ClaimPatientItem } from '@/features/insurance/types/insuranceClaimTypes';
 
-describe('Insurance Claims Foundation & Lifecycle', () => {
+describe('Insurance Claims Foundation & Lifecycle Hardening', () => {
   const actor = {
     uid: 'reception-user-1',
     name: 'موظف الاستقبال',
@@ -33,13 +36,58 @@ describe('Insurance Claims Foundation & Lifecycle', () => {
     vi.restoreAllMocks();
   });
 
-  describe('claimBatchingService', () => {
+  describe('claimBatchingService & Atomic Sequencing', () => {
     it('generates canonical ASCPT claim codes CLM-YYMM-XX', () => {
       const code1 = generateClaimCode('2026-05-15', 1);
       expect(code1).toBe('CLM-2605-01');
 
       const code2 = generateClaimCode('2026-10-02', 12);
       expect(code2).toBe('CLM-2610-12');
+    });
+
+    it('atomically allocates unique sequential claim codes using transactional counter', async () => {
+      let counter = 5;
+      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValue([]);
+      vi.spyOn(firestoreAdapter, 'runInTransaction').mockImplementation(async (fn) => {
+        const handler: firestoreAdapter.TransactionHandler = {
+          get: async <T>() => ({ currentSequence: counter } as unknown as T),
+          set: (_coll, _id, data) => {
+            counter = (data as unknown as { currentSequence: number }).currentSequence;
+          },
+          update: () => {},
+          delete: () => {},
+        };
+        return await fn(handler);
+      });
+
+      const res1 = await allocateNextClaimCode('2026-10-15');
+      expect(res1.sequence).toBe(6);
+      expect(res1.claimCode).toBe('CLM-2610-06');
+
+      const res2 = await allocateNextClaimCode('2026-10-15');
+      expect(res2.sequence).toBe(7);
+      expect(res2.claimCode).toBe('CLM-2610-07');
+    });
+
+    it('discovers highest existing claim code when counter doc does not exist yet', async () => {
+      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValue([
+        { claimCode: 'CLM-2610-14' },
+      ]);
+
+      vi.spyOn(firestoreAdapter, 'runInTransaction').mockImplementation(async (fn) => {
+        const handler: firestoreAdapter.TransactionHandler = {
+          get: async () => null, // doc does not exist
+          set: () => {},
+          update: () => {},
+          delete: () => {},
+        };
+        return await fn(handler);
+      });
+
+      const res = await allocateNextClaimCode('2026-10-15');
+      // baseline 14 + 1 = 15
+      expect(res.sequence).toBe(15);
+      expect(res.claimCode).toBe('CLM-2610-15');
     });
 
     it('calculates patient item totals correctly with and without eval fee', () => {
@@ -153,11 +201,17 @@ describe('Insurance Claims Foundation & Lifecycle', () => {
     });
   });
 
-  describe('insuranceClaimsApi', () => {
+  describe('insuranceClaimsApi operations & Fail-Closed Integrity', () => {
     it('creates an insurance claim with deterministic code, persists to firestore, and writes audit log', async () => {
-      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockResolvedValue({
-        docs: [],
-        lastDoc: null,
+      vi.spyOn(firestoreAdapter, 'queryDocuments').mockResolvedValue([]);
+      vi.spyOn(firestoreAdapter, 'runInTransaction').mockImplementation(async (fn) => {
+        const handler: firestoreAdapter.TransactionHandler = {
+          get: async () => null,
+          set: () => {},
+          update: () => {},
+          delete: () => {},
+        };
+        return await fn(handler);
       });
       const createDocSpy = vi.spyOn(firestoreAdapter, 'createDocument').mockResolvedValue('claim_123');
       const auditSpy = vi.spyOn(auditLogApi, 'recordAuditLog').mockResolvedValue('audit_123');
@@ -229,6 +283,34 @@ describe('Insurance Claims Foundation & Lifecycle', () => {
       await expect(
         createInsuranceClaim(input, { uid: '', name: '' })
       ).rejects.toThrowError(/يجب توفر هوية مستخدم معتمد/);
+    });
+
+    it('fails closed when a fetched claim document is malformed instead of silently skipping', async () => {
+      const corruptDoc = {
+        id: 'corrupt_claim_1',
+        claimCode: 'CLM-2605-01',
+        // missing companyName and invalid totalAmount
+        totalAmount: -999,
+        status: 'submitted',
+      };
+
+      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockResolvedValue({
+        docs: [corruptDoc as unknown as InsuranceClaim],
+        lastDoc: null,
+      });
+
+      await expect(fetchClaims()).rejects.toThrowError(/مطالبة التأمين تالفة/);
+    });
+
+    it('fails closed when a single fetched claim is malformed', async () => {
+      const corruptDoc = {
+        id: 'claim_corrupt_2',
+        totalAmount: -500,
+      };
+
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValue(corruptDoc);
+
+      await expect(fetchClaimById('claim_corrupt_2')).rejects.toThrowError(/مطالبة التأمين تالفة/);
     });
 
     it('updates claim status legally and writes audit log', async () => {

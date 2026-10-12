@@ -42,6 +42,7 @@ export const recordInsuranceSettlementInputSchema = z
     deductionReason: z.string().optional(),
     referenceNumber: z.string().optional(),
     notes: z.string().optional(),
+    idempotencyKey: z.string().optional(),
   })
   .refine((data) => data.deductions <= data.grossAmount, {
     message: 'قيمة الخصومات لا يمكن أن تتجاوز إجمالي مبلغ المطالبة',
