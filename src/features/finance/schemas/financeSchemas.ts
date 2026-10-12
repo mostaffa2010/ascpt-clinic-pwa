@@ -73,6 +73,10 @@ export const voidTransactionInputSchema = z.object({
   reason: z.string().min(3, 'سبب الإلغاء مطلوب (3 أحرف على الأقل)'),
 });
 
+export const recoverOrphanedPaymentInputSchema = z.object({
+  transactionId: z.string().min(1, 'معرف الحركة المالية مطلوب'),
+});
+
 export const clinicExpenseSchema = z.object({
   id: z.string().min(1, 'معرف المصروف مطلوب'),
   amount: z.number().gt(0, 'قيمة المصروف يجب أن تكون أكبر من صفر').finite('المبلغ يجب أن يكون رقماً صالحاً'),

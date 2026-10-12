@@ -112,6 +112,13 @@ export interface VoidTransactionInput {
 }
 
 /**
+ * Input for recovering an uncompleted / orphaned financial transaction
+ */
+export interface RecoverOrphanedPaymentInput {
+  transactionId: string;
+}
+
+/**
  * Operational Expense Model
  */
 export type ExpenseCategory =

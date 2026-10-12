@@ -206,9 +206,9 @@ service cloud.firestore {
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.createdBy == resource.data.createdBy;
 
-      // Deletion is strictly permitted ONLY for the exact uncompleted payment session-sync compensation
+      // Deletion is strictly permitted ONLY for the exact uncompleted payment session-sync compensation/recovery
       allow delete: if isUserActive() && (isAdmin() || isReceptionist()) &&
-        resource.data.createdBy == request.auth.uid &&
+        resource.data.type == 'patient_payment' &&
         resource.data.status == 'posted' &&
         resource.data.sessionId is string &&
         exists(/databases/$(database)/documents/sessions/$(resource.data.sessionId)) &&

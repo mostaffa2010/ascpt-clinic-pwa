@@ -221,4 +221,31 @@ Phase 9.1 addressed critical architectural and data integrity blockers discovere
 ### 4. Known Consistency Boundary
 - The client-side Firestore architecture maintains consistency through deterministic document IDs (`tx_session_${sessionId}`), strictly guarded compensation rules, idempotent retries, and observable failure states without silent errors.
 
+---
+
+## 9. Phase 9.1.2 Hardening — Payment Lifecycle & Safe Recovery
+
+### 1. Problem A: Legitimate New Payment After Void
+- **Permanent Audit Trail Preservation**: Historical voided transactions (`tx_session_${sessionId}`) are NEVER deleted, overwritten, or reactivated. They remain permanently in Firestore with `status: 'voided'`.
+- **Sequential Attempt Identity (`tx_session_${sessionId}_${attemptIndex}`)**: When a subsequent legitimate payment is recorded for a session whose prior transaction was voided:
+  - First attempt uses `tx_session_${sessionId}`.
+  - Subsequent attempts after voiding advance sequentially to `tx_session_${sessionId}_2`, `_3`, etc.
+  - The session updates its `paymentTxId` to the new attempt ID, records `paymentSequence: attemptIndex`, and updates `amountPaid`.
+  - Both records exist simultaneously in Firestore without collision.
+- **Active Duplicate Prevention**: If an active payment with `status: 'posted'` exists and is linked to the session, subsequent submissions are strictly rejected with `duplicate-financial-transaction`.
+- **Session Payment State Clearance on Void**: When voiding an active payment, `voidTransaction` explicitly sets `paymentTxId: null` alongside `amountPaid: 0`, accurately reflecting unpaid status.
+- **Sequential Attempt Resolution in Queries**: `fetchTransactionForSession` inspects sequential attempts when the base transaction is voided, returning the currently active posted transaction or latest attempt.
+
+### 2. Problem B: Staff-Independent Orphan Recovery & Firestore Rules
+- **Firestore Rules Hardening**: The compensation delete rule for `/financial_transactions/{txId}` permits deletion by any active authorized staff member (`isAdmin() || isReceptionist()`) when `type == 'patient_payment'`, `status == 'posted'`, linked session exists in `sessions`, and `session.paymentTxId != transaction.id`. The restrictive `createdBy == request.auth.uid` condition was removed so Receptionist B or Admin can recover or compensate an un-synced payment left by Receptionist A.
+- **Explicit Recovery API (`recoverOrphanedPayment`)**:
+  - Validates actor is an authenticated Admin or Receptionist (`permission` error if doctor or unauthorized).
+  - Verifies transaction exists, is malformed-free, has `status == 'posted'`, and linked session exists with unsynced status (`paymentTxId != transaction.id`).
+  - Completes session synchronization non-destructively (`amountPaid`, `payType`, `paymentRecordedAt`, `paymentTxId`).
+  - Records `FINANCIAL_PAYMENT_RECOVERY_COMPLETED` audit log with details of both original creator and recovering staff member.
+  - Operates fail-closed: if session sync fails, no false success audit log is written.
+- **Implicit Recovery / Compensation in `postPatientPayment`**:
+  - If an un-synced orphan is encountered during a fresh payment attempt, any authorized staff member cleanly compensates (deletes) the uncompleted transaction and posts the new payment document.
+
+
 

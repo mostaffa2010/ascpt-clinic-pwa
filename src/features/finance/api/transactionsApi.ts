@@ -20,12 +20,14 @@ import { capturePricingSnapshot } from '../services/pricingSnapshotService';
 import {
   postPatientPaymentInputSchema,
   voidTransactionInputSchema,
+  recoverOrphanedPaymentInputSchema,
   financialTransactionSchema,
 } from '../schemas/financeSchemas';
 import type {
   FinancialTransaction,
   PostPatientPaymentInput,
   VoidTransactionInput,
+  RecoverOrphanedPaymentInput,
 } from '../types/financeTypes';
 
 export const TRANSACTIONS_COLLECTION = 'financial_transactions';
@@ -58,10 +60,11 @@ export async function postPatientPayment(
     assertAuthenticatedActor(actor);
 
     const input = postPatientPaymentInputSchema.parse(rawInput);
-    const deterministicId = `tx_session_${input.sessionId}`;
+    let attemptIndex = 1;
+    let deterministicId = `tx_session_${input.sessionId}`;
 
     // 1. Idempotency Check: Fetch existing transaction record if any
-    const existingRaw = await getDocument<Record<string, unknown>>(
+    let existingRaw = await getDocument<Record<string, unknown>>(
       TRANSACTIONS_COLLECTION,
       deterministicId
     );
@@ -76,7 +79,8 @@ export async function postPatientPayment(
       });
     }
 
-    if (existingRaw) {
+    // 3. Resolve Sequential Attempt Identity & Handle Orphaned Transactions
+    while (existingRaw) {
       const parsedExisting = financialTransactionSchema.safeParse(existingRaw);
       if (!parsedExisting.success) {
         throw new AppError({
@@ -87,7 +91,9 @@ export async function postPatientPayment(
         });
       }
 
-      if (parsedExisting.data.status === 'posted') {
+      const existingTx = parsedExisting.data;
+
+      if (existingTx.status === 'posted') {
         if (sessionDoc.paymentTxId === deterministicId) {
           // Confirmed completed payment: session was synced
           throw new AppError({
@@ -98,7 +104,19 @@ export async function postPatientPayment(
         } else {
           // Orphaned transaction from previous failed session sync: compensate before creating fresh payment
           await deleteDocument(TRANSACTIONS_COLLECTION, deterministicId);
+          break;
         }
+      }
+
+      if (existingTx.status === 'voided') {
+        // Historical voided transaction must remain untouched in Firestore forever.
+        // Advance to next sequential attempt.
+        attemptIndex++;
+        deterministicId = `tx_session_${input.sessionId}_${attemptIndex}`;
+        existingRaw = await getDocument<Record<string, unknown>>(
+          TRANSACTIONS_COLLECTION,
+          deterministicId
+        );
       }
     }
 
@@ -181,6 +199,7 @@ export async function postPatientPayment(
         payType: input.paymentMethod,
         paymentRecordedAt: nowIso,
         paymentTxId: deterministicId,
+        paymentSequence: attemptIndex,
       });
     } catch (syncErr) {
       // Deterministic Compensation: Remove orphaned transaction so future retry can succeed without duplicate rejection
@@ -273,6 +292,7 @@ export async function voidTransaction(
           await updateDocument('sessions', existing.sessionId, {
             amountPaid: 0,
             paymentVoidedAt: existing.voidedAt || new Date().toISOString(),
+            paymentTxId: null,
           });
           await recordAuditLog({
             actionType: 'FINANCIAL_TRANSACTION_VOID_RECONCILED',
@@ -312,6 +332,7 @@ export async function voidTransaction(
         await updateDocument('sessions', existing.sessionId, {
           amountPaid: 0,
           paymentVoidedAt: voidedAt,
+          paymentTxId: null,
         });
       } catch (sessionSyncErr) {
         // Blocker #2: Never swallow session-sync failure!
@@ -439,7 +460,169 @@ export async function fetchTransactionForSession(
       });
     }
 
-    return parsed.data;
+    if (parsed.data.status === 'posted') {
+      return parsed.data;
+    }
+
+    // If base transaction is voided, search subsequent sequential attempts
+    let currentLatest: FinancialTransaction = parsed.data;
+    let hasMoreAttempts = true;
+    let attemptIndex = 2;
+    while (hasMoreAttempts) {
+      const nextId = `tx_session_${sessionId}_${attemptIndex}`;
+      const nextRaw = await getDocument<Record<string, unknown>>(TRANSACTIONS_COLLECTION, nextId);
+      if (!nextRaw) {
+        hasMoreAttempts = false;
+        break;
+      }
+      const nextParsed = financialTransactionSchema.safeParse(nextRaw);
+      if (!nextParsed.success) {
+        throw new AppError({
+          category: 'validation',
+          code: 'malformed-financial-transaction',
+          message: `المعاملة المالية المرتبطة بالجلسة ${sessionId} تالفة أو تحتوي على بيانات غير صالحة.`,
+          originalError: nextParsed.error,
+        });
+      }
+      currentLatest = nextParsed.data;
+      if (nextParsed.data.status === 'posted') {
+        return nextParsed.data;
+      }
+      attemptIndex++;
+    }
+
+    return currentLatest;
+  } catch (err) {
+    throw normalizeError(err);
+  }
+}
+
+/**
+ * Safely recovers an uncompleted or orphaned financial payment.
+ *
+ * Implements Phase 9.1.2 Hardening:
+ * 1. Actor authorization: Must be an authenticated administrator or receptionist.
+ * 2. Staff-independent recovery: Any authorized staff member (e.g. Receptionist B or Admin)
+ *    can recover an orphan left by Receptionist A without restriction on createdBy.
+ * 3. Strict verification: Must be a posted patient_payment with linked session that has not yet been synced.
+ * 4. Conflict protection: Rejects if session already has paymentTxId matching the transaction.
+ * 5. Rejects voided, missing, or malformed transactions.
+ * 6. Two-phase fail-closed execution: Session is updated, then audit logged.
+ */
+export async function recoverOrphanedPayment(
+  rawInput: RecoverOrphanedPaymentInput,
+  actor: { uid: string; name: string; role: string }
+): Promise<FinancialTransaction> {
+  try {
+    assertAuthenticatedActor(actor);
+
+    if (actor.role !== 'admin' && actor.role !== 'receptionist') {
+      throw new AppError({
+        category: 'permission',
+        code: 'forbidden-recovery-role',
+        message: 'ليس لديك صلاحية استرداد أو تسوية الحركات المالية المعلقة.',
+      });
+    }
+
+    const input = recoverOrphanedPaymentInputSchema.parse(rawInput);
+
+    const txRaw = await getDocument<Record<string, unknown>>(
+      TRANSACTIONS_COLLECTION,
+      input.transactionId
+    );
+
+    if (!txRaw) {
+      throw new AppError({
+        category: 'not-found',
+        code: 'transaction-not-found',
+        message: 'المعاملة المالية المطلوب استردادها غير موجودة.',
+      });
+    }
+
+    const parsedTx = financialTransactionSchema.safeParse(txRaw);
+    if (!parsedTx.success) {
+      throw new AppError({
+        category: 'validation',
+        code: 'malformed-financial-transaction',
+        message: 'المعاملة المالية المطلوب استردادها تحتوي على بيانات تالفة.',
+        originalError: parsedTx.error,
+      });
+    }
+
+    const transaction = parsedTx.data;
+
+    if (transaction.type !== 'patient_payment' || !transaction.sessionId) {
+      throw new AppError({
+        category: 'validation',
+        code: 'invalid-orphan-transaction',
+        message: 'هذه المعاملة ليست دفعة جلسة ولا يمكن استردادها كحركة معلقة.',
+      });
+    }
+
+    if (transaction.status !== 'posted') {
+      throw new AppError({
+        category: 'validation',
+        code: 'cannot-recover-non-posted-transaction',
+        message: 'لا يمكن استرداد معاملة مالية ملغاة أو غير معتمدة.',
+      });
+    }
+
+    const sessionDoc = await getDocument<Record<string, unknown>>(
+      'sessions',
+      transaction.sessionId
+    );
+
+    if (!sessionDoc) {
+      throw new AppError({
+        category: 'not-found',
+        code: 'session-not-found',
+        message: 'الجلسة السريرية المرتبطة بالدفعة المعلقة غير موجودة.',
+      });
+    }
+
+    if (sessionDoc.paymentTxId === transaction.id) {
+      throw new AppError({
+        category: 'validation',
+        code: 'transaction-already-synced',
+        message: 'تم ربط وتأكيد هذه المعاملة بالجلسة السريرية مسبقاً ولا تحتاج لاسترداد.',
+      });
+    }
+
+    const syncTime = new Date().toISOString();
+    try {
+      await updateDocument('sessions', transaction.sessionId, {
+        amountPaid: transaction.amount,
+        payType: transaction.paymentMethod,
+        paymentRecordedAt: transaction.occurredAt || syncTime,
+        paymentTxId: transaction.id,
+      });
+    } catch (sessionSyncErr) {
+      throw new AppError({
+        category: 'conflict',
+        code: 'recovery-session-sync-failed',
+        message: 'فشل استكمال ربط الجلسة السريرية بالمعاملة المالية المعلقة.',
+        originalError: sessionSyncErr,
+      });
+    }
+
+    await recordAuditLog({
+      actionType: 'FINANCIAL_PAYMENT_RECOVERY_COMPLETED',
+      description: `استكمال ربط الدفعة المالية المعلقة ${transaction.id} بالجلسة ${transaction.sessionId} بواسطة ${actor.name}`,
+      userId: actor.uid,
+      userName: actor.name,
+      userRole: actor.role,
+      targetUid: transaction.patientId,
+      details: {
+        transactionId: transaction.id,
+        sessionId: transaction.sessionId,
+        amount: transaction.amount,
+        paymentMethod: transaction.paymentMethod,
+        originalCreatedBy: transaction.createdBy,
+        recoveredBy: actor.uid,
+      },
+    });
+
+    return transaction;
   } catch (err) {
     throw normalizeError(err);
   }
