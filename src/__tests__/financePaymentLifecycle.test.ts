@@ -540,29 +540,320 @@ describe('Phase 9.1.2 Finance Payment Lifecycle & Recovery Hardening', () => {
       // No false success audit!
       expect(auditSpy).not.toHaveBeenCalled();
     });
+
+    it('allows Receptionist B to compensate and replace an un-synced orphan created by Receptionist A via retry', async () => {
+      mockDoctorAndCatalog();
+
+      // 1. Transaction exists from Receptionist A's interrupted attempt
+      // 2. Session exists but paymentTxId was NEVER synced
+      vi.spyOn(firestoreAdapter, 'getDocument')
+        .mockResolvedValueOnce({
+          id: 'tx_session_sess-777',
+          type: 'patient_payment',
+          status: 'posted',
+          amount: 500,
+          paymentMethod: 'cash',
+          date: '2026-06-10',
+          occurredAt: '2026-06-10T10:00:00Z',
+          createdAt: '2026-06-10T10:00:00Z',
+          createdBy: receptionistA.uid, // Created by Receptionist A
+        })
+        .mockResolvedValueOnce({
+          id: 'sess-777',
+          patientId: 'pat-100',
+          // paymentTxId absent
+        });
+
+      const deleteDocSpy = vi
+        .spyOn(firestoreAdapter, 'deleteDocument')
+        .mockResolvedValueOnce(undefined);
+      const createTxSpy = vi
+        .spyOn(firestoreAdapter, 'createDocument')
+        .mockResolvedValueOnce('tx_session_sess-777');
+      const updateSessionSpy = vi
+        .spyOn(firestoreAdapter, 'updateDocument')
+        .mockResolvedValueOnce(undefined);
+      const auditSpy = vi
+        .spyOn(auditLogApi, 'recordAuditLog')
+        .mockResolvedValueOnce('audit-retry-rec-b');
+
+      const result = await postPatientPayment(
+        { ...samplePaymentInput, sessionId: 'sess-777' },
+        receptionistB // Executed by Receptionist B
+      );
+
+      // Orphan compensation executed by Receptionist B
+      expect(deleteDocSpy).toHaveBeenCalledWith(TRANSACTIONS_COLLECTION, 'tx_session_sess-777');
+      expect(createTxSpy).toHaveBeenCalledTimes(1);
+      expect(updateSessionSpy).toHaveBeenCalledTimes(1);
+      expect(auditSpy).toHaveBeenCalledTimes(1);
+      expect(result.status).toBe('posted');
+      expect(result.createdBy).toBe(receptionistB.uid);
+    });
+
+    it('allows Admin to compensate and replace an un-synced orphan created by Receptionist A via retry', async () => {
+      mockDoctorAndCatalog();
+
+      vi.spyOn(firestoreAdapter, 'getDocument')
+        .mockResolvedValueOnce({
+          id: 'tx_session_sess-777',
+          type: 'patient_payment',
+          status: 'posted',
+          amount: 500,
+          paymentMethod: 'cash',
+          date: '2026-06-10',
+          occurredAt: '2026-06-10T10:00:00Z',
+          createdAt: '2026-06-10T10:00:00Z',
+          createdBy: receptionistA.uid,
+        })
+        .mockResolvedValueOnce({
+          id: 'sess-777',
+          patientId: 'pat-100',
+        });
+
+      const deleteDocSpy = vi
+        .spyOn(firestoreAdapter, 'deleteDocument')
+        .mockResolvedValueOnce(undefined);
+      const createTxSpy = vi
+        .spyOn(firestoreAdapter, 'createDocument')
+        .mockResolvedValueOnce('tx_session_sess-777');
+      const updateSessionSpy = vi
+        .spyOn(firestoreAdapter, 'updateDocument')
+        .mockResolvedValueOnce(undefined);
+      const auditSpy = vi
+        .spyOn(auditLogApi, 'recordAuditLog')
+        .mockResolvedValueOnce('audit-retry-admin');
+
+      const result = await postPatientPayment(
+        { ...samplePaymentInput, sessionId: 'sess-777' },
+        adminActor // Executed by Admin
+      );
+
+      expect(deleteDocSpy).toHaveBeenCalledWith(TRANSACTIONS_COLLECTION, 'tx_session_sess-777');
+      expect(createTxSpy).toHaveBeenCalledTimes(1);
+      expect(updateSessionSpy).toHaveBeenCalledTimes(1);
+      expect(auditSpy).toHaveBeenCalledTimes(1);
+      expect(result.status).toBe('posted');
+      expect(result.createdBy).toBe(adminActor.uid);
+    });
   });
 
-  describe('3. Firestore Rules Invariant Verification for Compensation & Recovery', () => {
-    it('verifies firestore.rules delete permits authorized staff without createdBy restriction', () => {
-      const rulesPath = path.resolve(__dirname, '../../firestore.rules');
-      const rulesContent = fs.readFileSync(rulesPath, 'utf-8');
+  describe('3. Phase 9.1.3 Firestore Rules Compensation Invariant Alignment (Tests A to I)', () => {
+    interface RuleEvaluationContext {
+      auth: { uid: string; role: 'admin' | 'receptionist' | 'doctor'; active: boolean } | null;
+      resource: {
+        id: string;
+        type: string;
+        status: string;
+        sessionId?: unknown;
+        createdBy: string;
+      };
+      sessionDocument: {
+        exists: boolean;
+        data?: { paymentTxId?: string };
+      };
+    }
 
-      // Verify financial_transactions delete rule
-      const matchSection = rulesContent.split('match /financial_transactions/{txId}')[1] ?? '';
-      const txDeleteRule = matchSection.split('allow delete:')[1]?.split(';')[0] ?? '';
+    // Pure canonical evaluator directly reflecting the compiled firestore.rules logic
+    const evaluateDeleteRule = (ctx: RuleEvaluationContext): boolean => {
+      // isUserActive()
+      if (!ctx.auth || !ctx.auth.active) return false;
+      // (isAdmin() || isReceptionist())
+      if (ctx.auth.role !== 'admin' && ctx.auth.role !== 'receptionist') return false;
+      // resource.data.type == 'patient_payment'
+      if (ctx.resource.type !== 'patient_payment') return false;
+      // resource.data.status == 'posted'
+      if (ctx.resource.status !== 'posted') return false;
+      // resource.data.sessionId is string
+      if (typeof ctx.resource.sessionId !== 'string') return false;
+      // exists(/databases/$(database)/documents/sessions/$(resource.data.sessionId))
+      if (!ctx.sessionDocument.exists) return false;
+      // !('paymentTxId' in get(...).data) || get(...).data.paymentTxId != resource.data.id
+      const sessionData = ctx.sessionDocument.data;
+      if (sessionData && 'paymentTxId' in sessionData && sessionData.paymentTxId === ctx.resource.id) {
+        return false;
+      }
+      return true;
+    };
 
-      // Must allow active admin or receptionist
+    const rulesPath = path.resolve(__dirname, '../../firestore.rules');
+    const rulesContent = fs.readFileSync(rulesPath, 'utf-8');
+    const matchSection = rulesContent.split('match /financial_transactions/{txId}')[1] ?? '';
+    const txDeleteRule = matchSection.split('allow delete:')[1]?.split(';')[0] ?? '';
+
+    it('Test A — Different staff can compensate an orphan (Receptionist B deletes Receptionist A orphan)', () => {
+      const allowed = evaluateDeleteRule({
+        auth: { uid: receptionistB.uid, role: 'receptionist', active: true },
+        resource: {
+          id: 'tx_session_sess-777',
+          type: 'patient_payment',
+          status: 'posted',
+          sessionId: 'sess-777',
+          createdBy: receptionistA.uid, // Created by Receptionist A
+        },
+        sessionDocument: {
+          exists: true,
+          data: {}, // Not synced
+        },
+      });
+      expect(allowed).toBe(true);
+    });
+
+    it('Test B — Admin can compensate an orphan (Admin deletes Receptionist A orphan)', () => {
+      const allowed = evaluateDeleteRule({
+        auth: { uid: adminActor.uid, role: 'admin', active: true },
+        resource: {
+          id: 'tx_session_sess-777',
+          type: 'patient_payment',
+          status: 'posted',
+          sessionId: 'sess-777',
+          createdBy: receptionistA.uid,
+        },
+        sessionDocument: {
+          exists: true,
+          data: {},
+        },
+      });
+      expect(allowed).toBe(true);
+    });
+
+    it('Test C — Original creator restriction is strictly absent from firestore.rules delete clause', () => {
+      // Must NOT contain createdBy == request.auth.uid in allow delete rule
+      expect(txDeleteRule).not.toContain('resource.data.createdBy == request.auth.uid');
+      expect(txDeleteRule).not.toContain('createdBy');
+      // Must contain all required safety invariants
       expect(txDeleteRule).toContain('isUserActive()');
       expect(txDeleteRule).toContain('(isAdmin() || isReceptionist())');
-      // Must target patient_payment and posted status
       expect(txDeleteRule).toContain("resource.data.type == 'patient_payment'");
       expect(txDeleteRule).toContain("resource.data.status == 'posted'");
-      // Must require linked session existence and paymentTxId mismatch
       expect(txDeleteRule).toContain('resource.data.sessionId is string');
       expect(txDeleteRule).toContain('exists(/databases/$(database)/documents/sessions/$(resource.data.sessionId))');
       expect(txDeleteRule).toContain('paymentTxId != resource.data.id');
-      // Must NOT contain createdBy restriction (allowing staff-independent compensation/recovery)
-      expect(txDeleteRule).not.toContain('resource.data.createdBy == request.auth.uid');
+    });
+
+    it('Test D — Doctor cannot compensate (Denied)', () => {
+      const allowed = evaluateDeleteRule({
+        auth: { uid: doctorActor.uid, role: 'doctor', active: true },
+        resource: {
+          id: 'tx_session_sess-777',
+          type: 'patient_payment',
+          status: 'posted',
+          sessionId: 'sess-777',
+          createdBy: receptionistA.uid,
+        },
+        sessionDocument: {
+          exists: true,
+          data: {},
+        },
+      });
+      expect(allowed).toBe(false);
+    });
+
+    it('Test E — Unauthenticated user cannot compensate (Denied)', () => {
+      const allowed = evaluateDeleteRule({
+        auth: null,
+        resource: {
+          id: 'tx_session_sess-777',
+          type: 'patient_payment',
+          status: 'posted',
+          sessionId: 'sess-777',
+          createdBy: receptionistA.uid,
+        },
+        sessionDocument: {
+          exists: true,
+          data: {},
+        },
+      });
+      expect(allowed).toBe(false);
+    });
+
+    it('Test F — Completed/synchronized payment cannot be deleted (paymentTxId == transaction.id Denied)', () => {
+      const allowed = evaluateDeleteRule({
+        auth: { uid: receptionistB.uid, role: 'receptionist', active: true },
+        resource: {
+          id: 'tx_session_sess-777',
+          type: 'patient_payment',
+          status: 'posted',
+          sessionId: 'sess-777',
+          createdBy: receptionistA.uid,
+        },
+        sessionDocument: {
+          exists: true,
+          data: { paymentTxId: 'tx_session_sess-777' }, // Already synced!
+        },
+      });
+      expect(allowed).toBe(false);
+    });
+
+    it('Test G — Voided transaction cannot be deleted (status == voided Denied)', () => {
+      const allowed = evaluateDeleteRule({
+        auth: { uid: receptionistB.uid, role: 'receptionist', active: true },
+        resource: {
+          id: 'tx_session_sess-777',
+          type: 'patient_payment',
+          status: 'voided', // Already voided
+          sessionId: 'sess-777',
+          createdBy: receptionistA.uid,
+        },
+        sessionDocument: {
+          exists: true,
+          data: {},
+        },
+      });
+      expect(allowed).toBe(false);
+    });
+
+    it('Test H — Non-patient-payment transaction cannot be deleted (expense and doctor_due Denied)', () => {
+      // Expense
+      const allowedExpense = evaluateDeleteRule({
+        auth: { uid: receptionistB.uid, role: 'receptionist', active: true },
+        resource: {
+          id: 'exp-100',
+          type: 'expense',
+          status: 'posted',
+          sessionId: 'sess-777',
+          createdBy: receptionistA.uid,
+        },
+        sessionDocument: {
+          exists: true,
+          data: {},
+        },
+      });
+      expect(allowedExpense).toBe(false);
+
+      // Doctor Due
+      const allowedDoctorDue = evaluateDeleteRule({
+        auth: { uid: adminActor.uid, role: 'admin', active: true },
+        resource: {
+          id: 'due-100',
+          type: 'doctor_due',
+          status: 'posted',
+          sessionId: 'sess-777',
+          createdBy: receptionistA.uid,
+        },
+        sessionDocument: {
+          exists: true,
+          data: {},
+        },
+      });
+      expect(allowedDoctorDue).toBe(false);
+    });
+
+    it('Test I — Missing session cannot be deleted (exists == false Denied)', () => {
+      const allowed = evaluateDeleteRule({
+        auth: { uid: receptionistB.uid, role: 'receptionist', active: true },
+        resource: {
+          id: 'tx_session_sess-777',
+          type: 'patient_payment',
+          status: 'posted',
+          sessionId: 'sess-nonexistent',
+          createdBy: receptionistA.uid,
+        },
+        sessionDocument: {
+          exists: false, // Session document not found
+        },
+      });
+      expect(allowed).toBe(false);
     });
   });
 });

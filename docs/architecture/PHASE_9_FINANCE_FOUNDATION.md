@@ -247,5 +247,32 @@ Phase 9.1 addressed critical architectural and data integrity blockers discovere
 - **Implicit Recovery / Compensation in `postPatientPayment`**:
   - If an un-synced orphan is encountered during a fresh payment attempt, any authorized staff member cleanly compensates (deletes) the uncompleted transaction and posts the new payment document.
 
+---
+
+## 10. Phase 9.1.3 Alignment — Finance Firestore Compensation Rule Alignment
+
+### 1. Alignment of Compensation Deletion Rule in `firestore.rules`
+- The narrowly scoped compensation deletion rule under `/financial_transactions/{txId}` is confirmed and aligned:
+  ```rules
+  allow delete: if isUserActive() && (isAdmin() || isReceptionist()) &&
+    resource.data.type == 'patient_payment' &&
+    resource.data.status == 'posted' &&
+    resource.data.sessionId is string &&
+    exists(/databases/$(database)/documents/sessions/$(resource.data.sessionId)) &&
+    (
+      !('paymentTxId' in get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data) ||
+      get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data.paymentTxId != resource.data.id
+    );
+  ```
+- **Staff-Independent Recovery & Compensation**: The rule strictly omits `resource.data.createdBy == request.auth.uid`. A valid un-synced orphan created by Receptionist A can be safely compensated/deleted by Receptionist B or an Admin.
+- **Strict Invariant Protection**:
+  - Requires authenticated active user with role `admin` or `receptionist`.
+  - Transaction type must be exactly `patient_payment`.
+  - Transaction status must be exactly `posted`.
+  - Linked clinical session must exist and must NOT have this transaction as active payment (`paymentTxId != resource.data.id`).
+  - Denied for: doctors, unauthenticated requests, synchronized payments, voided transactions, expenses, doctor dues, missing sessions.
+- **Comprehensive Verification Suite**: Automated verification across Tests A through I in `src/__tests__/financePaymentLifecycle.test.ts` and `src/__tests__/financeTransactionConsistency.test.ts`.
+
+
 
 

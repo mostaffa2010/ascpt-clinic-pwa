@@ -385,16 +385,20 @@ describe('Phase 9.1.1 Finance Transaction Consistency & Immutability Hardening',
         rulesContent.indexOf('match /clinical_options/{category}')
       );
 
-      // Must require creator identity
-      expect(txBlock).toContain('resource.data.createdBy == request.auth.uid');
+      const deleteRule = txBlock.split('allow delete:')[1]?.split(';')[0] ?? '';
+
+      // Staff-independent: Must NOT restrict deletion to original creator identity
+      expect(deleteRule).not.toContain('resource.data.createdBy == request.auth.uid');
+      // Must require patient_payment type
+      expect(deleteRule).toContain("resource.data.type == 'patient_payment'");
       // Must require posted status
-      expect(txBlock).toContain("resource.data.status == 'posted'");
+      expect(deleteRule).toContain("resource.data.status == 'posted'");
       // Must require session link
-      expect(txBlock).toContain('resource.data.sessionId is string');
+      expect(deleteRule).toContain('resource.data.sessionId is string');
       // Must verify session exists
-      expect(txBlock).toContain('exists(/databases/$(database)/documents/sessions/$(resource.data.sessionId))');
+      expect(deleteRule).toContain('exists(/databases/$(database)/documents/sessions/$(resource.data.sessionId))');
       // Must verify session was NOT synced
-      expect(txBlock).toContain(
+      expect(deleteRule).toContain(
         "get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data.paymentTxId != resource.data.id"
       );
     });
