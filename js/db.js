@@ -1498,13 +1498,17 @@ class FirestoreDatabaseService {
         try {
           const idbMonthData = await idbCache.get('ascpt_sessions_month_' + monthKey);
           if (Array.isArray(idbMonthData) && idbMonthData.length > 0) {
-            this._sessionsByDateCache.set(monthKey, { data: idbMonthData, time: now });
             const list = idbMonthData.filter(s => s.date === filterDate);
-            const sorted = this._filterAndSortSessions(list, filterDate);
-            this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
-            sorted.forEach(s => this._sessionDocCache.set(s.id, s));
-            try { await idbCache.set('ascpt_sessions_date_' + filterDate, sorted); } catch (_) {}
-            return [...sorted];
+            const todayStr = getLocalDateStr();
+            // Safeguard: Never assume a cached month is complete for today or if list is empty — query Firestore directly
+            if (list.length > 0 && filterDate !== todayStr) {
+              this._sessionsByDateCache.set(monthKey, { data: idbMonthData, time: now });
+              const sorted = this._filterAndSortSessions(list, filterDate);
+              this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
+              sorted.forEach(s => this._sessionDocCache.set(s.id, s));
+              try { await idbCache.set('ascpt_sessions_date_' + filterDate, sorted); } catch (_) {}
+              return [...sorted];
+            }
           }
         } catch (_) {}
       }
@@ -4553,16 +4557,41 @@ class FirestoreDatabaseService {
     if (clean === 'pediatric' || clean === 'أطفال') {
       return programs.find(p => p.id === 'quadriplegia' || p.code === 'quadriplegia') || null;
     }
-    if (clean === 'general' || clean === 'عادي' || clean === 'عظام') {
-      return programs.find(p => p.id === 'regular' || p.code === 'regular') || null;
+    if (clean === 'general' || clean === 'عادي' || clean === 'عظام' || clean.includes('تأهيل عام') || clean.includes('عام / عظام')) {
+      return programs.find(p => p.id === 'regular' || p.code === 'regular') || {
+        id: 'regular',
+        code: 'regular',
+        name: 'تأهيل عام / عظام',
+        shortName: 'تأهيل عام',
+        defaultDoctorRate: 40,
+        juniorDoctorRate: 40,
+        seniorDoctorRate: 50,
+        isBuiltIn: true
+      };
     }
-    if (clean === 'اعوجاج' || clean === 'جنف') {
-      return programs.find(p => p.id === 'scoliosis' || p.code === 'scoliosis') || null;
+    if (clean === 'اعوجاج' || clean === 'جنف' || clean.includes('scoliosis') || clean.includes('اعوجاج')) {
+      return programs.find(p => p.id === 'scoliosis' || p.code === 'scoliosis') || {
+        id: 'scoliosis',
+        code: 'scoliosis',
+        name: 'برنامج اعوجاج العمود الفقري (Scoliosis)',
+        shortName: 'Scoliosis',
+        defaultDoctorRate: 80,
+        juniorDoctorRate: 80,
+        seniorDoctorRate: 80
+      };
     }
-    if (clean === 'شلل نصفي' || clean === 'تأهيل عصبي') {
-      return programs.find(p => p.id === 'hemiplegia' || p.code === 'hemiplegia') || null;
+    if (clean === 'شلل نصفي' || clean === 'تأهيل عصبي' || clean.includes('hemiplegia') || clean.includes('شلل نصفي') || clean.includes('جلطة')) {
+      return programs.find(p => p.id === 'hemiplegia' || p.code === 'hemiplegia') || {
+        id: 'hemiplegia',
+        code: 'hemiplegia',
+        name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)',
+        shortName: 'Hemiplegia',
+        defaultDoctorRate: 80,
+        juniorDoctorRate: 80,
+        seniorDoctorRate: 80
+      };
     }
-    if (clean === 'شلل رباعي') {
+    if (clean === 'شلل رباعي' || clean.includes('quadriplegia')) {
       return programs.find(p => p.id === 'quadriplegia' || p.code === 'quadriplegia') || null;
     }
 
@@ -4691,26 +4720,31 @@ class FirestoreDatabaseService {
 
     if (pType && pType !== 'regular' && pType !== 'عادي' && pType !== 'عظام') {
       const match = this.getClinicalProgramById(pType);
-      return match ? match.id : pType;
+      if (match) return match.id;
     }
 
     if (patient) {
       const patientProg = (patient.clinicalProgram || patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
       if (patientProg && patientProg !== 'regular' && patientProg !== 'عادي' && patientProg !== 'عظام') {
         const match = this.getClinicalProgramById(patientProg);
-        return match ? match.id : patientProg;
+        if (match) return match.id;
       }
 
       const diag = (((patient?.clinicalSheet?.diagnosis || "") + " " + (patient?.affectedArea || "") + " " + (session?.notes || ""))).toLowerCase();
       if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) {
         return 'scoliosis';
       }
-      if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) {
+      if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة') || diag.includes('عصبي')) {
         return 'hemiplegia';
       }
       if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) {
         return 'quadriplegia';
       }
+    }
+
+    if (pType && pType !== 'regular') {
+      const match = this.getClinicalProgramById(pType);
+      return match ? match.id : pType;
     }
 
     if (session.isSpecial) return 'special';
@@ -4821,8 +4855,8 @@ class FirestoreDatabaseService {
       this._suppressNextOwnProgramsVersionEvent = true;
       await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
         programsVersion: increment(1),
-        lastChangedProgramId: cleanId,
-        lastChangedProgramAction: isUpdate ? 'updated' : 'created',
+        lastChangedProgramId: id,
+        lastChangedProgramAction: existingIndex >= 0 ? 'updated' : 'created',
         lastSyncTimestamp: new Date().toISOString()
       }, { merge: true });
     } catch (err) {

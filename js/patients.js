@@ -881,13 +881,17 @@ export class PatientsManager {
       }
     }
 
-    if (!Array.isArray(programs) || programs.length === 0) {
-      programs = [
-        { id: 'regular', name: 'علاج طبيعي عام / عظام', shortName: 'عام / عظام', icon: 'fa-solid fa-bone' },
-        { id: 'scoliosis', name: 'برنامج اعوجاج العمود الفقري (Scoliosis)', shortName: 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left' },
-        { id: 'hemiplegia', name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)', shortName: 'Hemiplegia', icon: 'fa-solid fa-brain' }
-      ];
-    }
+    if (!Array.isArray(programs)) programs = [];
+    const coreSheetDefaults = [
+      { id: 'regular', name: 'علاج طبيعي عام / عظام', shortName: 'عام / عظام', icon: 'fa-solid fa-bone' },
+      { id: 'scoliosis', name: 'برنامج اعوجاج العمود الفقري (Scoliosis)', shortName: 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left' },
+      { id: 'hemiplegia', name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)', shortName: 'Hemiplegia', icon: 'fa-solid fa-brain' }
+    ];
+    coreSheetDefaults.forEach(def => {
+      if (!programs.some(p => p.id === def.id || p.code === def.id)) {
+        programs.push({ ...def, active: true });
+      }
+    });
 
     const exists = programs.some(p => p.id === currentSel || p.code === currentSel);
     if (!exists && currentSel !== 'regular') {
@@ -974,13 +978,17 @@ export class PatientsManager {
       }
     }
 
-    if (!Array.isArray(programs) || programs.length === 0) {
-      programs = [
-        { id: 'regular', name: 'علاج طبيعي عام / عظام', shortName: 'عام / عظام', icon: 'fa-solid fa-bone' },
-        { id: 'scoliosis', name: 'برنامج اعوجاج العمود الفقري (Scoliosis)', shortName: 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left' },
-        { id: 'hemiplegia', name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)', shortName: 'Hemiplegia', icon: 'fa-solid fa-brain' }
-      ];
-    }
+    if (!Array.isArray(programs)) programs = [];
+    const coreModalDefaults = [
+      { id: 'regular', name: 'علاج طبيعي عام / عظام', shortName: 'عام / عظام', icon: 'fa-solid fa-bone' },
+      { id: 'scoliosis', name: 'برنامج اعوجاج العمود الفقري (Scoliosis)', shortName: 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left' },
+      { id: 'hemiplegia', name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)', shortName: 'Hemiplegia', icon: 'fa-solid fa-brain' }
+    ];
+    coreModalDefaults.forEach(def => {
+      if (!programs.some(p => p.id === def.id || p.code === def.id)) {
+        programs.push({ ...def, active: true });
+      }
+    });
 
     const exists = programs.some(p => p.id === currentSel || p.code === currentSel);
     if (!exists && currentSel !== 'regular') {

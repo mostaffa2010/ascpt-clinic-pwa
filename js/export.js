@@ -275,28 +275,14 @@ export class ExportManager {
           if (s.entryType === 'examination' && isExaminingDoc) return;
           const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
           const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-          let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
+          const resolvedProg = (typeof db?.resolveSessionProgram === 'function')
+            ? db.resolveSessionProgram(s, patient)
+            : (s.sessionPricingType || s.programType || 'regular').toLowerCase().trim();
 
-          if (!pType || pType === 'regular') {
-            if (patient) {
-              const pProg = (patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
-              if (pProg && pProg !== 'regular') pType = pProg;
-            }
-          }
-
-          if (!pType || pType === 'regular') {
-            const diag = ((patient?.clinicalSheet?.diagnosis || '') + ' ' + (patient?.affectedArea || '') + ' ' + (s.notes || '')).toLowerCase();
-            if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) pType = 'scoliosis';
-            else if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) pType = 'hemiplegia';
-            else if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) pType = 'quadriplegia';
-          }
-
-          if (pType === 'pediatric') pType = 'quadriplegia';
-
-          if (pType === 'scoliosis') scolCount += count;
-          else if (pType === 'hemiplegia') hemiCount += count;
-          else if (pType === 'quadriplegia') quadCount += count;
-          else if (pType === 'special' || pType === 'custom_special') specCount += count;
+          if (resolvedProg === 'scoliosis') scolCount += count;
+          else if (resolvedProg === 'hemiplegia') hemiCount += count;
+          else if (resolvedProg === 'quadriplegia') quadCount += count;
+          else if (resolvedProg === 'special' || resolvedProg === 'custom_special' || (resolvedProg && resolvedProg !== 'regular' && resolvedProg !== 'عام' && resolvedProg !== 'عظام')) specCount += count;
           else regCount += count;
         });
 
