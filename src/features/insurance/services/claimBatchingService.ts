@@ -1,11 +1,5 @@
 import { ClaimPatientItem } from '../types/insuranceClaimTypes';
-import {
-  runInTransaction,
-  queryDocuments,
-  where,
-  orderBy,
-  limit,
-} from '@/shared/lib/firebase/firestoreAdapter';
+import { getAuthInstance } from '@/shared/lib/firebase/client';
 import { AppError } from '@/shared/lib/errors';
 
 export const META_COLLECTION = 'meta';
@@ -140,84 +134,64 @@ export async function allocateNextClaimCode(claimDate: string): Promise<{
   claimCode: string;
   sequence: number;
 }> {
-  const date = new Date(claimDate);
-  if (isNaN(date.getTime())) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(claimDate)) {
+    throw new AppError({ category: 'validation', code: 'invalid-claim-date', message: 'تاريخ المطالبة غير صالح.' });
+  }
+
+  const user = getAuthInstance().currentUser;
+  if (!user) {
+    throw new AppError({ category: 'permission', code: 'unauthenticated', message: 'يجب تسجيل الدخول قبل توليد كود المطالبة.' });
+  }
+
+  let idToken: string;
+  try {
+    idToken = await user.getIdToken();
+  } catch (error) {
     throw new AppError({
-      category: 'validation',
-      code: 'invalid-claim-date',
-      message: 'تاريخ المطالبة غير صالح.',
+      category: 'permission',
+      code: 'claim-counter-token-failed',
+      message: 'تعذر التحقق من جلسة المستخدم لتوليد كود المطالبة.',
+      originalError: error,
     });
   }
 
-  const yy = String(date.getFullYear()).slice(-2);
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const monthKey = `${yy}${mm}`;
-  const counterId = `claims_counter_${monthKey}`;
-  const prefix = `CLM-${monthKey}-`;
-
-  const discoverBaseline = async (): Promise<number> => {
-    try {
-      const existingClaims = await queryDocuments<{ claimCode: string }>(CLAIMS_COLLECTION, [
-        where('claimCode', '>=', prefix),
-        where('claimCode', '<=', `${prefix}\uf8ff`),
-        orderBy('claimCode', 'desc'),
-        limit(50),
-      ]);
-
-      let maxSeq = 0;
-      for (const c of existingClaims) {
-        if (c.claimCode && c.claimCode.startsWith(prefix)) {
-          const suffix = c.claimCode.substring(prefix.length);
-          const parsedSeq = parseInt(suffix, 10);
-          if (!isNaN(parsedSeq) && parsedSeq > maxSeq) {
-            maxSeq = parsedSeq;
-          }
-        }
-      }
-      return maxSeq;
-    } catch (err) {
-      // Never silently swallow or proceed with 0 when baseline read fails!
-      throw new AppError({
-        category: 'unknown',
-        code: 'claim-counter-baseline-failed',
-        message: 'فشل في استكشاف الأساس المرجعي لعداد المطالبات لشهر المطالبة.',
-        originalError: err,
-      });
-    }
-  };
-
-  const nextSequence = await runInTransaction(async (trx) => {
-    const doc = await trx.get<{ currentSequence?: number; monthKey?: string }>(META_COLLECTION, counterId);
-    let current = 0;
-
-    if (doc) {
-      if (
-        typeof doc.currentSequence !== 'number' ||
-        !Number.isFinite(doc.currentSequence) ||
-        doc.currentSequence < 0 ||
-        Math.floor(doc.currentSequence) !== doc.currentSequence
-      ) {
-        throw new AppError({
-          category: 'validation',
-          code: 'malformed-claim-counter',
-          message: 'وثيقة عداد المطالبات تالفة أو تحتوي على قيمة تسلسل غير صالحة.',
-        });
-      }
-      current = doc.currentSequence;
-    } else {
-      current = await discoverBaseline();
-    }
-
-    const next = current + 1;
-    trx.set(META_COLLECTION, counterId, {
-      currentSequence: next,
-      monthKey,
-      updatedAt: new Date().toISOString(),
-    });
-
-    return next;
+  const response = await fetch('/api/admin/insurance-claims', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'allocateClaimCode', claimDate }),
   });
 
-  const claimCode = generateClaimCode(claimDate, nextSequence);
-  return { claimCode, sequence: nextSequence };
+  let payload: unknown = null;
+  try { payload = await response.json(); } catch { payload = null; }
+
+  if (!response.ok) {
+    const message =
+      payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string'
+        ? payload.error
+        : 'فشل توليد كود مطالبة التأمين.';
+    throw new AppError({
+      category: response.status === 401 || response.status === 403 ? 'permission' : 'unknown',
+      code: 'claim-counter-request-rejected',
+      message,
+    });
+  }
+
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    !('claimCode' in payload) ||
+    typeof payload.claimCode !== 'string' ||
+    !('sequence' in payload) ||
+    typeof payload.sequence !== 'number' ||
+    !Number.isInteger(payload.sequence) ||
+    payload.sequence < 1
+  ) {
+    throw new AppError({
+      category: 'validation',
+      code: 'malformed-claim-counter-response',
+      message: 'خدمة توليد كود المطالبة أعادت استجابة غير صالحة.',
+    });
+  }
+
+  return { claimCode: payload.claimCode, sequence: payload.sequence };
 }
