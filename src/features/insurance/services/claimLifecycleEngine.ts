@@ -90,6 +90,73 @@ export function validateSettlementAgainstClaim(
 }
 
 /**
+ * Applies one settlement delta to an authoritative claim balance.
+ * The parent claim is the concurrency anchor for settlement transactions.
+ */
+export function applySettlementDeltaToClaim(
+  claim: InsuranceClaim,
+  settlement: InsuranceSettlement,
+  direction: 'add' | 'remove'
+): {
+  settledAmount: number;
+  deductions: number;
+  remainingAmount: number;
+  status: ClaimStatus;
+  settledDate?: string;
+  settlementIds: string[];
+} {
+  if (
+    typeof settlement.netAmount !== 'number' ||
+    !Number.isFinite(settlement.netAmount) ||
+    settlement.netAmount < 0 ||
+    typeof settlement.deductions !== 'number' ||
+    !Number.isFinite(settlement.deductions) ||
+    settlement.deductions < 0
+  ) {
+    throw new AppError({
+      category: 'validation',
+      code: 'malformed-insurance-settlement',
+      message: `سند التحصيل ${settlement.id} يحتوي على قيم مالية مشوهة أو غير صالحة.`,
+    });
+  }
+
+  const multiplier = direction === 'add' ? 1 : -1;
+  const settledAmount = Math.round((claim.settledAmount + multiplier * settlement.netAmount) * 100) / 100;
+  const deductions = Math.round((claim.deductions + multiplier * settlement.deductions) * 100) / 100;
+
+  if (settledAmount < 0 || deductions < 0) {
+    throw new AppError({
+      category: 'conflict',
+      code: 'claim-settlement-balance-underflow',
+      message: 'لا يمكن تطبيق حركة التسوية لأن رصيد المطالبة الحالي لا يتوافق مع سجل التحصيلات.',
+    });
+  }
+
+  const totalAccounted = Math.round((settledAmount + deductions) * 100) / 100;
+  const remainingAmount = Math.max(0, Math.round((claim.totalAmount - totalAccounted) * 100) / 100);
+  const currentIds = Array.isArray(claim.settlementIds) ? claim.settlementIds : [];
+  const settlementIds = direction === 'add'
+    ? Array.from(new Set([...currentIds, settlement.id]))
+    : currentIds.filter((id) => id !== settlement.id);
+
+  let status: ClaimStatus = claim.status;
+  if (claim.status !== 'voided') {
+    if (remainingAmount <= 0.001 && totalAccounted > 0) status = 'settled';
+    else if (totalAccounted > 0) status = 'partially_settled';
+    else if (claim.status === 'settled' || claim.status === 'partially_settled') status = 'approved';
+  }
+
+  return {
+    settledAmount,
+    deductions,
+    remainingAmount,
+    status,
+    settledDate: direction === 'add' ? settlement.settlementDate : claim.settledDate,
+    settlementIds,
+  };
+}
+
+/**
  * Reconciles a claim's financial balance and status based on its active posted settlements.
  * Fails closed on any malformed or non-finite financial settlement value.
  */
