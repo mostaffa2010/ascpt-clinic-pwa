@@ -4,6 +4,7 @@ import {
   updateDocument,
   deleteDocument,
   queryDocumentsWithCursor,
+  runInTransaction,
   where,
   orderBy,
   limit,
@@ -31,6 +32,7 @@ import {
   validateSettlementAgainstClaim,
   reconcileClaimSettlements,
 } from '../services/claimLifecycleEngine';
+import { insuranceClaimSchema } from '../schemas/insuranceClaimSchemas';
 import type { InsuranceClaim } from '../types/insuranceClaimTypes';
 
 export const SETTLEMENTS_COLLECTION = 'insurance_settlements';
@@ -46,36 +48,179 @@ function assertAuthenticatedActor(actor?: { uid: string; name?: string; role?: s
   }
 }
 
+export const SETTLEMENT_RECONCILIATION_PAGE_SIZE = 25;
+
 /**
- * Reconciles and updates the parent claim document for a posted settlement.
+ * Fetches all settlements for a claim with bounded cursor pagination and deterministic ordering.
+ * Fails closed if any page retrieval fails or contains corrupt/malformed settlement data.
  */
-async function syncClaimWithSettlement(
-  claim: InsuranceClaim,
-  settlement: InsuranceSettlement,
-  actorUid: string
-): Promise<void> {
-  const nowIso = new Date().toISOString();
-  const currentSettled = Number(claim.settledAmount) || 0;
-  const currentDeductions = Number(claim.deductions) || 0;
-  const newSettledAmount = Math.round((currentSettled + settlement.netAmount) * 100) / 100;
-  const newDeductionsAmount = Math.round((currentDeductions + settlement.deductions) * 100) / 100;
-  const totalAccounted = Math.round((newSettledAmount + newDeductionsAmount) * 100) / 100;
-  const remainingAmount = Math.max(0, Math.round((claim.totalAmount - totalAccounted) * 100) / 100);
+export async function fetchAuthoritativeClaimSettlements(
+  claimId: string,
+  pageSize: number = SETTLEMENT_RECONCILIATION_PAGE_SIZE
+): Promise<InsuranceSettlement[]> {
+  const allSettlements: InsuranceSettlement[] = [];
+  let lastDoc: DocumentData | null = null;
+  let hasMore = true;
 
-  const newStatus = remainingAmount <= 0.001 ? 'settled' : 'partially_settled';
-  const updatedSettlementIds = Array.from(
-    new Set([...(claim.settlementIds || []), settlement.id])
-  );
+  while (hasMore) {
+    const constraints: QueryConstraint[] = [
+      where('claimId', '==', claimId),
+      orderBy('createdAt', 'asc'),
+      limit(pageSize),
+    ];
 
-  await updateDocument(CLAIMS_COLLECTION, claim.id, {
-    settledAmount: newSettledAmount,
-    deductions: newDeductionsAmount,
-    remainingAmount,
-    status: newStatus,
-    settledDate: settlement.settlementDate,
-    settlementIds: updatedSettlementIds,
-    updatedAt: nowIso,
-    updatedBy: actorUid,
+    if (lastDoc) {
+      constraints.push(startAfter(lastDoc));
+    }
+
+    let pageResult;
+    try {
+      pageResult = await queryDocumentsWithCursor<InsuranceSettlement>(
+        SETTLEMENTS_COLLECTION,
+        constraints
+      );
+    } catch (err) {
+      throw new AppError({
+        category: 'unknown',
+        code: 'settlement-page-fetch-failed',
+        message: 'فشل في قراءة صفحة سندات التحصيل للمطالبة.',
+        originalError: err,
+      });
+    }
+
+    const { docs, lastDoc: nextLastDoc } = pageResult;
+
+    for (const raw of docs) {
+      const parsed = insuranceSettlementSchema.safeParse(raw);
+      if (!parsed.success) {
+        throw new AppError({
+          category: 'validation',
+          code: 'malformed-insurance-settlement',
+          message: `سند تحصيل التأمين تالف أو غير صالح أثناء تسوية المطالبة (معرف: ${raw.id || 'غير معروف'}). تم إيقاف العملية لمنع حساب رصيد غير دقيق.`,
+          originalError: parsed.error,
+        });
+      }
+      allSettlements.push(parsed.data);
+    }
+
+    lastDoc = nextLastDoc;
+    hasMore = docs.length === pageSize && lastDoc !== null;
+  }
+
+  return allSettlements;
+}
+
+/**
+ * Authoritatively reconciles a parent claim's balance from all active posted settlements.
+ *
+ * Concurrency Protection:
+ * - Reads and validates authoritative settlement records across bounded pages.
+ * - Uses a Firestore transaction on the claim document.
+ * - Detects if concurrent settlement operations modified the claim document or unobserved settlements exist.
+ * - Retries if a concurrent modification hazard is detected.
+ * - Guarantees that concurrent settlement creations and voids never overwrite each other's financial contribution.
+ */
+export async function reconcileClaimAuthoritatively(
+  claimId: string,
+  actorUid: string,
+  maxRetries: number = 3
+): Promise<InsuranceClaim> {
+  let attempt = 0;
+
+  while (attempt <= maxRetries) {
+    attempt++;
+    const allSettlements = await fetchAuthoritativeClaimSettlements(claimId);
+    const activePosted = allSettlements.filter((s) => s.status === 'posted');
+
+    try {
+      return await runInTransaction(async (trx) => {
+        const claimDoc = await trx.get<InsuranceClaim>(CLAIMS_COLLECTION, claimId);
+        if (!claimDoc) {
+          throw new AppError({
+            category: 'not-found',
+            code: 'claim_not_found',
+            message: 'المطالبة المرتبطة بسند التحصيل غير موجودة.',
+          });
+        }
+
+        const parsedClaim = insuranceClaimSchema.safeParse(claimDoc);
+        if (!parsedClaim.success) {
+          throw new AppError({
+            category: 'validation',
+            code: 'malformed-insurance-claim',
+            message: `مطالبة التأمين تالفة أو غير صالحة أثناء التسوية (معرف: ${claimId}). تم إيقاف العملية لمنع تشويه الحسابات.`,
+            originalError: parsedClaim.error,
+          });
+        }
+
+        // Detect hazard: Did a concurrent transaction record a settlement ID that our fetched settlements did not see?
+        const currentSettlementIds = claimDoc.settlementIds || [];
+        const unobservedSettlements = currentSettlementIds.filter(
+          (id) => !allSettlements.some((s) => s.id === id)
+        );
+
+        if (unobservedSettlements.length > 0) {
+          // Verify if any unobserved settlement ID actually exists in the database
+          let hasRealUnobserved = false;
+          for (const sId of unobservedSettlements) {
+            const existingSettlement = await trx.get<InsuranceSettlement>(SETTLEMENTS_COLLECTION, sId);
+            if (existingSettlement && existingSettlement.claimId === claimId) {
+              hasRealUnobserved = true;
+              break;
+            }
+          }
+
+          if (hasRealUnobserved) {
+            throw new AppError({
+              category: 'conflict',
+              code: 'concurrent-settlement-hazard',
+              message: 'تم تسجيل تحصيل متزامن لم تشمله القراءة الأولية. جاري إعادة المحاولة لضمان الاتساق المالي.',
+            });
+          }
+        }
+
+        const reconciliation = reconcileClaimSettlements(parsedClaim.data, activePosted);
+        const nowIso = new Date().toISOString();
+
+        await trx.update(CLAIMS_COLLECTION, claimId, {
+          settledAmount: reconciliation.settledAmount,
+          deductions: reconciliation.deductions,
+          remainingAmount: reconciliation.remainingAmount,
+          status: reconciliation.status,
+          settledDate: reconciliation.settledDate || null,
+          settlementIds: reconciliation.settlementIds,
+          updatedAt: nowIso,
+          updatedBy: actorUid,
+        });
+
+        return {
+          ...parsedClaim.data,
+          settledAmount: reconciliation.settledAmount,
+          deductions: reconciliation.deductions,
+          remainingAmount: reconciliation.remainingAmount,
+          status: reconciliation.status,
+          settledDate: reconciliation.settledDate || undefined,
+          settlementIds: reconciliation.settlementIds,
+          updatedAt: nowIso,
+          updatedBy: actorUid,
+        };
+      });
+    } catch (err) {
+      if (
+        err instanceof AppError &&
+        err.code === 'concurrent-settlement-hazard' &&
+        attempt <= maxRetries
+      ) {
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  throw new AppError({
+    category: 'conflict',
+    code: 'claim-reconciliation-concurrency-exhausted',
+    message: 'تعذر إتمام تسوية المطالبة بسبب تكرار التعارضات المتزامنة. يرجى إعادة المحاولة.',
   });
 }
 
@@ -118,8 +263,8 @@ export async function recordInsuranceSettlement(
       if (existingSettlement.claimId) {
         const claim = await fetchClaimById(existingSettlement.claimId);
         if (claim && (!claim.settlementIds || !claim.settlementIds.includes(existingSettlement.id))) {
-          // Interrupted reconciliation state: safely recover and complete
-          await syncClaimWithSettlement(claim, existingSettlement, actor.uid);
+          // Interrupted reconciliation state: safely recover and complete authoritatively
+          await reconcileClaimAuthoritatively(existingSettlement.claimId, actor.uid);
         }
       }
 
@@ -224,10 +369,10 @@ export async function recordInsuranceSettlement(
       throw normalizeError(settlementErr);
     }
 
-    // Phase 3: Reconcile parent claim if linked (Fail-closed)
+    // Phase 3: Authoritatively reconcile parent claim if linked (Fail-closed)
     if (linkedClaim) {
       try {
-        await syncClaimWithSettlement(linkedClaim, parsedSettlement, actor.uid);
+        await reconcileClaimAuthoritatively(linkedClaim.id, actor.uid);
       } catch (claimReconcileErr) {
         // DO NOT SWALLOW! Fail-closed: Caller must receive an explicit error
         throw new AppError({
@@ -309,64 +454,21 @@ export async function recoverInsuranceSettlementReconciliation(
       return { recovered: false, settlement };
     }
 
-    const claim = await fetchClaimById(settlement.claimId);
-    if (!claim) {
-      throw new AppError({
-        category: 'not-found',
-        code: 'claim_not_found',
-        message: 'المطالبة المرتبطة بسند التحصيل غير موجودة.',
-      });
-    }
-
-    // Check all posted settlements for this claim to recalculate authoritative balance
-    const { docs: allClaimSettlements } = await queryDocumentsWithCursor<InsuranceSettlement>(
-      SETTLEMENTS_COLLECTION,
-      [where('claimId', '==', settlement.claimId)]
-    );
-
-    const activeSettlements = allClaimSettlements
-      .filter((s) => s.status === 'posted')
-      .map((s) => insuranceSettlementSchema.parse(s));
-
-    const reconciliation = reconcileClaimSettlements(claim, activeSettlements);
-    const nowIso = new Date().toISOString();
-
-    await updateDocument(CLAIMS_COLLECTION, claim.id, {
-      settledAmount: reconciliation.settledAmount,
-      deductions: reconciliation.deductions,
-      remainingAmount: reconciliation.remainingAmount,
-      status: reconciliation.status,
-      settlementIds: reconciliation.settlementIds,
-      settledDate: reconciliation.settledDate || null,
-      updatedAt: nowIso,
-      updatedBy: actor.uid,
-    });
+    const updatedClaim = await reconcileClaimAuthoritatively(settlement.claimId, actor.uid);
 
     await recordAuditLog({
       actionType: 'insurance_settlement_reconcile_recovery',
-      description: `استرداد وتسوية مزامنة سند التحصيل ${settlement.id} مع المطالبة ${claim.claimCode}`,
+      description: `استرداد وتسوية مزامنة سند التحصيل ${settlement.id} مع المطالبة ${updatedClaim.claimCode}`,
       userId: actor.uid,
       userName: actor.name,
       userRole: actor.role,
       details: {
         settlementId: settlement.id,
-        claimId: claim.id,
-        claimCode: claim.claimCode,
-        recoveredSettledAmount: reconciliation.settledAmount,
+        claimId: updatedClaim.id,
+        claimCode: updatedClaim.claimCode,
+        recoveredSettledAmount: updatedClaim.settledAmount,
       },
     });
-
-    const updatedClaim: InsuranceClaim = {
-      ...claim,
-      settledAmount: reconciliation.settledAmount,
-      deductions: reconciliation.deductions,
-      remainingAmount: reconciliation.remainingAmount,
-      status: reconciliation.status,
-      settlementIds: reconciliation.settlementIds,
-      settledDate: reconciliation.settledDate || undefined,
-      updatedAt: nowIso,
-      updatedBy: actor.uid,
-    };
 
     return {
       recovered: true,
@@ -520,34 +622,10 @@ export async function voidInsuranceSettlement(
     };
     await updateDocument(SETTLEMENTS_COLLECTION, validated.settlementId, updates);
 
-    // 3. Step 3: Reconcile parent claim if linked (Fail-closed: NO silent swallowing)
+    // 3. Step 3: Authoritatively reconcile parent claim if linked (Fail-closed: NO silent swallowing)
     if (existing.claimId) {
       try {
-        const claim = await fetchClaimById(existing.claimId);
-        if (claim) {
-          const { docs: allClaimSettlements } = await queryDocumentsWithCursor<InsuranceSettlement>(
-            SETTLEMENTS_COLLECTION,
-            [where('claimId', '==', existing.claimId)]
-          );
-
-          // Exclude this voided settlement
-          const activeSettlements = allClaimSettlements
-            .filter((s) => s.id !== existing.id && s.status === 'posted')
-            .map((s) => insuranceSettlementSchema.parse(s));
-
-          const reconciliation = reconcileClaimSettlements(claim, activeSettlements);
-
-          await updateDocument(CLAIMS_COLLECTION, claim.id, {
-            settledAmount: reconciliation.settledAmount,
-            deductions: reconciliation.deductions,
-            remainingAmount: reconciliation.remainingAmount,
-            status: reconciliation.status,
-            settlementIds: reconciliation.settlementIds,
-            settledDate: reconciliation.settledDate || null,
-            updatedAt: nowIso,
-            updatedBy: actor.uid,
-          });
-        }
+        await reconcileClaimAuthoritatively(existing.claimId, actor.uid);
       } catch (reconcileErr) {
         throw new AppError({
           category: 'conflict',

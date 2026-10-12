@@ -12,6 +12,8 @@ import {
   voidInsuranceSettlement,
   fetchSettlements,
   fetchSettlementById,
+  fetchAuthoritativeClaimSettlements,
+  reconcileClaimAuthoritatively,
   SETTLEMENTS_COLLECTION,
   TRANSACTIONS_COLLECTION,
 } from '@/features/insurance/api/insuranceSettlementsApi';
@@ -37,8 +39,50 @@ describe('Insurance Settlements & Financial Consistency Hardening', () => {
     role: 'receptionist',
   };
 
+  let mockSettlementsStore: InsuranceSettlement[] = [];
+
   beforeEach(() => {
     vi.restoreAllMocks();
+    mockSettlementsStore = [];
+
+    vi.spyOn(firestoreAdapter, 'createDocument').mockImplementation(async (coll, data, id) => {
+      if (coll === SETTLEMENTS_COLLECTION) {
+        mockSettlementsStore.push({ ...(data as InsuranceSettlement), id: id || 'set_default' });
+      }
+      return 'doc_id';
+    });
+
+    vi.spyOn(firestoreAdapter, 'updateDocument').mockImplementation(async (coll, id, data) => {
+      if (coll === SETTLEMENTS_COLLECTION) {
+        const item = mockSettlementsStore.find((s) => s.id === id);
+        if (item) Object.assign(item, data);
+      }
+    });
+
+    vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockImplementation(async (coll) => {
+      if (coll === SETTLEMENTS_COLLECTION) {
+        return { docs: [...mockSettlementsStore], lastDoc: null };
+      }
+      return { docs: [], lastDoc: null };
+    });
+
+    vi.spyOn(firestoreAdapter, 'runInTransaction').mockImplementation(async (fn) => {
+      const handler: firestoreAdapter.TransactionHandler = {
+        get: async <T>(coll: string, id: string) => {
+          return await firestoreAdapter.getDocument<T>(coll, id);
+        },
+        update: async (_coll: string, id: string, data) => {
+          await firestoreAdapter.updateDocument(_coll, id, data as object);
+        },
+        set: async (_coll: string, id: string, data) => {
+          await firestoreAdapter.createDocument(_coll, data as object, id);
+        },
+        delete: async (_coll: string, id: string) => {
+          await firestoreAdapter.deleteDocument(_coll, id);
+        },
+      };
+      return await fn(handler);
+    });
   });
 
   describe('Settlement Schemas and Validations', () => {
@@ -195,7 +239,12 @@ describe('Insurance Settlements & Financial Consistency Hardening', () => {
         return null;
       });
 
-      const createDocSpy = vi.spyOn(firestoreAdapter, 'createDocument').mockResolvedValue('doc_id');
+      const createDocSpy = vi.spyOn(firestoreAdapter, 'createDocument').mockImplementation(async (coll, data, id) => {
+        if (coll === SETTLEMENTS_COLLECTION) {
+          mockSettlementsStore.push({ ...(data as InsuranceSettlement), id: id || 'set_1' });
+        }
+        return 'doc_id';
+      });
       const updateDocSpy = vi.spyOn(firestoreAdapter, 'updateDocument').mockResolvedValue(undefined);
       const auditSpy = vi.spyOn(auditLogApi, 'recordAuditLog').mockResolvedValue('audit_123');
 
@@ -333,6 +382,7 @@ describe('Insurance Settlements & Financial Consistency Hardening', () => {
       const alreadyReconciledClaim: InsuranceClaim = {
         ...targetClaim,
         settledAmount: 1000,
+        remainingAmount: 1000,
         settlementIds: ['set_idempotent_1'],
       };
 
@@ -449,7 +499,7 @@ describe('Insurance Settlements & Financial Consistency Hardening', () => {
       });
 
       vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockResolvedValue({
-        docs: [settlement],
+        docs: [{ ...settlement, status: 'voided' }],
         lastDoc: null,
       });
 
@@ -705,6 +755,382 @@ describe('Insurance Settlements & Financial Consistency Hardening', () => {
       expect(report.grossIncome).toBe(3500);
       expect(report.insuranceIncome).toBe(2500);
       expect(report.netOperationalResult).toBe(3500);
+    });
+  });
+
+  describe('Reconciliation Concurrency Safety (Section 18)', () => {
+    const claimBase: InsuranceClaim = {
+      id: 'claim_conc_1',
+      claimCode: 'CLM-2610-01',
+      companyName: 'مصر للتأمين',
+      startDate: '2026-10-01',
+      endDate: '2026-10-31',
+      claimDate: '2026-10-31',
+      totalPatients: 2,
+      totalSessions: 10,
+      totalAmount: 10000,
+      settledAmount: 0,
+      deductions: 0,
+      remainingAmount: 10000,
+      status: 'submitted',
+      patientsData: [],
+      createdAt: '2026-10-31T10:00:00Z',
+      createdBy: 'u1',
+    };
+
+    it('concurrently reconciling settlements A (3,000) and B (2,000) yields settledAmount = 5,000 (not 3,000 and not 2,000)', async () => {
+      let currentClaimDoc: InsuranceClaim = { ...claimBase };
+
+      vi.spyOn(firestoreAdapter, 'getDocument').mockImplementation(async (coll, id) => {
+        if (coll === CLAIMS_COLLECTION && id === 'claim_conc_1') return currentClaimDoc;
+        return null;
+      });
+
+      vi.spyOn(firestoreAdapter, 'updateDocument').mockImplementation(async (coll, id, data) => {
+        if (coll === CLAIMS_COLLECTION && id === 'claim_conc_1') {
+          currentClaimDoc = { ...currentClaimDoc, ...(data as Partial<InsuranceClaim>) };
+        }
+      });
+
+      // Both settlements posted in database
+      const settlementA: InsuranceSettlement = {
+        id: 'set_A',
+        claimId: 'claim_conc_1',
+        companyName: 'مصر للتأمين',
+        claimPeriod: '2026-10',
+        settlementDate: '2026-11-01',
+        paymentMethod: 'bank',
+        grossAmount: 3000,
+        deductions: 0,
+        netAmount: 3000,
+        status: 'posted',
+        createdAt: '2026-11-01T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      const settlementB: InsuranceSettlement = {
+        id: 'set_B',
+        claimId: 'claim_conc_1',
+        companyName: 'مصر للتأمين',
+        claimPeriod: '2026-10',
+        settlementDate: '2026-11-01',
+        paymentMethod: 'bank',
+        grossAmount: 2000,
+        deductions: 0,
+        netAmount: 2000,
+        status: 'posted',
+        createdAt: '2026-11-01T10:05:00Z',
+        createdBy: actor.uid,
+      };
+
+      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockResolvedValue({
+        docs: [settlementA, settlementB],
+        lastDoc: null,
+      });
+
+      // Run reconciliation
+      const updated = await reconcileClaimAuthoritatively('claim_conc_1', actor.uid);
+
+      // Must be 5,000, never 3,000 or 2,000
+      expect(updated.settledAmount).toBe(5000);
+      expect(updated.remainingAmount).toBe(5000);
+      expect(updated.status).toBe('partially_settled');
+      expect(updated.settlementIds).toEqual(expect.arrayContaining(['set_A', 'set_B']));
+    });
+
+    it('settlement + void concurrently yields claim state reflecting only active posted settlements', async () => {
+      let currentClaimDoc: InsuranceClaim = { ...claimBase };
+
+      vi.spyOn(firestoreAdapter, 'getDocument').mockImplementation(async (coll, id) => {
+        if (coll === CLAIMS_COLLECTION && id === 'claim_conc_1') return currentClaimDoc;
+        return null;
+      });
+
+      vi.spyOn(firestoreAdapter, 'updateDocument').mockImplementation(async (coll, id, data) => {
+        if (coll === CLAIMS_COLLECTION && id === 'claim_conc_1') {
+          currentClaimDoc = { ...currentClaimDoc, ...(data as Partial<InsuranceClaim>) };
+        }
+      });
+
+      // Settlement A was voided, Settlement B is posted
+      const settlementA: InsuranceSettlement = {
+        id: 'set_A',
+        claimId: 'claim_conc_1',
+        companyName: 'مصر للتأمين',
+        claimPeriod: '2026-10',
+        settlementDate: '2026-11-01',
+        paymentMethod: 'bank',
+        grossAmount: 3000,
+        deductions: 0,
+        netAmount: 3000,
+        status: 'voided', // VOIDED
+        createdAt: '2026-11-01T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      const settlementB: InsuranceSettlement = {
+        id: 'set_B',
+        claimId: 'claim_conc_1',
+        companyName: 'مصر للتأمين',
+        claimPeriod: '2026-10',
+        settlementDate: '2026-11-01',
+        paymentMethod: 'bank',
+        grossAmount: 2000,
+        deductions: 0,
+        netAmount: 2000,
+        status: 'posted',
+        createdAt: '2026-11-01T10:05:00Z',
+        createdBy: actor.uid,
+      };
+
+      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockResolvedValue({
+        docs: [settlementA, settlementB],
+        lastDoc: null,
+      });
+
+      const updated = await reconcileClaimAuthoritatively('claim_conc_1', actor.uid);
+
+      // Only settlement B (2,000) is reflected
+      expect(updated.settledAmount).toBe(2000);
+      expect(updated.remainingAmount).toBe(8000);
+      expect(updated.settlementIds).toEqual(['set_B']);
+    });
+
+    it('repeated recovery does not double-count or duplicate settlement IDs', async () => {
+      let currentClaimDoc: InsuranceClaim = { ...claimBase };
+
+      vi.spyOn(firestoreAdapter, 'getDocument').mockImplementation(async (coll, id) => {
+        if (coll === CLAIMS_COLLECTION && id === 'claim_conc_1') return currentClaimDoc;
+        if (coll === SETTLEMENTS_COLLECTION && id === 'set_A') return settlementA;
+        return null;
+      });
+
+      vi.spyOn(firestoreAdapter, 'updateDocument').mockImplementation(async (coll, id, data) => {
+        if (coll === CLAIMS_COLLECTION && id === 'claim_conc_1') {
+          currentClaimDoc = { ...currentClaimDoc, ...(data as Partial<InsuranceClaim>) };
+        }
+      });
+
+      const settlementA: InsuranceSettlement = {
+        id: 'set_A',
+        claimId: 'claim_conc_1',
+        companyName: 'مصر للتأمين',
+        claimPeriod: '2026-10',
+        settlementDate: '2026-11-01',
+        paymentMethod: 'bank',
+        grossAmount: 3000,
+        deductions: 0,
+        netAmount: 3000,
+        status: 'posted',
+        createdAt: '2026-11-01T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockResolvedValue({
+        docs: [settlementA],
+        lastDoc: null,
+      });
+
+      // Run recovery 1
+      const rec1 = await recoverInsuranceSettlementReconciliation('set_A', actor);
+      expect(rec1.claim?.settledAmount).toBe(3000);
+      expect(rec1.claim?.settlementIds).toEqual(['set_A']);
+
+      // Run recovery 2 on the same settlement
+      const rec2 = await recoverInsuranceSettlementReconciliation('set_A', actor);
+      expect(rec2.claim?.settledAmount).toBe(3000);
+      expect(rec2.claim?.settlementIds).toEqual(['set_A']);
+    });
+
+    it('authoritatively repairs stale claim balances from actual posted settlements', async () => {
+      // Simulate claim whose stored balance is stale/corrupt (says 1,000)
+      const staleClaim: InsuranceClaim = {
+        ...claimBase,
+        settledAmount: 1000,
+        remainingAmount: 9000,
+        settlementIds: ['old_deleted_set'],
+      };
+
+      vi.spyOn(firestoreAdapter, 'getDocument').mockImplementation(async (coll, id) => {
+        if (coll === CLAIMS_COLLECTION && id === 'claim_conc_1') return staleClaim;
+        return null;
+      });
+
+      const realSettlement1: InsuranceSettlement = {
+        id: 'set_real_1',
+        claimId: 'claim_conc_1',
+        companyName: 'مصر للتأمين',
+        claimPeriod: '2026-10',
+        settlementDate: '2026-11-01',
+        paymentMethod: 'bank',
+        grossAmount: 3000,
+        deductions: 0,
+        netAmount: 3000,
+        status: 'posted',
+        createdAt: '2026-11-01T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      const realSettlement2: InsuranceSettlement = {
+        id: 'set_real_2',
+        claimId: 'claim_conc_1',
+        companyName: 'مصر للتأمين',
+        claimPeriod: '2026-10',
+        settlementDate: '2026-11-02',
+        paymentMethod: 'bank',
+        grossAmount: 2000,
+        deductions: 0,
+        netAmount: 2000,
+        status: 'posted',
+        createdAt: '2026-11-02T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockResolvedValue({
+        docs: [realSettlement1, realSettlement2],
+        lastDoc: null,
+      });
+
+      const updated = await reconcileClaimAuthoritatively('claim_conc_1', actor.uid);
+
+      // Successfully recalculated from actual posted records: 3000 + 2000 = 5000
+      expect(updated.settledAmount).toBe(5000);
+      expect(updated.remainingAmount).toBe(5000);
+      expect(updated.settlementIds).toEqual(['set_real_1', 'set_real_2']);
+    });
+  });
+
+  describe('Bounded Settlement Reconciliation & Pagination (Section 19)', () => {
+    it('retrieves settlements across multiple pages until completion', async () => {
+      const s1: InsuranceSettlement = {
+        id: 'set_page_1',
+        claimId: 'claim_p',
+        companyName: 'شركة',
+        claimPeriod: '2026-10',
+        settlementDate: '2026-11-01',
+        paymentMethod: 'bank',
+        grossAmount: 1000,
+        deductions: 0,
+        netAmount: 1000,
+        status: 'posted',
+        createdAt: '2026-11-01T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      const s2: InsuranceSettlement = {
+        id: 'set_page_2',
+        claimId: 'claim_p',
+        companyName: 'شركة',
+        claimPeriod: '2026-10',
+        settlementDate: '2026-11-02',
+        paymentMethod: 'bank',
+        grossAmount: 2000,
+        deductions: 0,
+        netAmount: 2000,
+        status: 'posted',
+        createdAt: '2026-11-02T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      const s3: InsuranceSettlement = {
+        id: 'set_page_3',
+        claimId: 'claim_p',
+        companyName: 'شركة',
+        claimPeriod: '2026-10',
+        settlementDate: '2026-11-03',
+        paymentMethod: 'bank',
+        grossAmount: 3000,
+        deductions: 0,
+        netAmount: 3000,
+        status: 'posted',
+        createdAt: '2026-11-03T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      let callCount = 0;
+      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockImplementation(async () => {
+        callCount++;
+        if (callCount === 1) {
+          // Page 1 with page size 2
+          return { docs: [s1, s2], lastDoc: { id: 'cursor_1' } };
+        }
+        if (callCount === 2) {
+          // Page 2
+          return { docs: [s3], lastDoc: null };
+        }
+        return { docs: [], lastDoc: null };
+      });
+
+      const settlements = await fetchAuthoritativeClaimSettlements('claim_p', 2);
+      expect(settlements).toHaveLength(3);
+      expect(settlements.map((s) => s.id)).toEqual(['set_page_1', 'set_page_2', 'set_page_3']);
+      expect(callCount).toBe(2);
+    });
+
+    it('fails closed when a later page contains a malformed settlement document', async () => {
+      const validS1: InsuranceSettlement = {
+        id: 'set_page_1',
+        claimId: 'claim_p',
+        companyName: 'شركة',
+        claimPeriod: '2026-10',
+        settlementDate: '2026-11-01',
+        paymentMethod: 'bank',
+        grossAmount: 1000,
+        deductions: 0,
+        netAmount: 1000,
+        status: 'posted',
+        createdAt: '2026-11-01T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      const corruptS2 = {
+        id: 'set_corrupt_later',
+        grossAmount: -999, // Invalid negative
+      };
+
+      let callCount = 0;
+      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockImplementation(async () => {
+        callCount++;
+        if (callCount === 1) {
+          return { docs: [validS1], lastDoc: { id: 'cursor_1' } };
+        }
+        return { docs: [corruptS2 as unknown as InsuranceSettlement], lastDoc: null };
+      });
+
+      // Must fail closed with explicit AppError rather than producing partial calculations
+      await expect(fetchAuthoritativeClaimSettlements('claim_p', 1)).rejects.toThrowError(
+        /سند تحصيل التأمين تالف أو غير صالح أثناء تسوية المطالبة/
+      );
+    });
+
+    it('fails closed when a page query fails with a technical error', async () => {
+      const validS1: InsuranceSettlement = {
+        id: 'set_page_1',
+        claimId: 'claim_p',
+        companyName: 'شركة',
+        claimPeriod: '2026-10',
+        settlementDate: '2026-11-01',
+        paymentMethod: 'bank',
+        grossAmount: 1000,
+        deductions: 0,
+        netAmount: 1000,
+        status: 'posted',
+        createdAt: '2026-11-01T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      let callCount = 0;
+      vi.spyOn(firestoreAdapter, 'queryDocumentsWithCursor').mockImplementation(async () => {
+        callCount++;
+        if (callCount === 1) {
+          return { docs: [validS1], lastDoc: { id: 'cursor_1' } };
+        }
+        throw new Error('Network timeout during pagination');
+      });
+
+      await expect(fetchAuthoritativeClaimSettlements('claim_p', 1)).rejects.toThrowError(
+        /فشل في قراءة صفحة سندات التحصيل للمطالبة/
+      );
     });
   });
 });

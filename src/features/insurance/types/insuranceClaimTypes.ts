@@ -81,6 +81,7 @@ export interface InsuranceClaim {
 }
 
 export interface CreateInsuranceClaimInput {
+  idempotencyKey?: string;
   companyName: string;
   startDate: string; // YYYY-MM-DD
   endDate: string; // YYYY-MM-DD

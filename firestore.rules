@@ -343,7 +343,24 @@ service cloud.firestore {
 
     // ================= 9. Metadata & Synchronization Triggers =================
     match /meta/{metaId} {
-      allow read, write: if isUserActive();
+      allow read: if isUserActive() && (isAdmin() || isReceptionist());
+
+      // Dedicated rule for monthly claim code counters:
+      // Ordinary users or doctors cannot manipulate counters.
+      // Admins and Receptionists can initialize (create) or increment only by 1.
+      allow create: if isUserActive() && (isAdmin() || isReceptionist()) &&
+        metaId.matches('^claims_counter_[0-9]{4}$') &&
+        request.resource.data.currentSequence is int &&
+        request.resource.data.currentSequence >= 1 &&
+        request.resource.data.monthKey is string;
+
+      allow update: if isUserActive() && (isAdmin() || isReceptionist()) &&
+        metaId.matches('^claims_counter_[0-9]{4}$') &&
+        request.resource.data.currentSequence is int &&
+        request.resource.data.currentSequence == resource.data.currentSequence + 1 &&
+        request.resource.data.monthKey == resource.data.monthKey;
+
+      allow delete: if false;
     }
 
     // ================= 10. Clinic Profile & Branding Settings =================

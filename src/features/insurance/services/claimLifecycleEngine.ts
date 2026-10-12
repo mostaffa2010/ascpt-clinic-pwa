@@ -1,5 +1,6 @@
 import { ClaimStatus, InsuranceClaim } from '../types/insuranceClaimTypes';
 import { InsuranceSettlement } from '../types/insuranceSettlementTypes';
+import { AppError } from '@/shared/lib/errors';
 
 /**
  * Valid transitions graph for insurance claim lifecycles.
@@ -52,14 +53,28 @@ export function validateSettlementAgainstClaim(
     return { valid: false, error: 'لا يمكن تحصيل مطالبة ما زالت مسودة ولم تُعتمد وتُرسل للشركة.' };
   }
 
-  const remaining = Math.round((claim.remainingAmount ?? (claim.totalAmount - (claim.settledAmount + claim.deductions))) * 100) / 100;
+  if (
+    typeof settlementGross !== 'number' ||
+    !Number.isFinite(settlementGross) ||
+    settlementGross <= 0 ||
+    typeof deductions !== 'number' ||
+    !Number.isFinite(deductions) ||
+    deductions < 0
+  ) {
+    return {
+      valid: false,
+      error: 'قيم التحصيل أو الخصم غير صالحة أو تحتوي على أرقام سالبة أو غير محددة.',
+    };
+  }
+
+  const remaining = Math.round(claim.remainingAmount * 100) / 100;
   
   if (remaining <= 0) {
     return { valid: false, error: 'المطالبة مسددة بالكامل بالفعل (Remaining = 0).' };
   }
 
   // A settlement's gross cleared amount shouldn't exceed the remaining un-settled balance by more than rounding precision
-  const safeGross = Math.round(Number(settlementGross) * 100) / 100;
+  const safeGross = Math.round(settlementGross * 100) / 100;
   if (safeGross > remaining + 0.05) {
     return {
       valid: false,
@@ -76,6 +91,7 @@ export function validateSettlementAgainstClaim(
 
 /**
  * Reconciles a claim's financial balance and status based on its active posted settlements.
+ * Fails closed on any malformed or non-finite financial settlement value.
  */
 export function reconcileClaimSettlements(
   claim: InsuranceClaim,
@@ -96,8 +112,23 @@ export function reconcileClaimSettlements(
   const settlementIds: string[] = [];
 
   for (const s of posted) {
-    settledAmount += s.netAmount || 0;
-    deductions += s.deductions || 0;
+    if (
+      typeof s.netAmount !== 'number' ||
+      !Number.isFinite(s.netAmount) ||
+      s.netAmount < 0 ||
+      typeof s.deductions !== 'number' ||
+      !Number.isFinite(s.deductions) ||
+      s.deductions < 0
+    ) {
+      throw new AppError({
+        category: 'validation',
+        code: 'malformed-insurance-settlement',
+        message: `سند التحصيل ${s.id} يحتوي على قيم مالية مشوهة أو غير صالحة.`,
+      });
+    }
+
+    settledAmount += s.netAmount;
+    deductions += s.deductions;
     settlementIds.push(s.id);
     if (!latestDate || s.settlementDate > latestDate) {
       latestDate = s.settlementDate;

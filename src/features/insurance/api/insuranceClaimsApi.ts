@@ -65,9 +65,19 @@ export async function createInsuranceClaim(
       });
     }
 
+    const claimId =
+      validatedInput.idempotencyKey && validatedInput.idempotencyKey.trim()
+        ? validatedInput.idempotencyKey.trim()
+        : `claim_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+    // Idempotency: If claim already exists, return it without allocating a new sequence or creating duplicates
+    const existing = await fetchClaimById(claimId);
+    if (existing) {
+      return existing;
+    }
+
     // Allocate unique, atomic sequential claim code (CLM-YYMM-XX)
     const { claimCode } = await allocateNextClaimCode(validatedInput.claimDate);
-    const claimId = `claim_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const nowIso = new Date().toISOString();
 
     const claimData: InsuranceClaim = {
@@ -126,6 +136,34 @@ export async function createInsuranceClaim(
 }
 
 /**
+ * Normalizes a raw Firestore claim document for schema parsing without coercing corrupt numbers to 0.
+ */
+function normalizeClaimDocForParsing(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const doc = raw as Record<string, unknown>;
+
+  let remaining = doc.remainingAmount;
+  // Compute remainingAmount only if omitted in legacy doc and components are valid finite numbers
+  if (
+    remaining === undefined &&
+    typeof doc.totalAmount === 'number' &&
+    Number.isFinite(doc.totalAmount) &&
+    typeof doc.settledAmount === 'number' &&
+    Number.isFinite(doc.settledAmount) &&
+    typeof doc.deductions === 'number' &&
+    Number.isFinite(doc.deductions)
+  ) {
+    remaining = Math.max(0, Math.round((doc.totalAmount - (doc.settledAmount + doc.deductions)) * 100) / 100);
+  }
+
+  return {
+    ...doc,
+    status: normalizeClaimStatus(doc.status),
+    remainingAmount: remaining,
+  };
+}
+
+/**
  * Fetches insurance claims with bounded query pagination and optional filtering.
  */
 export async function fetchClaims(options?: {
@@ -159,20 +197,7 @@ export async function fetchClaims(options?: {
 
     const claims: InsuranceClaim[] = [];
     for (const raw of docs) {
-      const normalized = {
-        ...raw,
-        status: normalizeClaimStatus(raw.status),
-        settledAmount: Number(raw.settledAmount) || 0,
-        deductions: Number(raw.deductions) || 0,
-        remainingAmount:
-          raw.remainingAmount !== undefined
-            ? Number(raw.remainingAmount)
-            : Math.max(0, (Number(raw.totalAmount) || 0) - ((Number(raw.settledAmount) || 0) + (Number(raw.deductions) || 0))),
-        totalPatients: Number(raw.totalPatients) || (raw.patientsData ? raw.patientsData.length : 0),
-        totalSessions: Number(raw.totalSessions) || 0,
-        totalAmount: Number(raw.totalAmount) || 0,
-      };
-
+      const normalized = normalizeClaimDocForParsing(raw);
       const parsed = insuranceClaimSchema.safeParse(normalized);
       if (!parsed.success) {
         throw new AppError({
@@ -204,17 +229,7 @@ export async function fetchClaimById(claimId: string): Promise<InsuranceClaim | 
     const raw = await getDocument<InsuranceClaim>(CLAIMS_COLLECTION, claimId.trim());
     if (!raw) return null;
 
-    const normalized = {
-      ...raw,
-      status: normalizeClaimStatus(raw.status),
-      settledAmount: Number(raw.settledAmount) || 0,
-      deductions: Number(raw.deductions) || 0,
-      remainingAmount:
-        raw.remainingAmount !== undefined
-          ? Number(raw.remainingAmount)
-          : Math.max(0, (Number(raw.totalAmount) || 0) - ((Number(raw.settledAmount) || 0) + (Number(raw.deductions) || 0))),
-    };
-
+    const normalized = normalizeClaimDocForParsing(raw);
     const parsed = insuranceClaimSchema.safeParse(normalized);
     if (!parsed.success) {
       throw new AppError({

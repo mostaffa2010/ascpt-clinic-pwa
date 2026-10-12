@@ -134,9 +134,9 @@ export async function deleteDocument(collectionName: string, id: string): Promis
 
 export interface TransactionHandler {
   get: <T>(collectionName: string, id: string) => Promise<T | null>;
-  set: <T extends DocumentData>(collectionName: string, id: string, data: T, merge?: boolean) => void;
-  update: <T extends DocumentData>(collectionName: string, id: string, data: Partial<T>) => void;
-  delete: (collectionName: string, id: string) => void;
+  set: <T extends DocumentData>(collectionName: string, id: string, data: T, merge?: boolean) => void | Promise<void>;
+  update: <T extends DocumentData>(collectionName: string, id: string, data: Partial<T>) => void | Promise<void>;
+  delete: (collectionName: string, id: string) => void | Promise<void>;
 }
 
 export async function runInTransaction<T>(

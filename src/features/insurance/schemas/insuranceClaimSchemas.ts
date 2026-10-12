@@ -79,9 +79,9 @@ export const insuranceClaimSchema = z.object({
   totalSessions: z.number().int().min(0),
   totalAmount: z.number().min(0, 'إجمالي المطالبة لا يمكن أن يكون سالباً').finite(),
 
-  settledAmount: z.number().min(0).finite().default(0),
-  deductions: z.number().min(0).finite().default(0),
-  remainingAmount: z.number().finite().default(0),
+  settledAmount: z.number().min(0, 'المبلغ المحصل لا يمكن أن يكون سالباً').finite(),
+  deductions: z.number().min(0, 'الخصومات لا يمكن أن تكون سالبة').finite(),
+  remainingAmount: z.number().min(0, 'المبلغ المتبقي لا يمكن أن يكون سالباً').finite(),
   deductionReason: z.string().optional(),
   settledDate: z.string().optional(),
   settlementIds: z.array(z.string()).optional().default([]),
@@ -100,9 +100,27 @@ export const insuranceClaimSchema = z.object({
   voidedBy: z.string().optional(),
   voidReason: z.string().optional(),
   notes: z.string().optional(),
+}).superRefine((data, ctx) => {
+  const totalAccounted = Math.round((data.settledAmount + data.deductions) * 100) / 100;
+  if (totalAccounted > data.totalAmount + 0.05) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'إجمالي المبالغ المحصلة والخصومات لا يمكن أن يتجاوز إجمالي المطالبة.',
+      path: ['settledAmount'],
+    });
+  }
+  const expectedRemaining = Math.max(0, Math.round((data.totalAmount - totalAccounted) * 100) / 100);
+  if (Math.abs(data.remainingAmount - expectedRemaining) > 0.05) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'المبلغ المتبقي غير متطابق مع إجمالي المطالبة والمبالغ المحصلة والخصومات.',
+      path: ['remainingAmount'],
+    });
+  }
 });
 
 export const createInsuranceClaimInputSchema = z.object({
+  idempotencyKey: z.string().optional(),
   companyName: z.string().min(1, 'اسم شركة التأمين مطلوب'),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'صيغة تاريخ البداية يجب أن تكون YYYY-MM-DD'),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'صيغة تاريخ النهاية يجب أن تكون YYYY-MM-DD'),

@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   generateClaimCode,
   calculatePatientItemTotals,
@@ -34,6 +36,7 @@ describe('Insurance Claims Foundation & Lifecycle Hardening', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValue(null);
   });
 
   describe('claimBatchingService & Atomic Sequencing', () => {
@@ -88,6 +91,57 @@ describe('Insurance Claims Foundation & Lifecycle Hardening', () => {
       // baseline 14 + 1 = 15
       expect(res.sequence).toBe(15);
       expect(res.claimCode).toBe('CLM-2610-15');
+    });
+
+    it('fails closed when baseline discovery fails instead of silently defaulting to zero', async () => {
+      vi.spyOn(firestoreAdapter, 'queryDocuments').mockRejectedValue(
+        new Error('Firestore index missing or network failure')
+      );
+
+      vi.spyOn(firestoreAdapter, 'runInTransaction').mockImplementation(async (fn) => {
+        const handler: firestoreAdapter.TransactionHandler = {
+          get: async () => null, // counter doc does not exist
+          set: () => {},
+          update: () => {},
+          delete: () => {},
+        };
+        return await fn(handler);
+      });
+
+      await expect(allocateNextClaimCode('2026-10-15')).rejects.toThrowError(
+        /فشل في استكشاف الأساس المرجعي لعداد المطالبات/
+      );
+    });
+
+    it('fails closed when counter document in Firestore contains malformed currentSequence', async () => {
+      vi.spyOn(firestoreAdapter, 'runInTransaction').mockImplementation(async (fn) => {
+        const handler: firestoreAdapter.TransactionHandler = {
+          get: async <T>() => ({ currentSequence: -5 } as unknown as T),
+          set: () => {},
+          update: () => {},
+          delete: () => {},
+        };
+        return await fn(handler);
+      });
+
+      await expect(allocateNextClaimCode('2026-10-15')).rejects.toThrowError(
+        /وثيقة عداد المطالبات تالفة/
+      );
+    });
+
+    it('handles claim sequence > 99 deterministically without ambiguous wrapping', () => {
+      const code100 = generateClaimCode('2026-10-15', 100);
+      expect(code100).toBe('CLM-2610-100');
+
+      const code150 = generateClaimCode('2026-10-15', 150);
+      expect(code150).toBe('CLM-2610-150');
+
+      expect(() => generateClaimCode('2026-10-15', 0)).toThrowError(
+        /رقم تسلسل المطالبة يجب أن يكون عدداً صحيحاً موجباً/
+      );
+      expect(() => generateClaimCode('2026-10-15', -1)).toThrowError(
+        /رقم تسلسل المطالبة يجب أن يكون عدداً صحيحاً موجباً/
+      );
     });
 
     it('calculates patient item totals correctly with and without eval fee', () => {
@@ -376,6 +430,239 @@ describe('Insurance Claims Foundation & Lifecycle Hardening', () => {
       await expect(
         voidInsuranceClaim({ claimId: 'claim_2', reason: 'إلغاء تجريبي' }, actor)
       ).rejects.toThrowError(/لا يمكن إلغاء مطالبة مسددة أو محصلة جزئياً/);
+    });
+  });
+
+  describe('Strict Financial Validation — Fail Closed (Section 20)', () => {
+    it('fails closed when calculating patient item totals with negative or non-finite inputs', () => {
+      expect(() => calculatePatientItemTotals(-1, 150, 0)).toThrowError(
+        /بيانات حساب الجلسات أو الأسعار في المطالبة غير صالحة/
+      );
+      expect(() => calculatePatientItemTotals(1.5, 150, 0)).toThrowError(
+        /بيانات حساب الجلسات أو الأسعار في المطالبة غير صالحة/
+      );
+      expect(() => calculatePatientItemTotals(5, -100, 0)).toThrowError(
+        /بيانات حساب الجلسات أو الأسعار في المطالبة غير صالحة/
+      );
+      expect(() => calculatePatientItemTotals(5, NaN, 0)).toThrowError(
+        /بيانات حساب الجلسات أو الأسعار في المطالبة غير صالحة/
+      );
+      expect(() => calculatePatientItemTotals(5, 150, -50)).toThrowError(
+        /بيانات حساب الجلسات أو الأسعار في المطالبة غير صالحة/
+      );
+      expect(() => calculatePatientItemTotals(5, 150, Infinity)).toThrowError(
+        /بيانات حساب الجلسات أو الأسعار في المطالبة غير صالحة/
+      );
+    });
+
+    it('fails closed when calculating aggregate claim totals with invalid patient items', () => {
+      const corruptPatient: ClaimPatientItem = {
+        claimItemId: 'bad_1',
+        patientId: 'p_1',
+        patientName: 'مريض',
+        attendedSessions: [],
+        sessionCount: -3, // Invalid negative
+        sessionRate: 150,
+        sessionsCost: 450,
+        total: 450,
+      };
+
+      expect(() => calculateClaimTotals([corruptPatient])).toThrowError(
+        /بيانات المرضى في المطالبة تحتوي على قيم مالية تالفة/
+      );
+
+      const corruptTotalPatient: ClaimPatientItem = {
+        claimItemId: 'bad_2',
+        patientId: 'p_2',
+        patientName: 'مريض 2',
+        attendedSessions: [],
+        sessionCount: 2,
+        sessionRate: 150,
+        sessionsCost: 300,
+        total: NaN, // Corrupt NaN total
+      };
+
+      expect(() => calculateClaimTotals([corruptTotalPatient])).toThrowError(
+        /بيانات المرضى في المطالبة تحتوي على قيم مالية تالفة/
+      );
+    });
+
+    it('fails schema validation on corrupt or negative financial values', () => {
+      const baseValidClaim = {
+        id: 'claim_val_1',
+        claimCode: 'CLM-2610-01',
+        companyName: 'مصر للتأمين',
+        startDate: '2026-10-01',
+        endDate: '2026-10-31',
+        claimDate: '2026-10-31',
+        totalPatients: 1,
+        totalSessions: 1,
+        totalAmount: 1000,
+        settledAmount: 0,
+        deductions: 0,
+        remainingAmount: 1000,
+        status: 'submitted',
+        patientsData: [],
+        createdAt: '2026-10-31T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      // Negative totalAmount
+      expect(
+        insuranceClaimSchema.safeParse({ ...baseValidClaim, totalAmount: -100 }).success
+      ).toBe(false);
+
+      // NaN totalAmount
+      expect(
+        insuranceClaimSchema.safeParse({ ...baseValidClaim, totalAmount: NaN }).success
+      ).toBe(false);
+
+      // Negative settledAmount
+      expect(
+        insuranceClaimSchema.safeParse({ ...baseValidClaim, settledAmount: -50 }).success
+      ).toBe(false);
+
+      // Negative deductions
+      expect(
+        insuranceClaimSchema.safeParse({ ...baseValidClaim, deductions: -10 }).success
+      ).toBe(false);
+
+      // Negative remainingAmount
+      expect(
+        insuranceClaimSchema.safeParse({ ...baseValidClaim, remainingAmount: -5 }).success
+      ).toBe(false);
+
+      // Impossible relationship: settledAmount + deductions exceeds totalAmount
+      expect(
+        insuranceClaimSchema.safeParse({
+          ...baseValidClaim,
+          settledAmount: 800,
+          deductions: 300, // 800 + 300 = 1100 > 1000
+          remainingAmount: 0,
+        }).success
+      ).toBe(false);
+
+      // Impossible relationship: remainingAmount does not equal totalAmount - (settled + deductions)
+      expect(
+        insuranceClaimSchema.safeParse({
+          ...baseValidClaim,
+          settledAmount: 200,
+          deductions: 100,
+          remainingAmount: 500, // Should be 700!
+        }).success
+      ).toBe(false);
+    });
+
+    it('fails closed in fetchClaimById when totalAmount or settledAmount is corrupt non-numeric', async () => {
+      const corruptDoc = {
+        id: 'claim_corrupt_str',
+        claimCode: 'CLM-2610-01',
+        companyName: 'مصر للتأمين',
+        startDate: '2026-10-01',
+        endDate: '2026-10-31',
+        claimDate: '2026-10-31',
+        totalPatients: 1,
+        totalSessions: 1,
+        totalAmount: 'INVALID_AMOUNT', // Not a number
+        settledAmount: 0,
+        deductions: 0,
+        remainingAmount: 1000,
+        status: 'submitted',
+        patientsData: [],
+        createdAt: '2026-10-31T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValue(corruptDoc);
+
+      await expect(fetchClaimById('claim_corrupt_str')).rejects.toThrowError(
+        /مطالبة التأمين تالفة/
+      );
+    });
+  });
+
+  describe('Claim Creation Idempotency (Section 17 & 21)', () => {
+    it('returns existing claim without allocating a second sequence when idempotencyKey is reused', async () => {
+      const existingClaim: InsuranceClaim = {
+        id: 'claim_idem_1',
+        claimCode: 'CLM-2610-01',
+        companyName: 'مصر للتأمين',
+        startDate: '2026-10-01',
+        endDate: '2026-10-31',
+        claimDate: '2026-10-31',
+        totalPatients: 1,
+        totalSessions: 2,
+        totalAmount: 300,
+        settledAmount: 0,
+        deductions: 0,
+        remainingAmount: 300,
+        status: 'submitted',
+        patientsData: [],
+        createdAt: '2026-10-31T10:00:00Z',
+        createdBy: actor.uid,
+      };
+
+      vi.spyOn(firestoreAdapter, 'getDocument').mockResolvedValue(existingClaim);
+      const createDocSpy = vi.spyOn(firestoreAdapter, 'createDocument');
+
+      const result = await createInsuranceClaim(
+        {
+          idempotencyKey: 'claim_idem_1',
+          companyName: 'مصر للتأمين',
+          startDate: '2026-10-01',
+          endDate: '2026-10-31',
+          claimDate: '2026-10-31',
+          patientsData: [
+            {
+              claimItemId: 'item_1',
+              patientId: 'p_1',
+              patientName: 'مريض',
+              attendedSessions: [],
+              sessionCount: 2,
+              sessionRate: 150,
+              sessionsCost: 300,
+              total: 300,
+            },
+          ],
+        },
+        actor
+      );
+
+      expect(result.id).toBe('claim_idem_1');
+      expect(result.claimCode).toBe('CLM-2610-01');
+      // Must not call createDocument again
+      expect(createDocSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Claim Counter Firestore Security Rules Invariant (Section 22)', () => {
+    it('enforces strict permissions and increment-only semantics for /meta/{metaId}', () => {
+      const rulesPath = path.resolve(__dirname, '../../firestore.rules');
+      const rulesContent = fs.readFileSync(rulesPath, 'utf-8');
+
+      const metaBlock = rulesContent.slice(
+        rulesContent.indexOf('match /meta/{metaId}'),
+        rulesContent.indexOf('match /clinic_settings/{settingId}')
+      );
+
+      // 1. Read restricted to Admin and Receptionist
+      expect(metaBlock).toContain('allow read: if isUserActive() && (isAdmin() || isReceptionist());');
+
+      // 2. Create restricted to claims_counter regex with positive integer
+      expect(metaBlock).toContain("metaId.matches('^claims_counter_[0-9]{4}$')");
+      expect(metaBlock).toContain('request.resource.data.currentSequence is int');
+      expect(metaBlock).toContain('request.resource.data.currentSequence >= 1');
+
+      // 3. Update restricted to strict increment by exactly 1
+      expect(metaBlock).toContain(
+        'request.resource.data.currentSequence == resource.data.currentSequence + 1'
+      );
+      expect(metaBlock).toContain(
+        'request.resource.data.monthKey == resource.data.monthKey'
+      );
+
+      // 4. Deletion permanently forbidden
+      expect(metaBlock).toContain('allow delete: if false;');
     });
   });
 });
