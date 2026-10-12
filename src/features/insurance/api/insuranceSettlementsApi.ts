@@ -349,6 +349,8 @@ export async function recordInsuranceSettlement(
     let createdInTransaction = false;
 
     await runInTransaction(async (trx) => {
+      createdInTransaction = false;
+
       const existingSettlementInTx = await trx.get<InsuranceSettlement>(SETTLEMENTS_COLLECTION, settlementId);
       if (existingSettlementInTx) {
         if (existingSettlementInTx.status === 'voided') {
