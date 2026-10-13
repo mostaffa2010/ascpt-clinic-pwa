@@ -80,7 +80,8 @@ export class SessionsManager {
     const dateInput = document.getElementById('session-date');
     if (dateInput) {
       dateInput.addEventListener('change', (e) => {
-        this.currentSessionDate = toISODate(e.target.value);
+        const val = toISODate(e.target.value) || toISODate(e.target.dataset?.isoDate) || this.todayDateStr;
+        this.currentSessionDate = val;
         this.currentPage = 1;
         this.syncQuickDateButtons(this.currentSessionDate);
         this.updateDateLabel();
@@ -2007,13 +2008,22 @@ export class SessionsManager {
         try { this.unsubscribeSessions(); } catch (_) {}
       }
       this._subscribedDate = this.currentSessionDate;
-      this.unsubscribeSessions = db.subscribeToTodaySessions(this.currentSessionDate, async (updatedSessions) => {
-        await this.renderTodaySessionsList(updatedSessions);
-      });
+      try {
+        this.unsubscribeSessions = db.subscribeToTodaySessions(this.currentSessionDate, async (updatedSessions) => {
+          await this.renderTodaySessionsList(updatedSessions);
+        });
+      } catch (subErr) {
+        console.warn('subscribeToTodaySessions attach notice:', subErr);
+      }
     }
 
-    const sessions = await db.getSessions(this.currentSessionDate);
-    await this.renderTodaySessionsList(sessions);
+    try {
+      const sessions = await db.getSessions(this.currentSessionDate);
+      await this.renderTodaySessionsList(sessions);
+    } catch (err) {
+      console.warn('loadTodaySessions fetch notice:', err);
+      await this.renderTodaySessionsList(this.sessions || []);
+    }
     this.updateHomeVisitsBadge().catch(() => {});
   }
 
