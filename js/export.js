@@ -4,7 +4,7 @@
 
 import { CLINIC_CONFIG } from './clinic-config.js';
 import { db } from './db.js';
-import { toArabicDigits, formatDoctorName } from './utils.js';
+import { toArabicDigits, formatDoctorName, cleanDoctorName, toArabicDate } from './utils.js';
 import { isDoctorExamining } from './finance.js';
 
 /**

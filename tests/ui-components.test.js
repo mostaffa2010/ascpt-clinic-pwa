@@ -537,6 +537,73 @@ assert(authJsAfterFix.includes('resetToDashboard'), 'auth.js must invoke resetTo
 assert(authJsAfterFix.includes("sessionStorage.removeItem('ascpt_active_view')"), 'auth.js must clear ascpt_active_view from sessionStorage on logout');
 console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboard and session cleanup parity.');
 
+// 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
+const jsDirAll = path.join(rootDir, 'js');
+const allJsModules = fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js'));
+const knownGlobals = new Set([
+  'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
+  'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
+  'location', 'history', 'Intl', 'Date', 'Math', 'JSON', 'Promise', 'Array', 'Object', 'String',
+  'Number', 'Boolean', 'RegExp', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Error', 'TypeError',
+  'RangeError', 'ReferenceError', 'SyntaxError', 'encodeURIComponent', 'decodeURIComponent',
+  'parseInt', 'parseFloat', 'isNaN', 'isFinite', 'fetch', 'Headers', 'Request', 'Response',
+  'URL', 'URLSearchParams', 'FormData', 'Blob', 'File', 'FileReader', 'indexedDB', 'IDBKeyRange',
+  'caches', 'crypto', 'btoa', 'atob', 'alert', 'confirm', 'prompt', 'customElements', 'HTMLElement',
+  'Event', 'CustomEvent', 'EventTarget', 'Node', 'Element', 'DocumentFragment', 'MutationObserver',
+  'ResizeObserver', 'IntersectionObserver', 'Performance', 'performance', 'screen', 'devicePixelRatio',
+  'Image', 'Audio', 'Notification', 'self', 'globalThis', 'Infinity', 'NaN', 'undefined'
+]);
+const ignoredParams = new Set(['resolve', 'reject', 'fn', 'cb', 'callback', 'onDeltaChange', 'rawGetDoc', 'rawGetDocs', 'rawOnSnapshot']);
+
+allJsModules.forEach(modFile => {
+  const modCode = fs.readFileSync(path.join(jsDirAll, modFile), 'utf-8');
+  const modAst = acorn.parse(modCode, { sourceType: 'module', ecmaVersion: 'latest' });
+  const declaredNames = new Set();
+
+  function collectDeclarations(n) {
+    if (!n) return;
+    if (n.type === 'ImportSpecifier' || n.type === 'ImportDefaultSpecifier') declaredNames.add(n.local.name);
+    if (n.type === 'FunctionDeclaration' && n.id) declaredNames.add(n.id.name);
+    if (n.type === 'ClassDeclaration' && n.id) declaredNames.add(n.id.name);
+    if (n.type === 'VariableDeclarator') {
+      if (n.id.type === 'Identifier') declaredNames.add(n.id.name);
+      else if (n.id.type === 'ObjectPattern') {
+        n.id.properties.forEach(p => p.value && p.value.type === 'Identifier' && declaredNames.add(p.value.name));
+      } else if (n.id.type === 'ArrayPattern') {
+        n.id.elements.forEach(el => el && el.type === 'Identifier' && declaredNames.add(el.name));
+      }
+    }
+    for (const k in n) {
+      if (n[k] && typeof n[k] === 'object') {
+        if (Array.isArray(n[k])) n[k].forEach(c => c && typeof c.type === 'string' && collectDeclarations(c));
+        else if (typeof n[k].type === 'string') collectDeclarations(n[k]);
+      }
+    }
+  }
+
+  const missingCalls = [];
+  function checkCalls(n) {
+    if (!n) return;
+    if (n.type === 'CallExpression' && n.callee.type === 'Identifier') {
+      const fnName = n.callee.name;
+      if (!knownGlobals.has(fnName) && !declaredNames.has(fnName) && !ignoredParams.has(fnName)) {
+        missingCalls.push(fnName);
+      }
+    }
+    for (const k in n) {
+      if (n[k] && typeof n[k] === 'object') {
+        if (Array.isArray(n[k])) n[k].forEach(c => c && typeof c.type === 'string' && checkCalls(c));
+        else if (typeof n[k].type === 'string') checkCalls(n[k]);
+      }
+    }
+  }
+
+  collectDeclarations(modAst);
+  checkCalls(modAst);
+  assert(missingCalls.length === 0, );
+});
+console.log('✓ 30. AST Undeclared Function Guardrail: Verified zero undeclared function calls across all ' + allJsModules.length + ' JS modules.');
+
 console.log('===================================================================');
 console.log('✓ All ASCPT UI Component Compliance Guardrail Checks Passed (100%)!');
 console.log('===================================================================');

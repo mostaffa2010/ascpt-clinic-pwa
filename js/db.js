@@ -24,7 +24,7 @@ import {
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS, applyConfigOverrides } from './clinic-config.js';
-import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining } from './utils.js';
+import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining, getLocalDateStr } from './utils.js';
 
 function cleanFirestoreData(obj) {
   if (!obj || typeof obj !== 'object') return obj;

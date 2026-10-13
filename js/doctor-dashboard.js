@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic } from './utils.js';
+import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic, isDoctorExamining } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Doctor Personal Clinical Dashboard
@@ -860,7 +860,11 @@ export class DoctorDashboardManager {
       }
 
       // 2. Load Historical / Monthly Analytics Layer (Decoupled)
-      await this.loadAnalytics(currentMonth, forceRefresh);
+      try {
+        await this.loadAnalytics(currentMonth, forceRefresh);
+      } catch (err) {
+        console.warn('Doctor dashboard loadAnalytics notice:', err);
+      }
 
       // 3. Render Table
       this.renderTable();
