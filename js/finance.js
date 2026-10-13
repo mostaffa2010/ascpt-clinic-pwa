@@ -1100,6 +1100,7 @@ export class FinanceManager {
         dailyDocDeck.style.display = 'block';
         dailyDocDeck.style.display = 'block';
         const cardsHTML = doctors.map((doc, index) => {
+          const cleanDoc = cleanDoctorName(doc);
           const docObj = (doctorObjects || []).find(d => isDoctorMatch(d, null, doc));
           const docSessions = allSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
           const patientCount = docSessions.length;
@@ -2623,6 +2624,7 @@ export class FinanceManager {
         `;
       } else {
         const cardsHTML = doctors.map((doc, index) => {
+          const cleanDoc = cleanDoctorName(doc);
           const docObj = (docList || []).find(d => isDoctorMatch(d, null, doc));
           const docSessions = allSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
           const isExaminingDoc = isDoctorExamining(doc, docObj);

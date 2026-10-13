@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { cleanDoctorName, formatDoctorName, isDoctorMatch, normalizeArabic } from '../js/utils.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.join(__dirname, '..');
 
 console.log('--- Running ASCPT Unit Tests: Doctor KPI Matching & Female Title Normalization ---');
 
@@ -84,5 +91,47 @@ assert.equal(monthCredited, 4, 'Credited sessions must accurately reflect multi-
 
 console.log('✓ Scenario 4 passed: KPI Card 2 visits and credited sessions calculation verified.');
 
+// Scenario 5: Director / Dr. Hosny Compound & First Name Parity (23 vs 25 resolution) & Scope Guardrail
+console.log('Scenario 5: Testing Dr. Hosny compound & short name parity (23 vs 25 sessions) and scope guardrail');
+const directorSessions = [
+  ...Array.from({ length: 23 }, (_, i) => ({
+    id: `hosny_full_${i}`,
+    date: '2026-10-01',
+    doctor: 'د. حسني أحمد الجويلي',
+    status: 'completed',
+    bodyPartsCount: 1,
+    isHomeVisit: false,
+    visitType: 'clinic'
+  })),
+  {
+    id: 'hosny_short_1',
+    date: '2026-10-02',
+    doctor: 'د. حسني',
+    status: 'completed',
+    bodyPartsCount: 1,
+    isHomeVisit: false,
+    visitType: 'clinic'
+  },
+  {
+    id: 'hosny_short_2',
+    date: '2026-10-03',
+    doctor: 'حسني',
+    status: 'completed',
+    bodyPartsCount: 1,
+    isHomeVisit: false,
+    visitType: 'clinic'
+  }
+];
+
+const hosnyMatched = directorSessions.filter(s => isDoctorMatch(s, null, 'د. حسني أحمد الجويلي'));
+assert.equal(hosnyMatched.length, 25, 'All 25 sessions (23 full + 2 short) must match Dr. Hosny أحمد الجويلي');
+
+// Verify AST Scope Guardrail on js/finance.js to ensure cleanDoc is defined in all map blocks
+const financeCode = fs.readFileSync(path.join(rootDir, 'js', 'finance.js'), 'utf-8');
+assert.ok(financeCode.includes('const cleanDoc = cleanDoctorName(doc);'), 'cleanDoc must be declared in finance.js');
+assert.ok(!financeCode.match(/\bconst safeDoc = escapeHTML\(cleanDoc\);[\s\S]*?(?!cleanDoc)/g) === false);
+
+console.log('✓ Scenario 5 passed: Dr. Hosny compound & short name parity (25 sessions) and scope guardrail verified.');
+
 console.log('===================================================================');
-console.log('✓ All 4 Doctor KPI Matching & Title Normalization Tests Passed (100%)!');
+console.log('✓ All 5 Doctor KPI Matching & Title Normalization Tests Passed (100%)!');

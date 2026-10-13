@@ -1629,19 +1629,8 @@ class FirestoreDatabaseService {
       }
     }
 
-    // Check persistent IndexedDB disk cache for doctor sessions
-    if (!forceRefresh) {
-      try {
-        const idbDocSessions = await idbCache.get('ascpt_doc_sessions_' + cacheKey);
-        if (Array.isArray(idbDocSessions) && idbDocSessions.length > 0) {
-          this._sessionsByDoctorCache.set(cacheKey, { data: idbDocSessions, time: now });
-          idbDocSessions.forEach(s => this._sessionDocCache.set(s.id, s));
-          return [...idbDocSessions];
-        }
-      } catch (_) {}
-    }
-
     // Zero-Cost Check: If parent month is in persistent IndexedDB, filter locally in 0 reads!
+    // Parent month is authoritative and always supersedes any partial doctor slice.
     if (!forceRefresh && monthStr) {
       try {
         const idbMonthData = await idbCache.get('ascpt_sessions_month_' + monthStr);
@@ -1652,6 +1641,18 @@ class FirestoreDatabaseService {
           sorted.forEach(s => this._sessionDocCache.set(s.id, s));
           try { await idbCache.set('ascpt_doc_sessions_' + cacheKey, sorted); } catch (_) {}
           return [...sorted];
+        }
+      } catch (_) {}
+    }
+
+    // Check persistent IndexedDB disk cache for doctor sessions
+    if (!forceRefresh) {
+      try {
+        const idbDocSessions = await idbCache.get('ascpt_doc_sessions_' + cacheKey);
+        if (Array.isArray(idbDocSessions) && idbDocSessions.length > 0) {
+          this._sessionsByDoctorCache.set(cacheKey, { data: idbDocSessions, time: now });
+          idbDocSessions.forEach(s => this._sessionDocCache.set(s.id, s));
+          return [...idbDocSessions];
         }
       } catch (_) {}
     }
@@ -1670,6 +1671,15 @@ class FirestoreDatabaseService {
           } catch (e) {
             console.warn('getSessionsForDoctor doctorUid query notice:', e.message);
           }
+
+          try {
+            const qExam = query(
+              collection(firestoreDb, 'sessions'),
+              where('examiningDoctorUid', '==', docUid)
+            );
+            const snapExam = await getDocs(qExam);
+            snapExam.docs.forEach(d => sessionsMap.set(d.id, { ...d.data(), id: d.id }));
+          } catch (_) {}
         }
 
         if (docName) {
@@ -1694,6 +1704,19 @@ class FirestoreDatabaseService {
             'الدكتورة ' + cleanDoc,
             'الدكتوره ' + cleanDoc
           ];
+          const tokens = cleanDoc.split(/\s+/).filter(Boolean);
+          if (tokens.length > 1) {
+            const firstName = tokens[0];
+            rawVariants.push(
+              firstName,
+              'د. ' + firstName,
+              'دكتورة ' + firstName,
+              'دكتوره ' + firstName,
+              'د/ ' + firstName,
+              'الدكتورة ' + firstName,
+              'الدكتوره ' + firstName
+            );
+          }
           if (cleanDoc.includes('ة')) {
             const h = cleanDoc.replace(/ة/g, 'ه');
             rawVariants.push(h, 'د. ' + h, 'دكتورة ' + h, 'دكتوره ' + h, 'د/ ' + h);
