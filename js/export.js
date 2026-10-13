@@ -4,7 +4,7 @@
 
 import { CLINIC_CONFIG } from './clinic-config.js';
 import { db } from './db.js';
-import { toArabicDigits, formatDoctorName, cleanDoctorName, toArabicDate } from './utils.js';
+import { toArabicDigits, formatDoctorName, cleanDoctorName, toArabicDate, isDoctorMatch } from './utils.js';
 import { isDoctorExamining } from './finance.js';
 
 /**
@@ -250,16 +250,8 @@ export class ExportManager {
 
       // بيانات إحصائية ورواتب الأطباء
       const doctorsData = doctors.map((doc, idx) => {
-        const cleanDoc = cleanDoctorName(doc);
-        const docObj = (docList || []).find(d =>
-          (d.name && d.name.trim() === doc.trim()) ||
-          (d.name && cleanDoctorName(d.name) === cleanDoc)
-        );
-        const docSessions = allSessions.filter(s =>
-          s.doctor === doc ||
-          (s.doctor && cleanDoctorName(s.doctor) === cleanDoc) ||
-          (docObj && s.doctorUid && s.doctorUid === docObj.uid)
-        );
+        const docObj = (docList || []).find(d => isDoctorMatch(d, null, doc));
+        const docSessions = allSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
         const isExaminingDoc = isDoctorExamining(doc, docObj);
         const sessionsCount = docSessions.filter(s => {
           if (s.entryType === 'examination') return !isExaminingDoc;

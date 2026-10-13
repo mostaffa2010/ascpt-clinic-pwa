@@ -24,7 +24,7 @@ import {
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS, applyConfigOverrides } from './clinic-config.js';
-import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining, getLocalDateStr } from './utils.js';
+import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining, getLocalDateStr, isDoctorMatch, normalizeArabic } from './utils.js';
 
 function cleanFirestoreData(obj) {
   if (!obj || typeof obj !== 'object') return obj;
@@ -1623,11 +1623,7 @@ class FirestoreDatabaseService {
     if (monthStr && this._sessionsByDateCache && this._sessionsByDateCache.has(monthStr)) {
       const monthCached = this._sessionsByDateCache.get(monthStr);
       if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
-        const cleanTargetDoc = cleanDoctorName(docName);
-        const list = (monthCached.data || []).filter(s =>
-          (docUid && s.doctorUid === docUid) ||
-          (docName && s.doctor && (s.doctor.trim() === docName.trim() || cleanDoctorName(s.doctor) === cleanTargetDoc))
-        );
+        const list = (monthCached.data || []).filter(s => isDoctorMatch(s, docUid, docName));
         this._sessionsByDoctorCache.set(cacheKey, { data: list, time: now });
         return [...list];
       }
@@ -1650,11 +1646,7 @@ class FirestoreDatabaseService {
       try {
         const idbMonthData = await idbCache.get('ascpt_sessions_month_' + monthStr);
         if (Array.isArray(idbMonthData) && idbMonthData.length > 0) {
-          const cleanTargetDoc = cleanDoctorName(docName);
-          const list = idbMonthData.filter(s =>
-            (docUid && s.doctorUid === docUid) ||
-            (docName && s.doctor && (s.doctor.trim() === docName.trim() || cleanDoctorName(s.doctor) === cleanTargetDoc))
-          );
+          const list = idbMonthData.filter(s => isDoctorMatch(s, docUid, docName));
           const sorted = this._filterAndSortSessions(list, null);
           this._sessionsByDoctorCache.set(cacheKey, { data: sorted, time: now });
           sorted.forEach(s => this._sessionDocCache.set(s.id, s));
@@ -1692,7 +1684,24 @@ class FirestoreDatabaseService {
 
           const cleanDoc = cleanDoctorName(docName);
           const fmtDoc = formatDoctorName(docName);
-          const variations = [cleanDoc, fmtDoc].filter(v => v && v !== docName);
+          const rawVariants = [
+            cleanDoc,
+            fmtDoc,
+            'د. ' + cleanDoc,
+            'دكتورة ' + cleanDoc,
+            'دكتوره ' + cleanDoc,
+            'د/ ' + cleanDoc,
+            'الدكتورة ' + cleanDoc,
+            'الدكتوره ' + cleanDoc
+          ];
+          if (cleanDoc.includes('ة')) {
+            const h = cleanDoc.replace(/ة/g, 'ه');
+            rawVariants.push(h, 'د. ' + h, 'دكتورة ' + h, 'دكتوره ' + h, 'د/ ' + h);
+          } else if (cleanDoc.includes('ه')) {
+            const t = cleanDoc.replace(/ه/g, 'ة');
+            rawVariants.push(t, 'د. ' + t, 'دكتورة ' + t, 'دكتوره ' + t, 'د/ ' + t);
+          }
+          const variations = [...new Set(rawVariants.filter(v => v && v !== docName))];
           for (const vName of variations) {
             try {
               const qVar = query(
@@ -1706,6 +1715,12 @@ class FirestoreDatabaseService {
         }
 
         let list = Array.from(sessionsMap.values());
+        if (list.length === 0 && monthStr) {
+          try {
+            const allMonth = await this.getSessions(monthStr, forceRefresh);
+            list = (allMonth || []).filter(s => isDoctorMatch(s, docUid, docName));
+          } catch (_) {}
+        }
 
         if (monthStr) {
           list = list.filter(s => s.date && s.date.startsWith(monthStr));
@@ -1722,11 +1737,7 @@ class FirestoreDatabaseService {
         if (cached) return [...cached.data];
         console.warn('getSessionsForDoctor query notice:', err.message);
         const all = await this.getSessions(monthStr, forceRefresh);
-        const cleanTargetDoc = cleanDoctorName(docName);
-        return (all || []).filter(s =>
-          (docUid && s.doctorUid === docUid) ||
-          (docName && s.doctor && (s.doctor.trim() === docName.trim() || cleanDoctorName(s.doctor) === cleanTargetDoc))
-        );
+        return (all || []).filter(s => isDoctorMatch(s, docUid, docName));
       }
     });
   }

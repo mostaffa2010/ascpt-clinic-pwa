@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic, isDoctorExamining } from './utils.js';
+import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, isDoctorMatch, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic, isDoctorExamining } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Doctor Personal Clinical Dashboard
@@ -119,12 +119,7 @@ export class DoctorDashboardManager {
   }
 
   _isDocMatch(s, docUid, docName) {
-    if (s.doctorUid && docUid && s.doctorUid === docUid) return true;
-    if (s.doctor && docName) {
-      if (s.doctor.trim() === docName.trim()) return true;
-      if (cleanDoctorName(s.doctor) === cleanDoctorName(docName)) return true;
-    }
-    return false;
+    return isDoctorMatch(s, docUid, docName);
   }
 
   // ================= 1. Realtime Operational Layer =================
@@ -178,10 +173,10 @@ export class DoctorDashboardManager {
 
   renderTodayKPIs() {
     const todayStr = getLocalDateStr();
-    const todaySessions = (this.todayDocSessions || []).filter((s) => s.date === todayStr && !s.isHomeVisit && s.visitType !== 'home');
+    const todaySessions = (this.todayDocSessions || []).filter((s) => s.date === todayStr && !s.isHomeVisit && s.visitType !== 'home' && s.status !== 'cancelled');
     const todayCredited = todaySessions.reduce((acc, s) => {
       if (s.entryType === 'examination') return acc + 1;
-      return acc + (s.bodyPartsCount || 1);
+      return acc + (s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1);
     }, 0);
 
     const todayNumEl = document.getElementById('stat-doc-today-num');
@@ -354,7 +349,7 @@ export class DoctorDashboardManager {
     // 2. Session Created / Updated Event (Targeted 1-read delta fetch)
     if ((change.action === 'created' || change.action === 'updated') && change.sessionId) {
       const cleanDoc = cleanDoctorName(docName);
-      const isTargetDoctor = !change.doctorUid || change.doctorUid === docUid || (change.doctorName && cleanDoctorName(change.doctorName) === cleanDoc);
+      const isTargetDoctor = !change.doctorUid || change.doctorUid === docUid || (change.doctorName && isDoctorMatch(change.doctorName, null, docName));
 
       if (isTargetDoctor || (Array.isArray(this.docSessions) && this.docSessions.some(s => s.id === change.sessionId))) {
         db.getSessionById(change.sessionId).then(sDoc => {
@@ -534,13 +529,7 @@ export class DoctorDashboardManager {
 
     this.docSessions = mergedSessions;
 
-    this.docPatients = (allPatients || []).filter(p => {
-      if (p.doctorUid) return p.doctorUid === docUid;
-      if (!p.doctor) return false;
-      const cleanP = cleanDoctorName(p.doctor);
-      const cleanD = cleanDoctorName(docName);
-      return cleanP.includes(cleanD) || cleanD.includes(cleanP);
-    });
+    this.docPatients = (allPatients || []).filter(p => isDoctorMatch(p, docUid, docName));
 
     this._analyticsLoaded = true;
     this._analyticsMonth = month;
@@ -558,11 +547,11 @@ export class DoctorDashboardManager {
     // 1. Synchronously update Today's KPI Card 1
     this.renderTodayKPIs();
 
-    // 2. This month's sessions
-    const monthSessions = (this.docSessions || []).filter((s) => s.date && s.date.startsWith(currentMonth) && !s.isHomeVisit && s.visitType !== 'home');
+    // 2. This month's sessions (excluding home visits and cancelled sessions)
+    const monthSessions = (this.docSessions || []).filter((s) => s.date && s.date.startsWith(currentMonth) && !s.isHomeVisit && s.visitType !== 'home' && s.status !== 'cancelled');
     const monthCredited = monthSessions.reduce((acc, s) => {
       if (s.entryType === 'examination') return acc + 1;
-      return acc + (s.bodyPartsCount || 1);
+      return acc + (s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1);
     }, 0);
 
     const monthNumEl = document.getElementById('stat-doc-month-num');

@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, sanitizePatientCycles, cleanDoctorName, formatDoctorName, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatArabicNumber, isDoctorExamining } from './utils.js';
+import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, sanitizePatientCycles, cleanDoctorName, formatDoctorName, isDoctorMatch, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatArabicNumber, isDoctorExamining } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Daily Sessions & Check-in Module
@@ -926,23 +926,12 @@ export class SessionsManager {
       match = options.find(o => o.value && o.value.trim() === targetName);
     }
 
-    // 3. Try clean name match against option value
-    if (!match && cleanTarget) {
-      match = options.find(o => o.value && cleanDoctorName(o.value).toLowerCase() === cleanTarget);
-    }
-
-    // 4. Try clean name match against option text
-    if (!match && cleanTarget) {
-      match = options.find(o => o.textContent && cleanDoctorName(o.textContent).toLowerCase() === cleanTarget);
-    }
-
-    // 5. Try substring containment
-    if (!match && cleanTarget.length >= 3) {
+    // 3. Try robust doctor matching with Arabic normalization & title stripping
+    if (!match && (targetUid || targetName)) {
       match = options.find(o => {
-        const optVal = cleanDoctorName(o.value).toLowerCase();
-        const optTxt = cleanDoctorName(o.textContent).toLowerCase();
-        return (optVal && (optVal.includes(cleanTarget) || cleanTarget.includes(optVal))) ||
-               (optTxt && (optTxt.includes(cleanTarget) || cleanTarget.includes(optTxt)));
+        const oUid = o.getAttribute('data-uid') || '';
+        const oName = o.textContent || o.value || '';
+        return isDoctorMatch({ doctorUid: oUid, doctor: oName }, targetUid, targetName);
       });
     }
 
@@ -1253,15 +1242,12 @@ export class SessionsManager {
     let matchedDoc = null;
     if (doctor) {
       const docList = await db.getDoctorsList();
-      matchedDoc = docList.find(d =>
-        (d.name && d.name.trim() === doctor) ||
-        (cleanDoctorName(d.name) === cleanDoctorName(doctor))
-      ) || null;
+      matchedDoc = docList.find(d => isDoctorMatch(d, null, doctor)) || null;
       if (matchedDoc && !doctorUid) {
         doctorUid = matchedDoc.uid;
       }
     }
-    if (!doctorUid && patient?.doctor && cleanDoctorName(doctor) === cleanDoctorName(patient.doctor)) {
+    if (!doctorUid && patient?.doctor && isDoctorMatch(patient, null, doctor)) {
       doctorUid = patient.doctorUid || '';
     }
 

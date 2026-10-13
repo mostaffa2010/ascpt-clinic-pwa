@@ -791,14 +791,69 @@ export function cleanDoctorName(name) {
   if (name && typeof name === "object" && name.name) name = name.name;
   if (!name || typeof name !== "string") return "";
   let s = name.trim();
-  const prefixRegex = /^(أستاذة\s+دكتورة|أستاذ\s+دكتور|أ\.?\s*د[\.\/]?|الدكتورة|الدكتور|دكتورة|دكتور|الطبيبة|الطبيب|طبيبة|طبيب|د\s*[\.\/]|د\s+)\s*/i;
+  const prefixRegex = /^((أستاذة|أستاذه|استاذة|استاذه)\s+(دكتورة|دكتوره|دكتور)|أستاذ\s+دكتور|استاذ\s+دكتور|أ\.?\s*د[\.\/]?|ا\.?\s*د[\.\/]?|الدكتورة|الدكتوره|الدكتور|دكتورة|دكتوره|دكتور|الطبيبة|الطبيبه|الطبيب|طبيبة|طبيبه|طبيب|د\s*[\.\/]|د\s+)\s*/i;
   while (prefixRegex.test(s)) {
-    if (/^(طبيب المركز|طبيب|طبيبة|الطبيب المعالج|الطبيب)$/.test(s)) {
+    if (/^(طبيب المركز|طبيب|طبيبة|طبيبه|الطبيب المعالج|الطبيب)$/.test(s)) {
       break;
     }
     s = s.replace(prefixRegex, "").trim();
   }
   return s;
+}
+
+/**
+ * Safely compares two doctors or matches a session to a target doctor,
+ * supporting doctorUid, title prefixes, Arabic letter normalization (ة/ه, أ/إ/آ/ا, ى/ي),
+ * and personal first-name token matching while strictly preventing cross-doctor
+ * collisions (e.g. Dr. Ahmed never matches Dr. Hosny Ahmed El-Gewely).
+ * 
+ * @param {Object|string} doctorOrSession - Session object, patient object, doctor object or name string
+ * @param {string|null} [targetUid=null] - Target doctor UID
+ * @param {string|null} [targetName=null] - Target doctor name
+ * @returns {boolean}
+ */
+export function isDoctorMatch(doctorOrSession, targetUid = null, targetName = null) {
+  if (!doctorOrSession) return false;
+  let sDocUid = '';
+  let sDocName = '';
+
+  if (typeof doctorOrSession === 'object') {
+    sDocUid = doctorOrSession.doctorUid || doctorOrSession.uid || '';
+    sDocName = doctorOrSession.doctor || doctorOrSession.name || doctorOrSession.examiningDoctor || doctorOrSession.lastTreatingDoctor || '';
+  } else if (typeof doctorOrSession === 'string') {
+    sDocName = doctorOrSession;
+  }
+
+  // 1. Direct UID match (authoritative)
+  if (sDocUid && targetUid && sDocUid === targetUid) {
+    return true;
+  }
+
+  if (!sDocName || !targetName) return false;
+  if (sDocName.trim() === targetName.trim()) return true;
+
+  // 2. Clean prefixes and normalize Arabic characters
+  const normA = normalizeArabic(cleanDoctorName(sDocName));
+  const normB = normalizeArabic(cleanDoctorName(targetName));
+
+  if (!normA || !normB) return false;
+  if (normA === normB) return true;
+
+  // 3. Word token matching for first-name parity
+  const tokensA = normA.split(/\s+/).filter(Boolean);
+  const tokensB = normB.split(/\s+/).filter(Boolean);
+
+  if (!tokensA.length || !tokensB.length) return false;
+
+  // Personal first names must be identical
+  if (tokensA[0] !== tokensB[0]) return false;
+
+  // If both have multi-word names, second tokens must not conflict
+  if (tokensA.length > 1 && tokensB.length > 1) {
+    return tokensA[1] === tokensB[1];
+  }
+
+  return true;
 }
 
 /**
@@ -818,7 +873,7 @@ export function formatDoctorName(name, fallback = "طبيب المركز") {
   if (!cleaned || cleaned === "-" || cleaned === "غير محدد") {
     return cleaned || fallback;
   }
-  if (cleaned === "طبيب المركز" || cleaned === "طبيب" || cleaned === "طبيبة" || cleaned === "الطبيب المعالج" || cleaned === "الطبيب") {
+  if (cleaned === "طبيب المركز" || cleaned === "طبيب" || cleaned === "طبيبة" || cleaned === "طبيبه" || cleaned === "الطبيب المعالج" || cleaned === "الطبيب") {
     return fallback;
   }
   if (cleaned === "كل الأطباء" || cleaned === "جميع الأطباء" || cleaned === "الكل") {

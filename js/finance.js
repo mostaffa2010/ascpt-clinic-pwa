@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, initStackDeck, isDoctorOnDuty, toArabicDigits, toEnglishDigits, toArabicDate, toISODate, formatArabicNumber, formatCurrencyArabic, isDoctorExamining, sortDoctorNamesByRank } from './utils.js';
+import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, initStackDeck, isDoctorOnDuty, toArabicDigits, toEnglishDigits, toArabicDate, toISODate, formatArabicNumber, formatCurrencyArabic, isDoctorExamining, isDoctorMatch } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 
 export { isDoctorExamining };
@@ -34,23 +34,14 @@ export class FinanceManager {
     if (monthPicker) { monthPicker.value = toArabicDate(this.currentMonth); monthPicker.dataset.isoDate = this.currentMonth; }
 
     this.populateExpenseCategoriesDropdown();
+    this.initExpensesSyncSubscription();
+    this.initSessionsSyncSubscription();
+  }
 
-    // Subscribe to Real-Time Expenses Delta Sync across all devices & roles
-    if (typeof db.subscribeToExpensesSync === 'function') {
-      if (typeof this.unsubscribeExpensesSync === 'function') {
-        try { this.unsubscribeExpensesSync(); } catch (_) {}
-      }
-      this.unsubscribeExpensesSync = db.subscribeToExpensesSync((change) => {
-        this.handleExpensesSyncChange(change);
-      });
-    }
-
-    // Subscribe to Real-Time Sessions Delta Sync across all devices & roles
+  initSessionsSyncSubscription() {
+    if (this._sessionsSyncUnsubscribe) return;
     if (typeof db.subscribeToSessionsSync === 'function') {
-      if (typeof this.unsubscribeSessionsSync === 'function') {
-        try { this.unsubscribeSessionsSync(); } catch (_) {}
-      }
-      this.unsubscribeSessionsSync = db.subscribeToSessionsSync((change) => {
+      this._sessionsSyncUnsubscribe = db.subscribeToSessionsSync((change) => {
         this.handleSessionsSyncChange(change);
       });
     }
@@ -58,99 +49,65 @@ export class FinanceManager {
 
   handleSessionsSyncChange(change) {
     if (!change) return;
-    const { action, session, sessionId, date, month } = change;
     const todayStr = getLocalDateStr();
-    const currentView = this.app?.currentView || 'dashboard';
-
-    // 1. Always update Dashboard "جلسات اليوم", "إيراد اليوم", "حالات التأمين" cards if today is affected
-    if (!date || date === todayStr || action === 'deleted' || action === 'batch_saved' || action === 'batch_deleted') {
+    if (!change.date || change.date === todayStr || change.date === this.currentDate) {
       this.updateTodaySessionsStats();
-    }
-
-    // 2. If Finance view is active, reactively re-render active report in 0 cloud reads
-    if (currentView === 'finance') {
       if (this.reportMode === 'daily') {
-        if (!date || date === this.currentDate || action === 'deleted') {
-          this.loadDailyReport();
-        }
-      } else if (this.reportMode === 'monthly') {
-        if (!month || month === this.currentMonth || (date && date.startsWith(this.currentMonth)) || action === 'deleted') {
-          this.loadMonthlyReport();
-        }
+        this.loadDailyReport().catch(() => {});
       }
     }
-
-    // 3. If Admin Analytics Cockpit is loaded, refresh if month affected
-    const user = auth.getCurrentUser();
-    if (user?.role === 'admin' && typeof this.loadAdminDashboardAnalytics === 'function') {
-      if (!month || month === this.currentMonth || (this.adminIncomeSelectedMonths && this.adminIncomeSelectedMonths.includes(month)) || action === 'deleted') {
-        this.loadAdminDashboardAnalytics(true);
+    if (!change.month || change.month === this.currentMonth) {
+      if (this.reportMode === 'monthly') {
+        this.loadMonthlyReport().catch(() => {});
       }
     }
   }
 
   async updateTodaySessionsStats() {
-    const dashPatients = document.getElementById('stat-patients-today');
-    const dashCash = document.getElementById('stat-cash-today');
-    const dashInsurance = document.getElementById('stat-insurance-count');
-    if (!dashPatients && !dashCash && !dashInsurance) return;
     try {
       const todayStr = getLocalDateStr();
-      const allSessions = await db.getSessions(todayStr);
-      if (dashPatients) dashPatients.textContent = toArabicDigits((allSessions || []).length);
-      if (dashCash) {
-        const cashSessions = (allSessions || []).filter(s => s.payType === 'cash' || !s.payType);
-        const totalCash = cashSessions.reduce((sum, s) => sum + (parseFloat(s.amountPaid) || 0), 0);
-        dashCash.textContent = formatCurrencyArabic(totalCash);
-      }
-      if (dashInsurance) {
-        const insCount = (allSessions || []).filter(s => s.payType === 'insurance').length;
-        dashInsurance.textContent = `${toArabicDigits(insCount)} حالات`;
+      const sessions = await db.getSessions(todayStr);
+      const dashPatients = document.getElementById('stat-patients-today');
+      if (dashPatients) {
+        dashPatients.textContent = toArabicDigits((sessions || []).length);
       }
     } catch (_) {}
   }
 
+  initExpensesSyncSubscription() {
+    if (this._expensesSyncUnsubscribe) return;
+    if (typeof db.subscribeToExpensesSync === 'function') {
+      this._expensesSyncUnsubscribe = db.subscribeToExpensesSync((change) => {
+        this.handleExpensesSyncChange(change);
+      });
+    }
+  }
+
   handleExpensesSyncChange(change) {
     if (!change) return;
-    const { action, expense, id, date, month } = change;
     const todayStr = getLocalDateStr();
-    const currentView = this.app?.currentView || 'dashboard';
-
-    // 1. Always update Dashboard "مصروفات اليوم" card if today is affected
-    if (date === todayStr || (!date && !month)) {
+    if (!change.date || change.date === todayStr || change.date === this.currentDate) {
       this.updateTodayExpensesStat();
-    }
-
-    // 2. If Finance view is active, reactively re-render active report in 0 cloud reads
-    if (currentView === 'finance') {
       if (this.reportMode === 'daily') {
-        if (!date || date === this.currentDate) {
-          this.loadDailyReport();
-        }
-      } else if (this.reportMode === 'monthly') {
-        if (!month || month === this.currentMonth || (date && date.startsWith(this.currentMonth))) {
-          this.loadMonthlyReport();
-        }
+        this.loadDailyReport().catch(() => {});
       }
     }
-
-    // 3. If Admin Analytics Cockpit is loaded, refresh Card 1 if month affected
-    const user = auth.getCurrentUser();
-    if (user?.role === 'admin' && typeof this.loadAdminDashboardAnalytics === 'function') {
-      if (!month || month === this.currentMonth || (this.adminIncomeSelectedMonths && this.adminIncomeSelectedMonths.includes(month))) {
-        this.loadAdminDashboardAnalytics(true);
+    if (!change.month || change.month === this.currentMonth) {
+      if (this.reportMode === 'monthly') {
+        this.loadMonthlyReport().catch(() => {});
       }
     }
   }
 
   async updateTodayExpensesStat() {
-    const dashExpenses = document.getElementById('stat-expenses-today');
-    if (!dashExpenses) return;
     try {
       const todayStr = getLocalDateStr();
-      const todayExpenses = await db.getExpenses(todayStr);
-      const total = (todayExpenses || []).reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
-      dashExpenses.textContent = formatCurrencyArabic(total);
+      const expenses = await db.getExpenses(todayStr);
+      const totalExpenses = (expenses || []).reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
+      const dashExpenses = document.getElementById('stat-expenses-today');
+      if (dashExpenses) {
+        dashExpenses.textContent = formatCurrencyArabic(totalExpenses);
+      }
     } catch (_) {}
   }
 
@@ -867,12 +824,6 @@ export class FinanceManager {
           ? db._patientsCache
           : ((typeof db.getPatients === 'function') ? await db.getPatients() : []);
 
-    const patientMap = new Map();
-    allPatients.forEach(p => {
-      if (p.id) patientMap.set(p.id, p);
-      if (p.name) patientMap.set(p.name.trim(), p);
-    });
-
     // All active doctors & clinic director who conducted sessions or are on duty today
     const sessionDocNames = allSessions.map(s => s.doctor).filter(Boolean);
     const activeDailyDoctorObjects = doctorObjects.filter(d => {
@@ -895,7 +846,7 @@ export class FinanceManager {
       }
     });
 
-    const doctors = sortDoctorNamesByRank(Array.from(doctorNamesSet), doctorObjects);
+    const doctors = Array.from(doctorNamesSet);
 
     let filteredSessions = allSessions;
     if (this.selectedDoctor !== 'all') {
@@ -1041,18 +992,15 @@ export class FinanceManager {
       if (doctors.length === 0) {
         docDailyTbody.innerHTML = '<tr><td colspan="4" class="expenses-table-empty-cell">لا توجد جلسات أو أطباء مسجلين لهذا اليوم.</td></tr>';
       } else {
-        const doctorStats = doctors.map(doc => {
-          const cleanTarget = cleanDoctorName(doc);
-          const docObj = doctorObjects.find(d =>
-            (d.name && d.name.trim() === doc.trim()) ||
-            (d.name && cleanDoctorName(d.name) === cleanTarget)
-          );
+        const patientMap = new Map();
+        allPatients.forEach(p => {
+          if (p.id) patientMap.set(p.id, p);
+          if (p.name) patientMap.set(p.name.trim(), p);
+        });
 
-          const docSessions = allSessions.filter(s =>
-            (s.doctor === doc || (s.doctor && s.doctor.trim() === doc.trim())) ||
-            (s.doctor && cleanDoctorName(s.doctor) === cleanTarget) ||
-            (docObj && s.doctorUid === docObj.uid)
-          );
+        const doctorStats = doctors.map(doc => {
+          const docObj = (doctorObjects || []).find(d => isDoctorMatch(d, null, doc));
+          const docSessions = allSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
 
           const isExaminingDoc = isDoctorExamining(doc, docObj);
 
@@ -1078,14 +1026,34 @@ export class FinanceManager {
             const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
 
             const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-            const resolvedProg = (typeof db?.resolveSessionProgram === 'function')
-              ? db.resolveSessionProgram(s, patient)
-              : (s.sessionPricingType || s.programType || 'regular').toLowerCase().trim();
+            let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
 
-            if (resolvedProg === 'scoliosis') scolCount += count;
-            else if (resolvedProg === 'hemiplegia') hemiCount += count;
-            else if (resolvedProg === 'quadriplegia') quadCount += count;
-            else if (resolvedProg === 'special' || resolvedProg === 'custom_special' || (resolvedProg && resolvedProg !== 'regular' && resolvedProg !== 'عام' && resolvedProg !== 'عظام')) specCount += count;
+            if (!pType || pType === 'regular') {
+              if (patient) {
+                const pProg = (patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
+                if (pProg && pProg !== 'regular') {
+                  pType = pProg;
+                }
+              }
+            }
+
+            if (!pType || pType === 'regular') {
+              const diag = ((patient?.clinicalSheet?.diagnosis || '') + ' ' + (patient?.affectedArea || '') + ' ' + (s.notes || '')).toLowerCase();
+              if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) {
+                pType = 'scoliosis';
+              } else if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) {
+                pType = 'hemiplegia';
+              } else if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) {
+                pType = 'quadriplegia';
+              }
+            }
+
+            if (pType === 'pediatric') pType = 'quadriplegia';
+
+            if (pType === 'scoliosis') scolCount += count;
+            else if (pType === 'hemiplegia') hemiCount += count;
+            else if (pType === 'quadriplegia') quadCount += count;
+            else if (pType === 'special' || pType === 'custom_special') specCount += count;
             else regCount += count;
           });
 
@@ -1132,16 +1100,8 @@ export class FinanceManager {
         dailyDocDeck.style.display = 'block';
         dailyDocDeck.style.display = 'block';
         const cardsHTML = doctors.map((doc, index) => {
-          const cleanDoc = cleanDoctorName(doc);
-          const docObj = (doctorObjects || []).find(d =>
-            (d.name && d.name.trim() === doc.trim()) ||
-            (d.name && cleanDoctorName(d.name) === cleanDoc)
-          );
-          const docSessions = allSessions.filter(s =>
-            s.doctor === doc ||
-            (s.doctor && cleanDoctorName(s.doctor) === cleanDoc) ||
-            (docObj && s.doctorUid === docObj.uid)
-          );
+          const docObj = (doctorObjects || []).find(d => isDoctorMatch(d, null, doc));
+          const docSessions = allSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
           const patientCount = docSessions.length;
           const creditedSessions = docSessions.reduce((acc, s) => {
             if (s.entryType === 'examination') return acc + 1;
@@ -1158,17 +1118,20 @@ export class FinanceManager {
               return;
             }
             const count = s.bodyPartsCount || 1;
-            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-            const resolvedProg = (typeof db?.resolveSessionProgram === 'function')
-              ? db.resolveSessionProgram(s, patient)
-              : (s.sessionPricingType || s.programType || 'regular').toLowerCase().trim();
-            const isSpec = (resolvedProg && resolvedProg !== 'regular' && resolvedProg !== 'عام' && resolvedProg !== 'عظام') ||
-              Boolean(s.isSpecial || s.sessionPricingType === 'special');
+            const pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
+            const isSpec = Boolean(
+              s.isSpecial ||
+              s.sessionPricingType === 'special' ||
+              pType === 'scoliosis' ||
+              pType === 'hemiplegia' ||
+              pType === 'quadriplegia' ||
+              pType === 'special'
+            );
             if (isSpec) specialCount += count;
             else generalCount += count;
           });
 
-          const safeDoc = escapeHTML(formatDoctorName(doc));
+          const safeDoc = escapeHTML(cleanDoc);
           const totalDailyPatients = allSessions.length;
           const pct = totalDailyPatients > 0 ? ((patientCount / totalDailyPatients) * 100).toFixed(1) : 0;
 
@@ -1180,7 +1143,7 @@ export class FinanceManager {
                     <i class="fa-solid fa-user-doctor"></i>
                   </div>
                   <div>
-                    <div class="doc-stack-doc-name">${safeDoc}</div>
+                    <div class="doc-stack-doc-name">د. ${cleanDoc}</div>
                     <div class="doc-stack-doc-sub">إحصائية اليوم</div>
                   </div>
                 </div>
@@ -1287,7 +1250,7 @@ export class FinanceManager {
 
           // Doctors
           const docNames = Array.from(new Set(items.map(s => s.doctor).filter(Boolean)));
-          const doctorText = docNames.map(d => formatDoctorName(d)).join(' • ') || 'طبيب المركز';
+          const doctorText = docNames.join(' • ') || 'طبيب المركز';
 
           // Body parts treated
           const partsSet = new Set();
@@ -1491,7 +1454,7 @@ export class FinanceManager {
           const safeId = escapeHTML(s.id);
           const safePid = escapeHTML(s.patientId || '');
           const safePatient = escapeHTML(s.patientName);
-          const safeDoc = escapeHTML(formatDoctorName(s.doctor));
+          const safeDoc = escapeHTML((s.doctor || '').replace(/^د\.\s*/, ''));
           const safeIns = escapeHTML(s.insuranceName || 'تعاقد');
           const safeAmount = formatArabicNumber(s.amountPaid);
           const safeRecAt = escapeHTML(toArabicDigits(s.recordedAt || ''));
@@ -1545,7 +1508,7 @@ export class FinanceManager {
 
               <!-- 2. Demographics Line: Doctor, Time, Session Count -->
               <div class="pc-demographics-line">
-                <span class="pc-demo-item"><i class="fa-solid fa-user-doctor text-primary"></i> <span>${safeDoc}</span></span>
+                <span class="pc-demo-item"><i class="fa-solid fa-user-doctor text-primary"></i> <span>د. ${safeDoc}</span></span>
                 <span class="pc-demo-sep">•</span>
                 <span class="pc-demo-item"><i class="fa-regular fa-clock"></i> <span>${safeRecAt}</span></span>
                 <span class="pc-demo-sep">•</span>
@@ -1897,7 +1860,7 @@ export class FinanceManager {
     }
   }
 
-  calculateMonthDoctorsSalaries(monthSessions, docList, patientMap, directorName = null) {
+  calculateMonthDoctorsSalaries(monthSessions, docList, patientMap, directorName) {
     if (!Array.isArray(monthSessions) || monthSessions.length === 0) return 0;
     const doctors = Array.from(new Set(
       monthSessions
@@ -1907,19 +1870,9 @@ export class FinanceManager {
 
     let totalSalaries = 0;
     doctors.forEach(doc => {
-      const cleanDoc = cleanDoctorName(doc);
-      const docObj = (docList || []).find(d =>
-        (d.name && d.name.trim() === doc.trim()) ||
-        (d.name && cleanDoctorName(d.name) === cleanDoc)
-      );
-
+      const docObj = (docList || []).find(d => isDoctorMatch(d, null, doc));
       const isExaminingDoc = isDoctorExamining(doc, docObj);
-
-      const docSessions = monthSessions.filter(s =>
-        (s.doctor === doc || (s.doctor && s.doctor.trim() === doc.trim())) ||
-        (s.doctor && cleanDoctorName(s.doctor) === cleanDoc) ||
-        (docObj && s.doctorUid === docObj.uid)
-      );
+      const docSessions = monthSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
 
       const regRate = db.resolveDoctorRate(docObj, 'regular');
       const scolRate = db.resolveDoctorRate(docObj, 'scoliosis');
@@ -2036,20 +1989,10 @@ export class FinanceManager {
       : '';
 
     container.innerHTML = `
-      <div class="days-chart-outer-container">
-        <button type="button" class="days-nav-btn days-nav-prev" id="btn-admin-days-prev" aria-label="الأيام السابقة" title="عرض الأيام السابقة (بداية الشهر)">
-          <i class="fa-solid fa-chevron-right"></i>
-        </button>
-
-        <div class="days-chart-scroll-wrapper" id="admin-days-scroll-wrapper">
-          <div class="days-chart-grid-monthly days-chart-grid">
-            ${colsHtml}
-          </div>
+      <div class="days-chart-scroll-wrapper" id="admin-days-scroll-wrapper">
+        <div class="days-chart-grid-monthly days-chart-grid">
+          ${colsHtml}
         </div>
-
-        <button type="button" class="days-nav-btn days-nav-next" id="btn-admin-days-next" aria-label="الأيام التالية" title="عرض الأيام التالية (نهاية الشهر)">
-          <i class="fa-solid fa-chevron-left"></i>
-        </button>
       </div>
       <div class="days-summary-footer">
         <span>إجمالي جلسات الشهر: <strong>${toArabicDigits(totalMonthSessions)}</strong></span>
@@ -2063,146 +2006,6 @@ export class FinanceManager {
         todayCol.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
       }, 100);
     }
-
-    this.initDaysChartInteractiveScroll(container);
-  }
-
-  initDaysChartInteractiveScroll(container) {
-    if (!container) return;
-    const wrapper = container.querySelector('#admin-days-scroll-wrapper');
-    const prevBtn = container.querySelector('#btn-admin-days-prev');
-    const nextBtn = container.querySelector('#btn-admin-days-next');
-    if (!wrapper) return;
-
-    if (typeof this._cleanupDaysChartScroll === 'function') {
-      try { this._cleanupDaysChartScroll(); } catch (_) {}
-      this._cleanupDaysChartScroll = null;
-    }
-
-    const updateNavState = () => {
-      const maxScroll = wrapper.scrollWidth - wrapper.clientWidth;
-      if (maxScroll <= 10) {
-        if (prevBtn) prevBtn.style.display = 'none';
-        if (nextBtn) nextBtn.style.display = 'none';
-        return;
-      }
-      if (prevBtn) prevBtn.style.display = 'flex';
-      if (nextBtn) nextBtn.style.display = 'flex';
-
-      const current = Math.abs(wrapper.scrollLeft);
-      if (prevBtn) {
-        prevBtn.disabled = current <= 5;
-        prevBtn.style.opacity = current <= 5 ? '0.35' : '0.95';
-      }
-      if (nextBtn) {
-        nextBtn.disabled = current >= (maxScroll - 5);
-        nextBtn.style.opacity = current >= (maxScroll - 5) ? '0.35' : '0.95';
-      }
-    };
-
-    const scrollChart = (delta) => {
-      const prev = wrapper.scrollLeft;
-      wrapper.scrollBy({ left: delta, behavior: 'smooth' });
-      setTimeout(() => {
-        if (wrapper.scrollLeft === prev) {
-          wrapper.scrollBy({ left: -delta, behavior: 'smooth' });
-        }
-        updateNavState();
-      }, 60);
-    };
-
-    // 1. Navigation Buttons (Arrows)
-    if (prevBtn) {
-      prevBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        const step = Math.max(wrapper.clientWidth * 0.65, 280);
-        scrollChart(step);
-      });
-    }
-
-    if (nextBtn) {
-      nextBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        const step = Math.max(wrapper.clientWidth * 0.65, 280);
-        scrollChart(-step);
-      });
-    }
-
-    // 2. Mouse Wheel Horizontal Scrolling
-    const onWheel = (e) => {
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-        e.preventDefault();
-        const prev = wrapper.scrollLeft;
-        wrapper.scrollLeft -= e.deltaY;
-        if (wrapper.scrollLeft === prev) {
-          wrapper.scrollLeft += e.deltaY;
-        }
-        updateNavState();
-      }
-    };
-    wrapper.addEventListener('wheel', onWheel, { passive: false });
-
-    // 3. Click & Drag to Scroll (Mouse Drag)
-    let isDown = false;
-    let startX = 0;
-    let scrollStart = 0;
-    let hasDragged = false;
-
-    const onMouseDown = (e) => {
-      if (e.button !== 0) return;
-      isDown = true;
-      hasDragged = false;
-      wrapper.classList.add('is-dragging');
-      startX = e.pageX;
-      scrollStart = wrapper.scrollLeft;
-    };
-
-    const onMouseMove = (e) => {
-      if (!isDown) return;
-      const walk = e.pageX - startX;
-      if (Math.abs(walk) > 4) {
-        hasDragged = true;
-      }
-      wrapper.scrollLeft = scrollStart + walk;
-      updateNavState();
-    };
-
-    const onMouseUp = () => {
-      if (isDown) {
-        isDown = false;
-        wrapper.classList.remove('is-dragging');
-        updateNavState();
-      }
-    };
-
-    const onClickCapture = (e) => {
-      if (hasDragged) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-
-    wrapper.addEventListener('mousedown', onMouseDown);
-    wrapper.addEventListener('click', onClickCapture, true);
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
-
-    const onScroll = () => {
-      updateNavState();
-    };
-    wrapper.addEventListener('scroll', onScroll, { passive: true });
-
-    setTimeout(updateNavState, 150);
-    setTimeout(updateNavState, 450);
-
-    this._cleanupDaysChartScroll = () => {
-      wrapper.removeEventListener('wheel', onWheel);
-      wrapper.removeEventListener('mousedown', onMouseDown);
-      wrapper.removeEventListener('click', onClickCapture, true);
-      wrapper.removeEventListener('scroll', onScroll);
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
-    };
   }
 
   async renderAdminIncomeExpenseChart(selectedMonthsParam) {
@@ -2226,6 +2029,7 @@ export class FinanceManager {
       return { key, label, income: 0, expense: 0 };
     });
 
+    const directorName = CLINIC_CONFIG?.director?.name || 'د. حسني أحمد الجويلي';
     let docList = [];
     let patients = [];
     try {
@@ -2254,7 +2058,7 @@ export class FinanceManager {
         m.income = sessIncome + setNet;
 
         const clinicExpenses = (exp || []).reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
-        const totalDoctorSalaries = this.calculateMonthDoctorsSalaries(validSessions, docList, patientMap);
+        const totalDoctorSalaries = this.calculateMonthDoctorsSalaries(validSessions, docList, patientMap, directorName);
         m.expense = clinicExpenses + totalDoctorSalaries;
       } catch (e) {
         console.warn('Error loading month analytics:', m.key, e.message);
@@ -2349,19 +2153,9 @@ export class FinanceManager {
     ).reduce((acc, s) => acc + (s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1), 0);
 
     const doctorWorkload = activeDoctors.map(docName => {
-      const cleanDoc = cleanDoctorName(docName);
-      const docObj = (docList || []).find(d =>
-        (d.name && d.name.trim() === docName) ||
-        (d.name && cleanDoctorName(d.name) === cleanDoc)
-      );
-
+      const docObj = (docList || []).find(d => isDoctorMatch(d, null, docName));
       const isExaminingDoc = isDoctorExamining(docName, docObj);
-
-      const docSessions = (monthSessions || []).filter(s =>
-        (s.doctor === docName || (s.doctor && s.doctor.trim() === docName)) ||
-        (s.doctor && cleanDoctorName(s.doctor) === cleanDoc) ||
-        (docObj && s.doctorUid === docObj.uid)
-      );
+      const docSessions = (monthSessions || []).filter(s => isDoctorMatch(s, docObj?.uid, docName));
 
       const sessionsCount = docSessions.filter(s => {
         if (s.entryType === 'examination') return !isExaminingDoc;
@@ -2513,9 +2307,8 @@ export class FinanceManager {
     );
     const allExpenses = await db.getExpenses(this.currentMonth);
     const rawDoctors = await db.getDoctors();
+    const doctors = Array.from(new Set(rawDoctors.map(d => (d || '').trim().replace(/\s+/g, ' ')))).filter(Boolean);
     const docList = (typeof db.getDoctorsList === 'function') ? await db.getDoctorsList(false) : [];
-    const unsortedDoctors = Array.from(new Set(rawDoctors.map(d => (d || '').trim().replace(/\s+/g, ' ')))).filter(Boolean);
-    const doctors = sortDoctorNamesByRank(unsortedDoctors, docList);
     const allPatients = (typeof db.getPatients === 'function') ? await db.getPatients() : [];
     const patientMap = new Map();
     allPatients.forEach(p => {
@@ -2535,17 +2328,8 @@ export class FinanceManager {
     // Calculate Doctor Performance & Salaries upfront so it is available for tables, expenses & summary
     let totalAllDoctorsSalaries = 0;
     const doctorStats = doctors.map(doc => {
-      const cleanDoc = cleanDoctorName(doc);
-      const docObj = (docList || []).find(d =>
-        (d.name && d.name.trim() === doc.trim()) ||
-        (d.name && cleanDoctorName(d.name) === cleanDoc)
-      );
-
-      const docSessions = allSessions.filter(s =>
-        (s.doctor === doc || (s.doctor && s.doctor.trim() === doc.trim())) ||
-        (s.doctor && cleanDoctorName(s.doctor) === cleanDoc) ||
-        (docObj && s.doctorUid && s.doctorUid === docObj.uid)
-      );
+      const docObj = (docList || []).find(d => isDoctorMatch(d, null, doc));
+      const docSessions = allSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
 
       const isExaminingDoc = isDoctorExamining(doc, docObj);
 
@@ -2574,14 +2358,36 @@ export class FinanceManager {
         const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
 
         const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-        const resolvedProg = (typeof db?.resolveSessionProgram === 'function')
-          ? db.resolveSessionProgram(s, patient)
-          : (s.sessionPricingType || s.programType || 'regular').toLowerCase().trim();
+        let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
 
-        if (resolvedProg === 'scoliosis') scolCount += count;
-        else if (resolvedProg === 'hemiplegia') hemiCount += count;
-        else if (resolvedProg === 'quadriplegia') quadCount += count;
-        else if (resolvedProg === 'special' || resolvedProg === 'custom_special' || (resolvedProg && resolvedProg !== 'regular' && resolvedProg !== 'عام' && resolvedProg !== 'عظام')) specCount += count;
+        // Fallback to patient's assigned program if session didn't explicitly store specialized program
+        if (!pType || pType === 'regular') {
+          if (patient) {
+            const pProg = (patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
+            if (pProg && pProg !== 'regular') {
+              pType = pProg;
+            }
+          }
+        }
+
+        // Fallback to diagnosis / affectedArea / notes
+        if (!pType || pType === 'regular') {
+          const diag = ((patient?.clinicalSheet?.diagnosis || '') + ' ' + (patient?.affectedArea || '') + ' ' + (s.notes || '')).toLowerCase();
+          if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) {
+            pType = 'scoliosis';
+          } else if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) {
+            pType = 'hemiplegia';
+          } else if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) {
+            pType = 'quadriplegia';
+          }
+        }
+
+        if (pType === 'pediatric') pType = 'quadriplegia';
+
+        if (pType === 'scoliosis') scolCount += count;
+        else if (pType === 'hemiplegia') hemiCount += count;
+        else if (pType === 'quadriplegia') quadCount += count;
+        else if (pType === 'special' || pType === 'custom_special') specCount += count;
         else regCount += count;
       });
 
@@ -2817,16 +2623,8 @@ export class FinanceManager {
         `;
       } else {
         const cardsHTML = doctors.map((doc, index) => {
-          const cleanDoc = cleanDoctorName(doc);
-          const docObj = (docList || []).find(d =>
-            (d.name && d.name.trim() === doc.trim()) ||
-            (d.name && cleanDoctorName(d.name) === cleanDoc)
-          );
-          const docSessions = allSessions.filter(s =>
-            s.doctor === doc ||
-            (s.doctor && cleanDoctorName(s.doctor) === cleanDoc) ||
-            (docObj && s.doctorUid && s.doctorUid === docObj.uid)
-          );
+          const docObj = (docList || []).find(d => isDoctorMatch(d, null, doc));
+          const docSessions = allSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
           const isExaminingDoc = isDoctorExamining(doc, docObj);
 
           const sessionsCount = docSessions.filter(s => {
@@ -2843,14 +2641,32 @@ export class FinanceManager {
             if (s.entryType === 'examination' && isExaminingDoc) return;
             const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
             const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-            const resolvedProg = (typeof db?.resolveSessionProgram === 'function')
-              ? db.resolveSessionProgram(s, patient)
-              : (s.sessionPricingType || s.programType || 'regular').toLowerCase().trim();
+            let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
 
-            if (resolvedProg === 'scoliosis') scolCount += count;
-            else if (resolvedProg === 'hemiplegia') hemiCount += count;
-            else if (resolvedProg === 'quadriplegia') quadCount += count;
-            else if (resolvedProg === 'special' || resolvedProg === 'custom_special' || (resolvedProg && resolvedProg !== 'regular' && resolvedProg !== 'عام' && resolvedProg !== 'عظام')) specCount += count;
+            if (!pType || pType === 'regular') {
+              if (patient) {
+                const pProg = (patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
+                if (pProg && pProg !== 'regular') pType = pProg;
+              }
+            }
+
+            if (!pType || pType === 'regular') {
+              const diag = ((patient?.clinicalSheet?.diagnosis || '') + ' ' + (patient?.affectedArea || '') + ' ' + (s.notes || '')).toLowerCase();
+              if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) {
+                pType = 'scoliosis';
+              } else if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) {
+                pType = 'hemiplegia';
+              } else if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) {
+                pType = 'quadriplegia';
+              }
+            }
+
+            if (pType === 'pediatric') pType = 'quadriplegia';
+
+            if (pType === 'scoliosis') scolCount += count;
+            else if (pType === 'hemiplegia') hemiCount += count;
+            else if (pType === 'quadriplegia') quadCount += count;
+            else if (pType === 'special' || pType === 'custom_special') specCount += count;
             else regCount += count;
           });
 
@@ -2868,7 +2684,7 @@ export class FinanceManager {
             const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
             totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
           });
-          const safeDoc = escapeHTML(formatDoctorName(doc));
+          const safeDoc = escapeHTML(cleanDoc);
 
           return `
             <div class="hero-styled-card doc-stack-card ${index === 0 ? 'is-active-card' : 'is-peeking-card'}" data-stack-index="${index}">
