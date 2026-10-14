@@ -2119,6 +2119,8 @@ class FirestoreDatabaseService {
     const sDocUid = data ? data.lastChangedSessionDoctorUid : null;
     const sDocName = data ? data.lastChangedSessionDoctorName : null;
     const isHomeVisit = Boolean(data?.lastChangedSessionIsHomeVisit);
+    const doctorUids = Array.isArray(data?.lastChangedSessionDoctorUids) ? data.lastChangedSessionDoctorUids : [];
+    const doctorNames = Array.isArray(data?.lastChangedSessionDoctorNames) ? data.lastChangedSessionDoctorNames : [];
 
     if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
       await this._applySessionDelta(action, targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion, null, true, sPatientId, sPatientName);
@@ -2135,8 +2137,11 @@ class FirestoreDatabaseService {
         month: sMonth,
         doctorUid: sDocUid,
         doctorName: sDocName,
+        doctorUids,
+        doctorNames,
         patientId: sPatientId,
-        patientName: sPatientName
+        patientName: sPatientName,
+        isHomeVisit
       });
     }
   }
@@ -2790,9 +2795,15 @@ class FirestoreDatabaseService {
       this.invalidateDoctorSessionsCache();
       try {
         this._suppressNextOwnSessionsVersionEvent = true;
+        const batchHomeVisits = preparedSessions.filter(s => Boolean(s.isHomeVisit || s.visitType === 'home'));
+        const batchDoctorUids = [...new Set(batchHomeVisits.map(s => s.doctorUid).filter(Boolean))];
+        const batchDoctorNames = [...new Set(batchHomeVisits.map(s => s.doctor).filter(Boolean))];
         await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
           sessionsVersion: increment(1),
           lastChangedSessionAction: 'batch_saved',
+          lastChangedSessionIsHomeVisit: batchHomeVisits.length > 0,
+          lastChangedSessionDoctorUids: batchDoctorUids,
+          lastChangedSessionDoctorNames: batchDoctorNames,
           lastChangedSessionTimestamp: Date.now()
         }, { merge: true });
       } catch (verErr) {
