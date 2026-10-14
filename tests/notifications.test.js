@@ -88,11 +88,11 @@ const styleCssContent = fs.existsSync(styleCssPath)
       .map(f => fs.readFileSync(path.join(rootDir, f), 'utf-8'))
       .join('\n');
 const printCssContent = fs.readFileSync(path.join(rootDir, 'css/print.css'), 'utf-8');
-assert.ok(styleCssContent.includes('.notification-badge'), 'style.css must define .notification-badge');
-assert.ok(styleCssContent.includes('.notification-dropdown'), 'style.css must define .notification-dropdown');
-assert.ok(printCssContent.includes('.notification-bell-wrapper'), 'print.css must suppress .notification-bell-wrapper');
-assert.ok(printCssContent.includes('.notification-dropdown'), 'print.css must suppress .notification-dropdown');
-console.log('✓ 6. Design System & Print Immunity: Verified glassmorphism styling, theme variables, and strict print suppression.');
+assert.ok(indexHtmlContent.includes('data-view="notifications"'), 'index.html must include notifications navigation tab');
+assert.ok(indexHtmlContent.includes('id="view-notifications"'), 'index.html must include #view-notifications');
+assert.ok(!indexHtmlContent.includes('notification-dropdown'), 'index.html must not include the removed notification dropdown');
+assert.ok(!indexHtmlContent.includes('btn-notifications-bell'), 'index.html must not include the removed notification bell');
+console.log('✓ 6. Notifications Center UI: Verified dedicated navigation view and removal of legacy bell/dropdown UI.');
 
 // 7. Verify Trigger Hooks in Business Modules
 const sessionsContent = fs.readFileSync(path.join(rootDir, 'js/sessions.js'), 'utf-8');
@@ -122,7 +122,6 @@ assert.ok(apiTokenContent.includes("action === 'mark_all_read'"), 'token.js must
 
 assert.ok(indexHtmlContent.includes('id="modal-notification-primer"'), 'index.html must include #modal-notification-primer');
 assert.ok(indexHtmlContent.includes('id="btn-primer-confirm"'), 'index.html must include #btn-primer-confirm');
-assert.ok(styleCssContent.includes('position: fixed'), 'style.css must define position: fixed for mobile notification dropdown');
 assert.ok(printCssContent.includes('#modal-notification-primer'), 'print.css must suppress #modal-notification-primer');
 console.log('✓ 9. Refinement Guardrails: Verified server token endpoint, custom primer modal, and fixed mobile dropdown.');
 
