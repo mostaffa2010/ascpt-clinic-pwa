@@ -1226,7 +1226,7 @@ export class DoctorDashboardManager {
           const programObj = db.getClinicalProgramById(p.programType);
           if (programObj && programObj.id !== 'regular') {
             const label = escapeHTML(programObj.shortName || programObj.name || programObj.id);
-            progTag = `<span class="doc-tag-badge doc-tag-other">${label}</span>`;
+            progTag = `<span class="doc-tag-badge">${label}</span>`;
           }
 
           const isInsurance = p.payType === 'insurance' || p.contractType === 'direct' || p.contractType === 'indirect';
