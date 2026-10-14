@@ -427,6 +427,18 @@ export class SessionsManager {
 
     scored.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
+
+      // With no search query, prioritize patients by most recent clinical interaction.
+      // Patients never interacted with are kept in alphabetical order at the end.
+      if (!rawSearch) {
+        const tA = a.patient.lastInteractionAt || '';
+        const tB = b.patient.lastInteractionAt || '';
+        const hasA = Boolean(tA);
+        const hasB = Boolean(tB);
+        if (hasA !== hasB) return hasA ? -1 : 1;
+        if (hasA && hasB && tA !== tB) return tB.localeCompare(tA);
+      }
+
       return a.patient.name.localeCompare(b.patient.name, 'ar');
     });
 
@@ -1423,6 +1435,19 @@ export class SessionsManager {
 
     const saveRes = await db.saveSession(sessionData, currentUser);
     this.newlyAddedSessionId = (saveRes && saveRes.id) ? saveRes.id : (sessionData.id || this.editingSessionId);
+
+    // Keep the patient picker ordered by the most recent completed interaction.
+    // Only a newly recorded session/examination changes this timestamp; editing a
+    // historical record must not unexpectedly reorder the picker.
+    if (patient && !isEdit) {
+      try {
+        const interactionAt = new Date().toISOString();
+        await db.savePatient({ ...patient, lastInteractionAt: interactionAt }, currentUser);
+        patient.lastInteractionAt = interactionAt;
+      } catch (interactionErr) {
+        console.warn('Update patient interaction timestamp notice:', interactionErr);
+      }
+    }
 
     // Dynamic Treating / Examining Doctor Synchronization:
     if (patient && doctor) {
