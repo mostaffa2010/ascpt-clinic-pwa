@@ -29,6 +29,7 @@ export class DoctorDashboardManager {
     this.docPatients = [];
     this.monthDocSessions = [];
     this.docHomeVisits = [];
+    this._homeVisitsAnalyticsLoaded = false;
     this._doctorsList = [];
     this._allPatients = [];
   }
@@ -73,7 +74,7 @@ export class DoctorDashboardManager {
     if (titleEl) titleEl.textContent = titles[filterType] || 'جلسات مرضاك';
 
     // If switching to an analytics filter and analytics are not loaded, load them
-    if (filterType !== 'today' && (!this._analyticsLoaded || (filterType === 'home-visits' && (!this.docHomeVisits || this.docHomeVisits.length === 0)))) {
+    if (filterType !== 'today' && (!this._analyticsLoaded || (filterType === 'home-visits' && !this._homeVisitsAnalyticsLoaded))) {
       this.loadAnalytics().then(() => {
         this.renderTable();
       }).catch((e) => console.warn('Doctor dashboard analytics load notice:', e));
@@ -450,6 +451,7 @@ export class DoctorDashboardManager {
         db.getHomeVisits(true).then(allHV => {
           const freshHomeVisits = (allHV || []).filter(s => this._isDocMatch(s, docUid, docName) && !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1));
           this.docHomeVisits = freshHomeVisits;
+          this._homeVisitsAnalyticsLoaded = true;
 
           const nonHomeSessions = (this.docSessions || []).filter(
             s => !(s.isHomeVisit || s.visitType === 'home')
@@ -508,8 +510,10 @@ export class DoctorDashboardManager {
     const todayStr = getLocalDateStr();
     const month = targetMonth || todayStr.substring(0, 7);
 
-    // Reuse loaded analytics if already present for this month and not force-refreshed
-    if (!forceRefresh && this._analyticsLoaded && this._analyticsMonth === month && Array.isArray(this.docSessions) && this.docSessions.length > 0) {
+    // Reuse loaded analytics if already present for this month and not force-refreshed.
+    // Home visits have their own dataset and must be loaded at least once when that filter is opened.
+    const homeVisitsNeedLoad = this.currentFilter === 'home-visits' && !this._homeVisitsAnalyticsLoaded;
+    if (!forceRefresh && !homeVisitsNeedLoad && this._analyticsLoaded && this._analyticsMonth === month && Array.isArray(this.docSessions) && this.docSessions.length > 0) {
       this.renderAnalyticsUI(month);
       return;
     }
@@ -534,6 +538,7 @@ export class DoctorDashboardManager {
       try {
         const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits(forceRefresh) : [];
         docHomeVisits = (allHV || []).filter(s => this._isDocMatch(s, docUid, docName) && !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1));
+        this._homeVisitsAnalyticsLoaded = true;
       } catch (_) {}
     }
 
@@ -915,11 +920,11 @@ export class DoctorDashboardManager {
 
     if (this.currentFilter === 'home-visits') {
       // Show only unsettled home-visit sessions for the doctor.
-      const hvSource = Array.isArray(this.docHomeVisits) && this.docHomeVisits.length > 0
-        ? this.docHomeVisits
-        : (this.docSessions || []);
+      // docHomeVisits is the dedicated source for this filter; do not re-filter it
+      // by home-visit flags or fall back to the month-scoped docSessions dataset.
+      const hvSource = Array.isArray(this.docHomeVisits) ? this.docHomeVisits : (this.docSessions || []);
       const hvSessions = hvSource.filter(
-        s => (s.isHomeVisit || s.visitType === 'home') && !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1)
+        s => !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1)
       );
 
       if (hvSessions.length === 0) {
