@@ -4877,7 +4877,9 @@ class FirestoreDatabaseService {
     // It must always remain active and built-in; every other program is custom/removable.
     list = list.map((p) => {
       if (!p || typeof p !== 'object') return p;
-      const isCore = p.id === 'regular' || p.code === 'regular';
+      // Program identity is canonical: only the actual regular ID is the core program.
+      // Never promote another program to regular just because an old/legacy code field matches.
+      const isCore = p.id === 'regular';
       return isCore
         ? { ...p, id: 'regular', code: 'regular', active: true, isBuiltIn: true, order: 1 }
         : { ...p, isBuiltIn: false };
