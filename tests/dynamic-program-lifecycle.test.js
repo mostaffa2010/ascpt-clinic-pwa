@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(__dirname, '..');
+
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+
+const db = read('js/db.js');
+const finance = read('js/finance.js');
+const doctorDashboard = read('js/doctor-dashboard.js');
+const exportJs = read('js/export.js');
+const sessions = read('js/sessions.js');
+const patients = read('js/patients.js');
+
+console.log('--- Dynamic Clinical Program Lifecycle Guardrails ---');
+
+assert.ok(db.includes('const rawStored = ['), 'Session program resolver must prioritize stored program identity');
+assert.ok(db.includes('Never reinterpret an explicitly stored program'), 'Stored program identity guardrail must be documented');
+assert.ok(db.includes('const programId = db.resolveSessionProgram'), 'Program resolution must be centralized for consumers');
+assert.ok(db.includes('const rate = this.resolveDoctorRate(docObj, progId)'), 'Doctor dues must use the resolved dynamic program');
+
+for (const [name, source] of [
+  ['finance.js', finance],
+  ['doctor-dashboard.js', doctorDashboard],
+  ['export.js', exportJs]
+]) {
+  assert.ok(source.includes('resolveSessionProgram(s'), name + ' must resolve sessions through the central program resolver');
+  assert.ok(source.includes('getClinicalProgramById(programId)'), name + ' must resolve program display data dynamically');
+}
+
+assert.ok(doctorDashboard.includes('calculateDoctorSessionDues(docInfo, s, p)'), 'Doctor dashboard earnings must use per-session dues calculation');
+assert.ok(!finance.includes('scolCount'), 'Finance must not maintain hard-coded scoliosis counters');
+assert.ok(!finance.includes('hemiCount'), 'Finance must not maintain hard-coded hemiplegia counters');
+assert.ok(!finance.includes('quadCount'), 'Finance must not maintain hard-coded quadriplegia counters');
+assert.ok(!exportJs.includes('scolCount'), 'Export must not maintain hard-coded scoliosis counters');
+assert.ok(!doctorDashboard.includes('monthScoliosisCount'), 'Doctor dashboard must not maintain hard-coded program counters');
+
+assert.ok(!sessions.includes("id: 'scoliosis', name:"), 'Sessions UI must not define hard-coded clinical programs');
+assert.ok(!sessions.includes("id: 'hemiplegia', name:"), 'Sessions UI must not define hard-coded clinical programs');
+assert.ok(!patients.includes("id: 'scoliosis', name:"), 'Patients UI must not define hard-coded clinical programs');
+assert.ok(!patients.includes("id: 'hemiplegia', name:"), 'Patients UI must not define hard-coded clinical programs');
+
+console.log('✓ Dynamic program lifecycle guardrails passed.');
