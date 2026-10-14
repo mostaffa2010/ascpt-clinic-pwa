@@ -44,6 +44,37 @@ function initAdmin() {
   };
 }
 
+async function requireAuthenticatedUser(req, auth, db) {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    const error = new Error('UNAUTHORIZED');
+    error.statusCode = 401;
+    throw error;
+  }
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken) {
+    const error = new Error('UNAUTHORIZED');
+    error.statusCode = 401;
+    throw error;
+  }
+  let decodedToken;
+  try {
+    decodedToken = await auth.verifyIdToken(idToken);
+  } catch (_) {
+    const error = new Error('UNAUTHORIZED');
+    error.statusCode = 401;
+    throw error;
+  }
+  const uid = decodedToken.uid;
+  const profileSnap = await db.collection('users').doc(uid).get();
+  if (!profileSnap.exists || profileSnap.data()?.active !== true) {
+    const error = new Error('FORBIDDEN');
+    error.statusCode = 403;
+    throw error;
+  }
+  return { uid, profile: profileSnap.data() };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -54,7 +85,8 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { db } = initAdmin();
+    const { auth, db } = initAdmin();
+    const caller = await requireAuthenticatedUser(req, auth, db);
 
     // GET /api/notifications/token?uid=... -> List recent notifications (fallback if client Firestore blocked)
     if (req.method === 'GET') {
@@ -62,6 +94,8 @@ export default async function handler(req, res) {
       if (!uid) {
         return res.status(400).json({ success: false, error: 'المعرف uid مطلوب.' });
       }
+
+      if (uid !== caller.uid) return res.status(403).json({ success: false, error: 'غير مسموح بالوصول إلى إشعارات مستخدم آخر.' });
 
       const notifSnap = await db.collection('users').doc(uid).collection('notifications')
         .orderBy('createdAt', 'desc')
@@ -79,11 +113,13 @@ export default async function handler(req, res) {
       return res.status(405).json({ success: false, error: 'طريقة الطلب غير مسموح بها.' });
     }
 
-    const { action, uid, token, role, name, userAgent } = req.body || {};
+    const { action, uid, token, userAgent } = req.body || {};
 
     if (!uid) {
       return res.status(400).json({ success: false, error: 'المعرف uid مطلوب.' });
     }
+
+    if (uid !== caller.uid) return res.status(403).json({ success: false, error: 'غير مسموح بتنفيذ العملية نيابةً عن مستخدم آخر.' });
 
     // ACTION: register token
     if (action === 'register') {
@@ -106,8 +142,8 @@ export default async function handler(req, res) {
 
       await tokenRef.set({
         token: cleanToken,
-        role: role || 'staff',
-        name: name || '',
+        role: caller.profile.role || 'staff',
+        name: caller.profile.name || '',
         updatedAt: FieldValue.serverTimestamp(),
         deviceInfo: (userAgent || '').slice(0, 100)
       }, { merge: true });
@@ -163,6 +199,7 @@ export default async function handler(req, res) {
 
     return res.status(400).json({ success: false, error: 'الإجراء المطلوب غير معروف.' });
   } catch (err) {
+    if (err?.statusCode) return res.status(err.statusCode).json({ success: false, error: err.message === 'FORBIDDEN' ? 'الحساب غير نشط أو غير مصرح له.' : 'غير مصرح: يجب تسجيل الدخول أولاً.' });
     console.error('Notification Token Server Endpoint Error:', err);
     return res.status(500).json({
       success: false,
