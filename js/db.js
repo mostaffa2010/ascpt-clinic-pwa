@@ -3479,11 +3479,14 @@ class FirestoreDatabaseService {
     const action = data.lastChangedInsuranceSettlementAction || 'updated';
     const targetId = data.lastChangedInsuranceSettlementId || null;
     const changedDate = data.lastChangedInsuranceSettlementDate || null;
+    const previousDate = data.lastChangedInsuranceSettlementPreviousDate || null;
     const changedMonth = data.lastChangedInsuranceSettlementMonth ||
       (changedDate && changedDate.length >= 7 ? changedDate.substring(0, 7) : null);
+    const previousMonth = previousDate && previousDate.length >= 7 ? previousDate.substring(0, 7) : null;
 
     if (action === 'deleted' && targetId) {
       this._patchInsuranceSettlementCaches(null, targetId, changedDate, changedMonth, 'deleted');
+      await this._removeInsuranceSettlementFromPersistentCache(targetId, previousDate, previousMonth);
       try { await idbCache.set('ascpt_insurance_settlements_cached_version', currentVersion); } catch (_) {}
       this._dispatchInsuranceSettlementsChange({
         action: 'deleted', settlementId: targetId, date: changedDate,
@@ -3498,6 +3501,7 @@ class FirestoreDatabaseService {
       const snap = await getDoc(doc(firestoreDb, 'insurance_settlements', targetId));
       if (!snap.exists()) {
         this._patchInsuranceSettlementCaches(null, targetId, changedDate, changedMonth, 'deleted');
+        await this._removeInsuranceSettlementFromPersistentCache(targetId, previousDate, previousMonth);
         try { await idbCache.set('ascpt_insurance_settlements_cached_version', currentVersion); } catch (_) {}
         this._dispatchInsuranceSettlementsChange({
           action: 'deleted', settlementId: targetId, date: changedDate,
@@ -3512,6 +3516,9 @@ class FirestoreDatabaseService {
         ? actualDate.substring(0, 7) : changedMonth;
 
       this._patchInsuranceSettlementCaches(settlement, targetId, actualDate, actualMonth, action);
+      if (previousDate && previousDate !== actualDate) {
+        await this._removeInsuranceSettlementFromPersistentCache(targetId, previousDate, previousMonth);
+      }
       try { await idbCache.set('ascpt_insurance_settlements_cached_version', currentVersion); } catch (_) {}
 
       this._dispatchInsuranceSettlementsChange({
@@ -3554,6 +3561,27 @@ class FirestoreDatabaseService {
       const entry = this._insuranceSettlementsCache.get(key);
       const list = Array.isArray(entry?.data) ? entry.data : [];
       try { idbCache.set(this._insuranceSettlementIdbKey(key), list); } catch (_) {}
+    }
+  }
+
+  async _removeInsuranceSettlementFromPersistentCache(targetId, dateStr = null, monthStr = null) {
+    const keys = [];
+    if (dateStr) keys.push('d_' + dateStr);
+    if (monthStr) keys.push('m_' + monthStr);
+    keys.push('all');
+    for (const key of keys) {
+      try {
+        const current = await idbCache.get(this._insuranceSettlementIdbKey(key));
+        if (Array.isArray(current)) {
+          const filtered = current.filter(s => s.id !== targetId);
+          await idbCache.set(this._insuranceSettlementIdbKey(key), filtered);
+          if (this._insuranceSettlementsCache?.has(key)) {
+            const entry = this._insuranceSettlementsCache.get(key);
+            entry.data = filtered;
+            entry.time = Date.now();
+          }
+        }
+      } catch (_) {}
     }
   }
 
@@ -5329,6 +5357,7 @@ class FirestoreDatabaseService {
         lastChangedInsuranceSettlementId: settlementId,
         lastChangedInsuranceSettlementAction: existing?.exists() ? 'updated' : 'created',
         lastChangedInsuranceSettlementDate: dataToSave.settlementDate || null,
+        lastChangedInsuranceSettlementPreviousDate: existing?.exists() ? (existing.data()?.settlementDate || null) : null,
         lastChangedInsuranceSettlementMonth: dataToSave.settlementDate ? dataToSave.settlementDate.substring(0, 7) : null,
         lastSyncTimestamp: new Date().toISOString()
       }, { merge: true });
@@ -5358,6 +5387,7 @@ class FirestoreDatabaseService {
       lastChangedInsuranceSettlementId: settlementId,
       lastChangedInsuranceSettlementAction: 'deleted',
       lastChangedInsuranceSettlementDate: oldDate,
+      lastChangedInsuranceSettlementPreviousDate: oldDate,
       lastChangedInsuranceSettlementMonth: oldMonth,
       lastSyncTimestamp: new Date().toISOString()
     }, { merge: true });
