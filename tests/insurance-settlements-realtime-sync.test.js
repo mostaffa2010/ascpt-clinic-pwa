@@ -12,12 +12,18 @@ assert.ok(db.includes('ascpt_insurance_settlements_cached_version'), 'Insurance 
 assert.ok(db.includes('ascpt_insurance_settlements_date_'), 'Daily insurance settlement cache must use IndexedDB');
 assert.ok(db.includes('ascpt_insurance_settlements_month_'), 'Monthly insurance settlement cache must use IndexedDB');
 assert.ok(db.includes('this._patchInsuranceSettlementCaches'), 'Remote changes must patch local settlement caches');
+assert.ok(db.includes('insuranceClaimsVersion: increment(1)'), 'Insurance claim writes must bump the sync version');
+assert.ok(db.includes('subscribeToInsuranceClaimsSync(callback)'), 'DB must expose an insurance claim sync subscription');
+assert.ok(db.includes('_handleInsuranceClaimsSyncPulse'), 'DB must handle insurance claim sync pulses');
 assert.equal((db.match(/async deleteInsuranceSettlement\(/g) || []).length, 1, 'Insurance settlement delete method must have a single implementation');
 assert.ok(db.includes("lastChangedInsuranceSettlementAction: 'deleted'"), 'Settlement deletes must publish a deleted action');
 assert.ok(finance.includes('initInsuranceSettlementsSyncSubscription'), 'Finance must subscribe to settlement changes');
 assert.ok(finance.includes('handleInsuranceSettlementsSyncChange'), 'Finance must react to settlement changes');
+assert.ok(c.includes('initInsuranceClaimsSyncSubscription'), 'Claims manager must subscribe to claim changes');
+assert.ok(c.includes('handleInsuranceClaimsSyncChange'), 'Claims manager must react to claim changes');
 assert.ok(finance.includes('this.loadDailyReport().catch(() => {});'), 'Daily report must refresh after relevant settlement changes');
 assert.ok(finance.includes('this.loadMonthlyReport().catch(() => {});'), 'Monthly report must refresh after relevant settlement changes');
-assert.ok(finance.includes("claimsManager.loadClaims().catch(() => {});"), 'Claims view must refresh after relevant settlement changes');
+assert.ok(finance.includes("claimsManager.loadClaims().catch(() => {});"), 'Finance claims mode must refresh after relevant settlement changes');
+
 
 console.log('insurance-settlements-realtime-sync.test.js: all checks passed');
