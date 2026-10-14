@@ -2029,10 +2029,10 @@ class FirestoreDatabaseService {
     }
     if (monthStr) {
       if (docUid) {
-        try { idbCache.delete("ascpt_doc_sessions_doc_" + docUid + "_" + monthStr); } catch (_) {}
+        try { idbCache.remove("ascpt_doc_sessions_doc_" + docUid + "_" + monthStr); } catch (_) {}
       }
       if (docName) {
-        try { idbCache.delete("ascpt_doc_sessions_doc_" + docName + "_" + monthStr); } catch (_) {}
+        try { idbCache.remove("ascpt_doc_sessions_doc_" + docName + "_" + monthStr); } catch (_) {}
       }
     }
   }
@@ -2093,8 +2093,8 @@ class FirestoreDatabaseService {
         const curToday = getLocalDateStr();
         const curMonth = curToday.substring(0, 7);
         try {
-          idbCache.delete('ascpt_sessions_date_' + curToday);
-          idbCache.delete('ascpt_sessions_month_' + curMonth);
+          idbCache.remove('ascpt_sessions_date_' + curToday);
+          idbCache.remove('ascpt_sessions_month_' + curMonth);
         } catch (_) {}
         this._dispatchSessionsChange({
           action: 'retroactive_refresh',
@@ -2687,7 +2687,7 @@ class FirestoreDatabaseService {
           }
         } else {
           try {
-            idbCache.delete('ascpt_patient_sessions_' + dataToSave.patientId);
+            idbCache.remove('ascpt_patient_sessions_' + dataToSave.patientId);
           } catch (_) {}
         }
       }
@@ -2757,7 +2757,7 @@ class FirestoreDatabaseService {
       if (dataToSave.patientId) {
         this._sessionsByPatientCache.delete(dataToSave.patientId);
         try {
-          idbCache.delete('ascpt_patient_sessions_' + dataToSave.patientId);
+          idbCache.remove('ascpt_patient_sessions_' + dataToSave.patientId);
         } catch (_) {}
       }
       if (dataToSave.isHomeVisit || dataToSave.visitType === 'home') {
@@ -2952,14 +2952,14 @@ class FirestoreDatabaseService {
           entry.data = entry.data.filter(s => s.id !== sessionId);
           entry.time = Date.now();
           try {
-            idbCache.delete('ascpt_patient_sessions_' + pId);
+            idbCache.remove('ascpt_patient_sessions_' + pId);
           } catch (_) {}
         }
       }
       if (patientId) {
         this._sessionsByPatientCache.delete(patientId);
         try {
-          idbCache.delete('ascpt_patient_sessions_' + patientId);
+          idbCache.remove('ascpt_patient_sessions_' + patientId);
         } catch (_) {}
       }
       if (this._sessionsCache) {
@@ -3029,7 +3029,7 @@ class FirestoreDatabaseService {
       affectedPatientIds.forEach(pId => {
         this._sessionsByPatientCache.delete(pId);
         try {
-          idbCache.delete('ascpt_patient_sessions_' + pId);
+          idbCache.remove('ascpt_patient_sessions_' + pId);
         } catch (_) {}
       });
       if (this._sessionsCache) {
@@ -3952,8 +3952,8 @@ class FirestoreDatabaseService {
     this._usersLastFetch = 0;
     try {
       if (typeof idbCache !== 'undefined') {
-        idbCache.delete('ascpt_cached_users').catch(() => {});
-        idbCache.delete('ascpt_users_last_sync').catch(() => {});
+        idbCache.remove('ascpt_cached_users').catch(() => {});
+        idbCache.remove('ascpt_users_last_sync').catch(() => {});
       }
     } catch (_) {}
   }
