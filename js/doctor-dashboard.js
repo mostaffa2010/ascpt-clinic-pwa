@@ -1021,7 +1021,7 @@ export class DoctorDashboardManager {
             sessionsCount: 0,
             firstDate: s.date || '',
             lastDate: s.date || '',
-            programType: s.programType || s.sessionPricingType || 'regular',
+            programType: s.programId || s.programType || s.sessionPricingType || 'regular',
             bodyParts: []
           });
         }
@@ -1031,7 +1031,8 @@ export class DoctorDashboardManager {
           if (!item.firstDate || s.date < item.firstDate) item.firstDate = s.date;
           if (!item.lastDate || s.date > item.lastDate) item.lastDate = s.date;
         }
-        if (s.programType && s.programType !== 'regular') item.programType = s.programType;
+        const sessionProgramId = s.programId || s.programType || s.sessionPricingType;
+        if (sessionProgramId && sessionProgramId !== 'regular') item.programType = sessionProgramId;
       });
 
       const uniquePatients = Array.from(patientMap.values()).sort((a, b) => (b.lastDate || '').localeCompare(a.lastDate || ''));
