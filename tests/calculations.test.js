@@ -1858,8 +1858,8 @@ const testIsoDate = '2026-09-28';
 const testIsoMonth = '2026-09';
 const testArabicDate = toArabicDate(testIsoDate);
 const testArabicMonth = toArabicDate(testIsoMonth);
-assert.equal(testArabicDate, '٢٨-٠٩-٢٠٢٦', 'Date picker input must display in natural Arabic DD-MM-YYYY format');
-assert.equal(testArabicMonth, '٠٩-٢٠٢٦', 'Month picker input must display in natural Arabic MM-YYYY format');
+assert.equal(testArabicDate, '٢٨/٠٩/٢٠٢٦', 'Date picker input must display in natural Arabic DD/MM/YYYY format');
+assert.equal(testArabicMonth, '٠٩/٢٠٢٦', 'Month picker input must display in natural Arabic MM/YYYY format');
 assert.equal(toISODate(testArabicDate), testIsoDate, 'Reading date input must safely restore standard ISO date');
 assert.equal(toISODate(testArabicMonth), testIsoMonth, 'Reading month input must safely restore standard ISO month');
 
