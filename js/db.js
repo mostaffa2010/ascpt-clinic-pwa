@@ -2802,6 +2802,7 @@ class FirestoreDatabaseService {
           sessionsVersion: increment(1),
           lastChangedSessionAction: 'batch_saved',
           lastChangedSessionIsHomeVisit: batchHomeVisits.length > 0,
+          lastChangedSessionHomeVisitOnly: batchHomeVisits.length === preparedSessions.length && preparedSessions.length > 0,
           lastChangedSessionDoctorUids: batchDoctorUids,
           lastChangedSessionDoctorNames: batchDoctorNames,
           lastChangedSessionTimestamp: Date.now()
