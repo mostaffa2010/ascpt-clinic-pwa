@@ -1223,12 +1223,10 @@ export class DoctorDashboardManager {
           }
 
           let progTag = '';
-          if (p.programType === 'scoliosis') {
-            progTag = `<span class="doc-tag-badge doc-tag-scoliosis">Scoliosis</span>`;
-          } else if (p.programType === 'hemiplegia') {
-            progTag = `<span class="doc-tag-badge doc-tag-hemiplegia">Hemiplegia</span>`;
-          } else if (p.programType === 'quadriplegia' || p.programType === 'pediatric') {
-            progTag = `<span class="doc-tag-badge doc-tag-quadriplegia">Quadriplegia</span>`;
+          const programObj = db.getClinicalProgramById(p.programType);
+          if (programObj && programObj.id !== 'regular') {
+            const label = escapeHTML(programObj.shortName || programObj.name || programObj.id);
+            progTag = `<span class="doc-tag-badge doc-tag-other">${label}</span>`;
           }
 
           const isInsurance = p.payType === 'insurance' || p.contractType === 'direct' || p.contractType === 'indirect';
