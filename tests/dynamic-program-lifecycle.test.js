@@ -59,8 +59,9 @@ assert.ok(audit.includes('customProgramRates'), 'Admin doctor settings must pers
 assert.ok(audit.includes('getClinicalPrograms(false)'), 'Admin doctor rate UI must enumerate programs dynamically');
 assert.ok(adminUsersApi.includes('customProgramRates'), 'Admin users API must accept and persist dynamic program rates');
 assert.ok(doctorDashboard.includes('const patientLookup = new Map()'), 'Doctor dashboard must resolve patient context for dynamic session dues');
-assert.ok(db.includes("const isCore = p.id === 'regular' || p.code === 'regular';"), 'Only regular program must be treated as the core program');
+assert.ok(db.includes("const isCore = p.id === 'regular';"), 'Only regular program ID must be treated as the core program');
 assert.ok(db.includes("active: (id === 'regular') ? true"), 'The core regular program must always remain active');
 assert.ok(db.includes("isBuiltIn: id === 'regular'"), 'Only the core regular program may be marked as built-in');
 assert.ok(audit.includes("const isCore = (p.id === 'regular');"), 'Admin UI must determine core program behavior from regular identity');
 assert.ok(audit.includes("isCore ? '<span class=\"badge\""), 'Admin UI must show the basic badge only for the core program');
+assert.ok(db.includes('Never promote another program to regular'), 'Legacy code fields must not promote custom programs to the core identity');
