@@ -1875,12 +1875,6 @@ export class FinanceManager {
       const isExaminingDoc = isDoctorExamining(doc, docObj);
       const docSessions = monthSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
 
-      const regRate = db.resolveDoctorRate(docObj, 'regular');
-      const scolRate = db.resolveDoctorRate(docObj, 'scoliosis');
-      const hemiRate = db.resolveDoctorRate(docObj, 'hemiplegia');
-      const quadRate = db.resolveDoctorRate(docObj, 'quadriplegia');
-      const specRate = db.resolveDoctorRate(docObj, 'special');
-
       let docTotalSalary = 0;
       docSessions.forEach(s => {
         if (s.entryType === 'examination') {
