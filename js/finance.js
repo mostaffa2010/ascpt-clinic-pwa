@@ -10,6 +10,19 @@ import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
 
+function getClinicalProgramsReportLabel() {
+  try {
+    const programs = db.getClinicalPrograms(true);
+    const labels = programs
+      .filter(p => p && (p.active !== false || p.id === 'regular'))
+      .map(p => p.shortName || p.name || p.id)
+      .filter(Boolean);
+    return labels.length ? labels.join(' / ') : 'البرامج العلاجية';
+  } catch (_) {
+    return 'البرامج العلاجية';
+  }
+}
+
 export class FinanceManager {
   invalidateCache() {
     this._cachedDocList = null;
@@ -1021,6 +1034,9 @@ export class FinanceManager {
         docFilter.value = currentVal;
       }
     }
+
+    const dailyProgramsHeader = document.getElementById('daily-report-programs-header');
+    if (dailyProgramsHeader) dailyProgramsHeader.textContent = `نوع الجلسات (${getClinicalProgramsReportLabel()})`;
 
     // Doctors Breakdown Table (Daily Desktop & Print - Unified with Monthly Table)
     const patientMap = new Map();
@@ -2534,6 +2550,9 @@ export class FinanceManager {
         }
       }
     }
+
+    const monthlyProgramsHeader = document.getElementById('monthly-report-programs-header');
+    if (monthlyProgramsHeader) monthlyProgramsHeader.textContent = `نوع الجلسات (${getClinicalProgramsReportLabel()})`;
 
     // A. Doctors Breakdown Table (Monthly)
     const docTbody = document.getElementById('monthly-doctors-tbody');
