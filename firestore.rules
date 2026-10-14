@@ -90,7 +90,8 @@ service cloud.firestore {
 
       // ================= 2.أ. Patient Images Subcollection =================
       match /images/{imageId} {
-        allow read, write: if isUserActive();
+        allow read: if isUserActive();
+      allow write: if isAdmin() || isReceptionist();
       }
     }
 
@@ -127,7 +128,8 @@ service cloud.firestore {
 
     // ================= 4.ب. Doctor Shift Overrides =================
     match /shift_overrides/{overrideId} {
-      allow read, write: if isUserActive();
+      allow read: if isUserActive();
+      allow write: if isAdmin() || isReceptionist();
     }
 
     // ================= 4.ج. Daily Cash Drawer Custody Handoffs =================
