@@ -5393,18 +5393,6 @@ class FirestoreDatabaseService {
     }, { merge: true });
   }
 
-  async deleteInsuranceSettlement(settlementId) {
-    this.ensureConnected();
-    await deleteDoc(doc(firestoreDb, 'insurance_settlements', settlementId));
-    if (this._insuranceSettlementsCache) {
-      const now = Date.now();
-      for (const [key, entry] of this._insuranceSettlementsCache.entries()) {
-        const filtered = (entry.data || []).filter(s => s.id !== settlementId);
-        this._insuranceSettlementsCache.set(key, { data: filtered, time: now });
-      }
-    }
-  }
-
   // ================= 8.ب. Cash Safe Drawer Handoffs (سجل تسليم عهدة النقدية) =================
   async getCashHandoff(dateStr) {
     if (!dateStr) return null;
