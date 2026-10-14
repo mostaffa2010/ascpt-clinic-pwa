@@ -5052,37 +5052,43 @@ class FirestoreDatabaseService {
    */
   resolveSessionProgram(session, patient) {
     if (!session) return 'regular';
-    let pType = (session.programId || session.sessionPricingType || session.programType || session.program || '').toLowerCase().trim();
 
-    if (pType === 'pediatric' || pType === 'أطفال') pType = 'quadriplegia';
+    // A stored session program is authoritative historical data.
+    // Never reinterpret an explicitly stored program from patient diagnosis/name.
+    const rawStored = [
+      session.programId,
+      session.sessionPricingType,
+      session.programType,
+      session.program
+    ].find(v => typeof v === 'string' && v.trim() !== '');
 
-    if (pType && pType !== 'regular' && pType !== 'عادي' && pType !== 'عظام') {
+    if (rawStored) {
+      let pType = rawStored.trim().toLowerCase();
+      if (pType === 'pediatric' || pType === 'أطفال') pType = 'quadriplegia';
+
       const match = this.getClinicalProgramById(pType);
       if (match) return match.id;
+
+      // Preserve unknown historical identifiers instead of silently reclassifying them.
+      if (pType === 'عادي' || pType === 'عظام') return 'regular';
+      if (session.isSpecial && pType === 'special') return 'special';
+      return pType;
     }
 
+    // Legacy sessions that predate programId/programType can still be resolved
+    // from the patient record for backward compatibility. This path is only used
+    // when the session itself has no stored program identifier.
     if (patient) {
       const patientProg = (patient.clinicalProgram || patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
-      if (patientProg && patientProg !== 'regular' && patientProg !== 'عادي' && patientProg !== 'عظام') {
+      if (patientProg) {
         const match = this.getClinicalProgramById(patientProg);
         if (match) return match.id;
       }
 
       const diag = (((patient?.clinicalSheet?.diagnosis || "") + " " + (patient?.affectedArea || "") + " " + (session?.notes || ""))).toLowerCase();
-      if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) {
-        return 'scoliosis';
-      }
-      if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة') || diag.includes('عصبي')) {
-        return 'hemiplegia';
-      }
-      if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) {
-        return 'quadriplegia';
-      }
-    }
-
-    if (pType && pType !== 'regular') {
-      const match = this.getClinicalProgramById(pType);
-      return match ? match.id : pType;
+      if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) return 'scoliosis';
+      if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة') || diag.includes('عصبي')) return 'hemiplegia';
+      if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) return 'quadriplegia';
     }
 
     if (session.isSpecial) return 'special';
