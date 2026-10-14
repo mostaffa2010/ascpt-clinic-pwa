@@ -2037,12 +2037,7 @@ export class FinanceManager {
       </div>
     `;
 
-    const todayCol = container.querySelector('.chart-day-col.is-today');
-    if (todayCol) {
-      setTimeout(() => {
-        todayCol.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-      }, 100);
-    }
+    // Do not auto-scroll the page while the admin dashboard analytics finish loading.
   }
 
   async renderAdminIncomeExpenseChart(selectedMonthsParam) {
