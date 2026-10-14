@@ -439,22 +439,20 @@
 }
 
 /* ----------------------------------------------------------------------------
-   7. Compact Payment & Notes Row
+   7. Stacked Payment & Copay Flow
    ---------------------------------------------------------------------------- */
 .session-compact-pay-row {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: stretch;
   gap: 10px;
+  width: 100%;
 }
 
-.scp-method-col {
-  flex: 1.2;
-  min-width: 0;
-}
-
+.scp-method-col,
 .scp-amount-col {
-  flex: 0.8;
-  min-width: 100px;
+  width: 100%;
+  min-width: 0;
 }
 
 .scp-amount-input {
