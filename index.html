@@ -982,22 +982,6 @@
             <div class="card-header">
               <span class="card-title"><i class="fa-solid fa-stethoscope"></i> ١. التقييم والتشخيص الطبي</span>
             </div>
-            <div class="form-grid two-cols">
-              <div class="form-group">
-                <label for="sheet-diagnosis">التشخيص الطبي / شكوى المريض الرئيسية *</label>
-                <textarea id="sheet-diagnosis" class="form-control" rows="3" placeholder="مثال: انزلاق غضروفي عنقي/قطني، خشونة مفصل، أو بالإنجليزية Cervical discogenic pain..." dir="auto" required></textarea>
-              </div>
-              <div class="form-group">
-                <div class="sheet-area-header">
-                  <label for="sheet-affected-area">المنطقة أو العضو المصاب *</label>
-                  <button type="button" class="btn btn-outline btn-sm" id="btn-sheet-picker-body-parts">
-                    <i class="fa-solid fa-list-check"></i> قائمة الأعضاء
-                  </button>
-                </div>
-                <input type="text" id="sheet-affected-area" class="form-control" placeholder="اضغط لاختيار وتحديد الأعضاء من القائمة..." dir="auto" readonly required>
-              </div>
-            </div>
-
             <!-- Clinical Program Selection for Patient (v2.8.9) -->
             <div class="form-group sheet-program-group">
               <label class="sheet-program-label">
@@ -1021,7 +1005,24 @@
             </div>
           </div>
 
-          <!-- 2. Modalities (الأجهزة الفيزيائية) -->
+          
+            <div class="form-grid two-cols">
+              <div class="form-group">
+                <label for="sheet-diagnosis">التشخيص الطبي / شكوى المريض الرئيسية *</label>
+                <textarea id="sheet-diagnosis" class="form-control" rows="3" placeholder="مثال: انزلاق غضروفي عنقي/قطني، خشونة مفصل، أو بالإنجليزية Cervical discogenic pain..." dir="auto" required></textarea>
+              </div>
+              <div class="form-group">
+                <div class="sheet-area-header">
+                  <label for="sheet-affected-area">المنطقة أو العضو المصاب *</label>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-sheet-picker-body-parts">
+                    <i class="fa-solid fa-list-check"></i> قائمة الأعضاء
+                  </button>
+                </div>
+                <input type="text" id="sheet-affected-area" class="form-control" placeholder="اضغط لاختيار وتحديد الأعضاء من القائمة..." dir="auto" readonly required>
+              </div>
+            </div>
+
+<!-- 2. Modalities (الأجهزة الفيزيائية) -->
           <div class="card" id="sheet-sec-modalities">
             <div class="card-header d-flex justify-between items-center gap-8">
               <span class="card-title text-truncate"><i class="fa-solid fa-bolt-lightning"></i> ٢. الأجهزة والوسائل الفيزيائية</span>
