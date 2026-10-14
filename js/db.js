@@ -232,6 +232,10 @@ class FirestoreDatabaseService {
     this._lastSeenAppointmentsVersion = null;
     this._lastSeenExpensesVersion = null;
     this._suppressNextOwnExpensesVersionEvent = false;
+    this._insuranceSettlementsListeners = new Set();
+    this._lastSeenInsuranceSettlementsVersion = null;
+    this._suppressNextOwnInsuranceSettlementsVersionEvent = false;
+    this._insuranceSettlementsPulseInitialized = false;
     this._expensesListeners = new Set();
     this._expensesUnsubscribe = null;
     // Centralized Sync Bus Pulse Engine (Zero-Waste Single onSnapshot Architecture)
@@ -239,6 +243,7 @@ class FirestoreDatabaseService {
     this._syncBusSubscribers = new Set();
     this._patientsListeners = new Set();
     this._appointmentsListeners = new Set();
+    this._insuranceSettlementsListeners = this._insuranceSettlementsListeners || new Set();
     this._programsListeners = new Set();
     this._settingsListeners = new Set();
     this._optionsListeners = new Set();
@@ -271,10 +276,10 @@ class FirestoreDatabaseService {
     this._sessionsListeners = new Set();
     this._sessionsUnsubscribe = null;
     this._expensesByDateCache = new Map();
+    this._insuranceSettlementsCache = new Map();
     this._sessionDocCache = new Map();
     this._homeVisitsByMonthCache = new Map();
     this._shiftOverridesByDateCache = new Map();
-    this._insuranceSettlementsCache = new Map();
 
     // Cache TTL in ms
     this.CACHE_TTL = 300000; // 5 minutes operational cache
@@ -318,6 +323,7 @@ class FirestoreDatabaseService {
     if (this._homeVisitsByMonthCache) this._homeVisitsByMonthCache.clear();
     if (this._shiftOverridesByDateCache) this._shiftOverridesByDateCache.clear();
     if (this._insuranceSettlementsCache) this._insuranceSettlementsCache.clear();
+    this._lastSeenInsuranceSettlementsVersion = null;
     try {
       idbCache.remove('ascpt_cached_home_visits');
       idbCache.remove('ascpt_home_visits_last_sync');
@@ -624,35 +630,42 @@ class FirestoreDatabaseService {
           console.warn('SyncBus expenses pulse notice:', expErr);
         }
 
-        // 4. Process Appointments Delta Pulse
+        // 4. Process Insurance Settlements Delta Pulse
+        try {
+          await this._handleInsuranceSettlementsSyncPulse(data);
+        } catch (insErr) {
+          console.warn('SyncBus insurance settlements pulse notice:', insErr);
+        }
+
+        // 5. Process Appointments Delta Pulse
         try {
           await this._handleAppointmentsSyncPulse(data);
         } catch (appErr) {
           console.warn('SyncBus appointments pulse notice:', appErr);
         }
 
-        // 5. Process Clinical Programs Delta Pulse
+        // 6. Process Clinical Programs Delta Pulse
         try {
           await this._handleProgramsSyncPulse(data);
         } catch (progErr) {
           console.warn('SyncBus programs pulse notice:', progErr);
         }
 
-        // 6. Process Clinic Settings & Branding Delta Pulse
+        // 7. Process Clinic Settings & Branding Delta Pulse
         try {
           await this._handleSettingsSyncPulse(data);
         } catch (settErr) {
           console.warn('SyncBus settings pulse notice:', settErr);
         }
 
-        // 7. Process Clinical Options & Insurance Delta Pulse
+        // 8. Process Clinical Options & Insurance Delta Pulse
         try {
           await this._handleOptionsSyncPulse(data);
         } catch (optErr) {
           console.warn('SyncBus options pulse notice:', optErr);
         }
 
-        // 8. Notify generic sync bus subscribers
+        // 9. Notify generic sync bus subscribers
         if (this._syncBusSubscribers && this._syncBusSubscribers.size > 0) {
           this._syncBusSubscribers.forEach(cb => {
             try {
@@ -678,19 +691,21 @@ class FirestoreDatabaseService {
     const hasPatients = this._patientsListeners && this._patientsListeners.size > 0;
     const hasAppointments = this._appointmentsListeners && this._appointmentsListeners.size > 0;
     const hasExpenses = this._expensesListeners && this._expensesListeners.size > 0;
+    const hasInsuranceSettlements = this._insuranceSettlementsListeners && this._insuranceSettlementsListeners.size > 0;
     const hasSessions = this._sessionsListeners && this._sessionsListeners.size > 0;
     const hasPrograms = this._programsListeners && this._programsListeners.size > 0;
     const hasSettings = this._settingsListeners && this._settingsListeners.size > 0;
     const hasOptions = this._optionsListeners && this._optionsListeners.size > 0;
     const hasGeneric = this._syncBusSubscribers && this._syncBusSubscribers.size > 0;
 
-    if (!hasPatients && !hasAppointments && !hasExpenses && !hasSessions && !hasPrograms && !hasSettings && !hasOptions && !hasGeneric) {
+    if (!hasPatients && !hasAppointments && !hasExpenses && !hasInsuranceSettlements && !hasSessions && !hasPrograms && !hasSettings && !hasOptions && !hasGeneric) {
       if (typeof this._syncBusUnsubscribe === 'function') {
         try { this._syncBusUnsubscribe(); } catch (_) {}
       }
       this._syncBusUnsubscribe = null;
       this._expensesUnsubscribe = null;
       this._sessionsUnsubscribe = null;
+      this._insuranceSettlementsPulseInitialized = false;
       this._patientsPulseInitialized = false;
       this._sessionsPulseInitialized = false;
       this._expensesPulseInitialized = false;
@@ -3442,6 +3457,142 @@ class FirestoreDatabaseService {
     }
   }
 
+  // ================= Insurance Settlements Real-Time Delta Sync =================
+  async _handleInsuranceSettlementsSyncPulse(data) {
+    const currentVersion = (data && typeof data.insuranceSettlementsVersion === 'number')
+      ? data.insuranceSettlementsVersion : 0;
+    if (!currentVersion) return;
+
+    if (this._suppressNextOwnInsuranceSettlementsVersionEvent) {
+      this._suppressNextOwnInsuranceSettlementsVersionEvent = false;
+      this._lastSeenInsuranceSettlementsVersion = currentVersion;
+      try { await idbCache.set('ascpt_insurance_settlements_cached_version', currentVersion); } catch (_) {}
+      return;
+    }
+
+    if (typeof this._lastSeenInsuranceSettlementsVersion === 'number' &&
+        currentVersion <= this._lastSeenInsuranceSettlementsVersion) {
+      return;
+    }
+
+    this._lastSeenInsuranceSettlementsVersion = currentVersion;
+    const action = data.lastChangedInsuranceSettlementAction || 'updated';
+    const targetId = data.lastChangedInsuranceSettlementId || null;
+    const changedDate = data.lastChangedInsuranceSettlementDate || null;
+    const changedMonth = data.lastChangedInsuranceSettlementMonth ||
+      (changedDate && changedDate.length >= 7 ? changedDate.substring(0, 7) : null);
+
+    if (action === 'deleted' && targetId) {
+      this._patchInsuranceSettlementCaches(null, targetId, changedDate, changedMonth, 'deleted');
+      try { await idbCache.set('ascpt_insurance_settlements_cached_version', currentVersion); } catch (_) {}
+      this._dispatchInsuranceSettlementsChange({
+        action: 'deleted', settlementId: targetId, date: changedDate,
+        month: changedMonth, version: currentVersion
+      });
+      return;
+    }
+
+    if (!targetId) return;
+
+    try {
+      const snap = await getDoc(doc(firestoreDb, 'insurance_settlements', targetId));
+      if (!snap.exists()) {
+        this._patchInsuranceSettlementCaches(null, targetId, changedDate, changedMonth, 'deleted');
+        try { await idbCache.set('ascpt_insurance_settlements_cached_version', currentVersion); } catch (_) {}
+        this._dispatchInsuranceSettlementsChange({
+          action: 'deleted', settlementId: targetId, date: changedDate,
+          month: changedMonth, version: currentVersion
+        });
+        return;
+      }
+
+      const settlement = { ...snap.data(), id: snap.id };
+      const actualDate = settlement.settlementDate || changedDate;
+      const actualMonth = actualDate && actualDate.length >= 7
+        ? actualDate.substring(0, 7) : changedMonth;
+
+      this._patchInsuranceSettlementCaches(settlement, targetId, actualDate, actualMonth, action);
+      try { await idbCache.set('ascpt_insurance_settlements_cached_version', currentVersion); } catch (_) {}
+
+      this._dispatchInsuranceSettlementsChange({
+        action, settlement, settlementId: targetId,
+        date: actualDate, month: actualMonth, version: currentVersion
+      });
+    } catch (err) {
+      console.warn('Insurance settlement delta-fetch notice:', err);
+    }
+  }
+
+  _patchInsuranceSettlementCaches(settlement, targetId, dateStr, monthStr, action = 'updated') {
+    if (!this._insuranceSettlementsCache) this._insuranceSettlementsCache = new Map();
+    const now = Date.now();
+
+    for (const [key, entry] of this._insuranceSettlementsCache.entries()) {
+      if (!entry || !Array.isArray(entry.data)) continue;
+      let list = entry.data.filter(s => s.id !== targetId);
+      const shouldInclude =
+        action !== 'deleted' &&
+        settlement &&
+        (key === 'all' ||
+         (dateStr && key === 'd_' + dateStr) ||
+         (monthStr && key === 'm_' + monthStr));
+
+      if (shouldInclude) list = [settlement, ...list];
+      list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      entry.data = list;
+      entry.time = now;
+      try { idbCache.set(this._insuranceSettlementIdbKey(key), list); } catch (_) {}
+    }
+
+    const keysToPatch = [];
+    if (dateStr) keysToPatch.push('d_' + dateStr);
+    if (monthStr) keysToPatch.push('m_' + monthStr);
+    keysToPatch.push('all');
+
+    for (const key of keysToPatch) {
+      if (!this._insuranceSettlementsCache.has(key)) continue;
+      const entry = this._insuranceSettlementsCache.get(key);
+      const list = Array.isArray(entry?.data) ? entry.data : [];
+      try { idbCache.set(this._insuranceSettlementIdbKey(key), list); } catch (_) {}
+    }
+  }
+
+  _insuranceSettlementIdbKey(cacheKey) {
+    if (cacheKey === 'all') return 'ascpt_insurance_settlements_all';
+    if (cacheKey.startsWith('d_')) return 'ascpt_insurance_settlements_date_' + cacheKey.substring(2);
+    if (cacheKey.startsWith('m_')) return 'ascpt_insurance_settlements_month_' + cacheKey.substring(2);
+    return 'ascpt_insurance_settlements_' + cacheKey;
+  }
+
+  _dispatchInsuranceSettlementsChange(payload) {
+    if (this._insuranceSettlementsListeners) {
+      this._insuranceSettlementsListeners.forEach(cb => {
+        try {
+          if (typeof cb === 'function') cb(payload);
+        } catch (cbErr) {
+          console.warn('Insurance settlements sync callback notice:', cbErr);
+        }
+      });
+    }
+  }
+
+  subscribeToInsuranceSettlementsSync(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._insuranceSettlementsListeners) {
+      this._insuranceSettlementsListeners = new Set();
+    }
+    if (typeof callback === 'function') {
+      this._insuranceSettlementsListeners.add(callback);
+    }
+    this._ensureSyncBusStarted();
+    return () => {
+      if (this._insuranceSettlementsListeners) {
+        this._insuranceSettlementsListeners.delete(callback);
+      }
+      this._maybeStopSyncBus();
+    };
+  }
+
   // ================= Expenses Real-Time Delta Sync =================
   async _handleExpensesSyncPulse(data) {
     const currentVersion = (data && typeof data.expensesVersion === 'number') ? data.expensesVersion : 0;
@@ -5086,13 +5237,25 @@ class FirestoreDatabaseService {
       return [...cached.data];
     }
 
-    // Zero-Cost: If day is queried and month is already cached in memory, extract in 0 reads!
+    // IndexedDB first: keep the existing local-first architecture.
+    if (!forceRefresh) {
+      try {
+        const local = await idbCache.get(this._insuranceSettlementIdbKey(cacheKey));
+        if (Array.isArray(local) && local.length > 0) {
+          this._insuranceSettlementsCache.set(cacheKey, { data: local, time: now });
+          return [...local];
+        }
+      } catch (_) {}
+    }
+
+    // Zero-cost extraction from a cached month.
     if (dateStr && dateStr.length >= 7) {
       const parentMonthKey = `m_${dateStr.substring(0, 7)}`;
       const monthCached = this._insuranceSettlementsCache.get(parentMonthKey);
       if (!forceRefresh && monthCached && (now - monthCached.time < this.CACHE_TTL)) {
         const dayList = (monthCached.data || []).filter(s => s.settlementDate === dateStr);
         this._insuranceSettlementsCache.set(cacheKey, { data: dayList, time: now });
+        try { await idbCache.set(this._insuranceSettlementIdbKey(cacheKey), dayList); } catch (_) {}
         return [...dayList];
       }
     }
@@ -5123,9 +5286,14 @@ class FirestoreDatabaseService {
       const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
       list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       this._insuranceSettlementsCache.set(cacheKey, { data: list, time: now });
+      try { await idbCache.set(this._insuranceSettlementIdbKey(cacheKey), list); } catch (_) {}
       return [...list];
     } catch (err) {
       if (cached) return [...cached.data];
+      try {
+        const local = await idbCache.get(this._insuranceSettlementIdbKey(cacheKey));
+        if (Array.isArray(local)) return [...local];
+      } catch (_) {}
       console.warn('Firestore getInsuranceSettlements error:', err.message);
       return [];
     }
@@ -5143,33 +5311,56 @@ class FirestoreDatabaseService {
     };
 
     try {
+      const existing = settlementData.id ? await getDoc(doc(firestoreDb, 'insurance_settlements', settlementId)) : null;
       await setDoc(doc(firestoreDb, 'insurance_settlements', settlementId), dataToSave);
-      // In-place patch cache (0 reads)
-      if (this._insuranceSettlementsCache) {
-        const now = Date.now();
-        const setDate = dataToSave.settlementDate;
-        const setMonth = setDate ? setDate.substring(0, 7) : null;
-        if (setDate && this._insuranceSettlementsCache.has(`d_${setDate}`)) {
-          const entry = this._insuranceSettlementsCache.get(`d_${setDate}`);
-          const list = [dataToSave, ...(entry.data || []).filter(s => s.id !== settlementId)];
-          this._insuranceSettlementsCache.set(`d_${setDate}`, { data: list, time: now });
-        }
-        if (setMonth && this._insuranceSettlementsCache.has(`m_${setMonth}`)) {
-          const entry = this._insuranceSettlementsCache.get(`m_${setMonth}`);
-          const list = [dataToSave, ...(entry.data || []).filter(s => s.id !== settlementId)];
-          this._insuranceSettlementsCache.set(`m_${setMonth}`, { data: list, time: now });
-        }
-        if (this._insuranceSettlementsCache.has('all')) {
-          const entry = this._insuranceSettlementsCache.get('all');
-          const list = [dataToSave, ...(entry.data || []).filter(s => s.id !== settlementId)];
-          this._insuranceSettlementsCache.set('all', { data: list, time: now });
-        }
-      }
+
+      // Patch this device immediately; other devices receive the version pulse below.
+      this._patchInsuranceSettlementCaches(
+        dataToSave,
+        settlementId,
+        dataToSave.settlementDate,
+        dataToSave.settlementDate?.substring(0, 7),
+        existing?.exists() ? 'updated' : 'created'
+      );
+
+      this._suppressNextOwnInsuranceSettlementsVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        insuranceSettlementsVersion: increment(1),
+        lastChangedInsuranceSettlementId: settlementId,
+        lastChangedInsuranceSettlementAction: existing?.exists() ? 'updated' : 'created',
+        lastChangedInsuranceSettlementDate: dataToSave.settlementDate || null,
+        lastChangedInsuranceSettlementMonth: dataToSave.settlementDate ? dataToSave.settlementDate.substring(0, 7) : null,
+        lastSyncTimestamp: new Date().toISOString()
+      }, { merge: true });
+
       return dataToSave;
     } catch (err) {
       console.error('Save insurance settlement error:', err);
       throw err;
     }
+  }
+
+  async deleteInsuranceSettlement(settlementId) {
+    this.ensureConnected();
+    let existing = null;
+    try {
+      existing = await getDoc(doc(firestoreDb, 'insurance_settlements', settlementId));
+    } catch (_) {}
+    await deleteDoc(doc(firestoreDb, 'insurance_settlements', settlementId));
+
+    const oldDate = existing?.exists() ? existing.data()?.settlementDate : null;
+    const oldMonth = oldDate ? oldDate.substring(0, 7) : null;
+    this._patchInsuranceSettlementCaches(null, settlementId, oldDate, oldMonth, 'deleted');
+
+    this._suppressNextOwnInsuranceSettlementsVersionEvent = true;
+    await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+      insuranceSettlementsVersion: increment(1),
+      lastChangedInsuranceSettlementId: settlementId,
+      lastChangedInsuranceSettlementAction: 'deleted',
+      lastChangedInsuranceSettlementDate: oldDate,
+      lastChangedInsuranceSettlementMonth: oldMonth,
+      lastSyncTimestamp: new Date().toISOString()
+    }, { merge: true });
   }
 
   async deleteInsuranceSettlement(settlementId) {
