@@ -1023,10 +1023,10 @@ export class FinanceManager {
     }
 
     // Doctors Breakdown Table (Daily Desktop & Print - Unified with Monthly Table)
-    const dailyPatientMap = new Map();
+    const patientMap = new Map();
     allPatients.forEach(p => {
-      if (p.id) dailyPatientMap.set(p.id, p);
-      if (p.name) dailyPatientMap.set(p.name.trim(), p);
+      if (p.id) patientMap.set(p.id, p);
+      if (p.name) patientMap.set(p.name.trim(), p);
     });
     const docDailyTbody = document.getElementById('daily-doctors-tbody');
     if (docDailyTbody) {
@@ -1054,7 +1054,7 @@ export class FinanceManager {
           docSessions.forEach(s => {
             if (s.entryType === 'examination' && isExaminingDoc) return;
             const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
-            const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
+            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
             const programId = db.resolveSessionProgram(s, patient);
             programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
@@ -1121,7 +1121,7 @@ export class FinanceManager {
               return;
             }
             const count = s.bodyPartsCount || 1;
-            const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
+            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
             const programId = db.resolveSessionProgram(s, patient);
             programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
@@ -1885,7 +1885,7 @@ export class FinanceManager {
           }
           return;
         }
-        const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
+        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
         docTotalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
       });
 
@@ -2166,7 +2166,7 @@ export class FinanceManager {
           }
           return;
         }
-        const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
+        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
         totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
       });
 
@@ -2340,7 +2340,7 @@ export class FinanceManager {
           docSessions.forEach(s => {
             if (s.entryType === 'examination' && isExaminingDoc) return;
             const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
-            const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
+            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
             const programId = db.resolveSessionProgram(s, patient);
             programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
@@ -2361,7 +2361,7 @@ export class FinanceManager {
           }
           return;
         }
-        const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
+        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
         totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
       });
 
@@ -2596,7 +2596,7 @@ export class FinanceManager {
           docSessions.forEach(s => {
             if (s.entryType === 'examination' && isExaminingDoc) return;
             const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
-            const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
+            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
             const programId = db.resolveSessionProgram(s, patient);
             programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
