@@ -1023,17 +1023,16 @@ export class FinanceManager {
     }
 
     // Doctors Breakdown Table (Daily Desktop & Print - Unified with Monthly Table)
+    const dailyPatientMap = new Map();
+    allPatients.forEach(p => {
+      if (p.id) dailyPatientMap.set(p.id, p);
+      if (p.name) dailyPatientMap.set(p.name.trim(), p);
+    });
     const docDailyTbody = document.getElementById('daily-doctors-tbody');
     if (docDailyTbody) {
       if (doctors.length === 0) {
         docDailyTbody.innerHTML = '<tr><td colspan="4" class="expenses-table-empty-cell">لا توجد جلسات أو أطباء مسجلين لهذا اليوم.</td></tr>';
       } else {
-        const patientMap = new Map();
-        allPatients.forEach(p => {
-          if (p.id) patientMap.set(p.id, p);
-          if (p.name) patientMap.set(p.name.trim(), p);
-        });
-
         const doctorStats = doctors.map(doc => {
           const docObj = (doctorObjects || []).find(d => isDoctorMatch(d, null, doc));
           const docSessions = allSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
@@ -1055,7 +1054,7 @@ export class FinanceManager {
           docSessions.forEach(s => {
             if (s.entryType === 'examination' && isExaminingDoc) return;
             const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
-            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+            const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
             const programId = db.resolveSessionProgram(s, patient);
             programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
@@ -1122,7 +1121,7 @@ export class FinanceManager {
               return;
             }
             const count = s.bodyPartsCount || 1;
-            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+            const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
             const programId = db.resolveSessionProgram(s, patient);
             programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
@@ -1886,7 +1885,7 @@ export class FinanceManager {
           }
           return;
         }
-        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+        const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
         docTotalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
       });
 
@@ -2167,7 +2166,7 @@ export class FinanceManager {
           }
           return;
         }
-        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+        const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
         totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
       });
 
@@ -2341,7 +2340,7 @@ export class FinanceManager {
           docSessions.forEach(s => {
             if (s.entryType === 'examination' && isExaminingDoc) return;
             const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
-            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+            const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
             const programId = db.resolveSessionProgram(s, patient);
             programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
@@ -2362,7 +2361,7 @@ export class FinanceManager {
           }
           return;
         }
-        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+        const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
         totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
       });
 
@@ -2597,7 +2596,7 @@ export class FinanceManager {
           docSessions.forEach(s => {
             if (s.entryType === 'examination' && isExaminingDoc) return;
             const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
-            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+            const patient = dailyPatientMap.get(s.patientId) || dailyPatientMap.get((s.patientName || '').trim());
             const programId = db.resolveSessionProgram(s, patient);
             programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
@@ -2621,7 +2620,7 @@ export class FinanceManager {
                   </div>
                 </div>
                 <span class="badge badge-success doc-stack-badge-pill">
-                  ${formatCurrencyArabic(totalSalary)}
+                  ${formatCurrencyArabic(stat.totalSalary)}
                 </span>
               </div>
               <div class="hsc-divider"></div>
