@@ -2620,7 +2620,7 @@ export class FinanceManager {
                   </div>
                 </div>
                 <span class="badge badge-success doc-stack-badge-pill">
-                  ${formatCurrencyArabic(stat.totalSalary)}
+                  ${formatCurrencyArabic(doctorStats[index]?.totalSalary || 0)}
                 </span>
               </div>
               <div class="hsc-divider"></div>
