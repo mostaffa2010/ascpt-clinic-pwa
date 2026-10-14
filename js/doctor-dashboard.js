@@ -448,7 +448,7 @@ export class DoctorDashboardManager {
 
       if (affectedByUid || affectedByName) {
         db.getHomeVisits(true).then(allHV => {
-          const freshHomeVisits = (allHV || []).filter(s => this._isDocMatch(s, docUid, docName) && !s.isPreSettled);
+          const freshHomeVisits = (allHV || []).filter(s => this._isDocMatch(s, docUid, docName) && !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1));
           this.docHomeVisits = freshHomeVisits;
 
           const nonHomeSessions = (this.docSessions || []).filter(
@@ -533,7 +533,7 @@ export class DoctorDashboardManager {
     if (this.currentFilter === 'home-visits') {
       try {
         const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits(forceRefresh) : [];
-        docHomeVisits = (allHV || []).filter(s => this._isDocMatch(s, docUid, docName) && !s.isPreSettled);
+        docHomeVisits = (allHV || []).filter(s => this._isDocMatch(s, docUid, docName) && !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1));
       } catch (_) {}
     }
 
@@ -828,7 +828,7 @@ export class DoctorDashboardManager {
     }
 
     // Update Home Visits Counter Badge
-    const activeHomeVisits = (this.docSessions || []).filter((s) => (s.isHomeVisit || s.visitType === 'home') && !s.isPreSettled);
+    const activeHomeVisits = (this.docSessions || []).filter((s) => (s.isHomeVisit || s.visitType === 'home') && !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1));
     const hvBadge = document.getElementById('badge-doc-home-visits');
     if (hvBadge) {
       if (activeHomeVisits.length > 0) {
@@ -916,7 +916,7 @@ export class DoctorDashboardManager {
     if (this.currentFilter === 'home-visits') {
       // Show only unsettled home-visit sessions for the doctor.
       const hvSessions = (this.docSessions || []).filter(
-        s => (s.isHomeVisit || s.visitType === 'home') && !s.isPreSettled
+        s => (s.isHomeVisit || s.visitType === 'home') && !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1)
       );
 
       if (hvSessions.length === 0) {
