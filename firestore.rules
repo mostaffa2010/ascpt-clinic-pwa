@@ -90,7 +90,8 @@ service cloud.firestore {
 
       // ================= 2.أ. Patient Images Subcollection =================
       match /images/{imageId} {
-        allow read, write: if isUserActive();
+        allow read: if isUserActive();
+      allow write: if isAdmin() || isReceptionist();
       }
     }
 
