@@ -262,27 +262,19 @@ export class ExportManager {
         const cashPatients = (new Set(docSessions.filter(s => s.payType === 'cash').map(s => s.patientId || s.patientName))).size;
         const insPatients = (new Set(docSessions.filter(s => s.payType !== 'cash').map(s => s.patientId || s.patientName))).size;
 
-        let regCount = 0, scolCount = 0, hemiCount = 0, quadCount = 0, specCount = 0;
+        const programCounts = new Map();
         docSessions.forEach(s => {
           if (s.entryType === 'examination' && isExaminingDoc) return;
           const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
           const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-          const resolvedProg = (typeof db?.resolveSessionProgram === 'function')
-            ? db.resolveSessionProgram(s, patient)
-            : (s.sessionPricingType || s.programType || 'regular').toLowerCase().trim();
-
-          if (resolvedProg === 'scoliosis') scolCount += count;
-          else if (resolvedProg === 'hemiplegia') hemiCount += count;
-          else if (resolvedProg === 'quadriplegia') quadCount += count;
-          else if (resolvedProg === 'special' || resolvedProg === 'custom_special' || (resolvedProg && resolvedProg !== 'regular' && resolvedProg !== 'عام' && resolvedProg !== 'عظام')) specCount += count;
-          else regCount += count;
+          const programId = db.resolveSessionProgram(s, patient);
+          programCounts.set(programId, (programCounts.get(programId) || 0) + count);
         });
-
-        const regRate = db.resolveDoctorRate(docObj, 'regular');
-        const scolRate = db.resolveDoctorRate(docObj, 'scoliosis');
-        const hemiRate = db.resolveDoctorRate(docObj, 'hemiplegia');
-        const quadRate = db.resolveDoctorRate(docObj, 'quadriplegia');
-        const specRate = db.resolveDoctorRate(docObj, 'special');
+        const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
+          const program = db.getClinicalProgramById(programId);
+          const label = program?.shortName || program?.name || programId;
+          return `${label}: ${count}`;
+        }).join(' • ');
 
         let totalSalary = 0;
         docSessions.forEach(s => {
@@ -304,7 +296,7 @@ export class ExportManager {
           'الطبيب المعالج': formatDoctorName(doc),
           'جلسات / كشوفات': `${sessionsCount} / ${examsCount}`,
           'مرضى (نقدي / شركات)': `${cashPatients} / ${insPatients}`,
-          'نوع الجلسات (عادية / scoliosis / hemiplegia / quadriplegia)': `${regCount + specCount} / ${scolCount} / ${hemiCount} / ${quadCount}`,
+          'البرامج العلاجية وعدد الجلسات': `${programSummary || "-"}`,
           'راتب الاطباء (ج.م)': totalSalary
         };
       });
