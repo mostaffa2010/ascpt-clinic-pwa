@@ -65,3 +65,9 @@ assert.ok(db.includes("isBuiltIn: id === 'regular'"), 'Only the core regular pro
 assert.ok(audit.includes("const isCore = (p.id === 'regular');"), 'Admin UI must determine core program behavior from regular identity');
 assert.ok(audit.includes("isCore ? '<span class=\"badge\""), 'Admin UI must show the basic badge only for the core program');
 assert.ok(db.includes('Never promote another program to regular'), 'Legacy code fields must not promote custom programs to the core identity');
+assert.ok(finance.includes('getClinicalProgramsReportLabel'), 'Printed reports must resolve program names dynamically');
+assert.ok(finance.includes("daily-report-programs-header"), 'Daily printed report must use the dynamic program header');
+assert.ok(finance.includes("monthly-report-programs-header"), 'Monthly printed report must use the dynamic program header');
+assert.ok(index.includes('id="daily-report-programs-header"'), 'Daily report header must not hard-code legacy program names');
+assert.ok(index.includes('id="monthly-report-programs-header"'), 'Monthly report header must not hard-code legacy program names');
+assert.ok(!index.includes('نوع الجلسات (عادية / scoliosis / hemiplegia / quadriplegia)'), 'Printed report must not retain the legacy hard-coded program list');
