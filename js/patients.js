@@ -1,5 +1,5 @@
 import { CLINIC_CONFIG } from './clinic-config.js';
-import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, sanitizePatientCycles, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic, cleanDoctorName, formatDoctorName } from './utils.js';
+import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, sanitizePatientCycles, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic, cleanDoctorName, formatDoctorName, getCleanSessionNotes } from './utils.js';
 // ========================================================
 // ASCPT - Patients Management Module
 // ========================================================
@@ -3583,10 +3583,10 @@ export class PatientsManager {
               <span class="pc-condition-text">${escapeHTML(partsText)}</span>
             </div>
 
-            ${s.notes ? `
+            ${getCleanSessionNotes(s.notes) ? `
               <div class="pc-condition-strip" style="background: rgba(255, 255, 255, 0.02); font-size: 0.78rem;">
                 <i class="fa-regular fa-comment-dots" style="color: var(--text-muted);"></i>
-                <span class="pc-condition-text" style="color: var(--text-muted);">${escapeHTML(s.notes)}</span>
+                <span class="pc-condition-text" style="color: var(--text-muted);">${escapeHTML(getCleanSessionNotes(s.notes))}</span>
               </div>
             ` : ''}
 
