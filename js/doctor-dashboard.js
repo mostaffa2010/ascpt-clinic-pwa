@@ -216,14 +216,16 @@ export class DoctorDashboardManager {
       const patientObj = (this.app.patientsManager?.patients || []).find(pt => pt.id === s.patientId) ||
                          (this.app.patientsManager?.patients || []).find(pt => pt.name === s.patientName);
 
+      // This card represents a specific session, so session-level body parts are authoritative.
+      // Patient-level body parts are only a fallback for legacy/incomplete session records.
       let bodyPartsList = [];
-      if (patientObj) {
-        bodyPartsList = this.app.patientsManager?.getPatientBodyParts(patientObj) || [];
-      }
-      if (bodyPartsList.length === 0 && Array.isArray(s.bodyParts) && s.bodyParts.length > 0) {
+      if (Array.isArray(s.bodyParts) && s.bodyParts.length > 0) {
         bodyPartsList = s.bodyParts;
-      } else if (bodyPartsList.length === 0 && s.bodyParts && typeof s.bodyParts === 'string') {
+      } else if (s.bodyParts && typeof s.bodyParts === 'string') {
         bodyPartsList = [s.bodyParts];
+      }
+      if (bodyPartsList.length === 0 && patientObj) {
+        bodyPartsList = this.app.patientsManager?.getPatientBodyParts(patientObj) || [];
       }
       if (bodyPartsList.length === 0 && patientObj?.affectedArea) {
         bodyPartsList = [patientObj.affectedArea];
