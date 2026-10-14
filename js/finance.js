@@ -1072,11 +1072,7 @@ export class FinanceManager {
             examsCount,
             cashPatients,
             insPatients,
-            regCount,
-            scolCount,
-            hemiCount,
-            quadCount,
-            specCount
+            programSummary
           };
         });
 
@@ -2615,31 +2611,6 @@ export class FinanceManager {
             const programId = db.resolveSessionProgram(s, patient);
             programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
-          const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
-            const program = db.getClinicalProgramById(programId);
-            const label = program?.shortName || program?.name || programId;
-            return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
-          }).join(' • ');
-
-          let totalSalary = 0;
-          docSessions.forEach(s => {
-            if (s.entryType === 'examination') {
-              if (isExaminingDoc) {
-                const examRate = (docObj && typeof docObj.examinationRate === 'number')
-                  ? docObj.examinationRate
-                  : (docObj?.rates && typeof docObj.rates.examinationRate === 'number' ? docObj.rates.examinationRate : 0);
-                totalSalary += examRate;
-              }
-              return;
-            }
-            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-            totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
-          });
-          const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
-            const program = db.getClinicalProgramById(programId);
-            const label = program?.shortName || program?.name || programId;
-            return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
-          }).join(' • ');
           const safeDoc = escapeHTML(cleanDoc);
 
           return `
