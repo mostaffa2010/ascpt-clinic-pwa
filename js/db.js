@@ -6335,8 +6335,8 @@ class FirestoreDatabaseService {
           await batch.commit();
         }
       } catch (err) {
-        console.error(\`Restore failed for collection \${collectionName}:\`, err);
-        throw new Error(\`فشل استعادة \${collectionName}: \${err?.message || err}\`);
+        console.error(`Restore failed for collection ${collectionName}:`, err);
+        throw new Error(`فشل استعادة ${collectionName}: ${err?.message || err}`);
       }
     };
 
