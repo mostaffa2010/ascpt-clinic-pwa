@@ -6299,22 +6299,44 @@ class FirestoreDatabaseService {
       throw new Error('ملف النسخة الاحتياطية غير صالح أو تالف.');
     }
 
-    const restoreCollection = async (collectionName, items) => {
+    const restoreCollection = async (collectionName, items, { createOnly = false } = {}) => {
       if (!Array.isArray(items) || items.length === 0) return;
+
+      // Some collections are intentionally immutable after creation.
+      // For those collections, a restore must recreate missing documents but
+      // must never turn an existing document into an update operation.
+      let existingIds = null;
+      if (createOnly) {
+        const existingSnap = await getDocs(collection(firestoreDb, collectionName));
+        existingIds = new Set(existingSnap.docs.map((d) => d.id));
+      }
+
       let batch = writeBatch(firestoreDb);
       let opsInBatch = 0;
-      for (const item of items) {
-        if (!item || !item.id) continue; // skip malformed entries defensively
-        batch.set(doc(firestoreDb, collectionName, item.id), item, { merge: true });
-        opsInBatch++;
-        if (opsInBatch >= 450) { // stay safely under Firestore's 500-op batch limit
-          await batch.commit();
-          batch = writeBatch(firestoreDb);
-          opsInBatch = 0;
+      try {
+        for (const item of items) {
+          if (!item || !item.id) continue; // skip malformed entries defensively
+
+          if (createOnly && existingIds.has(item.id)) {
+            continue;
+          }
+
+          batch.set(doc(firestoreDb, collectionName, item.id), item, { merge: true });
+          opsInBatch++;
+
+          if (opsInBatch >= 450) { // stay safely under Firestore's 500-op batch limit
+            await batch.commit();
+            batch = writeBatch(firestoreDb);
+            opsInBatch = 0;
+          }
         }
-      }
-      if (opsInBatch > 0) {
-        await batch.commit();
+
+        if (opsInBatch > 0) {
+          await batch.commit();
+        }
+      } catch (err) {
+        console.error(\`Restore failed for collection \${collectionName}:\`, err);
+        throw new Error(\`فشل استعادة \${collectionName}: \${err?.message || err}\`);
       }
     };
 
@@ -6322,7 +6344,7 @@ class FirestoreDatabaseService {
     await restoreCollection('sessions', data.sessions);
     await restoreCollection('expenses', data.expenses);
     await restoreCollection('appointments', data.appointments);
-    await restoreCollection('insurance_letters', data.insuranceLetters);
+    await restoreCollection('insurance_letters', data.insuranceLetters, { createOnly: true });
     await restoreCollection('insurance_claims', data.insuranceClaims);
     await restoreCollection('insurance_settlements', data.insuranceSettlements);
 
