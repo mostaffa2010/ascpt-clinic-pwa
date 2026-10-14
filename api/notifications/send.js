@@ -47,6 +47,37 @@ function initAdmin() {
   };
 }
 
+async function requireAuthenticatedUser(req, auth, db) {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    const error = new Error('UNAUTHORIZED');
+    error.statusCode = 401;
+    throw error;
+  }
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken) {
+    const error = new Error('UNAUTHORIZED');
+    error.statusCode = 401;
+    throw error;
+  }
+  let decodedToken;
+  try {
+    decodedToken = await auth.verifyIdToken(idToken);
+  } catch (_) {
+    const error = new Error('UNAUTHORIZED');
+    error.statusCode = 401;
+    throw error;
+  }
+  const uid = decodedToken.uid;
+  const profileSnap = await db.collection('users').doc(uid).get();
+  if (!profileSnap.exists || profileSnap.data()?.active !== true) {
+    const error = new Error('FORBIDDEN');
+    error.statusCode = 403;
+    throw error;
+  }
+  return { uid, profile: profileSnap.data() };
+}
+
 function normalizeToken(rawToken) {
   if (!rawToken || typeof rawToken !== 'string') return '';
   let t = rawToken.trim();
@@ -76,16 +107,7 @@ export default async function handler(req, res) {
 
   try {
     const { auth, db, messaging } = initAdmin();
-
-    const authHeader = req.headers.authorization || '';
-    if (authHeader.startsWith('Bearer ')) {
-      const idToken = authHeader.split('Bearer ')[1];
-      try {
-        await auth.verifyIdToken(idToken);
-      } catch (tokenErr) {
-        console.warn('Notification Auth Token verification notice:', tokenErr.message);
-      }
-    }
+    const caller = await requireAuthenticatedUser(req, auth, db);
 
     const { type, title, body, target, data } = req.body || {};
 
@@ -97,6 +119,27 @@ export default async function handler(req, res) {
     }
 
     const targetType = target || {};
+    const callerRole = caller.profile.role || '';
+    const isAdmin = callerRole === 'admin';
+    const targetUid = targetType.recipientUid || targetType.doctorUid || '';
+
+    if (type === 'test_notification') {
+      if (targetUid !== caller.uid) return res.status(403).json({ success: false, error: 'الإشعار التجريبي مسموح به على جهازك فقط.' });
+    } else if (type === 'patient_checkin' || type === 'appointment_booked') {
+      if (!isAdmin && callerRole !== 'receptionist') return res.status(403).json({ success: false, error: 'إرسال هذا الإشعار متاح للاستقبال والمدير فقط.' });
+      if (!targetType.doctorUid) return res.status(400).json({ success: false, error: 'يجب تحديد الطبيب المستلم.' });
+    } else if (type === 'session_completed') {
+      if (!isAdmin && callerRole !== 'doctor') return res.status(403).json({ success: false, error: 'إرسال هذا الإشعار متاح للطبيب والمدير فقط.' });
+      if (!isAdmin && targetType.role !== 'receptionist') return res.status(403).json({ success: false, error: 'إشعار انتهاء الجلسة مخصص للاستقبال.' });
+    } else if (type === 'cash_handoff') {
+      if (!isAdmin && callerRole !== 'receptionist') return res.status(403).json({ success: false, error: 'إشعار تسليم العهدة متاح للاستقبال والمدير فقط.' });
+      if (!isAdmin && targetType.role !== 'admin') return res.status(403).json({ success: false, error: 'إشعار تسليم العهدة مخصص للمدير.' });
+    } else if (type === 'admin_broadcast') {
+      if (!isAdmin) return res.status(403).json({ success: false, error: 'الإشعارات العامة متاحة للمدير فقط.' });
+    } else if (!isAdmin) {
+      return res.status(403).json({ success: false, error: 'نوع الإشعار غير مسموح به لهذا المستخدم.' });
+    }
+
     const recipientUids = new Set();
 
     // 1. Direct Specific User UIDs (Highest priority)
@@ -128,6 +171,7 @@ export default async function handler(req, res) {
 
     // 2. Role-based fallback (Only if no specific user UID was targeted)
     if (recipientUids.size === 0 && targetType.role) {
+      if (!isAdmin && targetType.role === 'all') return res.status(403).json({ success: false, error: 'الإرسال لجميع المستخدمين متاح للمدير فقط.' });
       const role = targetType.role;
       let usersQuery = db.collection('users').where('active', '==', true);
       if (role !== 'all') {
@@ -287,6 +331,7 @@ export default async function handler(req, res) {
       inAppSaved: targetUidList.length
     });
   } catch (error) {
+    if (error?.statusCode) return res.status(error.statusCode).json({ success: false, error: error.message === 'FORBIDDEN' ? 'الحساب غير نشط أو غير مصرح له.' : 'غير مصرح: يجب تسجيل الدخول أولاً.' });
     console.error('ASCPT Push Notification Server Error:', error);
     return res.status(500).json({
       success: false,
