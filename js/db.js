@@ -5057,8 +5057,8 @@ class FirestoreDatabaseService {
     // Never reinterpret an explicitly stored program from patient diagnosis/name.
     const rawStored = [
       session.programId,
-      session.sessionPricingType,
       session.programType,
+      session.sessionPricingType,
       session.program
     ].find(v => typeof v === 'string' && v.trim() !== '');
 
