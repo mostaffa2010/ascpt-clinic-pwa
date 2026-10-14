@@ -2141,7 +2141,8 @@ class FirestoreDatabaseService {
         doctorNames,
         patientId: sPatientId,
         patientName: sPatientName,
-        isHomeVisit
+        isHomeVisit,
+        homeVisitOnly: Boolean(data?.lastChangedSessionHomeVisitOnly)
       });
     }
   }
