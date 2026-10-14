@@ -47,6 +47,39 @@ export class ClaimsManager {
     this.setDefaultDates();
     this.setupScrollSync();
     this._dropdownPopulated = false;
+    this.initInsuranceClaimsSyncSubscription();
+  }
+
+  initInsuranceClaimsSyncSubscription() {
+    if (this._insuranceClaimsSyncUnsubscribe) return;
+    if (typeof db.subscribeToInsuranceClaimsSync === 'function') {
+      this._insuranceClaimsSyncUnsubscribe = db.subscribeToInsuranceClaimsSync((change) => {
+        this.handleInsuranceClaimsSyncChange(change);
+      });
+    }
+  }
+
+  handleInsuranceClaimsSyncChange(change) {
+    if (!change) return;
+
+    if (change.action === 'deleted') {
+      this.claimsLedgerData = (this.claimsLedgerData || []).filter(c => c.id !== change.claimId);
+    } else if (change.claim) {
+      const list = Array.isArray(this.claimsLedgerData) ? [...this.claimsLedgerData] : [];
+      const index = list.findIndex(c => c.id === change.claim.id);
+      if (index >= 0) {
+        list[index] = change.claim;
+      } else {
+        list.unshift(change.claim);
+      }
+      list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      this.claimsLedgerData = list;
+    } else {
+      this.loadClaims().catch(() => {});
+      return;
+    }
+
+    this.renderClaimsLedgerTable();
   }
 
   _getDefaultMonthDates() {

@@ -36,6 +36,7 @@ export class FinanceManager {
     this.populateExpenseCategoriesDropdown();
     this.initExpensesSyncSubscription();
     this.initSessionsSyncSubscription();
+    this.initInsuranceSettlementsSyncSubscription();
   }
 
   initSessionsSyncSubscription() {
@@ -72,6 +73,41 @@ export class FinanceManager {
         dashPatients.textContent = toArabicDigits((sessions || []).length);
       }
     } catch (_) {}
+  }
+
+  initInsuranceSettlementsSyncSubscription() {
+    if (this._insuranceSettlementsSyncUnsubscribe) return;
+    if (typeof db.subscribeToInsuranceSettlementsSync === 'function') {
+      this._insuranceSettlementsSyncUnsubscribe = db.subscribeToInsuranceSettlementsSync((change) => {
+        this.handleInsuranceSettlementsSyncChange(change);
+      });
+    }
+  }
+
+  handleInsuranceSettlementsSyncChange(change) {
+    if (!change) return;
+    const todayStr = getLocalDateStr();
+
+    if (!change.date || change.date === todayStr || change.date === this.currentDate) {
+      if (this.reportMode === 'daily') {
+        this.loadDailyReport().catch(() => {});
+      }
+    }
+
+    if (!change.month || change.month === this.currentMonth) {
+      if (this.reportMode === 'monthly') {
+        this.loadMonthlyReport().catch(() => {});
+      }
+    }
+
+    // The claims view also displays settlement-linked claim state.
+    // Refresh it when an insurance settlement changes on another device.
+    if (this.reportMode === 'claims') {
+      const claimsManager = this.app?.claimsManager;
+      if (claimsManager && typeof claimsManager.loadClaims === 'function') {
+        claimsManager.loadClaims().catch(() => {});
+      }
+    }
   }
 
   initExpensesSyncSubscription() {
@@ -214,7 +250,7 @@ export class FinanceManager {
         const btn = e.target.closest('.btn-delete-settlement');
         if (btn) {
           const sid = btn.getAttribute('data-settlement-id');
-          await this.deleteSettlement(sid);
+          await this.handleDeleteSettlement(sid);
         }
       });
     }
@@ -225,7 +261,7 @@ export class FinanceManager {
         const btn = e.target.closest('.btn-delete-settlement');
         if (btn) {
           const sid = btn.getAttribute('data-settlement-id');
-          await this.deleteSettlement(sid);
+          await this.handleDeleteSettlement(sid);
         }
       });
     }
