@@ -963,16 +963,7 @@ export class SessionsManager {
     } catch (_) {}
 
     if (!Array.isArray(programs)) programs = [];
-    const coreDefaults = [
-      { id: 'regular', name: 'علاج طبيعي عام / عظام', shortName: 'عام / عظام', icon: 'fa-solid fa-bone' },
-      { id: 'scoliosis', name: 'برنامج اعوجاج العمود الفقري (Scoliosis)', shortName: 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left' },
-      { id: 'hemiplegia', name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)', shortName: 'Hemiplegia', icon: 'fa-solid fa-brain' }
-    ];
-    coreDefaults.forEach(def => {
-      if (!programs.some(p => p.id === def.id || p.code === def.id)) {
-        programs.push({ ...def, active: true, defaultPatientPrice: 0 });
-      }
-    });
+
     if (programs.length === 0) return;
 
     const currentChecked = selectedCode || container.querySelector('input[name="session-program-type"]:checked')?.value || 'regular';
