@@ -2601,6 +2601,11 @@ export class FinanceManager {
             const programId = db.resolveSessionProgram(s, patient);
             programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
+          const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
+            const program = db.getClinicalProgramById(programId);
+            const label = program?.shortName || program?.name || programId;
+            return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
+          }).join(' • ');
           const safeDoc = escapeHTML(cleanDoc);
 
           return `
