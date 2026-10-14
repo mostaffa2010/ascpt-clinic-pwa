@@ -250,7 +250,7 @@ export class FinanceManager {
         const btn = e.target.closest('.btn-delete-settlement');
         if (btn) {
           const sid = btn.getAttribute('data-settlement-id');
-          await this.deleteSettlement(sid);
+          await this.handleDeleteSettlement(sid);
         }
       });
     }
@@ -261,7 +261,7 @@ export class FinanceManager {
         const btn = e.target.closest('.btn-delete-settlement');
         if (btn) {
           const sid = btn.getAttribute('data-settlement-id');
-          await this.deleteSettlement(sid);
+          await this.handleDeleteSettlement(sid);
         }
       });
     }
