@@ -21,6 +21,8 @@ assert.ok(db.includes('const rawStored = ['), 'Session program resolver must pri
 assert.ok(db.includes('Never reinterpret an explicitly stored program'), 'Stored program identity guardrail must be documented');
 assert.ok(db.includes('const programId = db.resolveSessionProgram'), 'Program resolution must be centralized for consumers');
 assert.ok(db.includes('const rate = this.resolveDoctorRate(docObj, progId)'), 'Doctor dues must use the resolved dynamic program');
+assert.ok(db.includes('Archive instead of physically removing the catalog record'), 'Program deletion must preserve catalog metadata for historical sessions');
+assert.ok(db.includes('active: false, deletedAt'), 'Deleted programs must be archived rather than removed');
 
 for (const [name, source] of [
   ['finance.js', finance],
