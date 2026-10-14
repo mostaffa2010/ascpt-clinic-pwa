@@ -141,11 +141,22 @@
 }
 
 .profile-hero-email {
+  max-width: 100%;
+  min-width: 0;
   font-size: 0.85rem;
   color: var(--text-muted);
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.profile-hero-email span {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* Settings Group Card */
@@ -202,6 +213,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .profile-setting-text-col {
@@ -210,6 +223,15 @@
   align-items: flex-start;
   gap: 2px;
   text-align: right;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.profile-setting-label,
+.profile-setting-sub {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .profile-setting-label {
