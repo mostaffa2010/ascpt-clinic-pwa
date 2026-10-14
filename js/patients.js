@@ -484,6 +484,16 @@ export class PatientsManager {
       });
     });
 
+    // Patient program controls the body-area requirement.
+    const patientProgramContainer = document.getElementById('patient-modal-program-segmented-container');
+    if (patientProgramContainer) {
+      patientProgramContainer.addEventListener('change', (e) => {
+        if (e.target?.name === 'p-program-type') {
+          this.updatePatientBodyAreaVisibility(e.target.value);
+        }
+      });
+    }
+
     // Contract Type Radios in Patient Form
     document.querySelectorAll('input[name="p-contract-type"]').forEach(r => {
       r.addEventListener('change', (e) => this.onContractTypeChanged(e.target.value));
@@ -962,6 +972,19 @@ export class PatientsManager {
       bColor = '#10b981';
     }
     progHeaderBadge.innerHTML = `<span class="pcm-clean-prog" style="font-size: 0.82rem; font-weight: 700; color: ${bColor}; display: inline-flex; align-items: center; gap: 6px;"><i class="${bIcon}"></i> <span>${bText}</span></span>`;
+  }
+
+  updatePatientBodyAreaVisibility(programId = 'regular') {
+    const currentProg = (programId === 'pediatric') ? 'quadriplegia' : (programId || 'regular');
+    const bodyGroup = document.getElementById('btn-open-patient-body-parts')?.closest('.form-group-modern');
+    const bodyInput = document.getElementById('p-body-parts');
+    const isRegular = currentProg === 'regular';
+    if (!bodyGroup || !bodyInput) return;
+
+    bodyGroup.style.display = isRegular ? '' : 'none';
+    bodyInput.required = isRegular;
+    const trigger = document.getElementById('btn-open-patient-body-parts');
+    if (trigger) trigger.disabled = !isRegular;
   }
 
   renderPatientModalProgramsList(selectedProgram = 'regular') {
@@ -1978,6 +2001,7 @@ export class PatientsManager {
     const directRadio = document.querySelector('input[name="p-contract-type"][value="direct"]');
     if (directRadio) directRadio.checked = true;
     this.renderPatientModalProgramsList('regular');
+    this.updatePatientBodyAreaVisibility('regular');
     this.app.openModal('modal-patient');
   }
 
@@ -2020,8 +2044,9 @@ export class PatientsManager {
     const initialParts = this.getPatientBodyParts(p);
     this.updatePatientBodyPartsPreview(initialParts);
 
-    const pProg = (p.programType === 'pediatric') ? 'quadriplegia' : (p.programType || 'regular');
+    const pProg = p.programId || ((p.programType === 'pediatric') ? 'quadriplegia' : (p.programType || 'regular'));
     this.renderPatientModalProgramsList(pProg);
+    this.updatePatientBodyAreaVisibility(pProg);
     const isIns = (p.billing === 'insurance') || (!p.billing && Boolean(p.insuranceCompany && String(p.insuranceCompany).trim().length > 0)) || (p.payType === 'insurance');
     const effectiveBilling = isIns ? 'insurance' : 'cash';
     const billingRadios = document.querySelectorAll('input[name="p-billing"]');
@@ -2175,6 +2200,14 @@ export class PatientsManager {
     }
 
     const programType = document.querySelector('input[name="p-program-type"]:checked')?.value || 'regular';
+    const isRegularProgram = programType === 'regular';
+
+    if (isRegularProgram && selectedParts.length === 0) {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = 'حفظ المريض'; }
+      await this.app.showAlert('يرجى تحديد المنطقة أو العضو المعالج لبرنامج التأهيل / عظام.', 'بيانات مطلوبة', 'warning');
+      document.getElementById('btn-open-patient-body-parts')?.focus();
+      return;
+    }
 
     const existingP = id ? this.patients.find(p => p.id === id) : null;
     const doctor = existingP?.doctor ? formatDoctorName(existingP.doctor) : '';
@@ -2194,6 +2227,7 @@ export class PatientsManager {
       affectedArea: partsText || existingP?.affectedArea || '',
       diagnosis: partsText || existingP?.diagnosis || '',
       programType,
+      programId: programType,
       billing,
       insuranceCompany,
       contractType,
