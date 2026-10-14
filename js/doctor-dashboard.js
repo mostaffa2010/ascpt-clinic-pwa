@@ -1005,7 +1005,7 @@ export class DoctorDashboardManager {
             sessionsCount: 0,
             firstDate: p.createdAt ? p.createdAt.slice(0, 10) : '',
             lastDate: p.createdAt ? p.createdAt.slice(0, 10) : '',
-            programType: p.programType || p.clinicalSheet?.programType || 'regular',
+            programType: p.programId || p.programType || p.clinicalSheet?.programId || p.clinicalSheet?.programType || 'regular',
             bodyParts: []
           });
         }
@@ -1136,7 +1136,7 @@ export class DoctorDashboardManager {
             firstDate: s.date || '',
             lastDate: s.date || '',
             sessionDates: [],
-            programType: s.programType || s.sessionPricingType || 'regular',
+            programType: s.programId || s.programType || s.sessionPricingType || 'regular',
             bodyParts: new Set(),
             sessionNumber: s.sessionNumber || 1,
             approvedSessions: s.approvedSessionsTotal || 12,
