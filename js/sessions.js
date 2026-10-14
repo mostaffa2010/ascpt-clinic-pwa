@@ -1251,6 +1251,17 @@ export class SessionsManager {
       doctorUid = patient.doctorUid || '';
     }
 
+    // Every new session must carry an authoritative doctor UID.
+    // Historical sessions may lack it; new writes must not.
+    if (!doctorUid) {
+      await this.app.showAlert(
+        'تعذر تحديد هوية الطبيب بشكل موثوق. يرجى اختيار الطبيب من قائمة الأطباء ثم المحاولة مرة أخرى.',
+        'هوية الطبيب غير متاحة',
+        'warning'
+      );
+      return;
+    }
+
     if (this.entryMode === 'examination' && !isDoctorExamining(doctor, matchedDoc)) {
       await this.app.showAlert(
         `الطبيب (${doctor}) ليس لديه صلاحية إجراء كشف سريري. يرجى اختيار طبيب له حق الكشف لإتمام التسجيل.`,
