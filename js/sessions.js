@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, sanitizePatientCycles, cleanDoctorName, formatDoctorName, isDoctorMatch, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatArabicNumber, isDoctorExamining } from './utils.js';
+import { escapeHTML, getLocalDateStr, getLatestTherapySession, sequencePatientSessionsChronologically, sanitizePatientCycles, cleanDoctorName, formatDoctorName, isDoctorMatch, toEnglishDigits, toArabicDigits, toArabicDate, toISODate, formatArabicNumber, isDoctorExamining, getCleanSessionNotes } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Daily Sessions & Check-in Module
@@ -1968,7 +1968,7 @@ export class SessionsManager {
     }
 
     document.getElementById('session-amount-paid').value = toArabicDigits(s.amountPaid || 0);
-    document.getElementById('session-notes').value = s.notes || '';
+    document.getElementById('session-notes').value = getCleanSessionNotes(s.notes);
 
     // 7. Update submit button
     const submitBtn = document.querySelector('#form-log-session button[type="submit"]');
@@ -2077,33 +2077,7 @@ export class SessionsManager {
     });
     this.sessions = sessions;
 
-    // Real-time toast notification for Reception when doctor auto-creates or cancels a session
-    const currentIds = new Set(sessions.map(s => s.id));
-    const currentUser = auth.getCurrentUser();
-    const isReceptionOrAdmin = currentUser && currentUser.role !== 'doctor';
-
-    if (this._lastSeenSessionIds && isReceptionOrAdmin) {
-      sessions.forEach(s => {
-        if (!this._lastSeenSessionIds.has(s.id) && s.autoCreatedByDoctor) {
-          const docName = formatDoctorName(s.doctor, 'الطبيب المعالج');
-          if (typeof this.app?.showToast === 'function') {
-            this.app.showToast(`🔔 قام ${docName} بتسجيل جلسة للمريض: ${s.patientName}`, 'info');
-          }
-        }
-      });
-
-      this._lastSeenSessionsMap?.forEach((oldS, oldId) => {
-        if (!currentIds.has(oldId) && oldS.autoCreatedByDoctor) {
-          const docName = formatDoctorName(oldS.doctor, 'الطبيب');
-          if (typeof this.app?.showToast === 'function') {
-            this.app.showToast(`⚠️ قام ${docName} بإلغاء تسجيل جلسة المريض: ${oldS.patientName}`, 'warning');
-          }
-        }
-      });
-    }
-
-    this._lastSeenSessionIds = currentIds;
-    this._lastSeenSessionsMap = new Map(sessions.map(s => [s.id, s]));
+    // Legacy doctor auto-registration notifications removed; clinical completion now flows through appointments/reception.
     const badge = document.getElementById("sessions-today-count-badge");
     const examsCount = sessions.filter(s => s.entryType === "examination").length;
     const sessCount = sessions.length - examsCount;
@@ -2192,6 +2166,7 @@ export class SessionsManager {
         const safeIns = escapeHTML(s.insuranceName || "تعاقد");
         const safeAmount = formatArabicNumber(s.amountPaid);
         const safeRecAt = escapeHTML(toArabicDigits(s.recordedAt));
+         const cleanNotes = getCleanSessionNotes(s.notes);
         const isExam = (s.entryType === "examination");
 
         const pObj = patientsMap.get(s.patientId);
@@ -2278,10 +2253,10 @@ export class SessionsManager {
               </div>
             ` : ""}
 
-            ${s.notes ? `
+            ${cleanNotes ? `
               <div class="pc-condition-strip" style="background: rgba(255, 255, 255, 0.02); font-size: 0.78rem;">
                 <i class="fa-regular fa-comment-dots" style="color: var(--text-muted);"></i>
-                <span class="pc-condition-text" style="color: var(--text-muted);">${escapeHTML(s.notes)}</span>
+                <span class="pc-condition-text" style="color: var(--text-muted);">${escapeHTML(cleanNotes)}</span>
               </div>
             ` : ""}
 
