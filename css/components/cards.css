@@ -923,9 +923,11 @@
 /* Interactive Billing Cards */
 .billing-cards-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .billing-type-card {
@@ -933,6 +935,9 @@
   cursor: pointer;
   margin: 0;
   display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .billing-type-card input[type="radio"] {
@@ -942,6 +947,9 @@
 }
 
 .btc-box {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   border: 1.5px solid var(--border-color);
   background: var(--bg-surface);
   border-radius: var(--radius-md-sm);
