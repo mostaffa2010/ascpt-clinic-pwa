@@ -484,6 +484,16 @@ export class PatientsManager {
       });
     });
 
+    // Patient program controls the body-area requirement.
+    const patientProgramContainer = document.getElementById('patient-modal-program-segmented-container');
+    if (patientProgramContainer) {
+      patientProgramContainer.addEventListener('change', (e) => {
+        if (e.target?.name === 'p-program-type') {
+          this.updatePatientBodyAreaVisibility(e.target.value);
+        }
+      });
+    }
+
     // Contract Type Radios in Patient Form
     document.querySelectorAll('input[name="p-contract-type"]').forEach(r => {
       r.addEventListener('change', (e) => this.onContractTypeChanged(e.target.value));
@@ -698,6 +708,7 @@ export class PatientsManager {
         if (e.target && e.target.name === 'sheet-program-type') {
           this.updateSheetProgramHint(e.target.value);
           this.updateSheetProgramHeaderBadge(e.target.value);
+          this.updateSheetAffectedAreaVisibility(e.target.value);
         }
       });
     }
@@ -882,16 +893,7 @@ export class PatientsManager {
     }
 
     if (!Array.isArray(programs)) programs = [];
-    const coreSheetDefaults = [
-      { id: 'regular', name: 'علاج طبيعي عام / عظام', shortName: 'عام / عظام', icon: 'fa-solid fa-bone' },
-      { id: 'scoliosis', name: 'برنامج اعوجاج العمود الفقري (Scoliosis)', shortName: 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left' },
-      { id: 'hemiplegia', name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)', shortName: 'Hemiplegia', icon: 'fa-solid fa-brain' }
-    ];
-    coreSheetDefaults.forEach(def => {
-      if (!programs.some(p => p.id === def.id || p.code === def.id)) {
-        programs.push({ ...def, active: true });
-      }
-    });
+
 
     const exists = programs.some(p => p.id === currentSel || p.code === currentSel);
     if (!exists && currentSel !== 'regular') {
@@ -918,7 +920,7 @@ export class PatientsManager {
   updateSheetProgramHint(progVal) {
     const hint = document.getElementById('sheet-program-hint');
     if (!hint) return;
-    const currentProg = (progVal === 'pediatric') ? 'quadriplegia' : (progVal || 'regular');
+    const currentProg = (progVal || 'regular');
     const prog = (db && typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(currentProg) : null;
     if (prog) {
       hint.textContent = prog.name || prog.shortName;
@@ -928,6 +930,18 @@ export class PatientsManager {
       else if (currentProg === 'quadriplegia') hint.textContent = 'Quadriplegia';
       else hint.textContent = 'تأهيل عام';
     }
+  }
+
+  updateSheetAffectedAreaVisibility(progVal) {
+    const currentProg = (progVal === 'pediatric') ? 'quadriplegia' : (progVal || 'regular');
+    const areaGroup = document.querySelector('#sheet-affected-area')?.closest('.form-group');
+    const areaInput = document.getElementById('sheet-affected-area');
+    const pickerBtn = document.getElementById('btn-sheet-picker-body-parts');
+    if (!areaGroup || !areaInput) return;
+    const isRegular = currentProg === 'regular';
+    areaGroup.style.display = isRegular ? '' : 'none';
+    areaInput.required = isRegular;
+    if (pickerBtn) pickerBtn.disabled = !isRegular;
   }
 
   updateSheetProgramHeaderBadge(progVal) {
@@ -960,6 +974,19 @@ export class PatientsManager {
     progHeaderBadge.innerHTML = `<span class="pcm-clean-prog" style="font-size: 0.82rem; font-weight: 700; color: ${bColor}; display: inline-flex; align-items: center; gap: 6px;"><i class="${bIcon}"></i> <span>${bText}</span></span>`;
   }
 
+  updatePatientBodyAreaVisibility(programId = 'regular') {
+    const currentProg = (programId === 'pediatric') ? 'quadriplegia' : (programId || 'regular');
+    const bodyGroup = document.getElementById('btn-open-patient-body-parts')?.closest('.form-group-modern');
+    const bodyInput = document.getElementById('p-body-parts');
+    const isRegular = currentProg === 'regular';
+    if (!bodyGroup || !bodyInput) return;
+
+    bodyGroup.style.display = isRegular ? '' : 'none';
+    bodyInput.required = isRegular;
+    const trigger = document.getElementById('btn-open-patient-body-parts');
+    if (trigger) trigger.disabled = !isRegular;
+  }
+
   renderPatientModalProgramsList(selectedProgram = 'regular') {
     const container = document.getElementById('patient-modal-program-segmented-container');
     if (!container) return;
@@ -979,16 +1006,7 @@ export class PatientsManager {
     }
 
     if (!Array.isArray(programs)) programs = [];
-    const coreModalDefaults = [
-      { id: 'regular', name: 'علاج طبيعي عام / عظام', shortName: 'عام / عظام', icon: 'fa-solid fa-bone' },
-      { id: 'scoliosis', name: 'برنامج اعوجاج العمود الفقري (Scoliosis)', shortName: 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left' },
-      { id: 'hemiplegia', name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)', shortName: 'Hemiplegia', icon: 'fa-solid fa-brain' }
-    ];
-    coreModalDefaults.forEach(def => {
-      if (!programs.some(p => p.id === def.id || p.code === def.id)) {
-        programs.push({ ...def, active: true });
-      }
-    });
+
 
     const exists = programs.some(p => p.id === currentSel || p.code === currentSel);
     if (!exists && currentSel !== 'regular') {
@@ -1574,41 +1592,17 @@ export class PatientsManager {
   getPatientTreatedAreaDisplay(p) {
     if (!p) return { text: 'لم تحدد الأعضاء بعد', icon: 'fa-solid fa-bone', badgeClass: 'prog-regular' };
 
-    const rawProg = (p.programType === 'pediatric') ? 'quadriplegia' : (p.programType || p.clinicalSheet?.programType || 'regular');
+    const rawProg = (p.programId || p.programType || p.clinicalSheet?.programId || p.clinicalSheet?.programType || 'regular');
     const progObj = (db && typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(rawProg) : null;
     const prog = progObj?.id || rawProg;
     const pParts = this.getPatientBodyParts(p);
     const hasParts = pParts.length > 0;
     const partsText = pParts.join(' • ');
 
-    if (prog === 'quadriplegia') {
-      return {
-        text: hasParts ? `Quadriplegia • ${partsText}` : 'Quadriplegia',
-        icon: 'fa-solid fa-wheelchair',
-        badgeClass: 'prog-quadriplegia'
-      };
-    }
-
-    if (prog === 'hemiplegia') {
-      return {
-        text: hasParts ? `Hemiplegia • ${partsText}` : 'Hemiplegia',
-        icon: 'fa-solid fa-brain',
-        badgeClass: 'prog-hemiplegia'
-      };
-    }
-
-    if (prog === 'scoliosis') {
-      return {
-        text: hasParts ? `Scoliosis • ${partsText}` : 'Scoliosis',
-        icon: 'fa-solid fa-arrows-split-up-and-left',
-        badgeClass: 'prog-scoliosis'
-      };
-    }
-
     if (prog !== 'regular' && progObj) {
       const displayName = progObj.name || progObj.shortName || prog;
       return {
-        text: hasParts ? `${displayName} • ${partsText}` : displayName,
+        text: displayName,
         icon: progObj.icon || 'fa-solid fa-notes-medical',
         badgeClass: `prog-${progObj.id || 'custom'}`
       };
@@ -2007,6 +2001,7 @@ export class PatientsManager {
     const directRadio = document.querySelector('input[name="p-contract-type"][value="direct"]');
     if (directRadio) directRadio.checked = true;
     this.renderPatientModalProgramsList('regular');
+    this.updatePatientBodyAreaVisibility('regular');
     this.app.openModal('modal-patient');
   }
 
@@ -2049,8 +2044,9 @@ export class PatientsManager {
     const initialParts = this.getPatientBodyParts(p);
     this.updatePatientBodyPartsPreview(initialParts);
 
-    const pProg = (p.programType === 'pediatric') ? 'quadriplegia' : (p.programType || 'regular');
+    const pProg = p.programId || ((p.programType === 'pediatric') ? 'quadriplegia' : (p.programType || 'regular'));
     this.renderPatientModalProgramsList(pProg);
+    this.updatePatientBodyAreaVisibility(pProg);
     const isIns = (p.billing === 'insurance') || (!p.billing && Boolean(p.insuranceCompany && String(p.insuranceCompany).trim().length > 0)) || (p.payType === 'insurance');
     const effectiveBilling = isIns ? 'insurance' : 'cash';
     const billingRadios = document.querySelectorAll('input[name="p-billing"]');
@@ -2204,6 +2200,14 @@ export class PatientsManager {
     }
 
     const programType = document.querySelector('input[name="p-program-type"]:checked')?.value || 'regular';
+    const isRegularProgram = programType === 'regular';
+
+    if (isRegularProgram && selectedParts.length === 0) {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = 'حفظ المريض'; }
+      await this.app.showAlert('يرجى تحديد المنطقة أو العضو المعالج لبرنامج التأهيل / عظام.', 'بيانات مطلوبة', 'warning');
+      document.getElementById('btn-open-patient-body-parts')?.focus();
+      return;
+    }
 
     const existingP = id ? this.patients.find(p => p.id === id) : null;
     const doctor = existingP?.doctor ? formatDoctorName(existingP.doctor) : '';
@@ -2223,6 +2227,7 @@ export class PatientsManager {
       affectedArea: partsText || existingP?.affectedArea || '',
       diagnosis: partsText || existingP?.diagnosis || '',
       programType,
+      programId: programType,
       billing,
       insuranceCompany,
       contractType,
@@ -3061,6 +3066,7 @@ export class PatientsManager {
     const currentProg = p.programType || p.clinicalSheet?.programType || 'regular';
     this.renderSheetProgramsList(currentProg);
     this.updateSheetProgramHeaderBadge(currentProg);
+    this.updateSheetAffectedAreaVisibility(currentProg);
 
     // Dynamic Treating & Examining Doctor Resolution Engine (Single Source of Truth) & Session State
     this.updatePatientSheetSessionState();
@@ -3123,7 +3129,12 @@ export class PatientsManager {
     if (!this.currentSheetPatient) return;
 
     const diagnosis = document.getElementById('sheet-diagnosis')?.value.trim();
-    const affectedArea = document.getElementById('sheet-affected-area')?.value.trim();
+    const selectedProg = document.querySelector('input[name="sheet-program-type"]:checked')?.value || 'regular';
+    const isRegularProgram = selectedProg === 'regular';
+    const affectedArea = document.getElementById('sheet-affected-area')?.value.trim()
+      || this.currentSheetPatient?.clinicalSheet?.affectedArea
+      || this.currentSheetPatient?.affectedArea
+      || '';
 
     if (!diagnosis) {
       await this.app.showAlert('يرجى كتابة التشخيص الطبي أو شكوى المريض الرئيسية قبل حفظ الشيت.', 'بيانات مطلوبة', 'warning');
@@ -3131,8 +3142,8 @@ export class PatientsManager {
       return;
     }
 
-    if (!affectedArea) {
-      await this.app.showAlert('يرجى تحديد المنطقة أو العضو المصاب المراد علاجه.', 'بيانات مطلوبة', 'warning');
+    if (isRegularProgram && !affectedArea) {
+      await this.app.showAlert('يرجى تحديد المنطقة أو العضو المصاب لبرنامج التأهيل / عظام.', 'بيانات مطلوبة', 'warning');
       document.getElementById('sheet-affected-area')?.focus();
       return;
     }
@@ -3155,7 +3166,8 @@ export class PatientsManager {
 
     const clinicalSheet = {
       diagnosis: document.getElementById('sheet-diagnosis').value.trim(),
-      affectedArea: document.getElementById('sheet-affected-area').value.trim(),
+      affectedArea,
+      programId: selectedProg,
       modalities,
       customModalities: '',
       procedures,
@@ -3168,28 +3180,14 @@ export class PatientsManager {
       updatedBy: (currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب المعالج'))
     };
 
-    const selectedProg = document.querySelector('input[name="sheet-program-type"]:checked')?.value || 'regular';
     this.currentSheetPatient.programType = selectedProg;
+    this.currentSheetPatient.programId = selectedProg;
     clinicalSheet.programType = selectedProg;
+    clinicalSheet.programId = selectedProg;
     this.currentSheetPatient.clinicalSheet = clinicalSheet;
     await db.savePatient(this.currentSheetPatient, currentUser);
 
-    // Synchronize program type to all existing sessions for this patient
-    try {
-      const pSessions = await db.getSessionsForPatient(this.currentSheetPatient.id, false, this.currentSheetPatient.name);
-      for (const s of (pSessions || [])) {
-        if (s.entryType === 'examination') continue;
-        if (s.programType !== selectedProg || s.sessionPricingType !== selectedProg) {
-          s.programType = selectedProg;
-          s.sessionPricingType = selectedProg;
-          await db.saveSession(s, currentUser);
-        }
-      }
-    } catch (sSyncErr) {
-      console.warn('Sync program to sessions notice:', sSyncErr);
-    }
-
-    const auditActor = currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب');
+     const auditActor = currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب');
     await db.logAudit(
       'تحديث الشيت الطبي',
       `قام ${auditActor} بتحديث الشيت الطبي وخطة العلاج للمريض: ${this.currentSheetPatient.name}`,

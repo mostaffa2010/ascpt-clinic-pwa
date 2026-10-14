@@ -4873,6 +4873,18 @@ class FirestoreDatabaseService {
       } catch (_) {}
     }
 
+    // Canonical lifecycle rule: only the core regular program is basic.
+    // It must always remain active and built-in; every other program is custom/removable.
+    list = list.map((p) => {
+      if (!p || typeof p !== 'object') return p;
+      // Program identity is canonical: only the actual regular ID is the core program.
+      // Never promote another program to regular just because an old/legacy code field matches.
+      const isCore = p.id === 'regular';
+      return isCore
+        ? { ...p, id: 'regular', code: 'regular', active: true, isBuiltIn: true, order: 1 }
+        : { ...p, isBuiltIn: false };
+    });
+
     // Sort by order ascending
     const sorted = [...list].sort((a, b) => (Number(a.order) || 99) - (Number(b.order) || 99));
 
@@ -5052,37 +5064,43 @@ class FirestoreDatabaseService {
    */
   resolveSessionProgram(session, patient) {
     if (!session) return 'regular';
-    let pType = (session.programId || session.sessionPricingType || session.programType || session.program || '').toLowerCase().trim();
 
-    if (pType === 'pediatric' || pType === 'أطفال') pType = 'quadriplegia';
+    // A stored session program is authoritative historical data.
+    // Never reinterpret an explicitly stored program from patient diagnosis/name.
+    const rawStored = [
+      session.programId,
+      session.programType,
+      session.sessionPricingType,
+      session.program
+    ].find(v => typeof v === 'string' && v.trim() !== '');
 
-    if (pType && pType !== 'regular' && pType !== 'عادي' && pType !== 'عظام') {
+    if (rawStored) {
+      let pType = rawStored.trim().toLowerCase();
+      if (pType === 'pediatric' || pType === 'أطفال') pType = 'quadriplegia';
+
       const match = this.getClinicalProgramById(pType);
       if (match) return match.id;
+
+      // Preserve unknown historical identifiers instead of silently reclassifying them.
+      if (pType === 'عادي' || pType === 'عظام') return 'regular';
+      if (session.isSpecial && pType === 'special') return 'special';
+      return pType;
     }
 
+    // Legacy sessions that predate programId/programType can still be resolved
+    // from the patient record for backward compatibility. This path is only used
+    // when the session itself has no stored program identifier.
     if (patient) {
       const patientProg = (patient.clinicalProgram || patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
-      if (patientProg && patientProg !== 'regular' && patientProg !== 'عادي' && patientProg !== 'عظام') {
+      if (patientProg) {
         const match = this.getClinicalProgramById(patientProg);
         if (match) return match.id;
       }
 
       const diag = (((patient?.clinicalSheet?.diagnosis || "") + " " + (patient?.affectedArea || "") + " " + (session?.notes || ""))).toLowerCase();
-      if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) {
-        return 'scoliosis';
-      }
-      if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة') || diag.includes('عصبي')) {
-        return 'hemiplegia';
-      }
-      if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) {
-        return 'quadriplegia';
-      }
-    }
-
-    if (pType && pType !== 'regular') {
-      const match = this.getClinicalProgramById(pType);
-      return match ? match.id : pType;
+      if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) return 'scoliosis';
+      if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة') || diag.includes('عصبي')) return 'hemiplegia';
+      if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) return 'quadriplegia';
     }
 
     if (session.isSpecial) return 'special';
@@ -5167,8 +5185,8 @@ class FirestoreDatabaseService {
       seniorDoctorRate,
       defaultDoctorRate: juniorDoctorRate,
       icon: (programData.icon || existing?.icon || 'fa-solid fa-notes-medical').trim(),
-      active: programData.active !== undefined ? Boolean(programData.active) : (existing?.active !== false),
-      isBuiltIn: Boolean(existing?.isBuiltIn || programData.isBuiltIn),
+      active: (id === 'regular') ? true : (programData.active !== undefined ? Boolean(programData.active) : (existing?.active !== false)),
+      isBuiltIn: id === 'regular',
       order: programData.order !== undefined ? Number(programData.order) : (existing?.order || currentPrograms.length + 1)
     };
 
@@ -5260,7 +5278,13 @@ class FirestoreDatabaseService {
       throw new Error('البرنامج العلاجي غير موجود.');
     }
 
-    const newPrograms = currentPrograms.filter(p => p.id !== cleanId && p.code !== cleanId);
+    // Archive instead of physically removing the catalog record.
+    // Historical sessions keep resolving their stored program ID to the last-known metadata.
+    const newPrograms = currentPrograms.map(p => (
+      p.id === cleanId || p.code === cleanId
+        ? { ...p, active: false, deletedAt: new Date().toISOString() }
+        : p
+    ));
     this.clinicalProgramsCache = newPrograms;
     try {
       localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(newPrograms));

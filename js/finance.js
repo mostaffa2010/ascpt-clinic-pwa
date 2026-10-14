@@ -10,6 +10,19 @@ import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
 
+function getClinicalProgramsReportLabel() {
+  try {
+    const programs = db.getClinicalPrograms(true);
+    const labels = programs
+      .filter(p => p && (p.active !== false || p.id === 'regular'))
+      .map(p => p.shortName || p.name || p.id)
+      .filter(Boolean);
+    return labels.length ? labels.join(' / ') : 'البرامج العلاجية';
+  } catch (_) {
+    return 'البرامج العلاجية';
+  }
+}
+
 export class FinanceManager {
   invalidateCache() {
     this._cachedDocList = null;
@@ -1022,18 +1035,20 @@ export class FinanceManager {
       }
     }
 
+    const dailyProgramsHeader = document.getElementById('daily-report-programs-header');
+    if (dailyProgramsHeader) dailyProgramsHeader.textContent = `البرنامج`;
+
     // Doctors Breakdown Table (Daily Desktop & Print - Unified with Monthly Table)
+    const patientMap = new Map();
+    allPatients.forEach(p => {
+      if (p.id) patientMap.set(p.id, p);
+      if (p.name) patientMap.set(p.name.trim(), p);
+    });
     const docDailyTbody = document.getElementById('daily-doctors-tbody');
     if (docDailyTbody) {
       if (doctors.length === 0) {
         docDailyTbody.innerHTML = '<tr><td colspan="4" class="expenses-table-empty-cell">لا توجد جلسات أو أطباء مسجلين لهذا اليوم.</td></tr>';
       } else {
-        const patientMap = new Map();
-        allPatients.forEach(p => {
-          if (p.id) patientMap.set(p.id, p);
-          if (p.name) patientMap.set(p.name.trim(), p);
-        });
-
         const doctorStats = doctors.map(doc => {
           const docObj = (doctorObjects || []).find(d => isDoctorMatch(d, null, doc));
           const docSessions = allSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
@@ -1051,47 +1066,19 @@ export class FinanceManager {
           const cashPatients = cashPatientIds.size;
           const insPatients = insPatientIds.size;
 
-          let regCount = 0;
-          let scolCount = 0;
-          let hemiCount = 0;
-          let quadCount = 0;
-          let specCount = 0;
-
+          const programCounts = new Map();
           docSessions.forEach(s => {
             if (s.entryType === 'examination' && isExaminingDoc) return;
             const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
-
             const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-            let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
-
-            if (!pType || pType === 'regular') {
-              if (patient) {
-                const pProg = (patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
-                if (pProg && pProg !== 'regular') {
-                  pType = pProg;
-                }
-              }
-            }
-
-            if (!pType || pType === 'regular') {
-              const diag = ((patient?.clinicalSheet?.diagnosis || '') + ' ' + (patient?.affectedArea || '') + ' ' + (s.notes || '')).toLowerCase();
-              if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) {
-                pType = 'scoliosis';
-              } else if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) {
-                pType = 'hemiplegia';
-              } else if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) {
-                pType = 'quadriplegia';
-              }
-            }
-
-            if (pType === 'pediatric') pType = 'quadriplegia';
-
-            if (pType === 'scoliosis') scolCount += count;
-            else if (pType === 'hemiplegia') hemiCount += count;
-            else if (pType === 'quadriplegia') quadCount += count;
-            else if (pType === 'special' || pType === 'custom_special') specCount += count;
-            else regCount += count;
+            const programId = db.resolveSessionProgram(s, patient);
+            programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
+          const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
+            const program = db.getClinicalProgramById(programId);
+            const label = program?.name || program?.shortName || programId;
+            return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
+          }).join(' • ');
 
           return {
             doc,
@@ -1100,11 +1087,7 @@ export class FinanceManager {
             examsCount,
             cashPatients,
             insPatients,
-            regCount,
-            scolCount,
-            hemiCount,
-            quadCount,
-            specCount
+            programSummary
           };
         });
 
@@ -1120,7 +1103,7 @@ export class FinanceManager {
               <bdi dir="rtl">${toArabicDigits(stat.cashPatients)} / ${toArabicDigits(stat.insPatients)}</bdi>
             </td>
             <td class="col-center-bold" style="border: 1px solid #333333 !important; padding: 4.5px 4px !important; line-height: 1.25 !important; vertical-align: middle !important; word-break: break-word !important; color: #000000 !important; font-weight: 700 !important; font-size: 8.5pt !important; text-align: center !important;">
-              <bdi dir="rtl">${toArabicDigits(stat.regCount + stat.specCount)} / ${toArabicDigits(stat.scolCount)} / ${toArabicDigits(stat.hemiCount)} / ${toArabicDigits(stat.quadCount)}</bdi>
+              <bdi dir="rtl">${stat.programSummary || '-'}</bdi>
             </td>
           </tr>
         `).join('');
@@ -1145,8 +1128,7 @@ export class FinanceManager {
             return acc + (s.bodyPartsCount || 1);
           }, 0);
 
-          let generalCount = 0;
-          let specialCount = 0;
+          let programCounts = new Map();
           let examCount = 0;
 
           docSessions.forEach(s => {
@@ -1155,19 +1137,16 @@ export class FinanceManager {
               return;
             }
             const count = s.bodyPartsCount || 1;
-            const pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
-            const isSpec = Boolean(
-              s.isSpecial ||
-              s.sessionPricingType === 'special' ||
-              pType === 'scoliosis' ||
-              pType === 'hemiplegia' ||
-              pType === 'quadriplegia' ||
-              pType === 'special'
-            );
-            if (isSpec) specialCount += count;
-            else generalCount += count;
+            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+            const programId = db.resolveSessionProgram(s, patient);
+            programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
 
+          const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
+            const program = db.getClinicalProgramById(programId);
+            const label = program?.name || program?.shortName || programId;
+            return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
+          }).join(' • ');
           const safeDoc = escapeHTML(cleanDoc);
           const totalDailyPatients = allSessions.length;
           const pct = totalDailyPatients > 0 ? ((patientCount / totalDailyPatients) * 100).toFixed(1) : 0;
@@ -1197,7 +1176,7 @@ export class FinanceManager {
                 <div class="doc-stack-stat-box">
                   <div class="doc-stack-stat-label">نوع الجلسات</div>
                   <div class="doc-stack-types-val">
-                    <span class="text-primary">عام: ${toArabicDigits(generalCount)}</span> • <span class="text-warning">خاص: ${toArabicDigits(specialCount)}</span>${examCount > 0 ? ` • <span class="text-muted">كشف: ${toArabicDigits(examCount)}</span>` : ''}
+                    <span class="text-primary">${programSummary || '-'}</span>${examCount > 0 ? ` • <span class="text-muted">كشف: ${toArabicDigits(examCount)}</span>` : ''}
                   </div>
                 </div>
               </div>
@@ -1911,12 +1890,6 @@ export class FinanceManager {
       const isExaminingDoc = isDoctorExamining(doc, docObj);
       const docSessions = monthSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
 
-      const regRate = db.resolveDoctorRate(docObj, 'regular');
-      const scolRate = db.resolveDoctorRate(docObj, 'scoliosis');
-      const hemiRate = db.resolveDoctorRate(docObj, 'hemiplegia');
-      const quadRate = db.resolveDoctorRate(docObj, 'quadriplegia');
-      const specRate = db.resolveDoctorRate(docObj, 'special');
-
       let docTotalSalary = 0;
       docSessions.forEach(s => {
         if (s.entryType === 'examination') {
@@ -2379,49 +2352,19 @@ export class FinanceManager {
       const cashPatients = cashPatientIds.size;
       const insPatients = insPatientIds.size;
 
-      let regCount = 0;
-      let scolCount = 0;
-      let hemiCount = 0;
-      let quadCount = 0;
-      let specCount = 0;
-
-      docSessions.forEach(s => {
-        if (s.entryType === 'examination' && isExaminingDoc) return;
-        const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
-
-        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-        let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
-
-        // Fallback to patient's assigned program if session didn't explicitly store specialized program
-        if (!pType || pType === 'regular') {
-          if (patient) {
-            const pProg = (patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
-            if (pProg && pProg !== 'regular') {
-              pType = pProg;
-            }
-          }
-        }
-
-        // Fallback to diagnosis / affectedArea / notes
-        if (!pType || pType === 'regular') {
-          const diag = ((patient?.clinicalSheet?.diagnosis || '') + ' ' + (patient?.affectedArea || '') + ' ' + (s.notes || '')).toLowerCase();
-          if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) {
-            pType = 'scoliosis';
-          } else if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) {
-            pType = 'hemiplegia';
-          } else if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) {
-            pType = 'quadriplegia';
-          }
-        }
-
-        if (pType === 'pediatric') pType = 'quadriplegia';
-
-        if (pType === 'scoliosis') scolCount += count;
-        else if (pType === 'hemiplegia') hemiCount += count;
-        else if (pType === 'quadriplegia') quadCount += count;
-        else if (pType === 'special' || pType === 'custom_special') specCount += count;
-        else regCount += count;
-      });
+      const programCounts = new Map();
+          docSessions.forEach(s => {
+            if (s.entryType === 'examination' && isExaminingDoc) return;
+            const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
+            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+            const programId = db.resolveSessionProgram(s, patient);
+            programCounts.set(programId, (programCounts.get(programId) || 0) + count);
+          });
+          const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
+            const program = db.getClinicalProgramById(programId);
+            const label = program?.name || program?.shortName || programId;
+            return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
+          }).join(' • ');
 
       let totalSalary = 0;
       docSessions.forEach(s => {
@@ -2447,11 +2390,7 @@ export class FinanceManager {
         examsCount,
         cashPatients,
         insPatients,
-        regCount,
-        scolCount,
-        hemiCount,
-        quadCount,
-        specCount,
+        programSummary,
         totalSalary
       };
     });
@@ -2612,6 +2551,9 @@ export class FinanceManager {
       }
     }
 
+    const monthlyProgramsHeader = document.getElementById('monthly-report-programs-header');
+    if (monthlyProgramsHeader) monthlyProgramsHeader.textContent = `البرنامج`;
+
     // A. Doctors Breakdown Table (Monthly)
     const docTbody = document.getElementById('monthly-doctors-tbody');
     const docMob = document.getElementById('monthly-doctors-mobile-cards');
@@ -2627,7 +2569,7 @@ export class FinanceManager {
               <td class="col-session-doctor"><i class="fa-solid fa-user-doctor text-primary ms-1"></i> ${safeDoc}</td>
               <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${toArabicDigits(stat.sessionsCount)} / ${toArabicDigits(stat.examsCount)}</bdi></td>
               <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${toArabicDigits(stat.cashPatients)} / ${toArabicDigits(stat.insPatients)}</bdi></td>
-              <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${toArabicDigits(stat.regCount + stat.specCount)} / ${toArabicDigits(stat.scolCount)} / ${toArabicDigits(stat.hemiCount)} / ${toArabicDigits(stat.quadCount)}</bdi></td>
+              <td class="col-center-bold" style="text-align: center;"><bdi dir="rtl">${stat.programSummary || '-'}</bdi></td>
               <td class="col-center-bold text-success" style="text-align: center; font-weight: 800; font-size: 10pt;">${formatArabicNumber(stat.totalSalary)}</td>
             </tr>
           `;
@@ -2669,54 +2611,19 @@ export class FinanceManager {
             ? docSessions.filter(s => s.entryType === 'examination').length
             : 0;
 
-          let regCount = 0, scolCount = 0, hemiCount = 0, quadCount = 0, specCount = 0;
+          const programCounts = new Map();
           docSessions.forEach(s => {
             if (s.entryType === 'examination' && isExaminingDoc) return;
             const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
             const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-            let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
-
-            if (!pType || pType === 'regular') {
-              if (patient) {
-                const pProg = (patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
-                if (pProg && pProg !== 'regular') pType = pProg;
-              }
-            }
-
-            if (!pType || pType === 'regular') {
-              const diag = ((patient?.clinicalSheet?.diagnosis || '') + ' ' + (patient?.affectedArea || '') + ' ' + (s.notes || '')).toLowerCase();
-              if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) {
-                pType = 'scoliosis';
-              } else if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) {
-                pType = 'hemiplegia';
-              } else if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) {
-                pType = 'quadriplegia';
-              }
-            }
-
-            if (pType === 'pediatric') pType = 'quadriplegia';
-
-            if (pType === 'scoliosis') scolCount += count;
-            else if (pType === 'hemiplegia') hemiCount += count;
-            else if (pType === 'quadriplegia') quadCount += count;
-            else if (pType === 'special' || pType === 'custom_special') specCount += count;
-            else regCount += count;
+            const programId = db.resolveSessionProgram(s, patient);
+            programCounts.set(programId, (programCounts.get(programId) || 0) + count);
           });
-
-          let totalSalary = 0;
-          docSessions.forEach(s => {
-            if (s.entryType === 'examination') {
-              if (isExaminingDoc) {
-                const examRate = (docObj && typeof docObj.examinationRate === 'number')
-                  ? docObj.examinationRate
-                  : (docObj?.rates && typeof docObj.rates.examinationRate === 'number' ? docObj.rates.examinationRate : 0);
-                totalSalary += examRate;
-              }
-              return;
-            }
-            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-            totalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
-          });
+          const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
+            const program = db.getClinicalProgramById(programId);
+            const label = program?.name || program?.shortName || programId;
+            return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
+          }).join(' • ');
           const safeDoc = escapeHTML(cleanDoc);
 
           return `
@@ -2732,7 +2639,7 @@ export class FinanceManager {
                   </div>
                 </div>
                 <span class="badge badge-success doc-stack-badge-pill">
-                  ${formatCurrencyArabic(totalSalary)}
+                  ${formatCurrencyArabic(doctorStats[index]?.totalSalary || 0)}
                 </span>
               </div>
               <div class="hsc-divider"></div>
@@ -2746,12 +2653,12 @@ export class FinanceManager {
                 <div class="doc-stack-stat-box">
                   <div class="doc-stack-stat-label">نوع الجلسات</div>
                   <div class="doc-stack-stat-val">
-                    <span class="doc-stat-flex-val"><span class="text-primary">عام: ${toArabicDigits(regCount)}</span><span>•</span><span class="text-warning">خاص: ${toArabicDigits(scolCount + hemiCount + quadCount + specCount)}</span></span>
+                    <span class="doc-stat-flex-val"><span class="text-primary">${programSummary || '-'}</span></span>
                   </div>
                 </div>
               </div>
               <div class="doc-special-details-pill">
-                <span class="fw-bold">تفاصيل الخاصة:</span> ${toArabicDigits(scolCount)} Scoliosis • ${toArabicDigits(hemiCount)} Hemiplegia • ${toArabicDigits(quadCount)} Quadriplegia
+                <span class="fw-bold">تفاصيل البرامج:</span> ${programSummary || '-'}
               </div>
             </div>
           `;

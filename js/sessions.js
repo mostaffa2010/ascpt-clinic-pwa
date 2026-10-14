@@ -867,7 +867,7 @@ export class SessionsManager {
     this.expandSessionForm();
 
     // Automatically synchronize session program type to patient's clinical program
-    const pProgType = patient.programType || patient.clinicalSheet?.programType || 'regular';
+    const pProgType = patient.programId || patient.programType || patient.clinicalSheet?.programId || patient.clinicalSheet?.programType || 'regular';
     this.setSessionProgramType(pProgType);
 
     if (this.entryMode === 'examination') {
@@ -963,16 +963,7 @@ export class SessionsManager {
     } catch (_) {}
 
     if (!Array.isArray(programs)) programs = [];
-    const coreDefaults = [
-      { id: 'regular', name: 'علاج طبيعي عام / عظام', shortName: 'عام / عظام', icon: 'fa-solid fa-bone' },
-      { id: 'scoliosis', name: 'برنامج اعوجاج العمود الفقري (Scoliosis)', shortName: 'Scoliosis', icon: 'fa-solid fa-arrows-split-up-and-left' },
-      { id: 'hemiplegia', name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)', shortName: 'Hemiplegia', icon: 'fa-solid fa-brain' }
-    ];
-    coreDefaults.forEach(def => {
-      if (!programs.some(p => p.id === def.id || p.code === def.id)) {
-        programs.push({ ...def, active: true, defaultPatientPrice: 0 });
-      }
-    });
+
     if (programs.length === 0) return;
 
     const currentChecked = selectedCode || container.querySelector('input[name="session-program-type"]:checked')?.value || 'regular';
@@ -1100,7 +1091,7 @@ export class SessionsManager {
         if (chkSpecial) {
           chkSpecial.checked = Boolean(lastSession.isSpecial || lastSession.sessionPricingType === 'special');
         }
-        const prog = lastSession.sessionPricingType || lastSession.programType || patient.programType || 'regular';
+        const prog = lastSession.programId || lastSession.sessionPricingType || lastSession.programType || patient.programId || patient.programType || 'regular';
         this.setSessionProgramType(prog);
 
         // 4. Amount Paid: restore last session's amount paid
@@ -1402,7 +1393,7 @@ export class SessionsManager {
 
     const isSpecial = (this.entryMode === 'session') && Boolean(document.getElementById('session-is-special')?.checked);
     const progRadio = document.querySelector('input[name="session-program-type"]:checked');
-    const selectedProgram = progRadio ? progRadio.value : 'regular';
+    const selectedProgram = progRadio ? progRadio.value : (patient?.programId || patient?.programType || 'regular');
     const formattedDoctor = formatDoctorName(doctor);
 
     const sessionData = {
@@ -1511,7 +1502,8 @@ export class SessionsManager {
     // Trigger Push Notification to Attending Doctor on Patient Arrival (v2.10.0)
     if (!isEdit && (doctorUid || doctor)) {
       try {
-        const progLabel = selectedProgram === 'scoliosis' ? 'Scoliosis' : (selectedProgram === 'hemiplegia' ? 'تأهيل عصبي' : (selectedProgram === 'quadriplegia' ? 'تأهيل شلل' : 'علاج طبيعي عام'));
+        const progObj = (typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(selectedProgram) : null;
+            const progLabel = progObj?.shortName || progObj?.name || selectedProgram || 'علاج طبيعي عام';
         const partsText = selectedParts.length > 0 ? selectedParts.join('، ') : '';
         const titleText = this.entryMode === 'examination' ? `حضور كشف: ${patientName}` : `حضور مريض: ${patientName}`;
         const formattedDoc = formatDoctorName(doctor);
@@ -1933,7 +1925,7 @@ export class SessionsManager {
     if (chkSpecial) {
       chkSpecial.checked = Boolean(s.isSpecial || s.sessionPricingType === 'special');
     }
-    const editProg = s.sessionPricingType || s.programType || (s.isSpecial ? 'special' : 'regular');
+    const editProg = s.programId || s.sessionPricingType || s.programType || (s.isSpecial ? 'special' : 'regular');
     this.setSessionProgramType(editProg);
 
     // 6. Payment

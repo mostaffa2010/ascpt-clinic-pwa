@@ -351,11 +351,13 @@ export class DoctorDashboardManager {
 
     // 2. Session Created / Updated Event (Targeted 1-read delta fetch)
     if ((change.action === 'created' || change.action === 'updated') && change.sessionId) {
-      const cleanDoc = cleanDoctorName(docName);
+      const providedSession = change.session && change.session.id
+        ? change.session
+        : null;
       const isTargetDoctor = !change.doctorUid || change.doctorUid === docUid || (change.doctorName && isDoctorMatch(change.doctorName, null, docName));
 
       if (isTargetDoctor || (Array.isArray(this.docSessions) && this.docSessions.some(s => s.id === change.sessionId))) {
-        db.getSessionById(change.sessionId).then(sDoc => {
+        Promise.resolve(providedSession || db.getSessionById(change.sessionId)).then(sDoc => {
           if (!sDoc) {
             if (Array.isArray(this.docSessions) && this.docSessions.some(s => s.id === change.sessionId)) {
               this.docSessions = this.docSessions.filter(s => s.id !== change.sessionId);
@@ -495,7 +497,8 @@ export class DoctorDashboardManager {
     if (action === 'deleted') {
       this.handleSessionsSyncChange({ action: 'deleted', sessionId, month: currentMonth });
     } else if (action === 'created' || action === 'updated') {
-      this.handleSessionsSyncChange({ action, sessionId, month: currentMonth });
+      const localSession = sessionData ? { ...sessionData, id: sessionData.id || sessionId } : null;
+      this.handleSessionsSyncChange({ action, sessionId, month: currentMonth, session: localSession });
     } else {
       this._analyticsLoaded = false;
       this.render(true).catch(() => {});
@@ -580,6 +583,11 @@ export class DoctorDashboardManager {
     const docUid = user.uid || user.id;
     const docList = this._doctorsList || [];
     const allPatients = this._allPatients || [];
+    const patientLookup = new Map();
+    allPatients.forEach(p => {
+      if (p?.id) patientLookup.set(p.id, p);
+      if (p?.name) patientLookup.set(p.name.trim(), p);
+    });
 
     // 1. Synchronously update Today's KPI Card 1
     this.renderTodayKPIs();
@@ -622,8 +630,9 @@ export class DoctorDashboardManager {
     let activeSpecializedCount = 0;
 
     activePatients.forEach(p => {
-      const prog = (p.programType || p.clinicalSheet?.programType || '').toLowerCase();
-      if (prog === 'scoliosis' || prog === 'hemiplegia' || prog === 'quadriplegia' || prog === 'pediatric') {
+      const progId = p.programType || p.clinicalSheet?.programType || p.programId || p.clinicalSheet?.programId || '';
+      const program = db.getClinicalProgramById(progId);
+      if (program && program.id !== 'regular') {
         activeSpecializedCount++;
       } else {
         activeGeneralCount++;
@@ -659,82 +668,27 @@ export class DoctorDashboardManager {
 
     // 5. Monthly Earnings Calculation (KPI Card 5 - Cumulative for this month)
     const docInfo = (Array.isArray(docList) ? docList : []).find(d => d.uid === docUid || (d.name && user.name && d.name.trim() === user.name.trim())) || user;
-    const regRate = db.resolveDoctorRate(docInfo, 'regular');
-    const scolRate = db.resolveDoctorRate(docInfo, 'scoliosis');
-    const hemiRate = db.resolveDoctorRate(docInfo, 'hemiplegia');
-    const quadRate = db.resolveDoctorRate(docInfo, 'quadriplegia');
-    const specRate = db.resolveDoctorRate(docInfo, 'special');
-
-    let monthRegularCount = 0;
-    let monthScoliosisCount = 0;
-    let monthHemiplegiaCount = 0;
-    let monthQuadriplegiaCount = 0;
-    let monthOtherCount = 0;
-
-    const patientLookup = new Map();
-    (allPatients || []).forEach(p => {
-      if (p.id) patientLookup.set(p.id, p);
-      if (p.name) patientLookup.set(p.name.trim(), p);
-    });
-
-    const isExaminingDoc = Boolean(
-      docInfo?.canExamine ||
-      user?.canExamine ||
-      docInfo?.isDirector ||
-      user?.isDirector ||
-      docInfo?.role === 'admin' ||
-      user?.role === 'admin' ||
-      (docInfo?.rates && parseFloat(docInfo.rates.examinationRate) > 0) ||
-      isDoctorExamining(docInfo?.name || user?.name || '', docInfo || user)
-    );
+    const isExaminingDoc = isDoctorExamining(user.name, docInfo);
+    const programStats = new Map();
 
     monthSessions.forEach((s) => {
       if (s.entryType === 'examination' && isExaminingDoc) return;
       if (s.isHomeVisit || s.visitType === 'home') return;
       if (s.isPreSettled || (s.date && s.date < '2026-09-01')) return;
-      const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
 
       const p = patientLookup.get(s.patientId) || patientLookup.get((s.patientName || '').trim());
-      let pType = (s.sessionPricingType || s.programType || '').toLowerCase().trim();
+      const programId = db.resolveSessionProgram(s, p);
+      const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
+      const dues = db.calculateDoctorSessionDues(docInfo, s, p);
 
-      if (!pType || pType === 'regular') {
-        if (p) {
-          const pProg = (p.programType || p.clinicalSheet?.programType || '').toLowerCase().trim();
-          if (pProg && pProg !== 'regular') pType = pProg;
-        }
-      }
-
-      if (!pType || pType === 'regular') {
-        const diag = ((p?.clinicalSheet?.diagnosis || '') + ' ' + (p?.affectedArea || '') + ' ' + (s.notes || '')).toLowerCase();
-        if (diag.includes('scoliosis') || diag.includes('اعوجاج') || diag.includes('جنف')) pType = 'scoliosis';
-        else if (diag.includes('hemiplegia') || diag.includes('شلل نصفي') || diag.includes('جلطة')) pType = 'hemiplegia';
-        else if (diag.includes('quadriplegia') || diag.includes('pediatric') || diag.includes('شلل رباعي') || diag.includes('أطفال') || diag.includes('ضمور')) pType = 'quadriplegia';
-      }
-
-      if (pType === 'pediatric') pType = 'quadriplegia';
-      if (!pType) pType = s.isSpecial ? 'special' : 'regular';
-
-      if (pType === 'scoliosis') {
-        monthScoliosisCount += count;
-      } else if (pType === 'hemiplegia') {
-        monthHemiplegiaCount += count;
-      } else if (pType === 'quadriplegia' || pType === 'pediatric') {
-        monthQuadriplegiaCount += count;
-      } else if (pType === 'special' || pType === 'custom_special') {
-        monthOtherCount += count;
-      } else {
-        monthRegularCount += count;
-      }
+      const current = programStats.get(programId) || { count: 0, dues: 0 };
+      current.count += count;
+      current.dues += dues;
+      programStats.set(programId, current);
     });
 
-    const monthRegularDues = monthRegularCount * regRate;
-    const monthScoliosisDues = monthScoliosisCount * scolRate;
-    const monthHemiplegiaDues = monthHemiplegiaCount * hemiRate;
-    const monthQuadriplegiaDues = monthQuadriplegiaCount * quadRate;
-    const monthOtherDues = monthOtherCount * specRate;
-
-    const totalMonthEarnings = monthRegularDues + monthScoliosisDues + monthHemiplegiaDues + monthQuadriplegiaDues + monthOtherDues;
-    const totalMonthSessions = monthRegularCount + monthScoliosisCount + monthHemiplegiaCount + monthQuadriplegiaCount + monthOtherCount;
+    const totalMonthEarnings = Array.from(programStats.values()).reduce((sum, item) => sum + item.dues, 0);
+    const totalMonthSessions = Array.from(programStats.values()).reduce((sum, item) => sum + item.count, 0);
 
     const earningsTotalEl = document.getElementById('stat-doc-earnings-total');
     const monthTotalSessionsEl = document.getElementById('stat-doc-month-total-sessions');
@@ -750,86 +704,40 @@ export class DoctorDashboardManager {
     }
 
     if (programsContainer) {
-      const activePrograms = [];
-
-      if (monthRegularCount > 0) {
-        activePrograms.push(`
-          <div class="doc-prog-chip chip-regular">
-            <span class="doc-prog-icon"><i class="fa-solid fa-bone"></i></span>
-            <span class="doc-prog-name">علاج طبيعي عام:</span>
-            <strong class="doc-prog-count">${toArabicDigits(monthRegularCount)} جلسة</strong>
-            ${monthRegularDues > 0 ? `<span class="doc-prog-dues">(${formatCurrencyArabic(monthRegularDues)})</span>` : ''}
-          </div>
-        `);
-      }
-
-      if (monthScoliosisCount > 0) {
-        activePrograms.push(`
-          <div class="doc-prog-chip chip-scoliosis">
-            <span class="doc-prog-icon"><i class="fa-solid fa-arrows-split-up-and-left"></i></span>
-            <span class="doc-prog-name">Scoliosis:</span>
-            <strong class="doc-prog-count">${toArabicDigits(monthScoliosisCount)} جلسة</strong>
-            ${monthScoliosisDues > 0 ? `<span class="doc-prog-dues">(${formatCurrencyArabic(monthScoliosisDues)})</span>` : ''}
-          </div>
-        `);
-      }
-
-      if (monthHemiplegiaCount > 0) {
-        activePrograms.push(`
-          <div class="doc-prog-chip chip-hemiplegia">
-            <span class="doc-prog-icon"><i class="fa-solid fa-brain"></i></span>
-            <span class="doc-prog-name">Hemiplegia:</span>
-            <strong class="doc-prog-count">${toArabicDigits(monthHemiplegiaCount)} جلسة</strong>
-            ${monthHemiplegiaDues > 0 ? `<span class="doc-prog-dues">(${formatCurrencyArabic(monthHemiplegiaDues)})</span>` : ''}
-          </div>
-        `);
-      }
-
-      if (monthQuadriplegiaCount > 0) {
-        activePrograms.push(`
-          <div class="doc-prog-chip chip-quadriplegia">
-            <span class="doc-prog-icon"><i class="fa-solid fa-wheelchair"></i></span>
-            <span class="doc-prog-name">Quadriplegia:</span>
-            <strong class="doc-prog-count">${toArabicDigits(monthQuadriplegiaCount)} جلسة</strong>
-            ${monthQuadriplegiaDues > 0 ? `<span class="doc-prog-dues">(${formatCurrencyArabic(monthQuadriplegiaDues)})</span>` : ''}
-          </div>
-        `);
-      }
-
-      if (monthOtherCount > 0) {
-        activePrograms.push(`
+      const activePrograms = Array.from(programStats.entries()).map(([programId, stats]) => {
+        const program = db.getClinicalProgramById(programId);
+        const label = program?.name || program?.shortName || programId;
+        const icon = program?.icon || 'fa-solid fa-notes-medical';
+        return `
           <div class="doc-prog-chip chip-other">
-            <span class="doc-prog-icon"><i class="fa-solid fa-notes-medical"></i></span>
-            <span class="doc-prog-name">برامج أخرى:</span>
-            <strong class="doc-prog-count">${toArabicDigits(monthOtherCount)} جلسة</strong>
-            ${monthOtherDues > 0 ? `<span class="doc-prog-dues">(${formatCurrencyArabic(monthOtherDues)})</span>` : ''}
+            <span class="doc-prog-icon"><i class="${escapeHTML(icon)}"></i></span>
+            <span class="doc-prog-name">${escapeHTML(label)}:</span>
+            <strong class="doc-prog-count">${toArabicDigits(stats.count)} جلسة</strong>
+            ${stats.dues > 0 ? `<span class="doc-prog-dues">(${formatCurrencyArabic(stats.dues)})</span>` : ''}
           </div>
-        `);
-      }
+        `;
+      });
 
-      if (activePrograms.length > 0) {
-        programsContainer.innerHTML = activePrograms.join('');
-      } else {
-        programsContainer.innerHTML = `
+      programsContainer.innerHTML = activePrograms.length > 0
+        ? activePrograms.join('')
+        : `
           <div class="doc-prog-chip chip-empty">
             <i class="fa-solid fa-folder-open" style="margin-left: 5px;"></i> لا توجد جلسات مسجلة لهذا الشهر حتى الآن
           </div>
         `;
-      }
     }
 
     if (formulaHintEl) {
-      const activeRates = [];
-      if (regRate > 0) activeRates.push(`عام: ${formatCurrencyArabic(regRate)}`);
-      if (scolRate > 0) activeRates.push(`Scoliosis: ${formatCurrencyArabic(scolRate)}`);
-      if (hemiRate > 0) activeRates.push(`Hemiplegia: ${formatCurrencyArabic(hemiRate)}`);
-      if (quadRate > 0) activeRates.push(`Quadriplegia: ${formatCurrencyArabic(quadRate)}`);
+      const activeRates = Array.from(programStats.keys()).map((programId) => {
+        const program = db.getClinicalProgramById(programId);
+        const rate = db.resolveDoctorRate(docInfo, programId);
+        if (!program || rate <= 0) return '';
+        return `${escapeHTML(program.shortName || program.name || programId)}: ${formatCurrencyArabic(rate)}`;
+      }).filter(Boolean);
 
-      if (activeRates.length > 0) {
-        formulaHintEl.innerHTML = `<i class="fa-solid fa-tag text-primary"></i> تسعيرة الجلسات المعتمدة: ` + activeRates.join(' • ');
-      } else {
-        formulaHintEl.innerHTML = `<span class="text-muted"><i class="fa-solid fa-circle-info"></i> لم يتم تحديد أسعار الجلسات بعد من قِبل إدارة المركز</span>`;
-      }
+      formulaHintEl.innerHTML = activeRates.length > 0
+        ? `<i class="fa-solid fa-tag text-primary"></i> تسعيرة البرامج الحالية: ${activeRates.join(' • ')}`
+        : `<span class="text-muted"><i class="fa-solid fa-circle-info"></i> لم يتم تحديد أسعار الجلسات بعد من قِبل إدارة المركز</span>`;
     }
 
     // Update Home Visits Counter Badge
@@ -1097,7 +1005,7 @@ export class DoctorDashboardManager {
             sessionsCount: 0,
             firstDate: p.createdAt ? p.createdAt.slice(0, 10) : '',
             lastDate: p.createdAt ? p.createdAt.slice(0, 10) : '',
-            programType: p.programType || p.clinicalSheet?.programType || 'regular',
+            programType: p.programId || p.programType || p.clinicalSheet?.programId || p.clinicalSheet?.programType || 'regular',
             bodyParts: []
           });
         }
@@ -1113,7 +1021,7 @@ export class DoctorDashboardManager {
             sessionsCount: 0,
             firstDate: s.date || '',
             lastDate: s.date || '',
-            programType: s.programType || s.sessionPricingType || 'regular',
+            programType: s.programId || s.programType || s.sessionPricingType || 'regular',
             bodyParts: []
           });
         }
@@ -1123,7 +1031,8 @@ export class DoctorDashboardManager {
           if (!item.firstDate || s.date < item.firstDate) item.firstDate = s.date;
           if (!item.lastDate || s.date > item.lastDate) item.lastDate = s.date;
         }
-        if (s.programType && s.programType !== 'regular') item.programType = s.programType;
+        const sessionProgramId = s.programId || s.programType || s.sessionPricingType;
+        if (sessionProgramId && sessionProgramId !== 'regular') item.programType = sessionProgramId;
       });
 
       const uniquePatients = Array.from(patientMap.values()).sort((a, b) => (b.lastDate || '').localeCompare(a.lastDate || ''));
@@ -1227,7 +1136,7 @@ export class DoctorDashboardManager {
             firstDate: s.date || '',
             lastDate: s.date || '',
             sessionDates: [],
-            programType: s.programType || s.sessionPricingType || 'regular',
+            programType: s.programId || s.programType || s.sessionPricingType || 'regular',
             bodyParts: new Set(),
             sessionNumber: s.sessionNumber || 1,
             approvedSessions: s.approvedSessionsTotal || 12,
@@ -1325,12 +1234,10 @@ export class DoctorDashboardManager {
           }
 
           let progTag = '';
-          if (p.programType === 'scoliosis') {
-            progTag = `<span class="doc-tag-badge doc-tag-scoliosis">Scoliosis</span>`;
-          } else if (p.programType === 'hemiplegia') {
-            progTag = `<span class="doc-tag-badge doc-tag-hemiplegia">Hemiplegia</span>`;
-          } else if (p.programType === 'quadriplegia' || p.programType === 'pediatric') {
-            progTag = `<span class="doc-tag-badge doc-tag-quadriplegia">Quadriplegia</span>`;
+          const programObj = db.getClinicalProgramById(p.programType);
+          if (programObj && programObj.id !== 'regular') {
+            const label = escapeHTML(programObj.shortName || programObj.name || programObj.id);
+            progTag = `<span class="doc-tag-badge">${label}</span>`;
           }
 
           const isInsurance = p.payType === 'insurance' || p.contractType === 'direct' || p.contractType === 'indirect';

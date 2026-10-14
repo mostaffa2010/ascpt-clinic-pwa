@@ -1077,7 +1077,7 @@ export class AuditAndAdminManager {
                 </div>
               </div>
               <div class="admin-prog-badges">
-                ${p.isBuiltIn ? '<span class="badge" style="background: rgba(14, 165, 233, 0.12); color: var(--primary); font-size: 0.68rem; font-weight: 800; border-radius: 6px; padding: 2px 6px;">أساسي</span>' : '<span class="badge" style="background: rgba(139, 92, 246, 0.12); color: #8b5cf6; font-size: 0.68rem; font-weight: 800; border-radius: 6px; padding: 2px 6px;">مخصص</span>'}
+                ${isCore ? '<span class="badge" style="background: rgba(14, 165, 233, 0.12); color: var(--primary); font-size: 0.68rem; font-weight: 800; border-radius: 6px; padding: 2px 6px;">أساسي</span>' : '<span class="badge" style="background: rgba(139, 92, 246, 0.12); color: #8b5cf6; font-size: 0.68rem; font-weight: 800; border-radius: 6px; padding: 2px 6px;">مخصص</span>'}
                 <span class="badge ${isAct ? 'badge-direct' : 'badge-danger'}" style="font-size: 0.68rem; font-weight: 800; border-radius: 6px; padding: 2px 6px;">
                   ${isAct ? 'مفعّل' : 'معطل'}
                 </span>
