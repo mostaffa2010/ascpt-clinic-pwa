@@ -909,7 +909,7 @@ export class PatientsManager {
   updateSheetProgramHint(progVal) {
     const hint = document.getElementById('sheet-program-hint');
     if (!hint) return;
-    const currentProg = (progVal === 'pediatric') ? 'quadriplegia' : (progVal || 'regular');
+    const currentProg = (progVal || 'regular');
     const prog = (db && typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(currentProg) : null;
     if (prog) {
       hint.textContent = prog.name || prog.shortName;
@@ -1556,7 +1556,7 @@ export class PatientsManager {
   getPatientTreatedAreaDisplay(p) {
     if (!p) return { text: 'لم تحدد الأعضاء بعد', icon: 'fa-solid fa-bone', badgeClass: 'prog-regular' };
 
-    const rawProg = (p.programType === 'pediatric') ? 'quadriplegia' : (p.programType || p.clinicalSheet?.programType || 'regular');
+    const rawProg = (p.programId || p.programType || p.clinicalSheet?.programId || p.clinicalSheet?.programType || 'regular');
     const progObj = (db && typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(rawProg) : null;
     const prog = progObj?.id || rawProg;
     const pParts = this.getPatientBodyParts(p);
@@ -3156,22 +3156,7 @@ export class PatientsManager {
     this.currentSheetPatient.clinicalSheet = clinicalSheet;
     await db.savePatient(this.currentSheetPatient, currentUser);
 
-    // Synchronize program type to all existing sessions for this patient
-    try {
-      const pSessions = await db.getSessionsForPatient(this.currentSheetPatient.id, false, this.currentSheetPatient.name);
-      for (const s of (pSessions || [])) {
-        if (s.entryType === 'examination') continue;
-        if (s.programType !== selectedProg || s.sessionPricingType !== selectedProg) {
-          s.programType = selectedProg;
-          s.sessionPricingType = selectedProg;
-          await db.saveSession(s, currentUser);
-        }
-      }
-    } catch (sSyncErr) {
-      console.warn('Sync program to sessions notice:', sSyncErr);
-    }
-
-    const auditActor = currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب');
+     const auditActor = currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب');
     await db.logAudit(
       'تحديث الشيت الطبي',
       `قام ${auditActor} بتحديث الشيت الطبي وخطة العلاج للمريض: ${this.currentSheetPatient.name}`,
