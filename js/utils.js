@@ -905,26 +905,26 @@ export function toArabicDate(str) {
     const y = ymdMatch[1];
     const m = ymdMatch[2].padStart(2, '0');
     const d = ymdMatch[3].padStart(2, '0');
-    return toArabicDigits(`${d}/${m}/${y}`);
+    return toArabicDigits(`${y}/${m}/${d}`);
   }
   const dmyMatch = eng.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
   if (dmyMatch) {
     const d = dmyMatch[1].padStart(2, '0');
     const m = dmyMatch[2].padStart(2, '0');
     const y = dmyMatch[3];
-    return toArabicDigits(`${d}/${m}/${y}`);
+    return toArabicDigits(`${y}/${m}/${d}`);
   }
   const ymMatch = eng.match(/^(\d{4})-(\d{1,2})$/);
   if (ymMatch) {
     const y = ymMatch[1];
     const m = ymMatch[2].padStart(2, '0');
-    return toArabicDigits(`${m}/${y}`);
+    return toArabicDigits(`${y}/${m}`);
   }
   const myMatch = eng.match(/^(\d{1,2})-(\d{4})$/);
   if (myMatch) {
     const m = myMatch[1].padStart(2, '0');
     const y = myMatch[2];
-    return toArabicDigits(`${m}/${y}`);
+    return toArabicDigits(`${y}/${m}`);
   }
   return toArabicDigits(str);
 }
