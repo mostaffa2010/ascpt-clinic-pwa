@@ -2381,11 +2381,7 @@ export class FinanceManager {
         examsCount,
         cashPatients,
         insPatients,
-        regCount,
-        scolCount,
-        hemiCount,
-        quadCount,
-        specCount,
+        programSummary,
         totalSalary
       };
     });
@@ -2640,12 +2636,12 @@ export class FinanceManager {
                 <div class="doc-stack-stat-box">
                   <div class="doc-stack-stat-label">نوع الجلسات</div>
                   <div class="doc-stack-stat-val">
-                    <span class="doc-stat-flex-val"><span class="text-primary">عام: ${toArabicDigits(regCount)}</span><span>•</span><span class="text-warning">خاص: ${toArabicDigits(scolCount + hemiCount + quadCount + specCount)}</span></span>
+                    <span class="doc-stat-flex-val"><span class="text-primary">${programSummary || '-'}</span></span>
                   </div>
                 </div>
               </div>
               <div class="doc-special-details-pill">
-                <span class="fw-bold">تفاصيل الخاصة:</span> ${toArabicDigits(scolCount)} Scoliosis • ${toArabicDigits(hemiCount)} Hemiplegia • ${toArabicDigits(quadCount)} Quadriplegia
+                <span class="fw-bold">تفاصيل البرامج:</span> ${programSummary || '-'}
               </div>
             </div>
           `;
