@@ -1749,6 +1749,11 @@ class FirestoreDatabaseService {
           list = list.filter(s => s.date && s.date.startsWith(monthStr));
         }
 
+        // Name-variant queries above are intentionally kept for historical
+        // sessions, but every result must pass the same doctor attribution
+        // rule before it reaches the dashboard.
+        list = list.filter(s => isDoctorMatch(s, docUid, docName));
+
         const sorted = this._filterAndSortSessions(list, null);
         this._sessionsByDoctorCache.set(cacheKey, { data: sorted, time: Date.now() });
         sorted.forEach(s => this._sessionDocCache.set(s.id, s));
