@@ -6233,14 +6233,32 @@ class FirestoreDatabaseService {
   async createFullBackup() {
     this.ensureConnected();
 
-    const [patients, sessions, expenses, appointments, insuranceLetters, insuranceClaims] = await Promise.all([
+    // Full backup must not use the UI-scoped insurance getters because both
+    // claims and settlements intentionally cap the default "all" query at 100.
+    // Read the authoritative collections directly so every record is exported.
+    const [
+      patients,
+      sessions,
+      expenses,
+      appointments,
+      insuranceLetters,
+      insuranceClaimsSnap,
+      insuranceSettlementsSnap
+    ] = await Promise.all([
       this.getPatients(),
       this.getSessions(),
       this.getExpenses(),
       this.getAppointments(),
       this.getInsuranceLetters(),
-      this.getInsuranceClaims()
+      getDocs(collection(firestoreDb, 'insurance_claims')),
+      getDocs(collection(firestoreDb, 'insurance_settlements'))
     ]);
+
+    const insuranceClaims = insuranceClaimsSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
+    insuranceClaims.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+    const insuranceSettlements = insuranceSettlementsSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
+    insuranceSettlements.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 
     const clinicalOptionsSnap = await getDocs(collection(firestoreDb, 'clinical_options'));
     const clinicalOptions = {};
@@ -6251,7 +6269,7 @@ class FirestoreDatabaseService {
     insuranceSnap.forEach((d) => { insuranceCompanies[d.id] = d.data(); });
 
     return {
-      backupVersion: 1,
+      backupVersion: 2,
       clinicName: CLINIC_CONFIG?.brandName || CLINIC_CONFIG?.abbreviation || 'عيادة',
       timestamp: new Date().toISOString(),
       counts: {
@@ -6260,7 +6278,8 @@ class FirestoreDatabaseService {
         expenses: expenses.length,
         appointments: appointments.length,
         insuranceLetters: insuranceLetters.length,
-        insuranceClaims: insuranceClaims.length
+        insuranceClaims: insuranceClaims.length,
+        insuranceSettlements: insuranceSettlements.length
       },
       patients,
       sessions,
@@ -6268,6 +6287,7 @@ class FirestoreDatabaseService {
       appointments,
       insuranceLetters,
       insuranceClaims,
+      insuranceSettlements,
       clinicalOptions,
       insuranceCompanies
     };
@@ -6279,22 +6299,44 @@ class FirestoreDatabaseService {
       throw new Error('ملف النسخة الاحتياطية غير صالح أو تالف.');
     }
 
-    const restoreCollection = async (collectionName, items) => {
+    const restoreCollection = async (collectionName, items, { createOnly = false } = {}) => {
       if (!Array.isArray(items) || items.length === 0) return;
+
+      // Some collections are intentionally immutable after creation.
+      // For those collections, a restore must recreate missing documents but
+      // must never turn an existing document into an update operation.
+      let existingIds = null;
+      if (createOnly) {
+        const existingSnap = await getDocs(collection(firestoreDb, collectionName));
+        existingIds = new Set(existingSnap.docs.map((d) => d.id));
+      }
+
       let batch = writeBatch(firestoreDb);
       let opsInBatch = 0;
-      for (const item of items) {
-        if (!item || !item.id) continue; // skip malformed entries defensively
-        batch.set(doc(firestoreDb, collectionName, item.id), item, { merge: true });
-        opsInBatch++;
-        if (opsInBatch >= 450) { // stay safely under Firestore's 500-op batch limit
-          await batch.commit();
-          batch = writeBatch(firestoreDb);
-          opsInBatch = 0;
+      try {
+        for (const item of items) {
+          if (!item || !item.id) continue; // skip malformed entries defensively
+
+          if (createOnly && existingIds.has(item.id)) {
+            continue;
+          }
+
+          batch.set(doc(firestoreDb, collectionName, item.id), item, { merge: true });
+          opsInBatch++;
+
+          if (opsInBatch >= 450) { // stay safely under Firestore's 500-op batch limit
+            await batch.commit();
+            batch = writeBatch(firestoreDb);
+            opsInBatch = 0;
+          }
         }
-      }
-      if (opsInBatch > 0) {
-        await batch.commit();
+
+        if (opsInBatch > 0) {
+          await batch.commit();
+        }
+      } catch (err) {
+        console.error(`Restore failed for collection ${collectionName}:`, err);
+        throw new Error(`فشل استعادة ${collectionName}: ${err?.message || err}`);
       }
     };
 
@@ -6302,7 +6344,9 @@ class FirestoreDatabaseService {
     await restoreCollection('sessions', data.sessions);
     await restoreCollection('expenses', data.expenses);
     await restoreCollection('appointments', data.appointments);
-    await restoreCollection('insurance_letters', data.insuranceLetters);
+    await restoreCollection('insurance_letters', data.insuranceLetters, { createOnly: true });
+    await restoreCollection('insurance_claims', data.insuranceClaims);
+    await restoreCollection('insurance_settlements', data.insuranceSettlements);
 
     if (data.clinicalOptions && typeof data.clinicalOptions === 'object') {
       for (const [category, value] of Object.entries(data.clinicalOptions)) {

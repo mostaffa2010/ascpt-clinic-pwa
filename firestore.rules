@@ -164,11 +164,20 @@ service cloud.firestore {
     // ================= 7. Insurance Renewal Letters (append-only archive) =================
     match /insurance_letters/{letterId} {
       allow read: if isUserActive();
+
+      // Normal creation must preserve authorship.
+      // Admins are also allowed to restore historical letters whose original
+      // createdByUid belongs to another staff member.
       allow create: if isUserActive() &&
-        request.resource.data.createdByUid == request.auth.uid &&
+        (
+          isAdmin() ||
+          request.resource.data.createdByUid == request.auth.uid
+        ) &&
         request.resource.data.patientId is string &&
         request.resource.data.diagnosis is string &&
         request.resource.data.sessionCount is number;
+
+      // Letters remain immutable after creation.
       allow update, delete: if false;
     }
 
