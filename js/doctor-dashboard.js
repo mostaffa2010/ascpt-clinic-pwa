@@ -29,6 +29,7 @@ export class DoctorDashboardManager {
     this.docPatients = [];
     this.monthDocSessions = [];
     this.docHomeVisits = [];
+    this._homeVisitsAnalyticsLoaded = false;
     this._doctorsList = [];
     this._allPatients = [];
   }
@@ -73,7 +74,7 @@ export class DoctorDashboardManager {
     if (titleEl) titleEl.textContent = titles[filterType] || 'جلسات مرضاك';
 
     // If switching to an analytics filter and analytics are not loaded, load them
-    if (filterType !== 'today' && (!this._analyticsLoaded || (filterType === 'home-visits' && (!this.docHomeVisits || this.docHomeVisits.length === 0)))) {
+    if (filterType !== 'today' && (!this._analyticsLoaded || (filterType === 'home-visits' && !this._homeVisitsAnalyticsLoaded))) {
       this.loadAnalytics().then(() => {
         this.renderTable();
       }).catch((e) => console.warn('Doctor dashboard analytics load notice:', e));
@@ -436,6 +437,37 @@ export class DoctorDashboardManager {
       return;
     }
 
+    // 3. Home-visit-only batch: refresh only the home-visit dataset for affected doctors.
+    // This avoids reloading the entire doctor dashboard when a home visit is added.
+    if (change.action === 'batch_saved' && change.isHomeVisit && change.homeVisitOnly) {
+      const affectedByUid = Array.isArray(change.doctorUids) && change.doctorUids.length > 0
+        ? change.doctorUids.includes(docUid)
+        : false;
+      const affectedByName = Array.isArray(change.doctorNames) && change.doctorNames.length > 0
+        ? change.doctorNames.some(name => isDoctorMatch({ doctor: name }, null, docName))
+        : false;
+
+      if (affectedByUid || affectedByName) {
+        db.getHomeVisits(true).then(allHV => {
+          const freshHomeVisits = (allHV || []).filter(s => this._isDocMatch(s, docUid, docName) && !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1));
+          this.docHomeVisits = freshHomeVisits;
+          this._homeVisitsAnalyticsLoaded = true;
+
+          const nonHomeSessions = (this.docSessions || []).filter(
+            s => !(s.isHomeVisit || s.visitType === 'home')
+          );
+          this.docSessions = [...nonHomeSessions, ...freshHomeVisits];
+
+          if (this.currentFilter === 'home-visits') {
+            this.renderTable();
+          }
+        }).catch(err => {
+          console.warn('Doctor home visits sync refresh notice:', err);
+        });
+      }
+      return;
+    }
+
     // 3. Batch change or unknown action -> reload analytics and today sessions with forceRefresh
     this._analyticsLoaded = false;
     db.getSessions(todayStr, true).then(freshToday => {
@@ -478,8 +510,10 @@ export class DoctorDashboardManager {
     const todayStr = getLocalDateStr();
     const month = targetMonth || todayStr.substring(0, 7);
 
-    // Reuse loaded analytics if already present for this month and not force-refreshed
-    if (!forceRefresh && this._analyticsLoaded && this._analyticsMonth === month && Array.isArray(this.docSessions) && this.docSessions.length > 0) {
+    // Reuse loaded analytics if already present for this month and not force-refreshed.
+    // Home visits have their own dataset and must be loaded at least once when that filter is opened.
+    const homeVisitsNeedLoad = this.currentFilter === 'home-visits' && !this._homeVisitsAnalyticsLoaded;
+    if (!forceRefresh && !homeVisitsNeedLoad && this._analyticsLoaded && this._analyticsMonth === month && Array.isArray(this.docSessions) && this.docSessions.length > 0) {
       this.renderAnalyticsUI(month);
       return;
     }
@@ -503,7 +537,8 @@ export class DoctorDashboardManager {
     if (this.currentFilter === 'home-visits') {
       try {
         const allHV = (typeof db.getHomeVisits === 'function') ? await db.getHomeVisits(forceRefresh) : [];
-        docHomeVisits = (allHV || []).filter(s => this._isDocMatch(s, docUid, docName));
+        docHomeVisits = (allHV || []).filter(s => this._isDocMatch(s, docUid, docName) && !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1));
+        this._homeVisitsAnalyticsLoaded = true;
       } catch (_) {}
     }
 
@@ -798,7 +833,7 @@ export class DoctorDashboardManager {
     }
 
     // Update Home Visits Counter Badge
-    const activeHomeVisits = (this.docSessions || []).filter((s) => (s.isHomeVisit || s.visitType === 'home') && !s.isPreSettled);
+    const activeHomeVisits = (this.docSessions || []).filter((s) => (s.isHomeVisit || s.visitType === 'home') && !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1));
     const hvBadge = document.getElementById('badge-doc-home-visits');
     if (hvBadge) {
       if (activeHomeVisits.length > 0) {
@@ -884,78 +919,132 @@ export class DoctorDashboardManager {
     let displayList = [];
 
     if (this.currentFilter === 'home-visits') {
-      const hvSessions = (this.docSessions || []).filter((s) => s.isHomeVisit || s.visitType === 'home');
+      // Show only unsettled home-visit sessions for the doctor.
+      // docHomeVisits is the dedicated source for this filter; do not re-filter it
+      // by home-visit flags or fall back to the month-scoped docSessions dataset.
+      const hvSource = Array.isArray(this.docHomeVisits) ? this.docHomeVisits : (this.docSessions || []);
+      const hvSessions = hvSource.filter(
+        s => !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1)
+      );
+
       if (hvSessions.length === 0) {
         const mobCont = document.getElementById('doctor-personal-mobile-cards');
         if (mobCont) {
           mobCont.innerHTML = `
             <div class="empty-state-card empty-state-card-dashed">
               <i class="fa-solid fa-house-chimney-medical empty-state-card-dashed-icon"></i>
-              لا توجد زيارات منزلية مسجلة لك حالياً.
+              لا توجد زيارات منزلية قيد التسوية لك حالياً.
             </div>
           `;
         }
         return;
       }
 
-      // Group by patient
-      const patientGroups = new Map();
+      // Match the Sessions > Home Visits grouping:
+      // one card per letter/batch/cycle, normally 12 sessions per card.
+      const groups = [];
+      const byPatient = new Map();
       hvSessions.forEach((s) => {
-        const key = s.patientId || s.patientName;
-        if (!patientGroups.has(key)) {
-          patientGroups.set(key, {
-            patientId: s.patientId,
-            patientName: s.patientName,
-            insuranceName: s.insuranceName || 'تأمين',
-            sessions: []
-          });
-        }
-        patientGroups.get(key).sessions.push(s);
+        const key = s.patientId ? `id_${s.patientId}` : `name_${s.patientName}`;
+        if (!byPatient.has(key)) byPatient.set(key, []);
+        byPatient.get(key).push(s);
       });
 
-      // Render Mobile Cards (NO PRICES SHOWN)
+      const addGroup = (sList, subKey, cycleNum = null) => {
+        if (!sList?.length) return;
+        const first = sList[0];
+        groups.push({
+          patientId: first.patientId,
+          patientName: first.patientName,
+          insuranceName: first.insuranceName || (first.payType === 'cash' ? 'نقدي' : 'تأمين'),
+          contractType: first.contractType || 'direct',
+          letterRef: first.letterRef || '',
+          cycleNumber: cycleNum || first.cycleNumber || 1,
+          sessions: sList
+        });
+      };
+
+      const chunkGroups = (sList, baseKey, cycleNum = null) => {
+        const approvedTotalRaw = parseInt(sList[0]?.approvedSessionsTotal, 10);
+        const approvedTotal = (approvedTotalRaw > 0 && approvedTotalRaw <= 30) ? approvedTotalRaw : 12;
+        for (let i = 0; i < sList.length; i += approvedTotal) {
+          addGroup(sList.slice(i, i + approvedTotal), `${baseKey}_p${Math.floor(i / approvedTotal) + 1}`, cycleNum || Math.floor(i / approvedTotal) + 1);
+        }
+      };
+
+      byPatient.forEach((patientSessions) => {
+        patientSessions.sort((a, b) => {
+          const dateA = toISODate(a.date) || a.date || '';
+          const dateB = toISODate(b.date) || b.date || '';
+          if (dateA !== dateB) return dateA.localeCompare(dateB);
+          return (a.createdAt || a.recordedAt || a.id || '').localeCompare(b.createdAt || b.recordedAt || b.id || '');
+        });
+
+        const hasBatchId = patientSessions.some(s => s.batchId);
+        const hasLetterRef = patientSessions.some(s => s.letterRef && String(s.letterRef).trim());
+        const cycles = new Set(patientSessions.map(s => s.cycleNumber).filter(Boolean));
+
+        if (hasBatchId) {
+          const map = new Map();
+          patientSessions.forEach(s => {
+            const key = s.batchId || 'default';
+            if (!map.has(key)) map.set(key, []);
+            map.get(key).push(s);
+          });
+          map.forEach((list, key) => chunkGroups(list, key));
+        } else if (hasLetterRef) {
+          const map = new Map();
+          patientSessions.forEach(s => {
+            const key = String(s.letterRef || 'no_ref').trim();
+            if (!map.has(key)) map.set(key, []);
+            map.get(key).push(s);
+          });
+          map.forEach((list, key) => chunkGroups(list, key));
+        } else if (cycles.size > 1) {
+          const map = new Map();
+          patientSessions.forEach(s => {
+            const key = s.cycleNumber || 1;
+            if (!map.has(key)) map.set(key, []);
+            map.get(key).push(s);
+          });
+          Array.from(map.keys()).sort((a, b) => Number(a) - Number(b)).forEach(key => {
+            chunkGroups(map.get(key), `cycle_${key}`, key);
+          });
+        } else {
+          chunkGroups(patientSessions, 'pkg');
+        }
+      });
+
       const mobileContainer = document.getElementById('doctor-personal-mobile-cards');
       if (mobileContainer) {
-        mobileContainer.innerHTML = Array.from(patientGroups.values()).map((group) => {
-          const sList = group.sessions.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        mobileContainer.innerHTML = groups.map((group) => {
+          const sList = group.sessions;
           const firstDate = sList[0]?.date || '-';
           const lastDate = sList[sList.length - 1]?.date || '-';
-          const dateRange = (firstDate === lastDate) ? toArabicDate(firstDate) : `من ${toArabicDate(firstDate)} إلى ${toArabicDate(lastDate)}`;
-          const isPre = sList.every((s) => Boolean(s.isPreSettled));
-          const statusBadge = isPre
-            ? '<span class="doc-status-tag doc-status-settled"><i class="fa-solid fa-box-archive"></i> مسواة مسبقاً</span>'
-            : '<span class="doc-status-tag doc-status-pending"><i class="fa-solid fa-clock"></i> قيد التسوية</span>';
+          const dateRange = firstDate === lastDate
+            ? toArabicDate(firstDate)
+            : `من ${toArabicDate(firstDate)} إلى ${toArabicDate(lastDate)}`;
 
           const patientObj = (this.app.patientsManager?.patients || []).find(pt => pt.id === group.patientId) ||
                              (this.app.patientsManager?.patients || []).find(pt => pt.name === group.patientName);
-          let bodyPartsList = [];
-          if (patientObj) {
-            bodyPartsList = this.app.patientsManager?.getPatientBodyParts(patientObj) || [];
-          }
+          let bodyPartsList = patientObj ? (this.app.patientsManager?.getPatientBodyParts(patientObj) || []) : [];
           if (bodyPartsList.length === 0) {
-            group.sessions.forEach(s => {
-              if (Array.isArray(s.bodyParts)) {
-                s.bodyParts.forEach(bp => {
-                  if (bp && !bodyPartsList.includes(bp)) bodyPartsList.push(bp);
-                });
-              }
-            });
+            sList.forEach(s => (Array.isArray(s.bodyParts) ? s.bodyParts : []).forEach(bp => {
+              if (bp && !bodyPartsList.includes(bp)) bodyPartsList.push(bp);
+            }));
           }
           if (bodyPartsList.length === 0 && patientObj?.affectedArea) bodyPartsList = [patientObj.affectedArea];
           if (bodyPartsList.length === 0 && patientObj?.clinicalSheet?.affectedArea) bodyPartsList = [patientObj.clinicalSheet.affectedArea];
-          const displayParts = bodyPartsList.length > 0 ? bodyPartsList.join(' • ') : 'علاج طبيعي عام';
+          const displayParts = bodyPartsList.length ? bodyPartsList.join(' • ') : 'علاج طبيعي عام';
 
           const safePatientId = escapeHTML(group.patientId || '');
           const safeName = escapeHTML(group.patientName || 'مريض');
-
           const isFemale = patientObj?.gender === 'female' || patientObj?.gender === 'أنثى';
           const genderIcon = isFemale ? 'fa-solid fa-venus' : (patientObj?.gender ? 'fa-solid fa-mars' : 'fa-solid fa-user');
           const genderClass = isFemale ? 'female' : 'male';
 
-          const countBadge = `<span class="doc-count-badge doc-badge-session">${toArabicDigits(group.sessions.length)} جلسات</span>`;
-
           return `
-            <div class="hero-styled-card hero-patient-card doc-patient-card" data-group-id="${safePatientId}">
+            <div class="hero-styled-card hero-patient-card doc-patient-card" data-group-id="${safePatientId}_${escapeHTML(group.letterRef || group.cycleNumber || '')}">
               <div class="pc-row-name-company">
                 <div class="pc-name-avatar-wrap">
                   <span class="pc-avatar-icon ${genderClass}">
@@ -964,8 +1053,16 @@ export class DoctorDashboardManager {
                   <span class="pc-name-title" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="اضغط لفتح الشيت الطبي">${safeName}</span>
                 </div>
                 <div class="pc-billing-wrap">
-                  ${countBadge}
+                  <span class="doc-count-badge doc-badge-session">${toArabicDigits(sList.length)} جلسات</span>
+                  <span class="pc-billing-tag pc-badge-direct" title="${escapeHTML(group.insuranceName)}"><i class="fa-solid fa-file-contract"></i> ${escapeHTML(group.insuranceName)}</span>
                 </div>
+              </div>
+
+              <div class="pc-demographics-line">
+                <span class="pc-demo-item"><i class="fa-solid fa-rotate-right"></i> <span>دورة ${toArabicDigits(group.cycleNumber || 1)}</span></span>
+                ${group.letterRef ? `<span class="pc-demo-sep">•</span><span class="pc-demo-item">جواب #${escapeHTML(group.letterRef)}</span>` : ''}
+                <span class="pc-demo-sep">•</span>
+                <span class="pc-demo-item doc-status-tag doc-status-pending"><i class="fa-solid fa-clock"></i> قيد التسوية</span>
               </div>
 
               <div class="pc-condition-strip">
@@ -974,12 +1071,7 @@ export class DoctorDashboardManager {
               </div>
 
               <div class="doc-card-footer">
-                <div class="doc-footer-meta-wrap">
-                  ${statusBadge}
-                  <span class="doc-time-tag">
-                    <i class="fa-regular fa-calendar"></i> ${dateRange}
-                  </span>
-                </div>
+                <span class="doc-time-tag"><i class="fa-regular fa-calendar"></i> ${dateRange}</span>
                 <button type="button" class="btn-doc-sheet" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="فتح الشيت الطبي" aria-label="فتح الشيت الطبي">
                   <i class="fa-solid fa-file-lines"></i> <span>الشيت</span>
                 </button>
