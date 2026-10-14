@@ -1146,6 +1146,15 @@ input[type="radio"]:focus-visible {
 
 /* Migrated from style.css - iOS & Mobile Safari/WebKit zoom prevention across all phones & tablets */
 @media screen and (max-width: 1024px) {
+  /* Keep native-sized custom toggles from inheriting the 44px touch-target height. */
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 20px;
+    height: 20px;
+    min-height: 20px;
+    padding: 0;
+  }
+
   .form-control,
   .modern-input,
   input,
