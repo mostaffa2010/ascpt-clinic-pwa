@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, initStackDeck, isDoctorOnDuty, toArabicDigits, toEnglishDigits, toArabicDate, toISODate, formatArabicNumber, formatCurrencyArabic, isDoctorExamining, isDoctorMatch } from './utils.js';
+import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, initStackDeck, isDoctorOnDuty, toArabicDigits, toEnglishDigits, toArabicDate, toISODate, formatArabicNumber, formatCurrencyArabic, isDoctorExamining, isDoctorMatch, getCleanSessionNotes } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 
 export { isDoctorExamining };
@@ -1539,10 +1539,10 @@ export class FinanceManager {
                 </div>
               ` : ''}
 
-              ${s.notes ? `
+              ${getCleanSessionNotes(s.notes) ? `
                 <div class="pc-condition-strip" style="background: rgba(255, 255, 255, 0.02); font-size: 0.78rem;">
                   <i class="fa-regular fa-comment-dots" style="color: var(--text-muted);"></i>
-                  <span class="pc-condition-text" style="color: var(--text-muted);">${escapeHTML(s.notes)}</span>
+                  <span class="pc-condition-text" style="color: var(--text-muted);">${escapeHTML(getCleanSessionNotes(s.notes))}</span>
                 </div>
               ` : ''}
 

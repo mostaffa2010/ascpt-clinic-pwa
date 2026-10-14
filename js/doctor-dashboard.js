@@ -1,4 +1,4 @@
-import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, isDoctorMatch, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic, isDoctorExamining } from './utils.js';
+import { escapeHTML, getLocalDateStr, cleanDoctorName, formatDoctorName, isDoctorMatch, toArabicDigits, toArabicDate, toISODate, formatCurrencyArabic, isDoctorExamining, getCleanSessionNotes } from './utils.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 // ========================================================
 // ASCPT - Doctor Personal Clinical Dashboard
@@ -1140,7 +1140,7 @@ export class DoctorDashboardManager {
             bodyParts: new Set(),
             sessionNumber: s.sessionNumber || 1,
             approvedSessions: s.approvedSessionsTotal || 12,
-            notes: s.notes || ''
+            notes: getCleanSessionNotes(s.notes)
           });
         }
         const item = patientMap.get(key);
@@ -1162,7 +1162,7 @@ export class DoctorDashboardManager {
           s.bodyParts.split(/[,،]/).forEach(p => { if (p.trim()) item.bodyParts.add(p.trim()); });
         }
         if (s.programType && s.programType !== 'regular') item.programType = s.programType;
-        if (s.notes) item.notes = s.notes;
+        if (getCleanSessionNotes(s.notes)) item.notes = getCleanSessionNotes(s.notes);
       });
 
       const uniquePatients = Array.from(patientMap.values()).sort((a, b) => (b.lastDate || '').localeCompare(a.lastDate || ''));
