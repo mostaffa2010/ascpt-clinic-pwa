@@ -354,7 +354,6 @@ export class DoctorDashboardManager {
       const providedSession = change.session && change.session.id
         ? change.session
         : null;
-      const cleanDoc = cleanDoctorName(docName);
       const isTargetDoctor = !change.doctorUid || change.doctorUid === docUid || (change.doctorName && isDoctorMatch(change.doctorName, null, docName));
 
       if (isTargetDoctor || (Array.isArray(this.docSessions) && this.docSessions.some(s => s.id === change.sessionId))) {
