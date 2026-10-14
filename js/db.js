@@ -5266,7 +5266,13 @@ class FirestoreDatabaseService {
       throw new Error('البرنامج العلاجي غير موجود.');
     }
 
-    const newPrograms = currentPrograms.filter(p => p.id !== cleanId && p.code !== cleanId);
+    // Archive instead of physically removing the catalog record.
+    // Historical sessions keep resolving their stored program ID to the last-known metadata.
+    const newPrograms = currentPrograms.map(p => (
+      p.id === cleanId || p.code === cleanId
+        ? { ...p, active: false, deletedAt: new Date().toISOString() }
+        : p
+    ));
     this.clinicalProgramsCache = newPrograms;
     try {
       localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(newPrograms));
