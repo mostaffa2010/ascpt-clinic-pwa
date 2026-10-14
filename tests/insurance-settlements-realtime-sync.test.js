@@ -25,6 +25,7 @@ assert.ok(claims.includes('handleInsuranceClaimsSyncChange'), 'Claims manager mu
 assert.ok(finance.includes('this.loadDailyReport().catch(() => {});'), 'Daily report must refresh after relevant settlement changes');
 assert.ok(finance.includes('this.loadMonthlyReport().catch(() => {});'), 'Monthly report must refresh after relevant settlement changes');
 assert.ok(finance.includes("claimsManager.loadClaims().catch(() => {});"), 'Finance claims mode must refresh after relevant settlement changes');
+assert.ok(!finance.includes('this.deleteSettlement('), 'Mobile settlement delete must use the real settlement delete handler');
 
 
 console.log('insurance-settlements-realtime-sync.test.js: all checks passed');
