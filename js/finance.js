@@ -1036,7 +1036,7 @@ export class FinanceManager {
     }
 
     const dailyProgramsHeader = document.getElementById('daily-report-programs-header');
-    if (dailyProgramsHeader) dailyProgramsHeader.textContent = `نوع الجلسات (${getClinicalProgramsReportLabel()})`;
+    if (dailyProgramsHeader) dailyProgramsHeader.textContent = `البرنامج`;
 
     // Doctors Breakdown Table (Daily Desktop & Print - Unified with Monthly Table)
     const patientMap = new Map();
@@ -1076,7 +1076,7 @@ export class FinanceManager {
           });
           const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
             const program = db.getClinicalProgramById(programId);
-            const label = program?.shortName || program?.name || programId;
+            const label = program?.name || program?.shortName || programId;
             return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
           }).join(' • ');
 
@@ -1144,7 +1144,7 @@ export class FinanceManager {
 
           const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
             const program = db.getClinicalProgramById(programId);
-            const label = program?.shortName || program?.name || programId;
+            const label = program?.name || program?.shortName || programId;
             return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
           }).join(' • ');
           const safeDoc = escapeHTML(cleanDoc);
@@ -2362,7 +2362,7 @@ export class FinanceManager {
           });
           const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
             const program = db.getClinicalProgramById(programId);
-            const label = program?.shortName || program?.name || programId;
+            const label = program?.name || program?.shortName || programId;
             return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
           }).join(' • ');
 
@@ -2552,7 +2552,7 @@ export class FinanceManager {
     }
 
     const monthlyProgramsHeader = document.getElementById('monthly-report-programs-header');
-    if (monthlyProgramsHeader) monthlyProgramsHeader.textContent = `نوع الجلسات (${getClinicalProgramsReportLabel()})`;
+    if (monthlyProgramsHeader) monthlyProgramsHeader.textContent = `البرنامج`;
 
     // A. Doctors Breakdown Table (Monthly)
     const docTbody = document.getElementById('monthly-doctors-tbody');
@@ -2621,7 +2621,7 @@ export class FinanceManager {
           });
           const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
             const program = db.getClinicalProgramById(programId);
-            const label = program?.shortName || program?.name || programId;
+            const label = program?.name || program?.shortName || programId;
             return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
           }).join(' • ');
           const safeDoc = escapeHTML(cleanDoc);
