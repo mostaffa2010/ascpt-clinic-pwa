@@ -34,6 +34,8 @@
 @media screen and (min-width: 992px) {
   .main-content {
     margin-right: var(--sidebar-width);
+    margin-left: auto;
+    max-width: var(--max-content-width, 1440px);
     padding: 24px 32px 40px 32px;
     overflow: visible;
   }
