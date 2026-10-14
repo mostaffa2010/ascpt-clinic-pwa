@@ -130,8 +130,10 @@ export default async function handler(req, res) {
       if (!targetType.doctorUid) return res.status(400).json({ success: false, error: 'يجب تحديد الطبيب المستلم.' });
     } else if (type === 'session_completed') {
       if (!isAdmin && callerRole !== 'doctor') return res.status(403).json({ success: false, error: 'إرسال هذا الإشعار متاح للطبيب والمدير فقط.' });
+      if (!isAdmin && targetType.role !== 'receptionist') return res.status(403).json({ success: false, error: 'إشعار انتهاء الجلسة مخصص للاستقبال.' });
     } else if (type === 'cash_handoff') {
       if (!isAdmin && callerRole !== 'receptionist') return res.status(403).json({ success: false, error: 'إشعار تسليم العهدة متاح للاستقبال والمدير فقط.' });
+      if (!isAdmin && targetType.role !== 'admin') return res.status(403).json({ success: false, error: 'إشعار تسليم العهدة مخصص للمدير.' });
     } else if (type === 'admin_broadcast') {
       if (!isAdmin) return res.status(403).json({ success: false, error: 'الإشعارات العامة متاحة للمدير فقط.' });
     } else if (!isAdmin) {
