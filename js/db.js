@@ -6233,14 +6233,32 @@ class FirestoreDatabaseService {
   async createFullBackup() {
     this.ensureConnected();
 
-    const [patients, sessions, expenses, appointments, insuranceLetters, insuranceClaims] = await Promise.all([
+    // Full backup must not use the UI-scoped insurance getters because both
+    // claims and settlements intentionally cap the default "all" query at 100.
+    // Read the authoritative collections directly so every record is exported.
+    const [
+      patients,
+      sessions,
+      expenses,
+      appointments,
+      insuranceLetters,
+      insuranceClaimsSnap,
+      insuranceSettlementsSnap
+    ] = await Promise.all([
       this.getPatients(),
       this.getSessions(),
       this.getExpenses(),
       this.getAppointments(),
       this.getInsuranceLetters(),
-      this.getInsuranceClaims()
+      getDocs(collection(firestoreDb, 'insurance_claims')),
+      getDocs(collection(firestoreDb, 'insurance_settlements'))
     ]);
+
+    const insuranceClaims = insuranceClaimsSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
+    insuranceClaims.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+    const insuranceSettlements = insuranceSettlementsSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
+    insuranceSettlements.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 
     const clinicalOptionsSnap = await getDocs(collection(firestoreDb, 'clinical_options'));
     const clinicalOptions = {};
@@ -6251,7 +6269,7 @@ class FirestoreDatabaseService {
     insuranceSnap.forEach((d) => { insuranceCompanies[d.id] = d.data(); });
 
     return {
-      backupVersion: 1,
+      backupVersion: 2,
       clinicName: CLINIC_CONFIG?.brandName || CLINIC_CONFIG?.abbreviation || 'عيادة',
       timestamp: new Date().toISOString(),
       counts: {
@@ -6260,7 +6278,8 @@ class FirestoreDatabaseService {
         expenses: expenses.length,
         appointments: appointments.length,
         insuranceLetters: insuranceLetters.length,
-        insuranceClaims: insuranceClaims.length
+        insuranceClaims: insuranceClaims.length,
+        insuranceSettlements: insuranceSettlements.length
       },
       patients,
       sessions,
@@ -6268,6 +6287,7 @@ class FirestoreDatabaseService {
       appointments,
       insuranceLetters,
       insuranceClaims,
+      insuranceSettlements,
       clinicalOptions,
       insuranceCompanies
     };
@@ -6303,6 +6323,8 @@ class FirestoreDatabaseService {
     await restoreCollection('expenses', data.expenses);
     await restoreCollection('appointments', data.appointments);
     await restoreCollection('insurance_letters', data.insuranceLetters);
+    await restoreCollection('insurance_claims', data.insuranceClaims);
+    await restoreCollection('insurance_settlements', data.insuranceSettlements);
 
     if (data.clinicalOptions && typeof data.clinicalOptions === 'object') {
       for (const [category, value] of Object.entries(data.clinicalOptions)) {
