@@ -351,11 +351,14 @@ export class DoctorDashboardManager {
 
     // 2. Session Created / Updated Event (Targeted 1-read delta fetch)
     if ((change.action === 'created' || change.action === 'updated') && change.sessionId) {
+      const providedSession = change.session && change.session.id
+        ? change.session
+        : null;
       const cleanDoc = cleanDoctorName(docName);
       const isTargetDoctor = !change.doctorUid || change.doctorUid === docUid || (change.doctorName && isDoctorMatch(change.doctorName, null, docName));
 
       if (isTargetDoctor || (Array.isArray(this.docSessions) && this.docSessions.some(s => s.id === change.sessionId))) {
-        db.getSessionById(change.sessionId).then(sDoc => {
+        Promise.resolve(providedSession || db.getSessionById(change.sessionId)).then(sDoc => {
           if (!sDoc) {
             if (Array.isArray(this.docSessions) && this.docSessions.some(s => s.id === change.sessionId)) {
               this.docSessions = this.docSessions.filter(s => s.id !== change.sessionId);
@@ -495,7 +498,8 @@ export class DoctorDashboardManager {
     if (action === 'deleted') {
       this.handleSessionsSyncChange({ action: 'deleted', sessionId, month: currentMonth });
     } else if (action === 'created' || action === 'updated') {
-      this.handleSessionsSyncChange({ action, sessionId, month: currentMonth });
+      const localSession = sessionData ? { ...sessionData, id: sessionData.id || sessionId } : null;
+      this.handleSessionsSyncChange({ action, sessionId, month: currentMonth, session: localSession });
     } else {
       this._analyticsLoaded = false;
       this.render(true).catch(() => {});
@@ -580,6 +584,11 @@ export class DoctorDashboardManager {
     const docUid = user.uid || user.id;
     const docList = this._doctorsList || [];
     const allPatients = this._allPatients || [];
+    const patientLookup = new Map();
+    allPatients.forEach(p => {
+      if (p?.id) patientLookup.set(p.id, p);
+      if (p?.name) patientLookup.set(p.name.trim(), p);
+    });
 
     // 1. Synchronously update Today's KPI Card 1
     this.renderTodayKPIs();
@@ -622,8 +631,9 @@ export class DoctorDashboardManager {
     let activeSpecializedCount = 0;
 
     activePatients.forEach(p => {
-      const prog = (p.programType || p.clinicalSheet?.programType || '').toLowerCase();
-      if (prog === 'scoliosis' || prog === 'hemiplegia' || prog === 'quadriplegia' || prog === 'pediatric') {
+      const progId = p.programType || p.clinicalSheet?.programType || p.programId || p.clinicalSheet?.programId || '';
+      const program = db.getClinicalProgramById(progId);
+      if (program && program.id !== 'regular') {
         activeSpecializedCount++;
       } else {
         activeGeneralCount++;
@@ -659,6 +669,7 @@ export class DoctorDashboardManager {
 
     // 5. Monthly Earnings Calculation (KPI Card 5 - Cumulative for this month)
     const docInfo = (Array.isArray(docList) ? docList : []).find(d => d.uid === docUid || (d.name && user.name && d.name.trim() === user.name.trim())) || user;
+    const isExaminingDoc = isDoctorExamining(user.name, docInfo);
     const programStats = new Map();
 
     monthSessions.forEach((s) => {
