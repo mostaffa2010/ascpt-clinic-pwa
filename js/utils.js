@@ -824,11 +824,19 @@ export function isDoctorMatch(doctorOrSession, targetUid = null, targetName = nu
     sDocName = doctorOrSession;
   }
 
-  // 1. Direct UID match (authoritative)
-  if (sDocUid && targetUid && sDocUid === targetUid) {
-    return true;
+  // 1. UID is authoritative whenever both sides have one.
+  // A populated but different UID must never fall back to a name match.
+  // This prevents two doctors with similar names from sharing sessions.
+  const sourceUid = String(sDocUid || '').trim();
+  const requestedUid = String(targetUid || '').trim();
+
+  if (sourceUid && requestedUid) {
+    return sourceUid === requestedUid;
   }
 
+  // Legacy compatibility:
+  // If either side has no UID, keep the existing name-based fallback so
+  // historical sessions without doctorUid remain visible.
   if (!sDocName || !targetName) return false;
   if (sDocName.trim() === targetName.trim()) return true;
 
