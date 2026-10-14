@@ -436,6 +436,36 @@ export class DoctorDashboardManager {
       return;
     }
 
+    // 3. Home-visit-only batch: refresh only the home-visit dataset for affected doctors.
+    // This avoids reloading the entire doctor dashboard when a home visit is added.
+    if (change.action === 'batch_saved' && change.isHomeVisit && change.homeVisitOnly) {
+      const affectedByUid = Array.isArray(change.doctorUids) && change.doctorUids.length > 0
+        ? change.doctorUids.includes(docUid)
+        : false;
+      const affectedByName = Array.isArray(change.doctorNames) && change.doctorNames.length > 0
+        ? change.doctorNames.some(name => isDoctorMatch({ doctor: name }, null, docName))
+        : false;
+
+      if (affectedByUid || affectedByName) {
+        db.getHomeVisits(true).then(allHV => {
+          const freshHomeVisits = (allHV || []).filter(s => this._isDocMatch(s, docUid, docName));
+          this.docHomeVisits = freshHomeVisits;
+
+          const nonHomeSessions = (this.docSessions || []).filter(
+            s => !(s.isHomeVisit || s.visitType === 'home')
+          );
+          this.docSessions = [...nonHomeSessions, ...freshHomeVisits];
+
+          if (this.currentFilter === 'home-visits') {
+            this.renderTable();
+          }
+        }).catch(err => {
+          console.warn('Doctor home visits sync refresh notice:', err);
+        });
+      }
+      return;
+    }
+
     // 3. Batch change or unknown action -> reload analytics and today sessions with forceRefresh
     this._analyticsLoaded = false;
     db.getSessions(todayStr, true).then(freshToday => {
