@@ -84,9 +84,7 @@ service cloud.firestore {
         ) ||
         (
           isDoctor() &&
-          (!('name' in request.resource.data) || !('name' in resource.data) || request.resource.data.name == resource.data.name) &&
-          (!('phone' in request.resource.data) || !('phone' in resource.data) || request.resource.data.phone == resource.data.phone) &&
-          (!('billing' in request.resource.data) || !('billing' in resource.data) || request.resource.data.billing == resource.data.billing)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clinicalSheet'])
         )
       );
 
