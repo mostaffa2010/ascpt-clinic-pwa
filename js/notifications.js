@@ -16,7 +16,7 @@ import {
   writeBatch
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
-import { firestoreDb, isConfigured } from './firebase-init.js';
+import { firestoreDb, firebaseAuth, isConfigured } from './firebase-init.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 import { auth } from './auth.js';
 import { escapeHTML, toArabicDigits, formatDoctorName } from './utils.js';
@@ -283,10 +283,18 @@ export class NotificationsManager {
     }
   }
 
+  async getServerAuthHeaders() {
+    const firebaseUser = firebaseAuth?.currentUser;
+    if (!firebaseUser) throw new Error('AUTH_REQUIRED');
+    const idToken = await firebaseUser.getIdToken();
+    return { 'Authorization': `Bearer ${idToken}` };
+  }
+
   async fetchNotificationsFromApi(uid) {
     if (!uid) return;
     try {
-      const resp = await fetch(`/api/notifications/token?uid=${encodeURIComponent(uid)}`);
+      const authHeaders = await this.getServerAuthHeaders();
+      const resp = await fetch(`/api/notifications/token?uid=${encodeURIComponent(uid)}`, { headers: authHeaders });
       if (resp.ok) {
         const data = await resp.json();
         if (data.success && Array.isArray(data.notifications)) {
@@ -507,7 +515,7 @@ export class NotificationsManager {
     try {
       await fetch('/api/notifications/token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...(await this.getServerAuthHeaders()), 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'mark_all_read',
           uid: currentUser.uid
@@ -606,7 +614,7 @@ export class NotificationsManager {
 
       await fetch('/api/notifications/token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...(await this.getServerAuthHeaders()), 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'register',
           uid: currentUser.uid,
@@ -853,9 +861,7 @@ export class NotificationsManager {
     try {
       const response = await fetch('/api/notifications/send', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers: { ...(await this.getServerAuthHeaders()), 'Content-Type': 'application/json' },
         body: JSON.stringify({
           type: type || 'general',
           title,
