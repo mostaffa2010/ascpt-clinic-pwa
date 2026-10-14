@@ -71,3 +71,7 @@ assert.ok(finance.includes("monthly-report-programs-header"), 'Monthly printed r
 assert.ok(index.includes('id="daily-report-programs-header"'), 'Daily report header must not hard-code legacy program names');
 assert.ok(index.includes('id="monthly-report-programs-header"'), 'Monthly report header must not hard-code legacy program names');
 assert.ok(!index.includes('نوع الجلسات (عادية / scoliosis / hemiplegia / quadriplegia)'), 'Printed report must not retain the legacy hard-coded program list');
+assert.ok(finance.includes("program?.name || program?.shortName || programId"), 'Reports must prefer the current catalog program name over stale short names');
+assert.ok(finance.includes("dailyProgramsHeader.textContent = `البرنامج`"), 'Daily report column must be labeled البرنامج');
+assert.ok(finance.includes("monthlyProgramsHeader.textContent = `البرنامج`"), 'Monthly report column must be labeled البرنامج');
+assert.ok(index.includes('>البرنامج</th>'), 'Printed report program columns must be labeled البرنامج');
