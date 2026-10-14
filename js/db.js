@@ -233,6 +233,9 @@ class FirestoreDatabaseService {
     this._lastSeenExpensesVersion = null;
     this._suppressNextOwnExpensesVersionEvent = false;
     this._insuranceSettlementsListeners = new Set();
+    this._insuranceClaimsListeners = new Set();
+    this._lastSeenInsuranceClaimsVersion = null;
+    this._suppressNextOwnInsuranceClaimsVersionEvent = false;
     this._lastSeenInsuranceSettlementsVersion = null;
     this._suppressNextOwnInsuranceSettlementsVersionEvent = false;
     this._insuranceSettlementsPulseInitialized = false;
@@ -243,6 +246,7 @@ class FirestoreDatabaseService {
     this._syncBusSubscribers = new Set();
     this._patientsListeners = new Set();
     this._appointmentsListeners = new Set();
+    this._insuranceClaimsListeners = this._insuranceClaimsListeners || new Set();
     this._insuranceSettlementsListeners = this._insuranceSettlementsListeners || new Set();
     this._programsListeners = new Set();
     this._settingsListeners = new Set();
@@ -630,42 +634,49 @@ class FirestoreDatabaseService {
           console.warn('SyncBus expenses pulse notice:', expErr);
         }
 
-        // 4. Process Insurance Settlements Delta Pulse
+        // 4. Process Insurance Claims Delta Pulse
+        try {
+          await this._handleInsuranceClaimsSyncPulse(data);
+        } catch (claimErr) {
+          console.warn('SyncBus insurance claims pulse notice:', claimErr);
+        }
+
+        // 5. Process Insurance Settlements Delta Pulse
         try {
           await this._handleInsuranceSettlementsSyncPulse(data);
         } catch (insErr) {
           console.warn('SyncBus insurance settlements pulse notice:', insErr);
         }
 
-        // 5. Process Appointments Delta Pulse
+        // 6. Process Appointments Delta Pulse
         try {
           await this._handleAppointmentsSyncPulse(data);
         } catch (appErr) {
           console.warn('SyncBus appointments pulse notice:', appErr);
         }
 
-        // 6. Process Clinical Programs Delta Pulse
+        // 7. Process Clinical Programs Delta Pulse
         try {
           await this._handleProgramsSyncPulse(data);
         } catch (progErr) {
           console.warn('SyncBus programs pulse notice:', progErr);
         }
 
-        // 7. Process Clinic Settings & Branding Delta Pulse
+        // 8. Process Clinic Settings & Branding Delta Pulse
         try {
           await this._handleSettingsSyncPulse(data);
         } catch (settErr) {
           console.warn('SyncBus settings pulse notice:', settErr);
         }
 
-        // 8. Process Clinical Options & Insurance Delta Pulse
+        // 9. Process Clinical Options & Insurance Delta Pulse
         try {
           await this._handleOptionsSyncPulse(data);
         } catch (optErr) {
           console.warn('SyncBus options pulse notice:', optErr);
         }
 
-        // 9. Notify generic sync bus subscribers
+        // 10. Notify generic sync bus subscribers
         if (this._syncBusSubscribers && this._syncBusSubscribers.size > 0) {
           this._syncBusSubscribers.forEach(cb => {
             try {
@@ -691,6 +702,7 @@ class FirestoreDatabaseService {
     const hasPatients = this._patientsListeners && this._patientsListeners.size > 0;
     const hasAppointments = this._appointmentsListeners && this._appointmentsListeners.size > 0;
     const hasExpenses = this._expensesListeners && this._expensesListeners.size > 0;
+    const hasInsuranceClaims = this._insuranceClaimsListeners && this._insuranceClaimsListeners.size > 0;
     const hasInsuranceSettlements = this._insuranceSettlementsListeners && this._insuranceSettlementsListeners.size > 0;
     const hasSessions = this._sessionsListeners && this._sessionsListeners.size > 0;
     const hasPrograms = this._programsListeners && this._programsListeners.size > 0;
@@ -698,13 +710,14 @@ class FirestoreDatabaseService {
     const hasOptions = this._optionsListeners && this._optionsListeners.size > 0;
     const hasGeneric = this._syncBusSubscribers && this._syncBusSubscribers.size > 0;
 
-    if (!hasPatients && !hasAppointments && !hasExpenses && !hasInsuranceSettlements && !hasSessions && !hasPrograms && !hasSettings && !hasOptions && !hasGeneric) {
+    if (!hasPatients && !hasAppointments && !hasExpenses && !hasInsuranceClaims && !hasInsuranceSettlements && !hasSessions && !hasPrograms && !hasSettings && !hasOptions && !hasGeneric) {
       if (typeof this._syncBusUnsubscribe === 'function') {
         try { this._syncBusUnsubscribe(); } catch (_) {}
       }
       this._syncBusUnsubscribe = null;
       this._expensesUnsubscribe = null;
       this._sessionsUnsubscribe = null;
+      this._insuranceClaimsPulseInitialized = false;
       this._insuranceSettlementsPulseInitialized = false;
       this._patientsPulseInitialized = false;
       this._sessionsPulseInitialized = false;
@@ -3457,6 +3470,88 @@ class FirestoreDatabaseService {
     }
   }
 
+  // ================= Insurance Claims Real-Time Delta Sync =================
+  async _handleInsuranceClaimsSyncPulse(data) {
+    const currentVersion = (data && typeof data.insuranceClaimsVersion === 'number')
+      ? data.insuranceClaimsVersion : 0;
+    if (!currentVersion) return;
+
+    if (this._suppressNextOwnInsuranceClaimsVersionEvent) {
+      this._suppressNextOwnInsuranceClaimsVersionEvent = false;
+      this._lastSeenInsuranceClaimsVersion = currentVersion;
+      return;
+    }
+
+    if (typeof this._lastSeenInsuranceClaimsVersion === 'number' &&
+        currentVersion <= this._lastSeenInsuranceClaimsVersion) {
+      return;
+    }
+
+    this._lastSeenInsuranceClaimsVersion = currentVersion;
+    const action = data.lastChangedInsuranceClaimAction || 'updated';
+    const targetId = data.lastChangedInsuranceClaimId || null;
+    if (!targetId) return;
+
+    if (action === 'deleted') {
+      this._dispatchInsuranceClaimsChange({
+        action: 'deleted',
+        claimId: targetId,
+        version: currentVersion
+      });
+      return;
+    }
+
+    try {
+      const snap = await getDoc(doc(firestoreDb, 'insurance_claims', targetId));
+      if (!snap.exists()) {
+        this._dispatchInsuranceClaimsChange({
+          action: 'deleted',
+          claimId: targetId,
+          version: currentVersion
+        });
+        return;
+      }
+
+      this._dispatchInsuranceClaimsChange({
+        action,
+        claim: { ...snap.data(), id: snap.id },
+        claimId: targetId,
+        version: currentVersion
+      });
+    } catch (err) {
+      console.warn('Insurance claim delta-fetch notice:', err);
+    }
+  }
+
+  _dispatchInsuranceClaimsChange(payload) {
+    if (this._insuranceClaimsListeners) {
+      this._insuranceClaimsListeners.forEach(cb => {
+        try {
+          if (typeof cb === 'function') cb(payload);
+        } catch (cbErr) {
+          console.warn('Insurance claims sync callback notice:', cbErr);
+        }
+      });
+    }
+  }
+
+  subscribeToInsuranceClaimsSync(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._insuranceClaimsListeners) {
+      this._insuranceClaimsListeners = new Set();
+    }
+    if (typeof callback === 'function') {
+      this._insuranceClaimsListeners.add(callback);
+    }
+    this._ensureSyncBusStarted();
+    return () => {
+      if (this._insuranceClaimsListeners) {
+        this._insuranceClaimsListeners.delete(callback);
+      }
+      this._maybeStopSyncBus();
+    };
+  }
+
   // ================= Insurance Settlements Real-Time Delta Sync =================
   async _handleInsuranceSettlementsSyncPulse(data) {
     const currentVersion = (data && typeof data.insuranceSettlementsVersion === 'number')
@@ -5489,7 +5584,20 @@ class FirestoreDatabaseService {
     };
 
     try {
+      const existing = claimData.id
+        ? await getDoc(doc(firestoreDb, 'insurance_claims', claimId))
+        : null;
+
       await setDoc(doc(firestoreDb, 'insurance_claims', claimId), dataToSave, { merge: true });
+
+      this._suppressNextOwnInsuranceClaimsVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        insuranceClaimsVersion: increment(1),
+        lastChangedInsuranceClaimId: claimId,
+        lastChangedInsuranceClaimAction: existing?.exists() ? 'updated' : 'created',
+        lastSyncTimestamp: new Date().toISOString()
+      }, { merge: true });
+
       return dataToSave;
     } catch (err) {
       console.error('Save insurance claim error:', err);
@@ -5501,6 +5609,15 @@ class FirestoreDatabaseService {
     this.ensureConnected();
     try {
       await setDoc(doc(firestoreDb, 'insurance_claims', claimId), updateData, { merge: true });
+
+      this._suppressNextOwnInsuranceClaimsVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        insuranceClaimsVersion: increment(1),
+        lastChangedInsuranceClaimId: claimId,
+        lastChangedInsuranceClaimAction: 'updated',
+        lastSyncTimestamp: new Date().toISOString()
+      }, { merge: true });
+
       return true;
     } catch (err) {
       console.error('Update insurance claim error:', err);
@@ -5511,6 +5628,14 @@ class FirestoreDatabaseService {
   async deleteInsuranceClaim(claimId) {
     this.ensureConnected();
     await deleteDoc(doc(firestoreDb, 'insurance_claims', claimId));
+
+    this._suppressNextOwnInsuranceClaimsVersionEvent = true;
+    await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+      insuranceClaimsVersion: increment(1),
+      lastChangedInsuranceClaimId: claimId,
+      lastChangedInsuranceClaimAction: 'deleted',
+      lastSyncTimestamp: new Date().toISOString()
+    }, { merge: true });
   }
 
   // ================= 9. Weekly Appointments Schedule & Custom Slots (Persistent Local Caching) =================
