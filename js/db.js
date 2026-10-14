@@ -4873,6 +4873,16 @@ class FirestoreDatabaseService {
       } catch (_) {}
     }
 
+    // Canonical lifecycle rule: only the core regular program is basic.
+    // It must always remain active and built-in; every other program is custom/removable.
+    list = list.map((p) => {
+      if (!p || typeof p !== 'object') return p;
+      const isCore = p.id === 'regular' || p.code === 'regular';
+      return isCore
+        ? { ...p, id: 'regular', code: 'regular', active: true, isBuiltIn: true, order: 1 }
+        : { ...p, isBuiltIn: false };
+    });
+
     // Sort by order ascending
     const sorted = [...list].sort((a, b) => (Number(a.order) || 99) - (Number(b.order) || 99));
 
@@ -5173,8 +5183,8 @@ class FirestoreDatabaseService {
       seniorDoctorRate,
       defaultDoctorRate: juniorDoctorRate,
       icon: (programData.icon || existing?.icon || 'fa-solid fa-notes-medical').trim(),
-      active: programData.active !== undefined ? Boolean(programData.active) : (existing?.active !== false),
-      isBuiltIn: Boolean(existing?.isBuiltIn || programData.isBuiltIn),
+      active: (id === 'regular') ? true : (programData.active !== undefined ? Boolean(programData.active) : (existing?.active !== false)),
+      isBuiltIn: id === 'regular',
       order: programData.order !== undefined ? Number(programData.order) : (existing?.order || currentPrograms.length + 1)
     };
 
