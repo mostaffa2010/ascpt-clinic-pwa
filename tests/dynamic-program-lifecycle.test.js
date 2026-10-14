@@ -14,6 +14,8 @@ const doctorDashboard = read('js/doctor-dashboard.js');
 const exportJs = read('js/export.js');
 const sessions = read('js/sessions.js');
 const patients = read('js/patients.js');
+const audit = read('js/audit.js');
+const adminUsersApi = read('api/admin/users.js');
 
 console.log('--- Dynamic Clinical Program Lifecycle Guardrails ---');
 
@@ -46,3 +48,14 @@ assert.ok(!patients.includes("id: 'scoliosis', name:"), 'Patients UI must not de
 assert.ok(!patients.includes("id: 'hemiplegia', name:"), 'Patients UI must not define hard-coded clinical programs');
 
 console.log('✓ Dynamic program lifecycle guardrails passed.');
+
+
+assert.ok(sessions.includes('programId: selectedProgram'), 'New sessions must persist canonical programId');
+assert.ok(sessions.includes('lastSession.programId ||'), 'Session restore must prefer canonical programId');
+assert.ok(patients.includes('this.currentSheetPatient.programId = selectedProg'), 'Patient records must persist canonical programId');
+assert.ok(patients.includes('clinicalSheet.programId = selectedProg'), 'Clinical sheet must persist canonical programId');
+assert.ok(!patients.includes('await db.saveSession(s, currentUser)'), 'Changing a patient program must not rewrite historical sessions');
+assert.ok(audit.includes('customProgramRates'), 'Admin doctor settings must persist dynamic per-program rates');
+assert.ok(audit.includes('getClinicalPrograms(false)'), 'Admin doctor rate UI must enumerate programs dynamically');
+assert.ok(adminUsersApi.includes('customProgramRates'), 'Admin users API must accept and persist dynamic program rates');
+assert.ok(doctorDashboard.includes('const patientLookup = new Map()'), 'Doctor dashboard must resolve patient context for dynamic session dues');
