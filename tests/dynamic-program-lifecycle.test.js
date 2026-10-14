@@ -81,3 +81,7 @@ assert.ok(patients.includes('if (isRegularProgram && !affectedArea)'), 'Custom p
 assert.ok(patients.includes('this.currentSheetPatient.programId = selectedProg'), 'Clinical sheet must persist canonical programId');
 assert.ok(patients.includes('text: displayName,'), 'Patient cards must show the custom program name without forcing body-part text');
 assert.ok(index.includes('<!-- Clinical Program Selection for Patient (v2.8.9) -->'), 'Program selector must remain present in the clinical sheet');
+const programUiPos = index.indexOf('id="sheet-program-segmented-container"');
+const bodyAreaUiPos = index.indexOf('id="sheet-affected-area"');
+assert.ok(programUiPos !== -1 && bodyAreaUiPos !== -1 && programUiPos < bodyAreaUiPos, 'Clinical sheet must show program selection before body-area selection');
+assert.ok(index.includes('id="sheet-sec-diagnosis"'), 'Program and body-area controls must remain inside the diagnosis card');
