@@ -915,7 +915,10 @@ export class DoctorDashboardManager {
 
     if (this.currentFilter === 'home-visits') {
       // Show only unsettled home-visit sessions for the doctor.
-      const hvSessions = (this.docSessions || []).filter(
+      const hvSource = Array.isArray(this.docHomeVisits) && this.docHomeVisits.length > 0
+        ? this.docHomeVisits
+        : (this.docSessions || []);
+      const hvSessions = hvSource.filter(
         s => (s.isHomeVisit || s.visitType === 'home') && !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1)
       );
 
