@@ -87,14 +87,25 @@ export class FinanceManager {
   handleInsuranceSettlementsSyncChange(change) {
     if (!change) return;
     const todayStr = getLocalDateStr();
+
     if (!change.date || change.date === todayStr || change.date === this.currentDate) {
       if (this.reportMode === 'daily') {
         this.loadDailyReport().catch(() => {});
       }
     }
+
     if (!change.month || change.month === this.currentMonth) {
       if (this.reportMode === 'monthly') {
         this.loadMonthlyReport().catch(() => {});
+      }
+    }
+
+    // The claims view also displays settlement-linked claim state.
+    // Refresh it when an insurance settlement changes on another device.
+    if (this.reportMode === 'claims') {
+      const claimsManager = this.app?.claimsManager;
+      if (claimsManager && typeof claimsManager.loadClaims === 'function') {
+        claimsManager.loadClaims().catch(() => {});
       }
     }
   }
