@@ -65,12 +65,10 @@ export class NotificationsManager {
     this.app = app;
     this.notifications = [];
     this.unsubscribeListener = null;
-    this.isDropdownOpen = false;
     this.currentToken = null;
   }
 
   init() {
-    this.closeDropdown();
     this.updateBadge(0);
     this.bindDomEvents();
     this.bindServiceWorkerMessages();
@@ -78,23 +76,12 @@ export class NotificationsManager {
   }
 
   bindDomEvents() {
-    const btnBell = document.getElementById('btn-notifications-bell');
-    const dropdown = document.getElementById('notification-dropdown');
     const btnMarkAll = document.getElementById('btn-mark-all-read');
     const btnTogglePush = document.getElementById('btn-toggle-push-notifications');
 
     const btnPrimerConfirm = document.getElementById('btn-primer-confirm');
     const btnPrimerDismiss = document.getElementById('btn-primer-dismiss');
     const btnPrimerX = document.getElementById('btn-close-primer-x');
-
-
-
-    if (btnBell) {
-      btnBell.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.toggleDropdown();
-      });
-    }
 
     if (btnMarkAll) {
       btnMarkAll.addEventListener('click', (e) => {
@@ -112,59 +99,22 @@ export class NotificationsManager {
 
     if (btnPrimerConfirm) {
       btnPrimerConfirm.addEventListener('click', () => {
-        if (this.app?.closeModal) {
-          this.app.closeModal('modal-notification-primer');
-        }
+        if (this.app?.closeModal) this.app.closeModal('modal-notification-primer');
         this.requestPermissionAndSubscribe();
       });
     }
 
     if (btnPrimerDismiss) {
       btnPrimerDismiss.addEventListener('click', () => {
-        if (this.app?.closeModal) {
-          this.app.closeModal('modal-notification-primer');
-        }
+        if (this.app?.closeModal) this.app.closeModal('modal-notification-primer');
       });
     }
 
     if (btnPrimerX) {
       btnPrimerX.addEventListener('click', () => {
-        if (this.app?.closeModal) {
-          this.app.closeModal('modal-notification-primer');
-        }
+        if (this.app?.closeModal) this.app.closeModal('modal-notification-primer');
       });
     }
-
-    // Close dropdown on outside click
-    document.addEventListener('click', (e) => {
-      if (this.isDropdownOpen) {
-        if (dropdown && !dropdown.contains(e.target) && (!btnBell || !btnBell.contains(e.target))) {
-          this.closeDropdown();
-        }
-      }
-    });
-
-    // Close dropdown on ESC
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.isDropdownOpen) {
-        this.closeDropdown();
-      }
-    });
-
-    // Close dropdown on outside scroll (desktop wheel, window scroll, and mobile touch scroll)
-    const handleOutsideScroll = (e) => {
-      if (!this.isDropdownOpen || !dropdown) return;
-      // Allow scrolling inside the notifications list without closing
-      if (e.target && (dropdown === e.target || dropdown.contains(e.target))) {
-        return;
-      }
-      this.closeDropdown();
-    };
-
-    window.addEventListener('scroll', handleOutsideScroll, { passive: true, capture: true });
-    document.addEventListener('scroll', handleOutsideScroll, { passive: true, capture: true });
-    document.addEventListener('wheel', handleOutsideScroll, { passive: true, capture: true });
-    document.addEventListener('touchmove', handleOutsideScroll, { passive: true, capture: true });
   }
 
   openPrimerModal() {
@@ -307,31 +257,6 @@ export class NotificationsManager {
     }
   }
 
-  toggleDropdown() {
-    if (this.isDropdownOpen) {
-      this.closeDropdown();
-    } else {
-      this.openDropdown();
-    }
-  }
-
-  openDropdown() {
-    const dropdown = document.getElementById('notification-dropdown');
-    if (!dropdown) return;
-    dropdown.classList.add('is-open');
-    dropdown.style.removeProperty('display');
-    this.isDropdownOpen = true;
-    this.renderNotifications();
-  }
-
-  closeDropdown() {
-    const dropdown = document.getElementById('notification-dropdown');
-    if (!dropdown) return;
-    dropdown.classList.remove('is-open');
-    dropdown.style.removeProperty('display');
-    this.isDropdownOpen = false;
-  }
-
   updateBadge(count) {
     const badge = document.getElementById('notification-badge');
     if (!badge) return;
@@ -427,8 +352,6 @@ export class NotificationsManager {
     if (!notif.read) {
       await this.markAsRead(notif.id);
     }
-    this.closeDropdown();
-
     const data = notif.data || {};
     const currentUser = auth.getCurrentUser();
     const role = (currentUser?.role || '').toLowerCase();

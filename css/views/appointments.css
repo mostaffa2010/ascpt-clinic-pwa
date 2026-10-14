@@ -789,6 +789,13 @@
   padding-bottom: 8px;
 }
 
+/* Small-laptop range: preserve readable day columns instead of squeezing all 6 days. */
+@media (min-width: 901px) and (max-width: 1180px) {
+  .appt-weekly-master-grid {
+    grid-template-columns: 90px repeat(6, minmax(120px, 1fr));
+  }
+}
+
 @media (max-width: 900px) {
   .appt-weekly-master-grid {
     grid-template-columns: 80px repeat(6, minmax(130px, 1fr));
