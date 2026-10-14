@@ -3146,7 +3146,6 @@ export class PatientsManager {
       updatedBy: (currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب المعالج'))
     };
 
-    const selectedProg = document.querySelector('input[name="sheet-program-type"]:checked')?.value || 'regular';
     this.currentSheetPatient.programType = selectedProg;
     this.currentSheetPatient.programId = selectedProg;
     clinicalSheet.programType = selectedProg;
