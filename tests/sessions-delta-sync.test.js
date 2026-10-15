@@ -119,7 +119,7 @@ class MockSessionsDeltaDb {
 
       // Check IndexedDB parent month cache (Zero-Cost Extraction)
       let idbMonth = this.idbStore.get('ascpt_sessions_month_' + monthKey);
-      if (!forceRefresh && Array.isArray(idbMonth)) {
+      if (!forceRefresh && !isToday && Array.isArray(idbMonth)) {
         this._sessionsByDateCache.set(monthKey, { data: idbMonth, time: now });
         const list = idbMonth.filter(s => s.date === filterDate);
         const sorted = this._filterAndSortSessions(list, filterDate);
@@ -531,6 +531,8 @@ async function testScenario3() {
   // Both day and month caches were populated before today's session was created.
   db._sessionsByDateCache.set('2026-10-15', { data: [], time: Date.now() });
   db._sessionsByDateCache.set('2026-10', { data: [...olderMonthSnapshot], time: Date.now() });
+  db.idbStore.set('ascpt_sessions_date_2026-10-15', []);
+  db.idbStore.set('ascpt_sessions_month_2026-10', [...olderMonthSnapshot]);
 
   const todaySession = {
     id: 'today_1',
@@ -544,7 +546,7 @@ async function testScenario3() {
 
   assert.equal(result.length, 1, 'Today query must return the session from the remote day data, not the stale month snapshot');
   assert.equal(result[0].id, 'today_1');
-  assert.equal(db.rawFetchCount.dayGetDocs, 1, 'Today must use the dedicated day query when the in-memory month cache is stale');
+  assert.equal(db.rawFetchCount.dayGetDocs, 1, 'Today must use the dedicated day query when in-memory and IndexedDB snapshots are stale');
   console.log('✓ Scenario 3 passed: Today session log bypasses stale in-memory month cache.');
 }
 
