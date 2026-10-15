@@ -5501,6 +5501,68 @@ class FirestoreDatabaseService {
     }
   }
 
+
+  async saveInsuranceSettlementWithClaim(settlementData, currentUser, claimId = null, claimUpdate = null) {
+    this.ensureConnected();
+    const settlementId = settlementData.id || doc(collection(firestoreDb, 'insurance_settlements')).id;
+    const dataToSave = {
+      ...settlementData,
+      id: settlementId,
+      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
+      recordedBy: currentUser?.name || 'مدير المركز',
+      createdAt: new Date().toISOString()
+    };
+
+    try {
+      const settlementRef = doc(firestoreDb, 'insurance_settlements', settlementId);
+      const existing = settlementData.id ? await getDoc(settlementRef) : null;
+      const batch = writeBatch(firestoreDb);
+
+      // Settlement and linked claim are committed atomically.
+      batch.set(settlementRef, dataToSave);
+      if (claimId && claimUpdate && typeof claimUpdate === 'object') {
+        batch.set(doc(firestoreDb, 'insurance_claims', claimId), {
+          ...claimUpdate,
+          settlementId
+        }, { merge: true });
+      }
+
+      await batch.commit();
+
+      this._patchInsuranceSettlementCaches(
+        dataToSave,
+        settlementId,
+        dataToSave.settlementDate,
+        dataToSave.settlementDate?.substring(0, 7),
+        existing?.exists() ? 'updated' : 'created'
+      );
+
+      this._suppressNextOwnInsuranceSettlementsVersionEvent = true;
+      const syncData = {
+        insuranceSettlementsVersion: increment(1),
+        lastChangedInsuranceSettlementId: settlementId,
+        lastChangedInsuranceSettlementAction: existing?.exists() ? 'updated' : 'created',
+        lastChangedInsuranceSettlementDate: dataToSave.settlementDate || null,
+        lastChangedInsuranceSettlementPreviousDate: existing?.exists() ? (existing.data()?.settlementDate || null) : null,
+        lastChangedInsuranceSettlementMonth: dataToSave.settlementDate ? dataToSave.settlementDate.substring(0, 7) : null,
+        lastSyncTimestamp: new Date().toISOString()
+      };
+
+      if (claimId && claimUpdate && typeof claimUpdate === 'object') {
+        this._suppressNextOwnInsuranceClaimsVersionEvent = true;
+        syncData.insuranceClaimsVersion = increment(1);
+        syncData.lastChangedInsuranceClaimId = claimId;
+        syncData.lastChangedInsuranceClaimAction = 'updated';
+      }
+
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), syncData, { merge: true });
+      return dataToSave;
+    } catch (err) {
+      console.error('Save insurance settlement with claim error:', err);
+      throw err;
+    }
+  }
+
   async deleteInsuranceSettlement(settlementId) {
     this.ensureConnected();
     let existing = null;
