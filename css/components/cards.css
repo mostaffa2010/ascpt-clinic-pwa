@@ -843,9 +843,9 @@
 }
 
 [data-theme="dark"] .renew-approval-alert {
-  background: rgba(52, 211, 153, 0.12) !important;
-  border-color: rgba(52, 211, 153, 0.3) !important;
-  color: #6ee7b7 !important;
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.3);
+  color: #6ee7b7;
 }
 
 /* Quick Chips Deck for Insurance Companies (v1.4.42) */
@@ -866,54 +866,54 @@
 }
 
 .ins-quick-chip {
-  flex-shrink: 0 !important;
-  white-space: nowrap !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  padding: 6px 12px !important;
-  background: var(--bg-surface) !important;
-  border: 1.5px solid var(--border-color) !important;
-  border-radius: var(--radius-pill) !important;
-  font-size: 0.82rem !important;
-  font-weight: var(--fw-bold) !important;
-  color: var(--text-main) !important;
-  cursor: pointer !important;
-  transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1) !important;
-  user-select: none !important;
-  -webkit-user-select: none !important;
+  flex-shrink: 0;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-pill);
+  font-size: 0.82rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .ins-quick-chip:hover {
-  border-color: var(--primary) !important;
-  background: var(--primary-light) !important;
+  border-color: var(--primary);
+  background: var(--primary-light);
   transform: translateY(-1px);
 }
 
 .ins-quick-chip.selected {
-  background: var(--primary) !important;
-  color: #ffffff !important;
-  border-color: var(--primary) !important;
-  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35) !important;
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
 }
 
 [data-theme="dark"] .ins-quick-chip {
-  background: var(--bg-surface) !important;
-  border-color: var(--border-color) !important;
-  color: var(--text-main) !important;
+  background: var(--bg-surface);
+  border-color: var(--border-color);
+  color: var(--text-main);
 }
 
 [data-theme="dark"] .ins-quick-chip:hover {
-  background: rgba(56, 189, 248, 0.15) !important;
-  border-color: #38bdf8 !important;
-  color: #38bdf8 !important;
+  background: rgba(56, 189, 248, 0.15);
+  border-color: #38bdf8;
+  color: #38bdf8;
 }
 
 [data-theme="dark"] .ins-quick-chip.selected {
-  background: var(--primary) !important;
-  color: #ffffff !important;
-  border-color: #38bdf8 !important;
-  box-shadow: 0 2px 10px rgba(56, 189, 248, 0.4) !important;
+  background: var(--primary);
+  color: #ffffff;
+  border-color: #38bdf8;
+  box-shadow: 0 2px 10px rgba(56, 189, 248, 0.4);
 }
 
 /* ==========================================================================
@@ -1023,15 +1023,15 @@
 
 /* Checked States */
 .billing-type-card input[type="radio"]:checked + .btc-box {
-  border-color: var(--primary) !important;
-  background: var(--primary-light) !important;
-  box-shadow: 0 4px 12px -2px rgba(2, 132, 199, 0.2) !important;
+  border-color: var(--primary);
+  background: var(--primary-light);
+  box-shadow: 0 4px 12px -2px rgba(2, 132, 199, 0.2);
 }
 
 .billing-type-card#card-billing-cash input[type="radio"]:checked + .btc-box {
-  border-color: var(--success) !important;
-  background: rgba(16, 185, 129, 0.08) !important;
-  box-shadow: 0 4px 12px -2px rgba(16, 185, 129, 0.2) !important;
+  border-color: var(--success);
+  background: rgba(16, 185, 129, 0.08);
+  box-shadow: 0 4px 12px -2px rgba(16, 185, 129, 0.2);
 }
 
 .billing-type-card#card-billing-cash input[type="radio"]:checked + .btc-box .btc-badge-check {
@@ -1050,13 +1050,13 @@
 }
 
 [data-theme="dark"] .billing-type-card input[type="radio"]:checked + .btc-box {
-  background: rgba(56, 189, 248, 0.12) !important;
-  border-color: #38bdf8 !important;
+  background: rgba(56, 189, 248, 0.12);
+  border-color: #38bdf8;
 }
 
 [data-theme="dark"] .billing-type-card#card-billing-cash input[type="radio"]:checked + .btc-box {
-  background: rgba(16, 185, 129, 0.12) !important;
-  border-color: var(--success) !important;
+  background: rgba(16, 185, 129, 0.12);
+  border-color: var(--success);
 }
 
 /* ==========================================================================
@@ -1106,8 +1106,8 @@
 }
 
 .compact-waiting-card {
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  justify-content: space-between !important;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
 }
