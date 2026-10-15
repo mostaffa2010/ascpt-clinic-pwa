@@ -92,14 +92,14 @@ class MockSessionsDeltaDb {
 
     // 1. Single Day Query (YYYY-MM-DD)
     if (filterDate && filterDate.length === 10) {
+      const todayStr = '2026-10-15';
+      const isToday = filterDate === todayStr;
       const cached = this._sessionsByDateCache.get(filterDate);
-      if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
+      if (!forceRefresh && !isToday && cached && (now - cached.time < this.CACHE_TTL)) {
         return [...cached.data];
       }
 
       const monthKey = filterDate.substring(0, 7);
-      const todayStr = '2026-10-15';
-      const isToday = filterDate === todayStr;
       if (!forceRefresh && !isToday && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey)) {
         const monthCached = this._sessionsByDateCache.get(monthKey);
         if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
@@ -528,7 +528,8 @@ async function testScenario3() {
   ];
   const db = new MockSessionsDeltaDb(olderMonthSnapshot, 10);
 
-  // The month cache was populated before today's session was created.
+  // Both day and month caches were populated before today's session was created.
+  db._sessionsByDateCache.set('2026-10-15', { data: [], time: Date.now() });
   db._sessionsByDateCache.set('2026-10', { data: [...olderMonthSnapshot], time: Date.now() });
 
   const todaySession = {
@@ -549,7 +550,7 @@ async function testScenario3() {
 
 // -----------------------------------------------------------------------------
 // Scenario 4: Doctor queries extract from parent-month IndexedDB cache in 0 cloud reads
-// -----------------------------------------------------------------------------// -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
 async function testScenario4() {
   const initialSessions = [
     { id: 's1', patientName: 'أحمد علي', doctor: 'د. سارة أحمد', doctorUid: 'doc_sara', date: '2026-10-01', amountPaid: 150 },
