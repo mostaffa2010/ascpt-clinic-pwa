@@ -98,7 +98,9 @@ class MockSessionsDeltaDb {
       }
 
       const monthKey = filterDate.substring(0, 7);
-      if (!forceRefresh && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey)) {
+      const todayStr = '2026-10-15';
+      const isToday = filterDate === todayStr;
+      if (!forceRefresh && !isToday && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey)) {
         const monthCached = this._sessionsByDateCache.get(monthKey);
         if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
           const list = (monthCached.data || []).filter(s => s.date === filterDate);
@@ -518,8 +520,36 @@ async function testScenario2() {
 }
 
 // -----------------------------------------------------------------------------
-// Scenario 3: Doctor queries extract from parent-month IndexedDB cache in 0 cloud reads
+// Scenario 3: Today's session log must not read from a stale in-memory month cache
 // -----------------------------------------------------------------------------
+async function testScenario3() {
+  const olderMonthSnapshot = [
+    { id: 'old_1', patientName: 'مريض قديم', doctor: 'د. سارة', date: '2026-10-01' }
+  ];
+  const db = new MockSessionsDeltaDb(olderMonthSnapshot, 10);
+
+  // The month cache was populated before today's session was created.
+  db._sessionsByDateCache.set('2026-10', { data: [...olderMonthSnapshot], time: Date.now() });
+
+  const todaySession = {
+    id: 'today_1',
+    patientName: 'مريض اليوم',
+    doctor: 'د. سارة',
+    date: '2026-10-15'
+  };
+  db.remoteStore.sessions.set(todaySession.id, todaySession);
+
+  const result = await db.getSessions('2026-10-15');
+
+  assert.equal(result.length, 1, 'Today query must return the session from the remote day data, not the stale month snapshot');
+  assert.equal(result[0].id, 'today_1');
+  assert.equal(db.rawFetchCount.dayGetDocs, 1, 'Today must use the dedicated day query when the in-memory month cache is stale');
+  console.log('✓ Scenario 3 passed: Today session log bypasses stale in-memory month cache.');
+}
+
+// -----------------------------------------------------------------------------
+// Scenario 4: Doctor queries extract from parent-month IndexedDB cache in 0 cloud reads
+// -----------------------------------------------------------------------------// -----------------------------------------------------------------------------
 async function testScenario3() {
   const initialSessions = [
     { id: 's1', patientName: 'أحمد علي', doctor: 'د. سارة أحمد', doctorUid: 'doc_sara', date: '2026-10-01', amountPaid: 150 },
@@ -536,7 +566,7 @@ async function testScenario3() {
 }
 
 // -----------------------------------------------------------------------------
-// Scenario 4: Live session creation triggers targeted delta-fetch (exactly 1 read)
+// Scenario 5: Live session creation triggers targeted delta-fetch (exactly 1 read)
 // -----------------------------------------------------------------------------
 async function testScenario4() {
   const db = new MockSessionsDeltaDb([], 10);
@@ -575,7 +605,7 @@ async function testScenario4() {
 }
 
 // -----------------------------------------------------------------------------
-// Scenario 5: Live session deletion updates local cache and IndexedDB in 0 cloud reads
+// Scenario 6: Live session deletion updates local cache and IndexedDB in 0 cloud reads
 // -----------------------------------------------------------------------------
 async function testScenario5() {
   const initial = [
@@ -612,7 +642,7 @@ async function testScenario5() {
 }
 
 // -----------------------------------------------------------------------------
-// Scenario 6: Doctor KPI reflection: Reception session delete updates Doctor Dashboard in 0 cloud reads
+// Scenario 7: Doctor KPI reflection: Reception session delete updates Doctor Dashboard in 0 cloud reads
 // -----------------------------------------------------------------------------
 async function testScenario6() {
   const initialSessions = [
@@ -653,7 +683,7 @@ async function testScenario6() {
 }
 
 // -----------------------------------------------------------------------------
-// Scenario 7: Writer self-echo suppression
+// Scenario 8: Writer self-echo suppression
 // -----------------------------------------------------------------------------
 async function testScenario7() {
   const db = new MockSessionsDeltaDb([], 10);
@@ -673,7 +703,7 @@ async function testScenario7() {
 }
 
 // -----------------------------------------------------------------------------
-// Scenario 8: Source code contracts and method signatures verification
+// Scenario 9: Source code contracts and method signatures verification
 // -----------------------------------------------------------------------------
 function testScenario8() {
   const dbCode = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
@@ -720,9 +750,10 @@ async function runAllTests() {
   await testScenario5();
   await testScenario6();
   await testScenario7();
-  testScenario8();
+  await testScenario8();
+  testScenario9();
   console.log('===================================================================');
-  console.log('✓ All 8 Sessions Real-Time Delta Sync & Multi-Device Tests Passed Successfully (100%)!');
+  console.log('✓ All 9 Sessions Real-Time Delta Sync & Multi-Device Tests Passed Successfully (100%)!');
   console.log('===================================================================');
 }
 

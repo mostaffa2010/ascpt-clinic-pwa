@@ -1833,9 +1833,13 @@ class FirestoreDatabaseService {
         return [...cached.data];
       }
 
-      // Zero-Cost: If parent month is already cached in memory, extract day sessions with 0 reads!
+      // Zero-Cost: For historical days, extract from an in-memory parent-month cache.
+      // Today's log is live and must query its own day cache / Firestore; a stale month snapshot
+      // can otherwise hide sessions created or synced after the month cache was built.
       const monthKey = filterDate.substring(0, 7);
-      if (!forceRefresh && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey)) {
+      const todayStr = getLocalDateStr();
+      const isToday = (filterDate === todayStr);
+      if (!forceRefresh && !isToday && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey)) {
         const monthCached = this._sessionsByDateCache.get(monthKey);
         if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
           const list = (monthCached.data || []).filter(s => s.date === filterDate);
@@ -1844,9 +1848,6 @@ class FirestoreDatabaseService {
           return [...sorted];
         }
       }
-
-      const todayStr = getLocalDateStr();
-      const isToday = (filterDate === todayStr);
 
       // Check persistent IndexedDB disk cache for past days only (past days are historical and never change).
       // For today, clinic operations are live — do not let a partial disk snapshot hide new sessions!
