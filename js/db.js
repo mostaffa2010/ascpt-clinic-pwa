@@ -1828,17 +1828,18 @@ class FirestoreDatabaseService {
 
     // 1. Specific Day Scoped Query (e.g. today 'YYYY-MM-DD') -> Reads only that single day's docs (~20 docs vs 2,000)!
     if (filterDate && filterDate.length === 10) {
+      const todayStr = getLocalDateStr();
+      const isToday = (filterDate === todayStr);
       const cached = this._sessionsByDateCache.get(filterDate);
-      if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
+      // Today's log is live: do not return stale in-memory day data.
+      if (!forceRefresh && !isToday && cached && (now - cached.time < this.CACHE_TTL)) {
         return [...cached.data];
       }
 
       // Zero-Cost: For historical days, extract from an in-memory parent-month cache.
-      // Today's log is live and must query its own day cache / Firestore; a stale month snapshot
-      // can otherwise hide sessions created or synced after the month cache was built.
+      // Today's log must query its own day data; a stale month snapshot can otherwise hide
+      // sessions created or synced after the month cache was built.
       const monthKey = filterDate.substring(0, 7);
-      const todayStr = getLocalDateStr();
-      const isToday = (filterDate === todayStr);
       if (!forceRefresh && !isToday && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey)) {
         const monthCached = this._sessionsByDateCache.get(monthKey);
         if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
