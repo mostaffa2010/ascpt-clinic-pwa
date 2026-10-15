@@ -578,44 +578,39 @@ export class FinanceManager {
       recordedByUid: currentUser?.uid || ''
     };
 
-    try {
-      const savedSettlement = await db.saveInsuranceSettlement(settlementData, currentUser);
-
-      // Update linked claim if this settlement was initiated from a claim
+    let linkedClaimId = this.currentSettlingClaimId;
+    if (!linkedClaimId) {
       try {
-        const linkedClaimId = this.currentSettlingClaimId;
-        if (linkedClaimId) {
-          await db.updateInsuranceClaim(linkedClaimId, {
-            status: deductions > 0 ? 'partial' : 'settled',
-            settledAmount: netAmount,
-            deductions: deductions,
-            deductionReason: deductions > 0 ? reason : 'تحصيل كامل',
-            settledDate: date,
-            settlementId: savedSettlement.id
-          });
-        } else {
-          // Check if there is an exact pending claim for this company matching this period
-          const allClaims = await db.getInsuranceClaims(company);
-          const match = allClaims.find(c => c.status === 'pending' && (
-            (c.startDate && period.includes(c.startDate)) ||
-            (c.endDate && period.includes(c.endDate)) ||
-            (c.claimCode && period.includes(c.claimCode)) ||
-            (Math.abs((parseFloat(c.totalAmount) || 0) - gross) < 1)
-          ));
-          if (match) {
-            await db.updateInsuranceClaim(match.id, {
-              status: deductions > 0 ? 'partial' : 'settled',
-              settledAmount: netAmount,
-              deductions: deductions,
-              deductionReason: deductions > 0 ? reason : 'تحصيل كامل',
-              settledDate: date,
-              settlementId: savedSettlement.id
-            });
-          }
-        }
+        // Resolve the matching pending claim before writing anything.
+        const allClaims = await db.getInsuranceClaims(company);
+        const match = allClaims.find(c => c.status === 'pending' && (
+          (c.startDate && period.includes(c.startDate)) ||
+          (c.endDate && period.includes(c.endDate)) ||
+          (c.claimCode && period.includes(c.claimCode)) ||
+          (Math.abs((parseFloat(c.totalAmount) || 0) - gross) < 1)
+        ));
+        linkedClaimId = match?.id || null;
       } catch (claimErr) {
-        console.warn('Update claim status notice:', claimErr);
+        console.warn('Resolve linked claim notice:', claimErr);
       }
+    }
+
+    const claimUpdate = linkedClaimId ? {
+      status: deductions > 0 ? 'partial' : 'settled',
+      settledAmount: netAmount,
+      deductions: deductions,
+      deductionReason: deductions > 0 ? reason : 'تحصيل كامل',
+      settledDate: date
+    } : null;
+
+    try {
+      // Settlement + linked claim are committed as one Firestore batch.
+      const savedSettlement = await db.saveInsuranceSettlementWithClaim(
+        settlementData,
+        currentUser,
+        linkedClaimId,
+        claimUpdate
+      );
       this.currentSettlingClaimId = null;
 
       try {
