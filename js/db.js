@@ -2935,6 +2935,17 @@ class FirestoreDatabaseService {
       rawDataToSave.createdAt = new Date().toISOString();
     }
 
+    // Canonicalize the stored program identity so historical records never depend on a display name.
+    const rawProgramRef = [
+      rawDataToSave.programId,
+      rawDataToSave.programType,
+      rawDataToSave.sessionPricingType
+    ].find(v => typeof v === 'string' && v.trim() !== '');
+    const resolvedProgram = rawProgramRef ? this.getClinicalProgramById(rawProgramRef) : null;
+    if (resolvedProgram?.id) {
+      rawDataToSave.programId = resolvedProgram.id;
+    }
+
     const dataToSave = cleanFirestoreData(rawDataToSave);
 
     try {
@@ -5302,8 +5313,27 @@ class FirestoreDatabaseService {
       return programs.find(p => p.id === 'quadriplegia' || p.code === 'quadriplegia') || null;
     }
 
-    // 3. Match by name or shortName substring
-    return programs.find(p => (p.name && p.name.toLowerCase().includes(clean)) || (p.shortName && p.shortName.toLowerCase().includes(clean))) || null;
+    // 3. Exact display-name / alias match. Program IDs remain stable when names change.
+    const normalizedInput = normalizeArabic(idOrCode);
+    const exactDisplayMatch = programs.find(p => {
+      const names = [
+        p.name,
+        p.shortName,
+        ...(Array.isArray(p.aliases) ? p.aliases : [])
+      ].filter(v => typeof v === 'string' && v.trim() !== '');
+      return names.some(v => normalizeArabic(v) === normalizedInput);
+    });
+    if (exactDisplayMatch) return exactDisplayMatch;
+
+    // 4. Match by display-name / alias substring for legacy records.
+    return programs.find(p => {
+      const names = [
+        p.name,
+        p.shortName,
+        ...(Array.isArray(p.aliases) ? p.aliases : [])
+      ].filter(v => typeof v === 'string' && v.trim() !== '');
+      return names.some(v => normalizeArabic(v).includes(normalizedInput));
+    }) || null;
   }
 
   /**
@@ -5422,8 +5452,10 @@ class FirestoreDatabaseService {
   resolveSessionProgram(session, patient) {
     if (!session) return 'regular';
 
-    // A stored session program is authoritative historical data.
-    // Never reinterpret an explicitly stored program from patient diagnosis/name.
+    // A stored session program is authoritative historical data. Never reinterpret an explicitly stored program
+    // from patient diagnosis/name; if the stored ID is stale/unknown, safely fall back
+    // to legacy programType/sessionPricingType before using patient context.
+    // to legacy programType/sessionPricingType before using patient context.
     const rawStored = [
       session.programId,
       session.programType,
@@ -5431,18 +5463,27 @@ class FirestoreDatabaseService {
       session.program
     ].find(v => typeof v === 'string' && v.trim() !== '');
 
-    if (rawStored) {
-      let pType = rawStored.trim().toLowerCase();
+    const rawStoredRefs = [
+      rawStored,
+      session.programType,
+      session.sessionPricingType,
+      session.program
+    ].filter(v => typeof v === 'string' && v.trim() !== '');
+
+    for (const storedRef of rawStoredRefs) {
+      let pType = storedRef.trim().toLowerCase();
       if (pType === 'pediatric' || pType === 'أطفال') pType = 'quadriplegia';
 
       const match = this.getClinicalProgramById(pType);
       if (match) return match.id;
 
-      // Preserve unknown historical identifiers instead of silently reclassifying them.
       if (pType === 'عادي' || pType === 'عظام') return 'regular';
       if (session.isSpecial && pType === 'special') return 'special';
-      return pType;
     }
+
+    // Preserve an unknown historical identifier only after all stored references
+    // have been checked, so a stale programId cannot hide a valid legacy reference.
+    if (rawStoredRefs.length > 0) return rawStoredRefs[0].trim().toLowerCase();
 
     // Legacy sessions that predate programId/programType can still be resolved
     // from the patient record for backward compatibility. This path is only used
@@ -5490,6 +5531,106 @@ class FirestoreDatabaseService {
     const progId = this.resolveSessionProgram(session, patient);
     const rate = this.resolveDoctorRate(docObj, progId);
     return count * rate;
+  }
+
+  async migrateClinicalProgramReferences(forceRefresh = false) {
+    this.ensureConnected();
+
+    const MIGRATION_VERSION = 1;
+    try {
+      const programsSnap = await getDoc(doc(firestoreDb, 'clinical_options', 'programs'));
+      const currentVersion = Number(programsSnap.data()?.clinicalProgramReferenceMigrationVersion || 0);
+      if (!forceRefresh && currentVersion >= MIGRATION_VERSION) {
+        return { updatedPatients: 0, updatedSessions: 0, skipped: true };
+      }
+
+      const [patients, sessions] = await Promise.all([
+        this.getPatients(true),
+        this.getSessions(null, true)
+      ]);
+
+      const resolve = (value) => {
+        if (typeof value !== 'string' || !value.trim()) return null;
+        const match = this.getClinicalProgramById(value);
+        return match?.id || null;
+      };
+
+      const patientUpdates = [];
+      (patients || []).forEach((patient) => {
+        const patientRef = resolve(
+          patient.programId ||
+          patient.programType ||
+          patient.clinicalSheet?.programId ||
+          patient.clinicalSheet?.programType
+        );
+        const sheetRef = resolve(
+          patient.clinicalSheet?.programId ||
+          patient.clinicalSheet?.programType
+        );
+
+        const update = {};
+        if (patientRef && patient.programId !== patientRef) {
+          update.programId = patientRef;
+        }
+        if (sheetRef && patient.clinicalSheet?.programId !== sheetRef) {
+          update['clinicalSheet.programId'] = sheetRef;
+        }
+
+        if (Object.keys(update).length > 0 && patient.id) {
+          patientUpdates.push({ id: patient.id, update });
+        }
+      });
+
+      const sessionUpdates = [];
+      (sessions || []).forEach((session) => {
+        const resolved = resolve(
+          session.programId ||
+          session.programType ||
+          session.sessionPricingType
+        );
+        if (resolved && session.programId !== resolved && session.id) {
+          sessionUpdates.push({ id: session.id, update: { programId: resolved } });
+        }
+      });
+
+      const runBatches = async (collectionName, updates) => {
+        for (let i = 0; i < updates.length; i += 400) {
+          const batch = writeBatch(firestoreDb);
+          updates.slice(i, i + 400).forEach(({ id, update }) => {
+            batch.update(doc(firestoreDb, collectionName, id), update);
+          });
+          await batch.commit();
+        }
+      };
+
+      await runBatches('patients', patientUpdates);
+      await runBatches('sessions', sessionUpdates);
+
+      if (patientUpdates.length || sessionUpdates.length) {
+        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          ...(patientUpdates.length ? { patientsVersion: increment(patientUpdates.length) } : {}),
+          ...(sessionUpdates.length ? { sessionsVersion: increment(sessionUpdates.length) } : {}),
+          lastClinicalProgramMigrationAt: new Date().toISOString()
+        }, { merge: true });
+      }
+
+      await setDoc(doc(firestoreDb, 'clinical_options', 'programs'), {
+        clinicalProgramReferenceMigrationVersion: MIGRATION_VERSION,
+        clinicalProgramReferenceMigrationAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+
+      this.invalidateAllCaches();
+
+      return {
+        updatedPatients: patientUpdates.length,
+        updatedSessions: sessionUpdates.length,
+        skipped: false
+      };
+    } catch (err) {
+      console.warn('Clinical program reference migration notice:', err);
+      return { updatedPatients: 0, updatedSessions: 0, skipped: false, error: true };
+    }
   }
 
   async saveClinicalProgram(programData) {
@@ -5544,7 +5685,13 @@ class FirestoreDatabaseService {
       icon: (programData.icon || existing?.icon || 'fa-solid fa-notes-medical').trim(),
       active: (id === 'regular') ? true : (programData.active !== undefined ? Boolean(programData.active) : (existing?.active !== false)),
       isBuiltIn: id === 'regular',
-      order: programData.order !== undefined ? Number(programData.order) : (existing?.order || currentPrograms.length + 1)
+      order: programData.order !== undefined ? Number(programData.order) : (existing?.order || currentPrograms.length + 1),
+      aliases: Array.from(new Set([
+        ...(Array.isArray(existing?.aliases) ? existing.aliases : []),
+        ...(existing?.name && existing.name.trim() !== name ? [existing.name] : []),
+        ...(existing?.shortName && existing.shortName.trim() !== (programData.shortName || name).trim() ? [existing.shortName] : []),
+        ...(Array.isArray(programData.aliases) ? programData.aliases : [])
+      ].filter(v => typeof v === 'string' && v.trim() !== '' && v.trim() !== name)))
     };
 
     let newPrograms;

@@ -51,6 +51,10 @@ console.log('✓ Dynamic program lifecycle guardrails passed.');
 
 
 assert.ok(sessions.includes('programId: selectedProgram'), 'New sessions must persist canonical programId');
+assert.ok(db.includes('rawProgramRef'), 'Session persistence must canonicalize stored program identity centrally');
+assert.ok(db.includes('A valid stored programId is authoritative'), 'Stored program identity must remain authoritative with safe legacy fallback');
+assert.ok(db.includes('Array.isArray(existing?.aliases)'), 'Program renames must preserve prior display names as aliases');
+assert.ok(db.includes('migrateClinicalProgramReferences'), 'Existing patient/session records must have a one-time canonical program reference migration');
 assert.ok(sessions.includes('lastSession.programId ||'), 'Session restore must prefer canonical programId');
 assert.ok(patients.includes('this.currentSheetPatient.programId = selectedProg'), 'Patient records must persist canonical programId');
 assert.ok(patients.includes('clinicalSheet.programId = selectedProg'), 'Clinical sheet must persist canonical programId');
@@ -59,6 +63,8 @@ assert.ok(audit.includes('customProgramRates'), 'Admin doctor settings must pers
 assert.ok(audit.includes('getClinicalPrograms(false)'), 'Admin doctor rate UI must enumerate programs dynamically');
 assert.ok(adminUsersApi.includes('customProgramRates'), 'Admin users API must accept and persist dynamic program rates');
 assert.ok(doctorDashboard.includes('const patientLookup = new Map()'), 'Doctor dashboard must resolve patient context for dynamic session dues');
+assert.ok(doctorDashboard.includes("this.currentFilter === 'lifetime' ? null : month"), 'Lifetime doctor analytics must load all historical sessions, not month-only sessions');
+assert.ok(doctorDashboard.includes('this._analyticsScope'), 'Doctor analytics cache must distinguish lifetime vs month scope');
 assert.ok(db.includes("const isCore = p.id === 'regular';"), 'Only regular program ID must be treated as the core program');
 assert.ok(db.includes("active: (id === 'regular') ? true"), 'The core regular program must always remain active');
 assert.ok(db.includes("isBuiltIn: id === 'regular'"), 'Only the core regular program may be marked as built-in');
