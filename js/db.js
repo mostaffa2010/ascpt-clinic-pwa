@@ -15,6 +15,7 @@ import {
   deleteDoc,
   query,
   orderBy,
+  startAfter,
   limit,
   where,
   writeBatch,
@@ -5657,8 +5658,7 @@ class FirestoreDatabaseService {
       } else {
         q = query(
           collection(firestoreDb, 'insurance_claims'),
-          orderBy('createdAt', 'desc'),
-          limit(100)
+          orderBy('createdAt', 'desc')
         );
       }
       const snap = await getDocs(q);
@@ -5668,6 +5668,37 @@ class FirestoreDatabaseService {
     } catch (err) {
       console.warn('Firestore getInsuranceClaims error:', err.message);
       return [];
+    }
+  }
+
+  async getInsuranceClaimsPage(pageSize = 10, cursor = null) {
+    this.ensureConnected();
+    const safePageSize = Math.max(1, Math.min(50, Number(pageSize) || 10));
+    try {
+      const constraints = [
+        collection(firestoreDb, 'insurance_claims'),
+        orderBy('createdAt', 'desc'),
+        limit(safePageSize + 1)
+      ];
+      if (cursor) {
+        constraints.splice(2, 0, startAfter(cursor));
+      }
+
+      const snap = await getDocs(query(...constraints));
+      const pageDocs = snap.docs.slice(0, safePageSize);
+      const claims = pageDocs.map((d) => ({ ...d.data(), id: d.id }));
+      const nextCursor = snap.docs.length > safePageSize
+        ? pageDocs[pageDocs.length - 1] || null
+        : null;
+
+      return {
+        claims,
+        nextCursor,
+        hasMore: Boolean(nextCursor)
+      };
+    } catch (err) {
+      console.warn('Firestore getInsuranceClaimsPage error:', err.message);
+      throw err;
     }
   }
 
