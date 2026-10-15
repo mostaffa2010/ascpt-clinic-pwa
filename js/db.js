@@ -2957,41 +2957,6 @@ class FirestoreDatabaseService {
       const sDocName = dataToSave.doctor || '';
       this.invalidateDoctorSessionsCache(sDocUid, sDocName, sMonth);
 
-      try {
-        this._suppressNextOwnSessionsVersionEvent = true;
-        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-          sessionsVersion: increment(1),
-          lastChangedSessionId: sessionId,
-          lastChangedSessionAction: isEdit ? 'updated' : 'created',
-          lastChangedSessionDoctorUid: sDocUid,
-          lastChangedSessionDoctorName: sDocName,
-          lastChangedSessionDate: sDate,
-          lastChangedSessionMonth: sMonth,
-          lastChangedSessionPatientId: dataToSave.patientId || '',
-          lastChangedSessionPatientName: dataToSave.patientName || '',
-          lastChangedSessionIsHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
-          lastChangedSessionTimestamp: Date.now(),
-          recentChangedSessions: arrayUnion({
-            id: sessionId,
-            action: isEdit ? 'updated' : 'created',
-            doctorUid: sDocUid,
-            doctorName: sDocName,
-            date: sDate,
-            month: sMonth,
-            patientId: dataToSave.patientId || '',
-            patientName: dataToSave.patientName || '',
-            isHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
-            ts: Date.now()
-          })
-        }, { merge: true });
-        if (typeof this._lastSeenSessionsVersion === 'number') {
-          this._lastSeenSessionsVersion++;
-          try { idbCache.set('ascpt_sessions_cached_version', this._lastSeenSessionsVersion); } catch (_) {}
-        }
-      } catch (verErr) {
-        console.warn('Failed to increment sessionsVersion:', verErr);
-      }
-
       // Update local and scoped caches in place (0 reads)
       this._sessionDocCache.set(sessionId, dataToSave);
       if (sDate && this._sessionsByDateCache.has(sDate)) {
@@ -3067,6 +3032,43 @@ class FirestoreDatabaseService {
           this._sessionsCache.unshift(dataToSave);
         }
         this._sessionsLastFetch = Date.now();
+      }
+
+
+
+      try {
+        this._suppressNextOwnSessionsVersionEvent = true;
+        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          sessionsVersion: increment(1),
+          lastChangedSessionId: sessionId,
+          lastChangedSessionAction: isEdit ? 'updated' : 'created',
+          lastChangedSessionDoctorUid: sDocUid,
+          lastChangedSessionDoctorName: sDocName,
+          lastChangedSessionDate: sDate,
+          lastChangedSessionMonth: sMonth,
+          lastChangedSessionPatientId: dataToSave.patientId || '',
+          lastChangedSessionPatientName: dataToSave.patientName || '',
+          lastChangedSessionIsHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
+          lastChangedSessionTimestamp: Date.now(),
+          recentChangedSessions: arrayUnion({
+            id: sessionId,
+            action: isEdit ? 'updated' : 'created',
+            doctorUid: sDocUid,
+            doctorName: sDocName,
+            date: sDate,
+            month: sMonth,
+            patientId: dataToSave.patientId || '',
+            patientName: dataToSave.patientName || '',
+            isHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
+            ts: Date.now()
+          })
+        }, { merge: true });
+        if (typeof this._lastSeenSessionsVersion === 'number') {
+          this._lastSeenSessionsVersion++;
+          try { idbCache.set('ascpt_sessions_cached_version', this._lastSeenSessionsVersion); } catch (_) {}
+        }
+      } catch (verErr) {
+        console.warn('Failed to increment sessionsVersion:', verErr);
       }
 
       return dataToSave;
