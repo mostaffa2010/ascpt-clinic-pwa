@@ -212,6 +212,7 @@ class FirestoreDatabaseService {
     this._usersCache = null;
     this._usersLastFetch = 0;
     this._appointmentsCache = null;
+    this._usersListeners = new Set();
     this._appointmentsLastFetch = 0;
     this._auditCache = null;
     this._auditLastFetch = 0;
@@ -232,6 +233,9 @@ class FirestoreDatabaseService {
     this._lastSeenPatientsVersion = null;
     this._lastSeenAppointmentsVersion = null;
     this._lastSeenExpensesVersion = null;
+    this._lastSeenUsersVersion = null;
+    this._lastSeenShiftOverridesVersion = null;
+    this._lastSeenCashHandoffsVersion = null;
     this._suppressNextOwnExpensesVersionEvent = false;
     this._insuranceSettlementsListeners = new Set();
     this._insuranceClaimsListeners = new Set();
@@ -259,6 +263,9 @@ class FirestoreDatabaseService {
     this._programsPulseInitialized = false;
     this._settingsPulseInitialized = false;
     this._optionsPulseInitialized = false;
+    this._usersPulseInitialized = false;
+    this._shiftOverridesPulseInitialized = false;
+    this._cashHandoffsPulseInitialized = false;
     this._lastSeenProgramsVersion = null;
     this._lastSeenSettingsVersion = null;
     this._lastSeenOptionsVersion = null;
@@ -268,6 +275,8 @@ class FirestoreDatabaseService {
     // Phase 2: Inflight request deduplication & cash handoff cache
     this._inflightPromises = new Map();
     this._cashHandoffCache = new Map();
+    this._suppressNextOwnCashHandoffVersionEvent = false;
+    this._suppressNextOwnShiftOverridesVersionEvent = false;
     this._suppressNextOwnPatientsVersionEvent = false;
     this._suppressNextOwnAppointmentsVersionEvent = false;
 
@@ -285,6 +294,8 @@ class FirestoreDatabaseService {
     this._sessionDocCache = new Map();
     this._homeVisitsByMonthCache = new Map();
     this._shiftOverridesByDateCache = new Map();
+    this._shiftOverridesListeners = new Set();
+    this._cashHandoffListeners = new Set();
 
     // Cache TTL in ms
     this.CACHE_TTL = 300000; // 5 minutes operational cache
@@ -327,12 +338,21 @@ class FirestoreDatabaseService {
     this._sessionDocCache.clear();
     if (this._homeVisitsByMonthCache) this._homeVisitsByMonthCache.clear();
     if (this._shiftOverridesByDateCache) this._shiftOverridesByDateCache.clear();
+    if (this._cashHandoffCache) this._cashHandoffCache.clear();
+    this._lastSeenUsersVersion = null;
+    this._lastSeenShiftOverridesVersion = null;
+    this._lastSeenCashHandoffsVersion = null;
     if (this._insuranceSettlementsCache) this._insuranceSettlementsCache.clear();
     this._lastSeenInsuranceSettlementsVersion = null;
     try {
       idbCache.remove('ascpt_cached_home_visits');
       idbCache.remove('ascpt_home_visits_last_sync');
       idbCache.remove('ascpt_cached_users');
+      idbCache.remove('ascpt_users_last_sync');
+      idbCache.remove('ascpt_users_cached_version');
+      idbCache.remove('ascpt_cached_shift_overrides');
+      idbCache.remove('ascpt_shift_overrides_cached_version');
+      idbCache.remove('ascpt_cash_handoffs_cached_version');
       idbCache.remove('ascpt_cached_patients');
       idbCache.remove('ascpt_patients_last_sync');
       idbCache.remove('ascpt_cached_appointments');
@@ -621,6 +641,13 @@ class FirestoreDatabaseService {
           console.warn('SyncBus patients pulse notice:', patErr);
         }
 
+        // 1.5 Process Users Delta Pulse
+        try {
+          await this._handleUsersSyncPulse(data);
+        } catch (userErr) {
+          console.warn('SyncBus users pulse notice:', userErr);
+        }
+
         // 2. Process Sessions Delta Pulse
         try {
           await this._handleSessionsSyncPulse(data);
@@ -654,6 +681,20 @@ class FirestoreDatabaseService {
           await this._handleAppointmentsSyncPulse(data);
         } catch (appErr) {
           console.warn('SyncBus appointments pulse notice:', appErr);
+        }
+
+        // 6.5 Process Shift Overrides Delta Pulse
+        try {
+          await this._handleShiftOverridesSyncPulse(data);
+        } catch (shiftErr) {
+          console.warn('SyncBus shift overrides pulse notice:', shiftErr);
+        }
+
+        // 6.6 Process Cash Handoffs Delta Pulse
+        try {
+          await this._handleCashHandoffsSyncPulse(data);
+        } catch (cashErr) {
+          console.warn('SyncBus cash handoffs pulse notice:', cashErr);
         }
 
         // 7. Process Clinical Programs Delta Pulse
@@ -701,6 +742,7 @@ class FirestoreDatabaseService {
 
   _maybeStopSyncBus() {
     const hasPatients = this._patientsListeners && this._patientsListeners.size > 0;
+    const hasUsers = this._usersListeners && this._usersListeners.size > 0;
     const hasAppointments = this._appointmentsListeners && this._appointmentsListeners.size > 0;
     const hasExpenses = this._expensesListeners && this._expensesListeners.size > 0;
     const hasInsuranceClaims = this._insuranceClaimsListeners && this._insuranceClaimsListeners.size > 0;
@@ -709,9 +751,11 @@ class FirestoreDatabaseService {
     const hasPrograms = this._programsListeners && this._programsListeners.size > 0;
     const hasSettings = this._settingsListeners && this._settingsListeners.size > 0;
     const hasOptions = this._optionsListeners && this._optionsListeners.size > 0;
+    const hasShiftOverrides = this._shiftOverridesListeners && this._shiftOverridesListeners.size > 0;
+    const hasCashHandoffs = this._cashHandoffListeners && this._cashHandoffListeners.size > 0;
     const hasGeneric = this._syncBusSubscribers && this._syncBusSubscribers.size > 0;
 
-    if (!hasPatients && !hasAppointments && !hasExpenses && !hasInsuranceClaims && !hasInsuranceSettlements && !hasSessions && !hasPrograms && !hasSettings && !hasOptions && !hasGeneric) {
+    if (!hasPatients && !hasUsers && !hasAppointments && !hasExpenses && !hasInsuranceClaims && !hasInsuranceSettlements && !hasSessions && !hasPrograms && !hasSettings && !hasOptions && !hasShiftOverrides && !hasCashHandoffs && !hasGeneric) {
       if (typeof this._syncBusUnsubscribe === 'function') {
         try { this._syncBusUnsubscribe(); } catch (_) {}
       }
@@ -727,7 +771,299 @@ class FirestoreDatabaseService {
       this._programsPulseInitialized = false;
       this._settingsPulseInitialized = false;
       this._optionsPulseInitialized = false;
+      this._usersPulseInitialized = false;
+      this._shiftOverridesPulseInitialized = false;
+      this._cashHandoffsPulseInitialized = false;
     }
+  }
+
+  async _handleUsersSyncPulse(data) {
+    const currentVersion = Number(data?.usersVersion || 0);
+    if (!currentVersion) return;
+
+    const previousVersion = this._lastSeenUsersVersion;
+
+    if (!this._usersPulseInitialized) {
+      this._usersPulseInitialized = true;
+      let localVersion = null;
+      try { localVersion = await idbCache.get('ascpt_users_cached_version'); } catch (_) {}
+      this._lastSeenUsersVersion = currentVersion;
+      if (localVersion === currentVersion) return;
+
+      this._usersCache = null;
+      this._usersLastFetch = 0;
+      try { await idbCache.set('ascpt_users_cached_version', currentVersion); } catch (_) {}
+      if (this._usersListeners?.size) {
+        try {
+          const list = await this.getUsers(true);
+          await idbCache.set('ascpt_users_cached_version', currentVersion);
+          this._dispatchUsersChange(list);
+        } catch (_) {}
+      }
+      return;
+    }
+
+    if (typeof previousVersion === 'number' && currentVersion <= previousVersion) return;
+    this._lastSeenUsersVersion = currentVersion;
+
+    const action = data.lastChangedUserAction || 'updated';
+    const targetUid = data.lastChangedUserUid || null;
+
+    if (typeof previousVersion === 'number' && currentVersion === previousVersion + 1 && targetUid) {
+      if (action === 'deleted') {
+        this._usersCache = Array.isArray(this._usersCache)
+          ? this._usersCache.filter(u => (u.id || u.uid) !== targetUid)
+          : this._usersCache;
+        this._usersLastFetch = Date.now();
+        await idbCache.set('ascpt_cached_users', this._usersCache || []);
+        await idbCache.set('ascpt_users_cached_version', currentVersion);
+        await idbCache.set('ascpt_users_last_sync', String(Date.now()));
+        this._dispatchUsersChange(this._usersCache || []);
+        return;
+      }
+
+      try {
+        const snap = await getDoc(doc(firestoreDb, 'users', targetUid));
+        if (snap.exists()) {
+          const userData = { ...snap.data(), id: snap.id };
+          const list = Array.isArray(this._usersCache) ? [...this._usersCache] : [];
+          const idx = list.findIndex(u => (u.id || u.uid) === targetUid);
+          if (idx >= 0) list[idx] = { ...list[idx], ...userData };
+          else list.unshift(userData);
+          this._usersCache = list;
+          this._usersLastFetch = Date.now();
+          await idbCache.set('ascpt_cached_users', list);
+          await idbCache.set('ascpt_users_cached_version', currentVersion);
+          await idbCache.set('ascpt_users_last_sync', String(Date.now()));
+          this._dispatchUsersChange(list);
+          return;
+        }
+      } catch (_) {}
+    }
+
+    this._usersCache = null;
+    this._usersLastFetch = 0;
+    await idbCache.set('ascpt_users_cached_version', currentVersion);
+    if (this._usersListeners?.size) {
+      try {
+        const list = await this.getUsers(true);
+        await idbCache.set('ascpt_users_cached_version', currentVersion);
+        this._dispatchUsersChange(list);
+      } catch (_) {}
+    }
+  }
+
+  _dispatchUsersChange(usersList) {
+    this._usersListeners?.forEach(cb => {
+      try { if (typeof cb === 'function') cb(usersList); } catch (err) {
+        console.warn('Users sync callback notice:', err);
+      }
+    });
+  }
+
+  subscribeToUsers(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._usersListeners) this._usersListeners = new Set();
+    if (typeof callback === 'function') this._usersListeners.add(callback);
+    this._ensureSyncBusStarted();
+    return () => {
+      this._usersListeners?.delete(callback);
+      this._maybeStopSyncBus();
+    };
+  }
+
+  async _handleShiftOverridesSyncPulse(data) {
+    const currentVersion = Number(data?.shiftOverridesVersion || 0);
+    if (!currentVersion) return;
+
+    const previousVersion = this._lastSeenShiftOverridesVersion;
+
+    if (!this._shiftOverridesPulseInitialized) {
+      this._shiftOverridesPulseInitialized = true;
+      let localVersion = null;
+      try { localVersion = await idbCache.get('ascpt_shift_overrides_cached_version'); } catch (_) {}
+      this._lastSeenShiftOverridesVersion = currentVersion;
+      if (localVersion === currentVersion) return;
+
+      this._shiftOverridesByDateCache?.clear();
+      this._shiftOverridesCache = null;
+      this._shiftOverridesLastFetch = 0;
+      try { await idbCache.set('ascpt_shift_overrides_cached_version', currentVersion); } catch (_) {}
+      if (this._shiftOverridesListeners?.size) {
+        try {
+          const changedDate = data.lastChangedShiftOverrideDate || null;
+          const list = await this.getShiftOverrides(changedDate, true);
+          this._dispatchShiftOverridesChange({ action: 'reload', date: changedDate, overrides: list, version: currentVersion });
+        } catch (_) {}
+      }
+      return;
+    }
+
+    if (typeof previousVersion === 'number' && currentVersion <= previousVersion) return;
+    this._lastSeenShiftOverridesVersion = currentVersion;
+
+    const action = data.lastChangedShiftOverrideAction || 'updated';
+    const targetId = data.lastChangedShiftOverrideId || null;
+    const changedDate = data.lastChangedShiftOverrideDate || null;
+
+    if (previousVersion !== null && currentVersion === previousVersion + 1 && targetId) {
+      if (action === 'deleted') {
+        if (this._shiftOverridesCache) {
+          this._shiftOverridesCache = this._shiftOverridesCache.filter(o => o.id !== targetId);
+          this._shiftOverridesLastFetch = Date.now();
+          await idbCache.set('ascpt_cached_shift_overrides', this._shiftOverridesCache);
+        }
+        if (changedDate && this._shiftOverridesByDateCache?.has(changedDate)) {
+          const next = this._shiftOverridesByDateCache.get(changedDate).data.filter(o => o.id !== targetId);
+          this._shiftOverridesByDateCache.set(changedDate, { data: next, time: Date.now() });
+          await idbCache.set('ascpt_shift_overrides_date_' + changedDate, next);
+        }
+        await idbCache.set('ascpt_shift_overrides_cached_version', currentVersion);
+        this._dispatchShiftOverridesChange({ action: 'deleted', overrideId: targetId, date: changedDate, version: currentVersion });
+        return;
+      }
+
+      try {
+        const snap = await getDoc(doc(firestoreDb, 'shift_overrides', targetId));
+        if (snap.exists()) {
+          const item = { id: snap.id, ...snap.data() };
+          const list = Array.isArray(this._shiftOverridesCache) ? [...this._shiftOverridesCache] : [];
+          const idx = list.findIndex(o => o.id === targetId);
+          if (idx >= 0) list[idx] = item;
+          else list.push(item);
+          this._shiftOverridesCache = list;
+          this._shiftOverridesLastFetch = Date.now();
+          await idbCache.set('ascpt_cached_shift_overrides', list);
+          if (item.date) {
+            const next = list.filter(o => o.date === item.date);
+            this._shiftOverridesByDateCache.set(item.date, { data: next, time: Date.now() });
+            await idbCache.set('ascpt_shift_overrides_date_' + item.date, next);
+          }
+          await idbCache.set('ascpt_shift_overrides_cached_version', currentVersion);
+          this._dispatchShiftOverridesChange({ action, overrideId: targetId, override: item, date: item.date || changedDate, version: currentVersion });
+          return;
+        }
+      } catch (_) {}
+    }
+
+    this._shiftOverridesByDateCache?.clear();
+    this._shiftOverridesCache = null;
+    this._shiftOverridesLastFetch = 0;
+    await idbCache.set('ascpt_shift_overrides_cached_version', currentVersion);
+    if (this._shiftOverridesListeners?.size) {
+      try {
+        const list = await this.getShiftOverrides(changedDate, true);
+        this._dispatchShiftOverridesChange({ action: 'reload', date: changedDate, overrides: list, version: currentVersion });
+      } catch (_) {}
+    }
+  }
+
+  _dispatchShiftOverridesChange(payload) {
+    this._shiftOverridesListeners?.forEach(cb => {
+      try { if (typeof cb === 'function') cb(payload); } catch (err) {
+        console.warn('Shift overrides sync callback notice:', err);
+      }
+    });
+  }
+
+  subscribeToShiftOverrides(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._shiftOverridesListeners) this._shiftOverridesListeners = new Set();
+    if (typeof callback === 'function') this._shiftOverridesListeners.add(callback);
+    this._ensureSyncBusStarted();
+    return () => {
+      this._shiftOverridesListeners?.delete(callback);
+      this._maybeStopSyncBus();
+    };
+  }
+
+  async _handleCashHandoffsSyncPulse(data) {
+    const currentVersion = Number(data?.cashHandoffsVersion || 0);
+    if (!currentVersion) return;
+
+    if (this._suppressNextOwnCashHandoffVersionEvent) {
+      this._suppressNextOwnCashHandoffVersionEvent = false;
+      this._lastSeenCashHandoffsVersion = currentVersion;
+      await idbCache.set('ascpt_cash_handoffs_cached_version', currentVersion);
+      return;
+    }
+
+    const previousVersion = this._lastSeenCashHandoffsVersion;
+
+    if (!this._cashHandoffsPulseInitialized) {
+      this._cashHandoffsPulseInitialized = true;
+      let localVersion = null;
+      try { localVersion = await idbCache.get('ascpt_cash_handoffs_cached_version'); } catch (_) {}
+      this._lastSeenCashHandoffsVersion = currentVersion;
+      if (localVersion === currentVersion) return;
+
+      try { await idbCache.set('ascpt_cash_handoffs_cached_version', currentVersion); } catch (_) {}
+      if (this._cashHandoffListeners?.size) {
+        const dateStr = data.lastChangedCashHandoffDate || null;
+        if (dateStr) {
+          try {
+            const snap = await getDoc(doc(firestoreDb, 'cash_handoffs', dateStr));
+            const handoff = snap.exists() ? snap.data() : null;
+            if (handoff) {
+              this._cashHandoffCache.set(dateStr, { data: handoff, time: Date.now() });
+              await idbCache.set('ascpt_cash_handoff_' + dateStr, handoff);
+            } else {
+              this._cashHandoffCache.delete(dateStr);
+              await idbCache.remove('ascpt_cash_handoff_' + dateStr);
+            }
+            this._dispatchCashHandoffChange({
+              action: data.lastChangedCashHandoffAction || 'updated',
+              date: dateStr,
+              handoff,
+              version: currentVersion
+            });
+          } catch (_) {}
+        }
+      }
+      return;
+    }
+
+    if (typeof previousVersion === 'number' && currentVersion <= previousVersion) return;
+    this._lastSeenCashHandoffsVersion = currentVersion;
+
+    const dateStr = data.lastChangedCashHandoffDate || null;
+    const action = data.lastChangedCashHandoffAction || 'updated';
+    if (!dateStr) return;
+
+    try {
+      const snap = await getDoc(doc(firestoreDb, 'cash_handoffs', dateStr));
+      const handoff = snap.exists() ? snap.data() : null;
+      if (handoff) {
+        this._cashHandoffCache.set(dateStr, { data: handoff, time: Date.now() });
+        await idbCache.set('ascpt_cash_handoff_' + dateStr, handoff);
+      } else {
+        this._cashHandoffCache.delete(dateStr);
+        await idbCache.remove('ascpt_cash_handoff_' + dateStr);
+      }
+      await idbCache.set('ascpt_cash_handoffs_cached_version', currentVersion);
+      this._dispatchCashHandoffChange({ action, date: dateStr, handoff, version: currentVersion });
+    } catch (err) {
+      console.warn('Cash handoff delta-fetch notice:', err);
+    }
+  }
+
+  _dispatchCashHandoffChange(payload) {
+    this._cashHandoffListeners?.forEach(cb => {
+      try { if (typeof cb === 'function') cb(payload); } catch (err) {
+        console.warn('Cash handoff sync callback notice:', err);
+      }
+    });
+  }
+
+  subscribeToCashHandoffs(callback) {
+    if (!this.isCloud) return () => {};
+    if (!this._cashHandoffListeners) this._cashHandoffListeners = new Set();
+    if (typeof callback === 'function') this._cashHandoffListeners.add(callback);
+    this._ensureSyncBusStarted();
+    return () => {
+      this._cashHandoffListeners?.delete(callback);
+      this._maybeStopSyncBus();
+    };
   }
 
   subscribeToSyncBus(callback) {
@@ -3992,28 +4328,30 @@ class FirestoreDatabaseService {
     this.ensureConnected();
     const now = Date.now();
 
-    // 1. In-memory check
     if (!forceRefresh && this._usersCache && (now - this._usersLastFetch < this.USERS_CACHE_TTL)) {
       return [...this._usersCache];
     }
 
-    // 2. Persistent IndexedDB check (saves reads across browser reloads)
     if (!forceRefresh) {
       try {
         const idbUsers = await idbCache.get('ascpt_cached_users');
+        const cachedVersion = await idbCache.get('ascpt_users_cached_version');
         const lastSync = await idbCache.get('ascpt_users_last_sync');
-        if (idbUsers && lastSync) {
-          const syncTime = parseInt(lastSync, 10);
-          if (now - syncTime < this.USERS_CACHE_TTL && Array.isArray(idbUsers) && idbUsers.length > 0) {
-            this._usersCache = idbUsers;
-            this._usersLastFetch = now;
-            return [...idbUsers];
-          }
+        const syncTime = parseInt(lastSync, 10);
+        const versionMatches = (
+          typeof this._lastSeenUsersVersion === 'number' &&
+          typeof cachedVersion === 'number' &&
+          cachedVersion === this._lastSeenUsersVersion
+        );
+        const withinTtl = Number.isFinite(syncTime) && now - syncTime < this.USERS_CACHE_TTL;
+        if (Array.isArray(idbUsers) && idbUsers.length > 0 && (versionMatches || withinTtl)) {
+          this._usersCache = idbUsers;
+          this._usersLastFetch = now;
+          return [...idbUsers];
         }
       } catch (_) {}
     }
 
-    // 3. Fetch from Firestore (with Inflight Dedup)
     return this._runInflight('getUsers_' + Boolean(forceRefresh), async () => {
       try {
         const snap = await getDocs(collection(firestoreDb, 'users'));
@@ -4023,6 +4361,9 @@ class FirestoreDatabaseService {
         try {
           await idbCache.set('ascpt_cached_users', list);
           await idbCache.set('ascpt_users_last_sync', String(Date.now()));
+          if (typeof this._lastSeenUsersVersion === 'number') {
+            await idbCache.set('ascpt_users_cached_version', this._lastSeenUsersVersion);
+          }
         } catch (_) {}
         return [...list];
       } catch (err) {
@@ -5354,6 +5695,7 @@ class FirestoreDatabaseService {
     }
 
     return payload;
+
   }
 
   async getInsuranceLetters(patientId = null, forceRefresh = false) {
@@ -5611,21 +5953,33 @@ class FirestoreDatabaseService {
     const now = Date.now();
     if (!this._cashHandoffCache) this._cashHandoffCache = new Map();
     const cached = this._cashHandoffCache.get(dateStr);
-    if (cached && (now - cached.time < this.CACHE_TTL)) {
-      return cached.data;
-    }
+    if (cached && (now - cached.time < this.CACHE_TTL)) return cached.data;
+
+    try {
+      const local = await idbCache.get('ascpt_cash_handoff_' + dateStr);
+      if (local) {
+        this._cashHandoffCache.set(dateStr, { data: local, time: now });
+        return local;
+      }
+    } catch (_) {}
 
     return this._runInflight('cash_handoff_' + dateStr, async () => {
       try {
         const snap = await getDoc(doc(firestoreDb, 'cash_handoffs', dateStr));
         const data = snap.exists() ? snap.data() : null;
         this._cashHandoffCache.set(dateStr, { data, time: Date.now() });
+        try {
+          if (data) await idbCache.set('ascpt_cash_handoff_' + dateStr, data);
+          else await idbCache.remove('ascpt_cash_handoff_' + dateStr);
+        } catch (_) {}
         return data;
       } catch (err) {
         console.warn('Get cash handoff notice:', err.message);
         try {
-          const local = localStorage.getItem('ascpt_cash_handoff_' + dateStr);
-          return local ? JSON.parse(local) : null;
+          const local = await idbCache.get('ascpt_cash_handoff_' + dateStr);
+          if (local) return local;
+          const ls = localStorage.getItem('ascpt_cash_handoff_' + dateStr);
+          return ls ? JSON.parse(ls) : null;
         } catch (_) {
           return null;
         }
@@ -5635,7 +5989,8 @@ class FirestoreDatabaseService {
 
   async saveCashHandoff(handoffData, currentUser) {
     this.ensureConnected();
-    const now = new Date(); const dateStr = handoffData.date || (now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0"));
+    const now = new Date();
+    const dateStr = handoffData.date || (now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0"));
     const dataToSave = {
       ...handoffData,
       date: dateStr,
@@ -5649,12 +6004,26 @@ class FirestoreDatabaseService {
       if (!this._cashHandoffCache) this._cashHandoffCache = new Map();
       this._cashHandoffCache.set(dateStr, { data: dataToSave, time: Date.now() });
       try {
+        await idbCache.set('ascpt_cash_handoff_' + dateStr, dataToSave);
         localStorage.setItem('ascpt_cash_handoff_' + dateStr, JSON.stringify(dataToSave));
       } catch (_) {}
+      try {
+        this._suppressNextOwnCashHandoffVersionEvent = true;
+        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          cashHandoffsVersion: increment(1),
+          lastChangedCashHandoffDate: dateStr,
+          lastChangedCashHandoffAction: 'updated',
+          lastSyncTimestamp: new Date().toISOString()
+        }, { merge: true });
+      } catch (verErr) {
+        this._suppressNextOwnCashHandoffVersionEvent = false;
+        console.warn('Failed to increment cashHandoffsVersion:', verErr);
+      }
       return dataToSave;
     } catch (err) {
       console.error('Save cash handoff notice:', err);
       try {
+        await idbCache.set('ascpt_cash_handoff_' + dateStr, dataToSave);
         localStorage.setItem('ascpt_cash_handoff_' + dateStr, JSON.stringify(dataToSave));
       } catch (_) {}
       return dataToSave;
@@ -6369,18 +6738,29 @@ class FirestoreDatabaseService {
     this.ensureConnected();
     const now = Date.now();
 
-    // 1. Scoped single-date query with targeted in-memory cache
     if (dateStr) {
       if (!this._shiftOverridesByDateCache) this._shiftOverridesByDateCache = new Map();
       const cached = this._shiftOverridesByDateCache.get(dateStr);
       if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
         return [...cached.data];
       }
+
+      if (!forceRefresh) {
+        try {
+          const local = await idbCache.get('ascpt_shift_overrides_date_' + dateStr);
+          if (Array.isArray(local)) {
+            this._shiftOverridesByDateCache.set(dateStr, { data: local, time: now });
+            return [...local];
+          }
+        } catch (_) {}
+      }
+
       if (!forceRefresh && this._shiftOverridesCache && (now - this._shiftOverridesLastFetch < this.CACHE_TTL)) {
         const filtered = this._shiftOverridesCache.filter((o) => o.date === dateStr);
         this._shiftOverridesByDateCache.set(dateStr, { data: filtered, time: now });
         return [...filtered];
       }
+
       try {
         const q = query(
           collection(firestoreDb, 'shift_overrides'),
@@ -6393,6 +6773,7 @@ class FirestoreDatabaseService {
           const others = this._shiftOverridesCache.filter((o) => o.date !== dateStr);
           this._shiftOverridesCache = [...others, ...list];
         }
+        await idbCache.set('ascpt_shift_overrides_date_' + dateStr, list);
         return [...list];
       } catch (err) {
         if (cached) return [...cached.data];
@@ -6401,20 +6782,30 @@ class FirestoreDatabaseService {
       }
     }
 
-    // 2. Unbounded all-overrides query (when dateStr is null)
+    if (!forceRefresh) {
+      try {
+        const local = await idbCache.get('ascpt_cached_shift_overrides');
+        if (Array.isArray(local)) {
+          this._shiftOverridesCache = local;
+          this._shiftOverridesLastFetch = now;
+          return [...local];
+        }
+      } catch (_) {}
+    }
+
     if (!forceRefresh && this._shiftOverridesCache && (now - this._shiftOverridesLastFetch < this.CACHE_TTL)) {
       return [...this._shiftOverridesCache];
     }
+
     try {
       const snap = await getDocs(collection(firestoreDb, 'shift_overrides'));
       const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       this._shiftOverridesCache = all;
       this._shiftOverridesLastFetch = now;
+      await idbCache.set('ascpt_cached_shift_overrides', all);
       return all;
     } catch (err) {
-      if (this._shiftOverridesCache) {
-        return [...this._shiftOverridesCache];
-      }
+      if (this._shiftOverridesCache) return [...this._shiftOverridesCache];
       console.warn('getShiftOverrides notice:', err.message);
       return [];
     }
@@ -6431,6 +6822,19 @@ class FirestoreDatabaseService {
     };
     if (payload.doctorName) payload.doctorName = formatDoctorName(payload.doctorName);
     await setDoc(ref, payload);
+    try {
+      this._suppressNextOwnShiftOverridesVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        shiftOverridesVersion: increment(1),
+        lastChangedShiftOverrideId: docId,
+        lastChangedShiftOverrideAction: 'created',
+        lastChangedShiftOverrideDate: payload.date,
+        lastSyncTimestamp: new Date().toISOString()
+      }, { merge: true });
+    } catch (verErr) {
+      this._suppressNextOwnShiftOverridesVersionEvent = false;
+      console.warn('Failed to increment shiftOverridesVersion:', verErr);
+    }
     if (this._shiftOverridesCache) {
       const idx = this._shiftOverridesCache.findIndex(o => o.id === docId);
       if (idx !== -1) {
@@ -6439,16 +6843,45 @@ class FirestoreDatabaseService {
         this._shiftOverridesCache.push(payload);
       }
       this._shiftOverridesLastFetch = Date.now();
+      try { await idbCache.set('ascpt_cached_shift_overrides', this._shiftOverridesCache); } catch (_) {}
+    }
+    if (this._shiftOverridesByDateCache?.has(payload.date)) {
+      const next = this._shiftOverridesCache
+        ? this._shiftOverridesCache.filter(o => o.date === payload.date)
+        : [payload];
+      this._shiftOverridesByDateCache.set(payload.date, { data: next, time: Date.now() });
+      try { await idbCache.set('ascpt_shift_overrides_date_' + payload.date, next); } catch (_) {}
     }
     return payload;
   }
 
-  async deleteShiftOverride(overrideId) {
+  async deleteShiftOverride(overrideId, overrideDate = null) {
     this.ensureConnected();
+    const existing = this._shiftOverridesCache?.find(o => o.id === overrideId) || null;
+    const changedDate = existing?.date || overrideDate || null;
     await deleteDoc(doc(firestoreDb, 'shift_overrides', overrideId));
+    try {
+      this._suppressNextOwnShiftOverridesVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        shiftOverridesVersion: increment(1),
+        lastChangedShiftOverrideId: overrideId,
+        lastChangedShiftOverrideAction: 'deleted',
+        lastChangedShiftOverrideDate: changedDate,
+        lastSyncTimestamp: new Date().toISOString()
+      }, { merge: true });
+    } catch (verErr) {
+      this._suppressNextOwnShiftOverridesVersionEvent = false;
+      console.warn('Failed to increment shiftOverridesVersion:', verErr);
+    }
     if (this._shiftOverridesCache) {
       this._shiftOverridesCache = this._shiftOverridesCache.filter(o => o.id !== overrideId);
       this._shiftOverridesLastFetch = Date.now();
+      try { await idbCache.set('ascpt_cached_shift_overrides', this._shiftOverridesCache); } catch (_) {}
+    }
+    if (changedDate && this._shiftOverridesByDateCache?.has(changedDate)) {
+      const next = this._shiftOverridesByDateCache.get(changedDate).data.filter(o => o.id !== overrideId);
+      this._shiftOverridesByDateCache.set(changedDate, { data: next, time: Date.now() });
+      try { await idbCache.set('ascpt_shift_overrides_date_' + changedDate, next); } catch (_) {}
     }
   }
 

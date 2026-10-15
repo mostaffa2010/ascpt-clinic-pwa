@@ -21,6 +21,7 @@ export class AuditAndAdminManager {
     this.isLoadingMoreAudit = false;
     this.PAGE_SIZE = 10;
     this._eventsBound = false;
+    this._usersSyncUnsubscribe = null;
     this.bindEvents();
   }
 
@@ -34,6 +35,15 @@ export class AuditAndAdminManager {
         await this.loadClinicalPrograms();
         await this.loadAuditLogs();
         this.populateClinicSettingsForm();
+
+        if (!this._usersSyncUnsubscribe && typeof db.subscribeToUsers === 'function') {
+          this._usersSyncUnsubscribe = db.subscribeToUsers((users) => {
+            this.users = Array.isArray(users) ? users : [];
+            if (this.app?.currentView === 'admin') {
+              this.loadUsers(false).catch(() => {});
+            }
+          });
+        }
       }
     }
   }

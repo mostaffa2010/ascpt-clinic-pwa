@@ -197,6 +197,16 @@ service cloud.firestore {
     match /meta/{metaId} {
       function allowedSyncFields() {
         return [
+          'usersVersion',
+          'lastChangedUserUid',
+          'lastChangedUserAction',
+          'shiftOverridesVersion',
+          'lastChangedShiftOverrideId',
+          'lastChangedShiftOverrideAction',
+          'lastChangedShiftOverrideDate',
+          'cashHandoffsVersion',
+          'lastChangedCashHandoffDate',
+          'lastChangedCashHandoffAction',
           'patientsVersion',
           'patientsCount',
           'lastChangedPatientId',
@@ -251,6 +261,33 @@ service cloud.firestore {
       allow update: if isUserActive() &&
         metaId == 'syncVersion' &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowedSyncFields()) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['usersVersion']) ||
+          (
+            (resource.data.usersVersion is number &&
+              request.resource.data.usersVersion == resource.data.usersVersion + 1) ||
+            (!(resource.data.usersVersion is number) &&
+              request.resource.data.usersVersion == 1)
+          )
+        ) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['shiftOverridesVersion']) ||
+          (
+            (resource.data.shiftOverridesVersion is number &&
+              request.resource.data.shiftOverridesVersion == resource.data.shiftOverridesVersion + 1) ||
+            (!(resource.data.shiftOverridesVersion is number) &&
+              request.resource.data.shiftOverridesVersion == 1)
+          )
+        ) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['cashHandoffsVersion']) ||
+          (
+            (resource.data.cashHandoffsVersion is number &&
+              request.resource.data.cashHandoffsVersion == resource.data.cashHandoffsVersion + 1) ||
+            (!(resource.data.cashHandoffsVersion is number) &&
+              request.resource.data.cashHandoffsVersion == 1)
+          )
+        ) &&
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['patientsVersion']) ||
           (

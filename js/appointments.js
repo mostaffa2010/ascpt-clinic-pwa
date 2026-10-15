@@ -109,6 +109,8 @@ export class AppointmentsManager {
     this.selectedApptForAction = null;
     this._apptSubscribed = false;
     this._unsubscribeAppointments = null;
+    this._shiftOverridesSubscribed = false;
+    this._unsubscribeShiftOverrides = null;
   }
 
   async init() {
@@ -640,8 +642,7 @@ export class AppointmentsManager {
   }
 
   subscribeToUpdates() {
-    if (this._apptSubscribed) return;
-    if (db.subscribeToAppointments) {
+    if (!this._apptSubscribed && db.subscribeToAppointments) {
       this._apptSubscribed = true;
       this._unsubscribeAppointments = db.subscribeToAppointments(async (list) => {
         this.appointments = list || [];
@@ -659,6 +660,30 @@ export class AppointmentsManager {
         }
       });
     }
+
+    if (!this._shiftOverridesSubscribed && db.subscribeToShiftOverrides) {
+      this._shiftOverridesSubscribed = true;
+      this._unsubscribeShiftOverrides = db.subscribeToShiftOverrides(async (change) => {
+        const currentView = this.app?.currentView;
+        if (currentView && currentView !== 'appointments' && currentView !== 'my-appointments') return;
+
+        const changedDate = change?.date || change?.override?.date || null;
+        if (changedDate && changedDate !== this.selectedDate) return;
+
+        if (Array.isArray(change?.overrides)) {
+          this.shiftOverrides = change.overrides;
+        }
+
+        await this.loadAll(this.selectedDate, false);
+        if (currentView === 'appointments' || currentView === 'my-appointments') {
+          await this.render(false);
+          await this.renderReceptionWaitingList();
+          if (typeof this.renderCoverageActiveList === 'function') {
+            await this.renderCoverageActiveList();
+          }
+        }
+      });
+    }
   }
 
   unsubscribeUpdates() {
@@ -670,6 +695,16 @@ export class AppointmentsManager {
       }
       this._unsubscribeAppointments = null;
       this._apptSubscribed = false;
+    }
+
+    if (typeof this._unsubscribeShiftOverrides === 'function') {
+      try {
+        this._unsubscribeShiftOverrides();
+      } catch (err) {
+        console.warn('Shift overrides unsubscribe notice:', err);
+      }
+      this._unsubscribeShiftOverrides = null;
+      this._shiftOverridesSubscribed = false;
     }
   }
 
@@ -2376,7 +2411,8 @@ export class AppointmentsManager {
     if (!confirmed) return;
 
     try {
-      await db.deleteShiftOverride(overrideId);
+      const existingOverride = (this.shiftOverrides || []).find(o => o.id === overrideId);
+      await db.deleteShiftOverride(overrideId, existingOverride?.date || null);
       this.app.showToast('تم إلغاء التغطية بنجاح');
       await this.renderCoverageActiveList();
       await this.refreshVisibleGrids();

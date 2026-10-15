@@ -67,6 +67,20 @@ function mapAuthError(err) {
   return errorMap[code] || 'حدث خطأ أثناء معالجة حساب المستخدم. يرجى مراجعة البيانات والمحاولة مجدداً.';
 }
 
+async function bumpUsersSyncVersion(firestore, uid, action) {
+  try {
+    await firestore.collection('meta').doc('syncVersion').set({
+      usersVersion: FieldValue.increment(1),
+      lastChangedUserUid: uid,
+      lastChangedUserAction: action,
+      lastSyncTimestamp: new Date().toISOString()
+    }, { merge: true });
+  } catch (err) {
+    console.error('Users syncVersion update failed:', err);
+  }
+}
+
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
@@ -226,6 +240,7 @@ export default async function handler(req, res) {
       try {
         await firestore.collection('users').doc(createdUserRecord.uid).set(userDocData);
         await firestore.collection('audit_logs').add(auditLogData);
+        await bumpUsersSyncVersion(firestore, createdUserRecord.uid, 'created');
       } catch (dbErr) {
         console.error('CRITICAL: Firestore profile write failed for UID:', createdUserRecord.uid, dbErr);
         // Rollback: delete the newly created Auth user so no orphaned auth user exists
@@ -420,6 +435,7 @@ export default async function handler(req, res) {
         await firestore.collection('users').doc(targetUid).update(updates);
 
         await firestore.collection('audit_logs').add({
+        await bumpUsersSyncVersion(firestore, targetUid, 'updated');
           actionType: 'تعديل إعدادات الطبيب المعالج',
           description: `قام المدير بتعديل بيانات الطبيب: ${targetData.name || targetUid} (${auditParts.join(' • ')}) [UID: ${targetUid}]`,
           userId: callerUid,
@@ -466,6 +482,7 @@ export default async function handler(req, res) {
         });
 
         await firestore.collection('audit_logs').add({
+        await bumpUsersSyncVersion(firestore, targetUid, 'updated');
           actionType: active ? 'تفعيل حساب موظف' : 'تعطيل حساب موظف',
           description: `تم ${active ? 'تفعيل' : 'تعطيل'} حساب الموظف: ${targetData.name || targetUid} (UID: ${targetUid})`,
           userId: callerUid,
@@ -526,6 +543,9 @@ export default async function handler(req, res) {
       await firestore.collection('users').doc(targetUid).delete();
 
       // 3. Write trusted server-side Audit Log
+      await bumpUsersSyncVersion(firestore, targetUid, 'deleted');
+
+
       await firestore.collection('audit_logs').add({
         actionType: 'حذف موظف',
         description: `قام المدير بحذف حساب الموظف: ${targetData.name || targetUid} نهائياً من النظام (UID: ${targetUid})`,
