@@ -276,22 +276,22 @@
   #monthly-doctors-mobile-cards,
   .mobile-only-cards-container:has(.doc-stack-wrapper),
   .doc-stack-wrapper {
-    display: block !important;
-    width: 100% !important;
-    margin: 0 0 16px 0 !important;
+    display: block;
+    width: 100%;
+    margin: 0 0 16px 0;
   }
 
   .doc-stack-container {
-    display: grid !important;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important;
-    gap: 16px !important;
-    min-height: auto !important;
-    height: auto !important;
-    perspective: none !important;
-    padding: 4px 0 10px 0 !important;
-    position: static !important;
-    width: 100% !important;
-    box-sizing: border-box !important;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+    min-height: auto;
+    height: auto;
+    perspective: none;
+    padding: 4px 0 10px 0;
+    position: static;
+    width: 100%;
+    box-sizing: border-box;
   }
 
   .doc-stack-wrapper .doc-stack-container .doc-stack-card,
