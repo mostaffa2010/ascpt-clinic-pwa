@@ -624,7 +624,7 @@
 .mobile-only-cards-container .mobile-pagination-bar,
 .universal-cards-grid .empty-state-card,
 .universal-cards-grid .mobile-pagination-bar {
-  grid-column: 1 / -1 !important;
+  grid-column: 1 / -1;
 }
 
 /* 1. Top Section */
