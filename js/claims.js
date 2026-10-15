@@ -69,7 +69,7 @@ export class ClaimsManager {
 
     // Sync can shift page boundaries (especially when a new claim is added),
     // so refresh the current page instead of patching only the visible 10 rows.
-    this.loadClaims(false).catch(() => {});
+    this.loadClaims(true).catch(() => {});
   }
 
   _getDefaultMonthDates() {
