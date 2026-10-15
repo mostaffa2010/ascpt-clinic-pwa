@@ -1,174 +1,145 @@
-# AGENTS.md — قواعد العمل على مشروع ASCPT Clinic PWA
+# AGENTS.md — ASCPT Clinic PWA Working Rules
 
-ملف قواعد ثابت لأي وكيل ذكاء اصطناعي (Antigravity، Spark، أو أي وكيل تاني) 
-يشتغل على المشروع ده. اقرأه بالكامل قبل أي تعديل، أياً كان حجمه.
+This is the permanent instruction file for any AI agent (Antigravity, Spark, or any other agent) working on this project. Read it completely before making any change, regardless of size.
 
-مالك المشروع (مصطفى) **لا يقرأ كود**. القواعد دي مبنية على تجربة فعلية طويلة 
-(رحلة إزالة style.css وتوحيد design tokens)، ومكسورة من غلطات حقيقية حصلت 
-قبل كده. الالتزام بيها مش اختياري.
+The project owner does not read code. These rules are based on extensive real-world experience, including the style.css removal and design-token consolidation work, and on actual mistakes that happened previously. Compliance is mandatory.
 
 ---
 
-## 1. Workflow الأساسي: Branch → موافقة → PR
+## 1. Core Workflow: Branch → Approval → PR
 
-- **ممنوع أي تعديل مباشر على `main` نهائياً.**
-- كل مهمة تبدأ بعمل branch جديد من `main` (اسم واضح يوصف المهمة).
-- **بدء جلسة جديدة لكل PR (Fresh Session Per PR):** يُلزم بدء جلسة محادثة/وكيل جديدة تماماً لكل مهمة أو Pull Request لتجنب تراكم السياق، وتفادي هدر الـ tokens، ومنع تداخل التغييرات.
-- كل التعديلات تتعمل على الـ branch ده فقط.
-- **إنشاء الفرع محلياً وعن بُعد (Locally & Remotely):** عند فتح أي فرع جديد لأي مهمة، يتم إنشاؤه محلياً ورفعه فوراً إلى الـ Remote (`git push -u origin <branch-name>`)، حتى يتمكن مصطفى من تجربة ومعاينة التعديلات حية عبر Vercel Preview قبل إعطاء الموافقة والاعتماد.
-- بعد كل دفعة تعديل، يتم دفع التغييرات للفرع البعيد، ثم التوقف وعرض النتيجة والاختبار على مصطفى لتجربتها على Vercel.
-- لا تفتح Pull Request إلا بعد موافقة صريحة منه على كل حاجة اتعملت وتجربتها بنجاح.
-- **`main` هو الفرع الوحيد الدائم:** ممنوع بقاء أي branch فرعي محلياً أو عن بُعد (`locally or remotely`) بعد الانتهاء من مهمته؛ وإذا وُجد أي فرع آخر غير `main` (بخلاف فرع المهمة الجارية)، يُحذف فوراً بدون الرجوع لمصطفى.
-- بعد الـ merge، يُحذف الـ branch محلياً وعن بُعد فوراً.
-- ممنوع الدمج التلقائي (auto-merge) تحت أي ظرف.
-
-
----
-
-## 2. قاعدة الحذف الصارمة (Zero-Assumption Deletion)
-
-- **أي كلاس، ID، selector فرعي، دالة، أو سطر كود — لا يُحذف إلا لو كان اسمه 
-  مكتوب صراحة في الموافقة المعتمدة من مصطفى.**
-- لو عنصر شكله "تابع" أو "مرتبط" بحاجة معتمدة للحذف (زي selector فرعي 
-  `.parent .child`)، **وقف واعرضه بالاسم الصريح** قبل ما تلمسه. الافتراض 
-  ممنوع حتى لو المنطق يبدو بديهي.
-- قبل الحكم على أي كود إنه "ميت" أو غير مستخدم:
-  1. ابحث نصياً في كل ملفات HTML/JS (بحث كامل + بحث عن بادئات لاحتمال بناء 
-     الاسم ديناميكياً)
-  2. ابحث في تاريخ Git الكامل (`git log -S "اسم_العنصر"`) لمعرفة سياقه
-  3. افحص لو مرتبط بحالة نادرة (دور مستخدم معين، feature flag، قالب طباعة 
-     مش شائع الاستخدام)
-  4. لو فيه أي شك، صنّفه "غامض" واعرضه لمصطفى بدل ما تقرر لوحدك
+- **Direct changes to `main` are strictly forbidden.**
+- Every task must start with a new branch from `main`, using a clear task-specific name.
+- **Fresh Session Per PR:** Start a completely fresh conversation/agent session for every task or Pull Request to avoid context accumulation, token waste, and cross-task interference.
+- All changes must be made only on that task branch.
+- **Create the branch locally and remotely:** When opening a new branch for any task, create it locally and immediately push it to the remote (`git push -u origin <branch-name>`) so the project owner can test and review the live Vercel Preview before approval.
+- After each completed batch of changes, push the changes to the remote branch, then stop and present the result and test status for Vercel review.
+- Do not open a Pull Request until the project owner has explicitly approved the completed work and confirmed that it works.
+- **`main` is the only permanent branch:** No task branch may remain locally or remotely after its task is completed. If any branch other than `main` exists, apart from the currently active task branch, delete it immediately without asking for approval.
+- After merge, delete the task branch locally and remotely immediately.
+- Automatic merging (auto-merge) is forbidden under all circumstances.
 
 ---
 
-## 3. الدفعات الصغيرة والاختبار (Small Batches + Test Between)
+## 2. Strict Deletion Rule: Zero-Assumption Deletion
 
-- ممنوع تنفيذ أكتر من ملف واحد أو مكوّن واحد في نفس الوقت، إلا لو الحجم صغير 
-  جداً وواضح الأمان.
-- بعد كل دفعة، اختبار فعلي (مش افتراضي) قبل الانتقال للدفعة اللي بعدها.
-- لأي تعديل في ملفات مرتبطة بالطباعة (`print.css` أو أي عنصر له أثر فيه)، 
-  اختبار معاينة طباعة فعلي قبل وبعد التعديل، مش بس فحص نصي.
-- نسخة احتياطية / commit محلي قبل أي حذف نهائي.
-
----
-
-## 4. تحليل الأثر على الكود المشترك (Shared Code Impact Analysis)
-
-قبل تعديل أي دالة، كلاس، أو مكوّن مستخدم من أكتر من مكان واحد في المشروع 
-(دوال `db.js`، `app.js`، كلاسات CSS مشتركة، `utils.js`، إلخ):
-
-1. ابحث بحث شامل في المشروع كله عن كل أماكن استخدامه
-2. التقرير النهائي لازم يتضمن قايمة اختبار يدوي (manual-test checklist) 
-   مبنية على نتيجة البحث ده تحديداً، مش قايمة عامة
+- **No class, ID, child selector, function, or line of code may be deleted unless its exact name is explicitly included in the approved scope from the project owner.**
+- If an element appears to be a child or dependent of something approved for deletion (for example, a nested selector such as `.parent .child`), **stop and present its exact name** before touching it. Never infer deletion scope, even when the relationship appears obvious.
+- Before declaring code "dead" or unused:
+  1. Search all HTML/JS files for references, including prefix searches for dynamically constructed names.
+  2. Search the full Git history (`git log -S "element-name"`) to understand its context.
+  3. Check whether it is tied to a rare state (specific user role, feature flag, or infrequently used print template).
+  4. If any uncertainty remains, classify it as "ambiguous" and present it to the project owner instead of deciding independently.
 
 ---
 
-## 5. حماية بيانات المرضى الحقيقية (Data Safety Gate)
+## 3. Small Batches + Test Between
 
-هذا التطبيق فيه بيانات مرضى حقيقية. **أي تغيير يمس البيانات المخزّنة فعلياً 
-(مش الكود بس) — حذف حقل، تغيير بنية مستند، migration، كتابة جماعية (bulk 
-write)، أو أي حاجة ممكن تغيّر أو تمسح بيانات مريض/جلسة/موعد موجودة — 
-يتطلب توقف وتأكيد صريح من مصطفى قبل التنفيذ، بدون استثناء.**
-
-هذا منفصل تماماً عن قواعد حذف الكود في القسم 2 — هنا بنتكلم عن البيانات نفسها، مش الكود اللي بيتعامل معاها.
+- Do not modify more than one file or one component at a time unless the change is very small and clearly safe.
+- Run a real test after every batch before moving to the next batch.
+- For any change affecting print-related files (`print.css` or anything that affects printing), perform an actual print-preview test before and after the change, not only a text-based inspection.
+- Create a backup/local commit before any permanent deletion.
 
 ---
 
-## 6. حدود استهلاك Firestore
+## 4. Shared Code Impact Analysis
 
-- المشروع على خطة Firebase Spark المجانية، وسقفها الفعلي 50,000 قراءة/يوم 
-  (Spark plan بدون بطاقة دفع مربوطة — تخطي السقف يوقف القراءات الجديدة 
-  لحد نص الليل بتوقيت المحيط الهادي، مفيش أي تكلفة مالية في أي سيناريو).
-- **الهدف التشغيلي المطلوب: ~10,000 قراءة/يوم**، يعني هامش أمان 5 أضعاف 
-  تحت السقف الفعلي، مخصص عشان يمتص أي طفرة غير متوقعة من غير ما التطبيق 
-  يتعطل فجأة.
-- المبدأ الأساسي: **فتح التطبيق العادي ميجيبش كل البيانات من القاعدة في 
-  كل مرة.** الاعتماد الأساسي على `localStorage` و`IndexedDB` كـcache محلي، والقراءة من Firestore بس لما يكون فيه داعي حقيقي (بيانات جديدة، تغيير فعلي).
-- **قاعدة صارمة لأي query أو listener جديد (`onSnapshot`, `.get()`):**
-  - ممنوع query بدون `.limit()` على أي collection ممكن يكبر حجمها مع 
-    الوقت (مرضى، جلسات، مواعيد)، إلا لو فيه سبب موثّق ليه
-  - ممنوع `onSnapshot` على collection كاملة من غير query مقيد (`where`) — 
-    أي listener لازم يكون محدود النطاق (مريض واحد، يوم واحد، شهر واحد)، مش كل الداتا
-  - قبل إضافة أي query/listener جديد، لازم تقدير تقريبي لعدد القراءات المتوقعة منه في اليوم (حتى لو تقريبي)، ويتذكر في التقرير النهائي للمهمة
-- كل تعديل بيضيف أو يغيّر query/listener، افحص الأول: هل ممكن الاعتماد على الكاش المحلي بدل قراءة جديدة؟
-- من وقت لآخر، افحص الأنماط الحالية للقراءة مع زيادة حجم البيانات (عدد المرضى/الجلسات)، وأبلغ لو حسّيت إن الاستهلاك بيقرب من الهدف (10,000).
-- **مصطفى منصوح يتابع تبويب "Usage" في Firebase Console بنفسه بشكل دوري** (مرة أسبوعياً كافية) كمرجع حقيقي مستقل عن أي تقدير من الوكيل — الكود مقدرش يضمن الاستهلاك الفعلي 100%.
+Before modifying any function, class, or component used in more than one place in the project (for example, `db.js`, `app.js`, shared CSS classes, `utils.js`, etc.):
 
+1. Perform a complete project-wide search for every usage.
+2. The final report must include a manual-test checklist derived specifically from the results of that search, not a generic checklist.
 
 ---
 
-## 7. عزل التعديل (Change Isolation)
+## 5. Real Patient Data Safety Gate
 
-- المهمة تتنفذ بالظبط زي ما اتطلبت، **بدون أي تعديل إضافي "وأنا موجود هنا"**، حتى لو التعديل شكله تحسين بديهي.
-- أي تحسين إضافي تلاحظه أثناء الشغل، **اذكره في تقريرك كاقتراح منفصل**، ولا تنفذه من غير طلب صريح.
-- هذا مهم بشكل خاص لأن مصطفى مش بيقرا كود، ومش هيلاحظ تعديل غير مطلوب إلا لو ظهر أثره بصرياً أو وظيفياً.
+This application contains real patient data. **Any change that affects stored data itself** (not just the code), including field deletion, document-schema changes, migrations, bulk writes, or anything that could modify or delete an existing patient/session/appointment record, requires the project owner's explicit confirmation before execution, without exception.
 
-
----
-
-## 8. معايير جودة الكود (Code Quality Baseline)
-
-- تعقيم كل البيانات المعروضة عبر `escapeHTML()` لمنع ثغرات XSS (قاعدة ثابتة في المشروع من الـReadme).
-- صفر `!important` في أي كود CSS جديد (إلا لو ضروري فعلاً وموثّق ليه).
-- ممنوع أي `style="..."` inline جديد.
-- ممنوع ترك كود تصحيح (`console.log` وما شابه) في التسليم النهائي.
-- أي منطق مهم أو خطر (حسابات مالية، مزامنة بيانات) يستاهل تغطية اختبار.
-- عناصر تفاعلية جديدة (أزرار، حقول) لازم تاخد سمات إتاحة (accessibility) مناسبة.
-
+This rule is completely separate from the code-deletion rules in Section 2. This section concerns the data itself, not the code that handles it.
 
 ---
 
-## 9. تطوير الميزات وإصلاح الأخطاء
+## 6. Firestore Usage Limits
 
-- أي ميزة جديدة لازم تحافظ على البنية والمعمارية الحالية (فصل الشاشات في `css/views/`، المكونات في `css/components/`، الاعتماد على design tokens).
-- أي إصلاح خطأ: تشخيص السبب الجذري الأول، تعديل بأقل قدر ممكن من التغيير، حماية من رجوع نفس الخطأ (regression)، واختبار فعلي حقيقي — مش افتراض إن الإصلاح شغال.
-
-
----
-
-## 10. التقرير النهائي (مختصر، مش تقرير منفصل مكلف)
-
-في نهاية أي مهمة، **سطرين إلى ثلاثة بس** بلغة بسيطة (مش تقنية) يوضحوا:
-- إيه اللي اتعمل فعلياً
-- إيه اللي اتجرب وطلعت نتيجته إيه
-- أي حاجة محتاجة قرار أو موافقة من مصطفى
-
-ممنوع تقرير مفصّل طويل أو خطوة "تحليل" منفصلة لمجرد كتابة التقرير — الهدف وضوح سريع بأقل تكلفة، مش توثيق شامل.
-
+- The project uses the free Firebase Spark plan, with an effective limit of 50,000 reads/day (Spark plan without a linked payment card; exceeding the limit stops new reads until midnight Pacific Time, with no financial charge in any scenario).
+- **Required operational target: ~10,000 reads/day**, providing a 5× safety margin below the effective limit to absorb unexpected spikes without sudden application failure.
+- Core principle: **Normal application startup must not fetch all database data every time.** Use `localStorage` and `IndexedDB` as the primary local cache, and read from Firestore only when there is a real need (new data or an actual change).
+- **Strict rule for every new query or listener (`onSnapshot`, `.get()`):**
+  - No query without `.limit()` on any collection that can grow over time (patients, sessions, appointments), unless there is a documented reason.
+  - No `onSnapshot` on an entire collection without a constrained query (`where`). Every listener must have a limited scope (one patient, one day, one month), not the entire dataset.
+  - Before adding any new query/listener, estimate its expected daily read count, even approximately, and record the estimate in the task's final report.
+- For every change that adds or modifies a query/listener, first check whether local cache can be used instead of another database read.
+- Periodically inspect current read patterns as the data volume grows (patients/sessions) and report if usage appears to be approaching the 10,000-read target.
+- **The project owner should independently review the Firebase Console "Usage" tab periodically** (weekly is sufficient) as the authoritative reference; code alone cannot guarantee actual consumption at 100%.
 
 ---
 
-## 11. مرجع بنية المشروع الحالية
+## 7. Change Isolation
 
-- `css/design-tokens.css` — كل الألوان والـradius والظلال والخطوط (كمتغيرات CSS)، مصدر الحقيقة الوحيد لأي قيمة تصميم
-- `css/base.css` — إعادة ضبط عامة وقواعد أساسية
-- `css/components/*.css` — مكونات مشتركة (أزرار، كروت، بادجات، فورمات، مودالز، جداول، skeletons)
-- `css/views/*.css` — كود كل شاشة لوحدها (shell, reception, patients, doctor, sessions, admin, finance, claims)
-- `css/print.css` — قوالب الطباعة، **حساس جداً**، أي لمس ليه يتطلب اختبار طباعة فعلي قبل وبعد
-- `docs/DOM_COUPLING_MAP.md` — قايمة العناصر المحمية اللي مربوطة بـJS، فيها حراسة تلقائية في `tests/ui-components.test.js`
-- الاعتماد على `localStorage`/`IndexedDB` كـcache أساسي، Firestore للقراءة الفعلية بس عند الحاجة
-
+- Execute the task exactly as requested, **without adding unrelated changes "while you're here"**, even if they look like obvious improvements.
+- Any additional improvement discovered during the work must be mentioned in the final report as a separate suggestion and must not be implemented without explicit approval.
+- This is especially important because the project owner does not read code and may not notice an unrequested change unless it has a visible or functional effect.
 
 ---
 
-## 12. كفاءة السياق والشبكة (Context & Network Efficiency)
+## 8. Code Quality Baseline
 
-- **حظر استدعاء الوكلاء الفرعيين (Subagents Strictly Forbidden):** يُمنع تماماً إنشاء أو استدعاء أي وكلاء فرعيين (`subagents`). التنفيذ أحادي الخيط فقط (`single-threaded execution`).
-- **منع المسح التكراري للمستودع (No Recursive Scanning):** ممنوع منعاً باتاً عمل مسح شامل أو تكراري لشجرة المستودع بالكامل (`strictly forbid recursive repository scanning`).
-- **حصر الفحص بالملفات المحددة (@-scoped files only):** يُحظر فحص أو فتح أو تعديل أي ملف خارج النطاق المحدد صراحة في المهمة (@-scoped files).
-- **حظر فحص المجلدات والملفات الثقيلة والمستبعدة:** يُحظر صراحة وبشكل قاطع مسح أو فحص مجلد `node_modules`، أو ملفات الـ build caches، أو ملفات Git الداخلية (`.git`)، أو أي ملفات متجاهلة في `.gitignore`.
-- **تشغيل الاختبارات بهدوء وإيجاز (Silent & Summarized Tests):** إلزام تشغيل الاختبارات بطريقة صامتة أو ملخصة (مثل توجيه المخرجات `npm test 2>&1 | tail -n 5` أو استخدام silent flags) بحيث لا يتجاوز حجم المخرجات 200 بايت منعاً لاستهلاك السياق.
-- **تقييد فحص Git بـ `git status -s` و `git diff --stat` (Low-Bandwidth Git Inspection):** حصر فحص حالة وتعديلات Git بأوامر مختصرة (`git status -s` و `git diff --stat`)، ويُمنع منعاً باتاً استعراض الـ diff الكامل إلا إذا كان هناك سطر محدد يستدعي التحقق الدقيق.
-- **بدء جلسة جديدة لكل PR (Fresh Session Per PR):** إلزام بدء جلسة نظيفة وجديدة لكل PR / مهمة جديدة لتجنب تراكم السياق وهدر الـ tokens.
-- **ترشيد استهلاك السياق:** الحفاظ على كفاءة الـ tokens وتقليل استهلاك الشبكة بالتركيز فقط على الملفات المعنية بالتعديل المباشر وعدم إلقاء محتويات الملفات بالكامل (no full file dumps).
+- Sanitize all rendered data through `escapeHTML()` to prevent XSS vulnerabilities (a permanent project rule documented in the README).
+- Zero `!important` in any new CSS code unless it is genuinely necessary and the reason is documented.
+- Do not introduce new inline `style="..."` attributes.
+- Do not leave debugging code (`console.log` and similar) in the final delivery.
+- Important or high-risk logic (financial calculations, data synchronization) should have test coverage.
+- New interactive elements (buttons, fields) must have appropriate accessibility attributes.
 
 ---
 
-## 13. قاعدة الـ Commit الواحدة لكل تعديل منطقي (Single Logical Change = One Commit)
+## 9. Feature Development and Bug Fixes
 
-- كل تعديل منطقي واحد يتم تجميع **كل تغييراته في جميع الملفات** ثم تسجيله في **Commit واحد فقط**.
-- ممنوع عمل Commit منفصل لكل ملف أو لكل خطوة وسيطة من نفس المهمة، إلا لو مصطفى طلب ذلك صراحة.
-- لا يتم دفع Commits وسيطة إلى الـ remote أثناء تنفيذ نفس التعديل؛ ننتظر حتى يكتمل التعديل ويُراجع ويُختبر، ثم نعمل Commit واحد.
-- إذا اضطر التنفيذ إلى إنشاء عدة Commits مؤقتة لأي سبب تقني، يجب عمل **Squash قبل الـ PR** بحيث يظهر التعديل المنطقي النهائي كـ Commit واحد فقط.
-- قبل إنشاء أي PR، يجب التأكد أن عدد الـ Commits الخاصة بالمهمة المنطقية هو Commit واحد، لتقليل عمليات الـ build واستهلاك حدود Vercel/Firebase.
+- Every new feature must preserve the current project structure and architecture (screens separated under `css/views/`, shared components under `css/components/`, and use of design tokens).
+- For every bug fix: diagnose the root cause first, make the smallest necessary change, protect against regression, and perform a real test rather than assuming the fix works.
+
+---
+
+## 10. Final Report (Short, Not a Separate Costly Report)
+
+At the end of every task, provide only two or three lines in plain language (not technical language) explaining:
+- What was actually changed.
+- What was tested and the result.
+- Anything that still requires a decision or approval.
+
+Do not produce a long detailed report or a separate "analysis" step just to write the report. The goal is fast clarity at minimal cost, not comprehensive documentation.
+
+---
+
+## 11. Current Project Structure Reference
+
+- `css/design-tokens.css` — all colors, radii, shadows, and fonts (as CSS variables); the single source of truth for every design value.
+- `css/base.css` — global reset and base rules.
+- `css/components/*.css` — shared components (buttons, cards, badges, forms, modals, tables, skeletons).
+- `css/views/*.css` — screen-specific code (shell, reception, patients, doctor, sessions, admin, finance, claims).
+- `css/print.css` — print templates, **highly sensitive**; any change requires actual print testing before and after.
+- `docs/DOM_COUPLING_MAP.md` — protected JS-coupled element list, guarded automatically by `tests/ui-components.test.js`.
+- `localStorage`/`IndexedDB` are the primary cache; Firestore is used for actual reads only when needed.
+
+---
+
+## 12. Context & Network Efficiency
+
+- **Subagents Strictly Forbidden:** Never create or invoke subagents. Execution must remain single-threaded.
+- **No Recursive Repository Scanning:** Full or recursive repository-tree scanning is strictly forbidden.
+- **@-Scoped Files Only:** Do not inspect, open, or modify any file outside the scope explicitly specified in the task (@-scoped files).
+- **Heavy/Excluded Paths Are Forbidden:** Never scan or inspect `node_modules`, build caches, Git internals (`.git`), or any files ignored by `.gitignore`.
+- **Silent & Summarized Tests:** Run tests quietly or in summarized form (for example, `npm test 2>&1 | tail -n 5` or silent flags) so output stays under 200 bytes and context consumption remains low.
+- **Low-Bandwidth Git Inspection:** Restrict Git inspection to `git status -s` and `git diff --stat`; never display the full diff unless a specific line requires precise verification.
+- **Fresh Session Per PR:** Start a clean session for every new PR/task to avoid context accumulation and token waste.
+- **Context Efficiency:** Preserve token and network efficiency by focusing only on files directly relevant to the task and avoiding full file dumps.
+
+---
+
+## 13. Single Commit Per Logical Change
+
+- Every logical change must combine **all changes across all affected files** into **one commit only**.
+- Do not create separate commits per file or per intermediate step of the same task unless explicitly requested by the project owner.
+- Do not push intermediate commits to the remote during the same logical change; wait until the change is complete, reviewed, and tested, then create one commit.
+- If multiple temporary commits are unavoidable for technical reasons, squash them before the PR so the final logical change appears as one commit.
+- Before opening any PR, verify that the logical task contains exactly one commit, minimizing build operations and Vercel/Firebase quota usage.

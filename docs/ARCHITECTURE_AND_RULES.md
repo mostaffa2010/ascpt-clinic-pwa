@@ -1,24 +1,29 @@
 # ASCPT — Permanent Code & Project Organization Rules
 
-وثيقة القواعد الهندسية الدائمة لمشروع مركز الإسكندرية التخصصي للعلاج الطبيعي (ASCPT).
-يلتزم فريق التطوير بهذه القواعد في أي تعديل أو ميزة (Feature) أو إصلاح (Bug Fix) أو إعادة هيكلة (Refactoring).
+This document contains the permanent engineering rules for the Alexandria Specialized Center for Physical Therapy (ASCPT).
+The development team must follow these rules for every change, feature, bug fix, or refactoring task.
 
 ---
 
-## 1. القاعدة الذهبية (Golden Rule)
+## 1. Golden Rule
+
 **Do not break working code.**
-قبل تعديل أي شيء:
-1. افهم الكود الحالي بدقة.
-2. حدد مكان المسؤولية الحقيقي للكود.
-3. افحص التبعيات (Dependencies) بين الملفات.
-4. افحص الـ Event Listeners والدوال ذات الصلة.
-5. لا تعيد كتابة شيء يعمل فقط لتفضيل شخصي.
+
+Before changing anything:
+1. Understand the existing code precisely.
+2. Identify the code's actual responsibility and ownership.
+3. Inspect dependencies between files.
+4. Inspect related event listeners and functions.
+5. Do not rewrite working code merely because of personal preference.
+
 *Minimal change is preferred over unnecessary refactoring.*
 
 ---
 
-## 2. تنظيم المشروع (Project Structure)
-فصل واضح وحاسم بين أنواع الملفات:
+## 2. Project Structure
+
+Maintain a clear and strict separation between file types:
+
 ```
 ascpt-clinic-pwa/
 │
@@ -76,261 +81,302 @@ ascpt-clinic-pwa/
 │
 └── docs/               # Architecture & documentation
 ```
-- لا تضع JavaScript عشوائياً في الـ root.
-- لا تضع CSS داخل JavaScript.
-- لا تضع Business Logic داخل HTML.
+
+- Do not place JavaScript randomly in the project root.
+- Do not place CSS inside JavaScript.
+- Do not place business logic inside HTML.
 
 ---
 
-## 3. مبدأ المسؤولية الفردية (Single Responsibility)
-كل ملف وموديول له مسؤولية واحدة محددة:
-- `patients.js`: إدارة المرضى والشيتات الطبية فقط.
-- `sessions.js`: تسجيل وحضور الجلسات فقط.
-- `finance.js`: الحسابات والمصروفات والتقارير المالية.
-- `auth.js`: حالة تسجيل الدخول وتحديد هوية المستخدم.
-- `roles.js`: التحقق من الصلاحيات والأدوار (Authorization).
-- `db.js`: طبقة الوصول للبيانات والحفظ فقط.
-- `export.js`: التصدير والطباعة فقط.
+## 3. Single Responsibility Principle
+
+Every file and module must have one clearly defined responsibility:
+
+- `patients.js`: patient and clinical-sheet management only.
+- `sessions.js`: session attendance and tracking only.
+- `finance.js`: accounting, expenses, and financial reports.
+- `auth.js`: login state and current-user identity.
+- `roles.js`: role and authorization checks.
+- `db.js`: data access and persistence layer only.
+- `export.js`: exports and printing only.
 
 ---
 
-## 4. app.js ليس God Object
-- `app.js` هو منسق التطبيق (Application Coordinator) فقط.
-- وظيفته: تهيئة التطبيق، ربط الموديولات، إدارة التنقل بين الشاشات، إدارة الأحداث العامة.
-- لا يحتوي على Business Logic أو استعلامات قاعدة البيانات أو دوال تصدير.
+## 4. `app.js` Is Not a God Object
+
+- `app.js` is the Application Coordinator only.
+- Its responsibilities are application initialization, module wiring, screen navigation, and global event management.
+- It must not contain business logic, database queries, or export functions.
 
 ---
 
-## 5. قواعد HTML
-- `index.html` يحتوي على هيكل دلالي (Semantic HTML) والـ IDs والـ Classes فقط.
-- **ممنوع نهائياً الـ Inline Event Handlers**:
+## 5. HTML Rules
+
+- `index.html` contains semantic HTML structure plus IDs and classes only.
+- **Inline event handlers are strictly forbidden:**
   `onclick`, `onchange`, `oninput`, `onsubmit`, `onload`, `onkeydown`, `onkeyup`.
-- جميع الأحداث تُربط من ملفات الـ JavaScript عبر `addEventListener` أو Event Delegation.
+- All events must be bound from JavaScript files through `addEventListener` or Event Delegation.
 
 ---
 
-## 6. إدارة الأحداث في JavaScript
-- فحص الـ Listeners الموجودة قبل إضافة أي Listener جديد لمنع التكرار.
-- استخدام Event Delegation للقوائم والعناصر الديناميكية بدلاً من إنشاء مئات الـ Listeners الفردية.
+## 6. JavaScript Event Management
+
+- Inspect existing listeners before adding a new listener to prevent duplication.
+- Use Event Delegation for lists and dynamic elements instead of creating hundreds of individual listeners.
 
 ---
 
-## 7. معايير التسمية (Naming Conventions)
-- الدوال والمتغيرات: `camelCase`
-- الثوابت: `UPPER_SNAKE_CASE`
-- الفئات (Classes): `PascalCase`
-- الملفات: `kebab-case.js`
+## 7. Naming Conventions
+
+- Functions and variables: `camelCase`
+- Constants: `UPPER_SNAKE_CASE`
+- Classes: `PascalCase`
+- Files: `kebab-case.js`
 
 ---
 
-## 8. منع القيم السحرية (No Magic Numbers / Strings)
-- استخدام Constants مركزية للأدوار، الحالات، والإعدادات بدلاً من السلاسل النصية المكررة.
+## 8. No Magic Numbers / Strings
+
+- Use centralized constants for roles, states, and settings instead of repeated literal strings.
 
 ---
 
-## 9. مركزية الإعدادات (Centralize Configuration)
-- تجميع إعدادات الإصدار (App Version)، كاش الـ Service Worker، وثوابت التهيئة في مكان مركزي موحد.
+## 9. Centralize Configuration
+
+- Centralize the App Version, Service Worker cache version, and initialization constants in one consistent location.
 
 ---
 
-## 10. طبقة البيانات (Data Layer Architecture)
-- تدفق البيانات المنضبط:
+## 10. Data Layer Architecture
+
+- Controlled data flow:
   `UI -> Feature Module -> DB Layer -> Storage`
-- حظر الوصول العشوائي المباشر لـ `localStorage` أو `Firestore` من واجهة المستخدم.
+- Direct, arbitrary access to `localStorage` or `Firestore` from the UI is prohibited.
 
 ---
 
-## 11. معمارية الإنتاج (Production Architecture)
-- فصل تام بين: Presentation, Business Logic, Data Access, Auth, Utilities.
-- صلاحيات الـ UI مخصصة لتحسين تجربة المستخدم (UX)، بينما الأمان الحقيقي يفرضه الـ Backend و Firestore Security Rules.
+## 11. Production Architecture
+
+- Maintain strict separation between Presentation, Business Logic, Data Access, Auth, and Utilities.
+- UI permissions exist to improve UX; actual security must be enforced by the Backend and Firestore Security Rules.
 
 ---
 
-## 12. المصادقة والتفويض (AuthN vs AuthZ)
-- المصادقة (Authentication): "من هو المستخدم؟"
-- التفويض (Authorization): "ما هي صلاحيات هذا المستخدم؟"
-- التحقق الإلزامي من الصلاحيات في جهة الخادم وقواعد البيانات.
+## 12. Authentication vs Authorization (AuthN vs AuthZ)
+
+- Authentication: "Who is the user?"
+- Authorization: "What is this user's permission?"
+- Authorization must be enforced on the server side and in database security rules.
 
 ---
 
-## 13. معمارية المركز المستقل (Single-Tenant Architecture)
-- التطبيق يعمل بنمط عيادة واحدة = مشروع Firebase واحد مستقل (One Clinic = One Firebase Project).
-- المجموعات مسطحة ومباشرة في جذر Firestore (`patients`, `sessions`, `expenses`, `users`, `audit_logs`) بدون أي استخدام لـ `clinicId`.
-- حدود مشروع Firebase هي بذاتها حدود العيادة (Tenant Boundary).
+## 13. Single-Tenant Architecture
+
+- The application operates as one clinic = one independent Firebase project (One Clinic = One Firebase Project).
+- Collections are flat and directly rooted in Firestore (`patients`, `sessions`, `expenses`, `users`, `audit_logs`) with no use of `clinicId`.
+- The Firebase project boundary itself is the tenant boundary.
 
 ---
 
-## 14. كود موحد للجميع (No Client-Specific Forks)
-- كود برمجي واحد (One Single Codebase).
-- أي تخصيص لمركز يكون عبر ملف الإعدادات (Configuration) فقط، وليس بإنشاء نسخة كود منفصلة.
+## 14. No Client-Specific Forks
+
+- Maintain one single codebase.
+- Any clinic-specific customization must be implemented through configuration only, never by creating a separate code copy.
 
 ---
 
-## 15. تنظيم ملفات التنسيق وحظر استخدام !important (CSS Architecture & Zero !important Policy)
-- **حظر استخدام `!important` في أي كود جديد:** يُمنع تماماً إضافة `!important` في أي ميزة جديدة أو تعديل مستقبلي. الاعتماد حصراً على تسلسل الـ Specificity الطبيعي، وترتيب القواعد (Cascade Order)، واستخدام متغيرات CSS المتوارثة (`var(--token)`).
-- **البدائل الحديثة المعتمدة:**
-  1. الاعتماد على متغيرات CSS (`CSS Variables`) للتحكم في الألوان والمسافات والسمات (Themes) دون الحاجة لكسر الـ Specificity.
-  2. تنظيم الأولويات عبر تقنية طبقات التنسيق الحديثة (`@layer`).
-  3. ضبط الترتيب الطبيعي للـ Media Queries بوضع قواعد الهواتف بعد التنسيقات الأساسية لتتفوق عليها تلقائياً دون إجبار.
-- **خطة الجدولة والمراحل لإزالة المتبقي (Phased Removal Roadmap):**
-  - لا يتم حذف الـ `!important` المتبقي في الأقسام القديمة دفعة واحدة لتفادي أي انكسار مفاجئ في الشاشات المستقرة، بل يتم جدولته عبر مراحل منظمة وفقاً للوحدات الوظيفية (Modules).
-  - الاستثناء الوحيد المصرح به مستقبلاً هو فئات الـ Utilities الذرية البحتة (مثل `.d-none` أو إخفاء عناصر الطباعة في `@media print`).
-- استخدام المتغيرات المعيارية `--radius-md`, `--primary` وتجنب الإضافات العشوائية أو تكرار القواعد.
+## 15. CSS Architecture & Zero `!important` Policy
+
+- **No `!important` in new code:** It is strictly forbidden to add `!important` in any new feature or future modification. Rely exclusively on natural specificity, cascade order, and inherited CSS variables (`var(--token)`).
+- **Approved modern alternatives:**
+  1. Use CSS Variables to control colors, spacing, and themes without breaking specificity.
+  2. Organize priorities using modern cascade layers (`@layer`).
+  3. Preserve natural Media Query ordering by placing mobile rules after the base styles so they override them naturally without forcing priority.
+- **Phased Removal Roadmap for Remaining Instances:**
+  - Do not remove remaining `!important` declarations from legacy sections all at once, to avoid sudden breakage in stable screens. Schedule their removal in controlled phases by functional module.
+  - The only future exception permitted is purely atomic utility classes (such as `.d-none` or print-only element hiding in `@media print`).
+- Use standardized variables such as `--radius-md` and `--primary`; avoid arbitrary additions and duplicated rules.
 
 ---
 
-## 16. تجنب الملفات العملاقة (Avoid Giant Files)
-- تقسيم الملفات عند تعدد المسؤوليات بشكل منطقي يعتمد على الوظيفة (Responsibility-based).
+## 16. Avoid Giant Files
+
+- Split files logically by responsibility when a file accumulates multiple responsibilities.
 
 ---
 
-## 17. التعليقات الهادفة (Comments)
-- التعليق يشرح "لماذا" (Why) تم اختيار الحل أو المنطق البرمجي، وليس "ماذا" (What) يفعله الكود البديهي.
+## 17. Meaningful Comments
+
+- Comments should explain **why** a solution or logic choice was made, not **what** obvious code is doing.
 
 ---
 
-## 18. المعالجة الصارمة للأخطاء (Error Handling)
-- حظر استخدام `catch (e) {}` الصامت.
-- إظهار رسائل مفهومة للمستخدم وتسجيل التفاصيل التقنية في السجلات البرمجية.
+## 18. Strict Error Handling
+
+- Silent `catch (e) {}` blocks are forbidden.
+- Show understandable user-facing messages and log technical details in application logs.
 
 ---
 
-## 19. الأمان وحماية البيانات (Security & Sanitization)
-- معاملة كل مدخلات المستخدم كبيانات غير موثوقة (Untrusted).
-- استخدام `textContent` للنصوص، وتطهير أي HTML ديناميكي لمنع هجمات XSS.
+## 19. Security & Sanitization
+
+- Treat all user input as untrusted.
+- Use `textContent` for text and sanitize any dynamic HTML to prevent XSS attacks.
 
 ---
 
-## 20. حظر الأسرار في الواجهة (No Secrets in Frontend)
-- حظر حفظ مفاتيح API الخاصة أو كلمات السر في كود الواجهة الأمامية أو مستودع GitHub.
+## 20. No Secrets in Frontend
+
+- Never store private API keys or passwords in frontend code or in the GitHub repository.
 
 ---
 
-## 21. ترشيد المكتبات الخارجية (Dependencies)
-- عدم إضافة أي مكتبة خارجية إلا للضرورة القصوى مع التأكد من أمانها وتوافقها التام مع العمل دون إنترنت (Offline).
+## 21. Dependency Discipline
+
+- Do not add an external library unless absolutely necessary, and verify that it is secure and fully compatible with offline operation.
 
 ---
 
-## 22. دعم العمل أوفلاين (PWA & Offline-First)
-- التأكد من أن جميع ملفات وتشغيلات النظام الأساسية تعمل محلياً بكفاءة 100% بدون إنترنت.
+## 22. PWA & Offline-First
+
+- Ensure all core application files and functionality work locally at 100% effectiveness without an internet connection.
 
 ---
 
-## 23. توافق الـ Service Worker
-- تحديث رقم إصدار الكاش تلقائياً عند أي تعديل في ملفات التطبيق لضمان وصول التحديثات الفورية للهواتف.
+## 23. Service Worker Compatibility
+
+- Update the cache version whenever application files are modified so updates reach phones immediately.
 
 ---
 
-## 24. توحيد أرقام الإصدارات (Versioning)
-- مواءمة رقم الإصدار في `package.json` و `manifest.json` و `sw.js`.
+## 24. Versioning
+
+- Keep the version number aligned across `package.json`, `manifest.json`, and `sw.js`.
 
 ---
 
-## 25. انضباط رسائل Git (Git Discipline)
-- استخدام رسائل commit معيارية وواضحة تصف التعديل الفعلي (`feat:`, `fix:`, `refactor:`, `docs:`).
+## 25. Git Discipline
+
+- Use clear, standardized commit messages that describe the actual change (`feat:`, `fix:`, `refactor:`, `docs:`).
 
 ---
 
-## 26. الفحص المسبق قبل التعديل (Inspection First)
-- فحص بنية المشروع والتبعيات وتدفق البيانات قبل الشروع في كتابة التعديل.
+## 26. Inspection First
+
+- Inspect project structure, dependencies, and data flow before starting to write a change.
 
 ---
 
-## 27. التحقق والاختبار بعد التعديل (Validation & Tests)
-- التحقق الصارم عبر `node --check` وخلو المشروع من أخطاء الـ Syntax والـ Duplicate IDs.
+## 27. Validation & Tests
+
+- Perform strict validation with `node --check` and ensure the project has no syntax errors or duplicate IDs.
 
 ---
 
-## 28. عدم تغيير نطاق التعديل تلقائياً (Scope Control)
-- الالتزام بنطاق المشكلة المطلوب حلها دون فرض تعديلات تصميمية أو معمارية جانبية دون طلب العميل.
+## 28. Scope Control
+
+- Stay within the requested problem scope without imposing unrelated design or architectural changes.
 
 ---
 
-## 29. سياسة إعادة الهيكلة (Refactoring Policy)
-- Refactor ≠ Rewrite. التعديل الموضعي الآمن أولى من إعادة كتابة الموديول بالكامل.
+## 29. Refactoring Policy
+
+- Refactor ≠ Rewrite. Prefer a safe, localized change over rewriting an entire module.
 
 ---
 
-## 30. متطلبات الجاهزية للإنتاج (Production Readiness)
-- التحقق من تدفق البيانات، الأذونات، سلوك انقطاع الشبكة، وسجل التدقيق الرقابي.
+## 30. Production Readiness
+
+- Verify data flow, permissions, offline behavior, and the audit trail.
 
 ---
 
-## 31. سرية البيانات الطبية (Healthcare Data Protection)
-- معاملة بيانات المرضى بأقصى درجات الحذر والسرية وتطبيق مبدأ الحد الأدنى من الصلاحيات (Least Privilege).
+## 31. Healthcare Data Protection
+
+- Treat patient data with the highest level of care and confidentiality, applying the principle of least privilege.
 
 ---
 
-## 31.أ. قرار مقصود: قراءة كل ملفات المرضى متاحة لأي موظف نشط
-- في `firestore.rules`، صلاحية `allow read` على `/patients/{patientId}` مفتوحة لأي مستخدم نشط (`isUserActive()`) بغض النظر عن دوره أو الطبيب المعالج المرتبط بالمريض.
-- هذا **قرار مقصود** وليس ثغرة: نموذج العيادة الحالي عيادة واحدة صغيرة الحجم، وربما يحتاج الطبيب أو السكرتارية الاطلاع على ملف أي مريض (تغطية زميل غائب، استفسار هاتفي، حالة طارئة) بدون قيود صارمة تعطل سير العمل اليومي.
-- **حدود القرار:** الكتابة (`update`) على الشيت الطبي (`clinicalSheet`) لسه مقيدة فعليًا بمنطق الأدوار (الطبيب يقدر يعدل بس الشيت الطبي، السكرتارية تقدر تعدل كل حاجة إلا الشيت الطبي). القراءة فقط هي المفتوحة.
-- لو العيادة كبرت مستقبلاً لعدة فروع أو عدد أطباء كبير وصار فصل ملفات كل طبيب مطلوب فعليًا لأسباب خصوصية أو تنظيمية، **لازم** ترجع لهذا القرار وتقيّد القراءة بـ `doctorUid` بنفس منطق `doctorUid` المستخدم فعلاً في `js/doctor-dashboard.js` للفلترة.
+## 31.A. Intentional Decision: All Active Staff Can Read All Patient Records
+
+- In `firestore.rules`, `allow read` on `/patients/{patientId}` is open to any active user (`isUserActive()`), regardless of role or the doctor associated with the patient.
+- This is an **intentional product decision**, not a vulnerability: the current clinic model is a small single-clinic operation where doctors or reception staff may need to access any patient's record (covering an absent colleague, answering a phone inquiry, handling an emergency) without restrictive rules that disrupt daily workflow.
+- **Decision boundary:** writes (`update`) to the medical sheet (`clinicalSheet`) remain restricted by role logic (doctors can edit the clinical sheet; reception staff can edit everything except the clinical sheet). Only reads are intentionally open.
+- If the clinic grows into multiple branches or a large number of doctors and per-doctor record separation becomes necessary for privacy or operational reasons, **return to this decision and restrict reads by `doctorUid`**, using the same `doctorUid` logic already used for filtering in `js/doctor-dashboard.js`.
 
 ---
 
-## 32. الفصل بين بيئة الديمو والإنتاج (Demo vs Production)
-- الديمو يستخدم LocalStorage والمحاكاة الآمنة.
-- الإنتاج يتطلب السيرفر الآمن والمصادقة الحقيقية المشفرة.
+## 32. Demo vs Production
+
+- Demo uses LocalStorage and safe simulation.
+- Production requires a secure server and real encrypted authentication.
 
 ---
 
-## 33. حظر نقل اختصارات الديمو للإنتاج
-- أي ميزة تجريبية مؤقتة تبقى في بيئة الديمو فقط ولا تنتقل للإنتاج إلا بعد التجهيز الأمني الكامل.
+## 33. Do Not Carry Demo Shortcuts Into Production
+
+- Any temporary experimental feature must remain in the demo environment and must not move to production until it has undergone full security preparation.
 
 ---
 
-## 34. التوثيق المستمر (Documentation)
-- توثيق كافة القرارات المعمارية والخطط داخل مجلد `docs/`.
+## 34. Continuous Documentation
+
+- Document all architectural decisions and plans inside `docs/`.
 
 ---
 
-## 35. التقرير الإلزامي بعد التعديل (Standard Report)
-- تقديم تقرير هندسي منظم وموحد بعد كل عملية تعديل يوضح التغييرات والمخاطر ونتيجة الاختبارات.
+## 35. Standard Post-Change Report
+
+- Provide a standardized engineering report after every change describing the changes, risks, and test results.
 
 ---
 
-## 36. منع التخمين (Zero Guesswork)
-- عند وجود أي غموض في متطلبات العميل، السؤال والتوضيح المسبق أولى من التخمين والتنفيذ الخاطئ.
+## 36. Zero Guesswork
+
+- When requirements are ambiguous, ask for clarification before implementation rather than guessing and risking an incorrect change.
 
 ---
 
-## 37. التسليم الإلزامي للمشروع كاملاً بعد كل تعديل (Mandatory Full Project Delivery)
-- إرفاق المشروع كاملاً في أرشيف واحد بصيغة `.tar.gz`.
-- تزويد العميل بأمر Termux جاهز للنسخ واللصق يحتوي على فك الضغط والحذف التلقائي للأرشيف والرفع لـ GitHub.
-- الالتزام بنموذج التقرير النهائي المحدد في الوثيقة.
+## 37. Mandatory Full Project Delivery After Every Change
 
-## 38. ملاحظة داخلية (غير ظاهرة للعميل) - تاريخ الترقيم
-- رقم الإصدار أُعيد تصفيره لـ v1.0.0 عند أول تسليم فعلي لعميل حقيقي (بعد إضافة حقل النوع للمريض وربطه بخطاب التأمين).
-- الرقم الداخلي الأخير قبل إعادة التصفير كان v2.9.8 (يغطي: إصلاح الأمان الكامل، سجل التدقيق، النسخ الاحتياطي، جدول المواعيد بالدكاترة، خطاب تجديد التأمين).
-- أي رجوع لتتبع تاريخ تعديل قديم، ابحث بالمرجع v2.9.x الداخلي مش v1.0.0.
+- Attach the complete project as one `.tar.gz` archive.
+- Provide the project owner with a ready-to-paste Termux command containing extraction, automatic archive deletion, and GitHub upload.
+- Follow the final-report template defined in this document.
+
+## 38. Internal Note — Version Numbering History
+
+- The version number was reset to v1.0.0 at the first actual delivery to a real client (after adding the patient-type field and linking it to the insurance letter).
+- The last internal version before the reset was v2.9.8 (covering the complete security fix, audit trail, backup, doctor appointment schedule, and insurance renewal letter).
+- When tracing older changes, use the internal v2.9.x reference rather than v1.0.0.
 
 ---
 
-## 39. حراس الجودة المعمارية المؤتمتة (The 25 Automated Quality Gatekeepers)
-يلتزم المشروع بحزمة اختبارات مؤتمتة صارمة (`tests/ui-components.test.js`) تحتوي على **25 حارس جودة آلي** يُمنع تماماً كسر أي منها:
-1. **Zero Native Date Pickers:** حظر عناصر `<input type="date">` والاعتماد على الكالندر المعياري.
-2. **Calendar Triggers Integrity:** التحقق من ارتباط عناصر `data-open-calendar`.
-3. **Custom Picker Integrity:** التحقق من ارتباط عناصر `data-open-picker`.
-4. **Batch Sessions Modal Compliance:** التحقق من تفعيل التبديل، الاختيار، والزر المدمج.
-5. **App Coordinator Parity:** تسجيل كافة منتقيات الأطباء والمزامنة.
-6. **Sub-Modals Navigation Parity:** حماية الانتقال بين النوافذ الفرعية وتفادي كسر التاريخ (`skipHistory`).
-7. **Contract Radio Name Parity:** مطابقة أسماء حقول أنواع التعاقد.
-8. **Patient Modal Scroll Guardrail:** ضمان مسافة التمرير الآمنة (100px bottom clearance) وسلاسة التمرير.
-9. **Insurance Claim Print Guardrail:** عزل وتنسيق طباعة المطالبات والتفويض للطباعة اللاسلكية.
-10. **Bottom Footers & Safe Print Margins:** ضبط هوامش وتذييلات بطاقات الحضور والتقارير المالية.
-11. **Medical Statement Branding:** تثبيت ترويسة واسم المركز في الإفادة الطبية.
-12. **Cash Receipt A5 Frame & Footer:** الالتزام بإطار A5 بارتفاع 194mm وتثبيت التاريخ.
-13. **Insurance Renewal Letter A5 Frame & Footer:** ضبط إطار ونموذج خطابات تجديد التأمين.
-14. **Session Edit Scroll-to-Top:** التمرير التلقائي السلس لأعلى النموذج عند التعديل والإتمام.
-15. **White-Label Centralization:** خلو الكود من أي أسماء مراكز صلبة والاعتماد على `clinic-config.js`.
-16. **Sessions Screen Home Visits Tab:** التحقق من تبويبات وحاويات ودوال الزيارات المنزلية.
-17. **ES Module Imports Integrity:** التحقق بنسبة 100% من صحة كافة استيرادات وحدات JavaScript وتصديراتها المسماة.
-18. **Minimalist Pull-to-Force-Reload:** التحقق من ودجة السحب الدائرية الأنيقة وحلقة SVG ومزامنة PWA.
-19. **Active View Persistence:** استعادة الشاشة النشطة فورياً عند إعادة تحميل الصفحة.
-20. **Doctor Rates & Cache Invalidation:** تطابق نسب الأطباء ومسح الكاش الموضعي عند التعديل.
-21. **UX Polish & Unsaved Changes Protection:** حماية نموذج المريض من الإغلاق غير المقصود عند وجود تعديلات لم تُحفظ وميض الشيمر للحسابات.
-22. **Protected DOM Coupling Integrity:** التحقق من وجود كافة المعرفات الاستاتيكية الـ 700 المحصورة في `docs/DOM_COUPLING_MAP.md` داخل `index.html`.
-23. **Zero !important Architecture Gatekeeper:** منع وحظر استخدام `!important` بنسبة 100% داخل جميع ملفات شاشات العرض (`css/views/*.css`).
-24. **HTML Inline Style Freeze Gatekeeper:** تجميد ومنع أي تنسيقات داخلية (`style="..."`) عشوائية في `index.html`.
-25. **Data Safety & XSS Gatekeeper:** التحقق التلقائي من تطبيق دالة التعقيم الصارم `escapeHTML()` على كافة البيانات الديناميكية في الموديولات التشغيلية الستة.
+## 39. Automated Architectural Quality Gatekeepers
+
+The project uses a strict automated test suite (`tests/ui-components.test.js`) containing **25 automated quality gatekeepers**. None may be broken:
+
+1. **Zero Native Date Pickers:** Forbid `<input type="date">` and use the standardized calendar.
+2. **Calendar Triggers Integrity:** Verify that `data-open-calendar` elements are correctly wired.
+3. **Custom Picker Integrity:** Verify that `data-open-picker` elements are correctly wired.
+4. **Batch Sessions Modal Compliance:** Verify toggle activation, selection, and the integrated button.
+5. **App Coordinator Parity:** Register all doctor pickers and synchronization.
+6. **Sub-Modals Navigation Parity:** Protect navigation between sub-modals and prevent date breakage (`skipHistory`).
+7. **Contract Radio Name Parity:** Ensure contract-type field names match.
+8. **Patient Modal Scroll Guardrail:** Guarantee safe scroll clearance (100px bottom clearance) and smooth scrolling.
+9. **Insurance Claim Print Guardrail:** Isolate and format claim printing and wireless-print authorization.
+10. **Bottom Footers & Safe Print Margins:** Maintain margins and footers for attendance cards and financial reports.
+11. **Medical Statement Branding:** Preserve the clinic header and name on medical statements.
+12. **Cash Receipt A5 Frame & Footer:** Maintain the A5 frame at 194mm height and fixed date placement.
+13. **Insurance Renewal Letter A5 Frame & Footer:** Maintain the A5 frame and template for insurance renewal letters.
+14. **Session Edit Scroll-to-Top:** Smoothly scroll to the top of the form when editing and completing.
+15. **White-Label Centralization:** Keep the code free of hardcoded clinic names and rely on `clinic-config.js`.
+16. **Sessions Screen Home Visits Tab:** Verify home-visit tabs, containers, and functions.
+17. **ES Module Imports Integrity:** Verify 100% correctness of JavaScript module imports and named exports.
+18. **Minimalist Pull-to-Force-Reload:** Verify the elegant circular pull widget, SVG ring, and PWA synchronization.
+19. **Active View Persistence:** Restore the active screen immediately after page reload.
+20. **Doctor Rates & Cache Invalidation:** Keep doctor rates aligned and clear local cache after changes.
+21. **UX Polish & Unsaved Changes Protection:** Protect the patient form from accidental closing when unsaved changes exist and preserve the accounting shimmer behavior.
+22. **Protected DOM Coupling Integrity:** Verify that all 700 static IDs protected by `docs/DOM_COUPLING_MAP.md` exist in `index.html`.
+23. **Zero `!important` Architecture Gatekeeper:** Enforce 100% prohibition of `!important` in all screen stylesheets (`css/views/*.css`).
+24. **HTML Inline Style Freeze Gatekeeper:** Freeze and prohibit arbitrary inline styles (`style="..."`) in `index.html`.
+25. **Data Safety & XSS Gatekeeper:** Automatically verify application of the strict `escapeHTML()` sanitizer to all dynamic data in the six operational modules.
