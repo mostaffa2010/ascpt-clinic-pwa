@@ -550,7 +550,7 @@ async function testScenario3() {
 // -----------------------------------------------------------------------------
 // Scenario 4: Doctor queries extract from parent-month IndexedDB cache in 0 cloud reads
 // -----------------------------------------------------------------------------// -----------------------------------------------------------------------------
-async function testScenario3() {
+async function testScenario4() {
   const initialSessions = [
     { id: 's1', patientName: 'أحمد علي', doctor: 'د. سارة أحمد', doctorUid: 'doc_sara', date: '2026-10-01', amountPaid: 150 },
     { id: 's2', patientName: 'منى محمود', doctor: 'د. أحمد خالد', doctorUid: 'doc_ahmed', date: '2026-10-05', amountPaid: 200 },
@@ -562,13 +562,13 @@ async function testScenario3() {
 
   assert.equal(docSessions.length, 2, 'Dr. Sara should have 2 sessions in 2026-10');
   assert.equal(db.rawFetchCount.doctorGetDocs, 0, 'Must cost 0 cloud doctor queries');
-  console.log('✓ Scenario 3 passed: Doctor queries extract from parent-month IndexedDB cache in 0 cloud reads.');
+  console.log('✓ Scenario 4 passed: Doctor queries extract from parent-month IndexedDB cache in 0 cloud reads.');
 }
 
 // -----------------------------------------------------------------------------
 // Scenario 5: Live session creation triggers targeted delta-fetch (exactly 1 read)
 // -----------------------------------------------------------------------------
-async function testScenario4() {
+async function testScenario5() {
   const db = new MockSessionsDeltaDb([], 10);
   // Pre-load day and month in cache
   db._sessionsByDateCache.set('2026-10-08', { data: [], time: Date.now() });
@@ -607,7 +607,7 @@ async function testScenario4() {
 // -----------------------------------------------------------------------------
 // Scenario 6: Live session deletion updates local cache and IndexedDB in 0 cloud reads
 // -----------------------------------------------------------------------------
-async function testScenario5() {
+async function testScenario6() {
   const initial = [
     { id: 's1', patientName: 'أحمد علي', doctor: 'د. سارة أحمد', date: '2026-10-08', amountPaid: 150 },
     { id: 's2', patientName: 'منى محمود', doctor: 'د. أحمد خالد', date: '2026-10-08', amountPaid: 200 }
@@ -638,13 +638,13 @@ async function testScenario5() {
   const cachedDay = db._sessionsByDateCache.get('2026-10-08')?.data;
   assert.equal(cachedDay.length, 1, 'Day cache must now only contain s2');
   assert.equal(cachedDay[0].id, 's2');
-  console.log('✓ Scenario 5 passed: Live session deletion updates local cache and IndexedDB in 0 cloud reads.');
+  console.log('✓ Scenario 6 passed: Live session deletion updates local cache and IndexedDB in 0 cloud reads.');
 }
 
 // -----------------------------------------------------------------------------
 // Scenario 7: Doctor KPI reflection: Reception session delete updates Doctor Dashboard in 0 cloud reads
 // -----------------------------------------------------------------------------
-async function testScenario6() {
+async function testScenario7() {
   const initialSessions = [
     { id: 's1', patientName: 'مريض 1', doctor: 'د. سارة أحمد', doctorUid: 'doc_sara', date: '2026-10-08', amountPaid: 150, entryType: 'session', bodyPartsCount: 2 },
     { id: 's2', patientName: 'مريض 2', doctor: 'د. سارة أحمد', doctorUid: 'doc_sara', date: '2026-10-08', amountPaid: 200, entryType: 'session', bodyPartsCount: 1 }
@@ -679,13 +679,13 @@ async function testScenario6() {
   assert.equal(doctorTodayQueue.length, 1, 'Doctor queue must update reactively to 1 patient');
   assert.equal(doctorCalculatedKPI, 1, 'Doctor KPI card must drop to 1 body part instantly');
   assert.equal(db.rawFetchCount.singleGetDoc, 0, 'Zero cloud reads incurred');
-  console.log('✓ Scenario 6 passed: Doctor KPI reflection on reception session delete verified with 0 cloud reads.');
+  console.log('✓ Scenario 7 passed: Doctor KPI reflection on reception session delete verified with 0 cloud reads.');
 }
 
 // -----------------------------------------------------------------------------
 // Scenario 8: Writer self-echo suppression
 // -----------------------------------------------------------------------------
-async function testScenario7() {
+async function testScenario8() {
   const db = new MockSessionsDeltaDb([], 10);
   await db.saveSession({ patientName: 'مريض تجريبي', doctor: 'د. أحمد', date: '2026-10-08' });
 
@@ -699,13 +699,13 @@ async function testScenario7() {
 
   assert.equal(db.rawFetchCount.singleGetDoc, 0, 'Must NOT perform single-doc read on self-echo');
   assert.ok(echoPayload?.isLocalEcho, 'Dispatched change must be marked as local echo');
-  console.log('✓ Scenario 7 passed: Writer self-echo is suppressed with 0 collection reads and 0 single-doc reads.');
+  console.log('✓ Scenario 8 passed: Writer self-echo is suppressed with 0 collection reads and 0 single-doc reads.');
 }
 
 // -----------------------------------------------------------------------------
 // Scenario 9: Source code contracts and method signatures verification
 // -----------------------------------------------------------------------------
-function testScenario8() {
+function testScenario9() {
   const dbCode = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
   const financeCode = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
   const sessionsCode = fs.readFileSync(path.join(rootDir, 'js/sessions.js'), 'utf-8');
@@ -739,7 +739,7 @@ function testScenario8() {
   assert.ok(docDashCode.includes('subscribeToDoctorSessionsSync') || docDashCode.includes('subscribeToSessionsSync'), 'doctor-dashboard.js must use sessions sync');
   assert.ok(docDashCode.includes('handleSessionsSyncChange'), 'doctor-dashboard.js must define handleSessionsSyncChange');
 
-  console.log('✓ Scenario 8 passed: All source code contracts and method signatures verified.');
+  console.log('✓ Scenario 9 passed: All source code contracts and method signatures verified.');
 }
 
 async function runAllTests() {
