@@ -3493,6 +3493,19 @@ class FirestoreDatabaseService {
     if (this._suppressNextOwnInsuranceClaimsVersionEvent) {
       this._suppressNextOwnInsuranceClaimsVersionEvent = false;
       this._lastSeenInsuranceClaimsVersion = currentVersion;
+      try { await idbCache.set('ascpt_insurance_claims_cached_version', currentVersion); } catch (_) {}
+      return;
+    }
+
+    if (!this._insuranceClaimsPulseInitialized) {
+      this._insuranceClaimsPulseInitialized = true;
+      let localVersion = null;
+      try { localVersion = await idbCache.get('ascpt_insurance_claims_cached_version'); } catch (_) {}
+      this._lastSeenInsuranceClaimsVersion = currentVersion;
+      if (localVersion !== currentVersion) {
+        await this._clearInsuranceClaimsPageCache();
+      }
+      try { await idbCache.set('ascpt_insurance_claims_cached_version', currentVersion); } catch (_) {}
       return;
     }
 
@@ -3502,6 +3515,8 @@ class FirestoreDatabaseService {
     }
 
     this._lastSeenInsuranceClaimsVersion = currentVersion;
+    await this._clearInsuranceClaimsPageCache();
+    try { await idbCache.set('ascpt_insurance_claims_cached_version', currentVersion); } catch (_) {}
     const action = data.lastChangedInsuranceClaimAction || 'updated';
     const targetId = data.lastChangedInsuranceClaimId || null;
     if (!targetId) return;
@@ -5495,6 +5510,7 @@ class FirestoreDatabaseService {
         lastSyncTimestamp: new Date().toISOString()
       }, { merge: true });
 
+      await this._clearInsuranceClaimsPageCache();
       return dataToSave;
     } catch (err) {
       console.error('Save insurance settlement error:', err);
@@ -5671,9 +5687,54 @@ class FirestoreDatabaseService {
     }
   }
 
-  async getInsuranceClaimsPage(pageSize = 10, cursor = null) {
-    this.ensureConnected();
+  _insuranceClaimsPageCacheKey(pageNumber) {
+    return 'ascpt_insurance_claims_page_' + String(Math.max(1, Number(pageNumber) || 1));
+  }
+
+  async _clearInsuranceClaimsPageCache() {
+    try {
+      const manifest = await idbCache.get('ascpt_insurance_claims_page_manifest');
+      const pages = Array.isArray(manifest) ? manifest : [];
+      await Promise.all(pages.map(page => idbCache.remove(this._insuranceClaimsPageCacheKey(page))));
+      await idbCache.remove('ascpt_insurance_claims_page_manifest');
+    } catch (_) {}
+  }
+
+  async _cacheInsuranceClaimsPage(pageNumber, payload) {
+    const key = this._insuranceClaimsPageCacheKey(pageNumber);
+    try {
+      await idbCache.set(key, payload);
+      const manifest = await idbCache.get('ascpt_insurance_claims_page_manifest');
+      const pages = Array.isArray(manifest) ? manifest : [];
+      const page = Math.max(1, Number(pageNumber) || 1);
+      if (!pages.includes(page)) {
+        pages.push(page);
+        await idbCache.set('ascpt_insurance_claims_page_manifest', pages);
+      }
+    } catch (_) {}
+  }
+
+  async getInsuranceClaimsPage(pageSize = 10, cursor = null, pageNumber = 1, forceRefresh = false) {
     const safePageSize = Math.max(1, Math.min(50, Number(pageSize) || 10));
+    const safePageNumber = Math.max(1, Number(pageNumber) || 1);
+
+    if (!forceRefresh) {
+      try {
+        const cached = await idbCache.get(this._insuranceClaimsPageCacheKey(safePageNumber));
+        if (cached && Array.isArray(cached.claims) && cached.pageSize === safePageSize) {
+          return {
+            claims: cached.claims,
+            nextCursor: cursor || null,
+            hasMore: Boolean(cached.hasMore)
+          };
+        }
+      } catch (_) {}
+    }
+
+    if (!this.isCloud) {
+      throw new Error('قاعدة البيانات السحابية غير متصلة.');
+    }
+
     try {
       const constraints = [
         collection(firestoreDb, 'insurance_claims'),
@@ -5690,14 +5751,32 @@ class FirestoreDatabaseService {
       const nextCursor = snap.docs.length > safePageSize
         ? pageDocs[pageDocs.length - 1] || null
         : null;
-
-      return {
+      const result = {
         claims,
         nextCursor,
         hasMore: Boolean(nextCursor)
       };
+
+      await this._cacheInsuranceClaimsPage(safePageNumber, {
+        pageSize: safePageSize,
+        claims,
+        hasMore: result.hasMore,
+        cachedAt: new Date().toISOString()
+      });
+
+      return result;
     } catch (err) {
       console.warn('Firestore getInsuranceClaimsPage error:', err.message);
+      try {
+        const cached = await idbCache.get(this._insuranceClaimsPageCacheKey(safePageNumber));
+        if (cached && Array.isArray(cached.claims)) {
+          return {
+            claims: cached.claims,
+            nextCursor: cursor || null,
+            hasMore: Boolean(cached.hasMore)
+          };
+        }
+      } catch (_) {}
       throw err;
     }
   }
@@ -5764,6 +5843,7 @@ class FirestoreDatabaseService {
         lastSyncTimestamp: new Date().toISOString()
       }, { merge: true });
 
+      await this._clearInsuranceClaimsPageCache();
       return true;
     } catch (err) {
       console.error('Update insurance claim error:', err);
@@ -5782,6 +5862,7 @@ class FirestoreDatabaseService {
       lastChangedInsuranceClaimAction: 'deleted',
       lastSyncTimestamp: new Date().toISOString()
     }, { merge: true });
+    await this._clearInsuranceClaimsPageCache();
   }
 
   // ================= 9. Weekly Appointments Schedule & Custom Slots (Persistent Local Caching) =================
