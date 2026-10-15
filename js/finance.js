@@ -2005,7 +2005,25 @@ export class FinanceManager {
       </div>
     `;
 
-    // Do not auto-scroll the page while the admin dashboard analytics finish loading.
+    // Keep the page position untouched; only center today's column inside the chart's
+    // own horizontal scroller after the chart has been painted.
+    requestAnimationFrame(() => {
+      const chartScroller = document.getElementById('admin-days-scroll-wrapper');
+      const todayColumn = chartScroller?.querySelector('.chart-day-col.is-today');
+      if (!chartScroller || !todayColumn) return;
+
+      const targetScrollLeft = todayColumn.offsetLeft
+        - (chartScroller.clientWidth - todayColumn.offsetWidth) / 2;
+
+      // In RTL browsers (including mobile Chrome), scrollLeft may use the
+      // negative coordinate model, so derive the target from the right edge.
+      if (getComputedStyle(chartScroller).direction === 'rtl') {
+        const maxNegativeScroll = chartScroller.scrollWidth - chartScroller.clientWidth;
+        chartScroller.scrollLeft = -(maxNegativeScroll - targetScrollLeft);
+      } else {
+        chartScroller.scrollLeft = targetScrollLeft;
+      }
+    });
   }
 
   async renderAdminIncomeExpenseChart(selectedMonthsParam) {
