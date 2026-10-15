@@ -5823,6 +5823,7 @@ class FirestoreDatabaseService {
         lastSyncTimestamp: new Date().toISOString()
       }, { merge: true });
 
+      await this._clearInsuranceClaimsPageCache();
       return dataToSave;
     } catch (err) {
       console.error('Save insurance claim error:', err);
