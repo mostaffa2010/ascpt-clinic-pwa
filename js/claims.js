@@ -1424,8 +1424,9 @@ export class ClaimsManager {
       return;
     }
 
-    // Check if duplicate claim exists for same company & period
-    const existing = this.claimsLedgerData.find(c => 
+    // Check against the full claims collection, not only the current pagination page.
+    const allClaims = await db.getInsuranceClaims();
+    const existing = allClaims.find(c => 
       c.companyName === this.currentCompany &&
       c.startDate === this.startDate &&
       c.endDate === this.endDate
@@ -1447,7 +1448,7 @@ export class ClaimsManager {
       const yy = String(now.getFullYear()).slice(-2);
       const mm = String(now.getMonth() + 1).padStart(2, '0');
       const prefix = `CLM-${yy}${mm}-`;
-      const usedSequences = this.claimsLedgerData
+      const usedSequences = allClaims
         .map(c => String(c.claimCode || ''))
         .filter(code => code.startsWith(prefix))
         .map(code => parseInt(code.slice(prefix.length), 10))
