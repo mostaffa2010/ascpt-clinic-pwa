@@ -7,75 +7,75 @@
 /* Migrated from style.css */
 /* Modal Polish Studio Layout (Fixed Header, Sticky Footer, Scrollable Body v1.4.79) */
 .modal-polish-studio {
-  display: flex !important;
-  flex-direction: column !important;
-  max-width: 860px !important;
-  width: 100% !important;
-  max-height: 94vh !important;
-  height: 94vh !important;
-  overflow: hidden !important;
-  border-radius: var(--radius-xl, 20px) !important;
-  background: var(--bg-surface) !important;
+  display: flex;
+  flex-direction: column;
+  max-width: 860px;
+  width: 100%;
+  max-height: 94vh;
+  height: 94vh;
+  overflow: hidden;
+  border-radius: var(--radius-xl, 20px);
+  background: var(--bg-surface);
 }
 
 .modal-polish-studio .modal-header {
-  flex-shrink: 0 !important;
+  flex-shrink: 0;
 }
 
 .polish-modal-body {
-  flex: 1 1 auto !important;
-  overflow-y: auto !important;
-  -webkit-overflow-scrolling: touch !important;
-  overscroll-behavior: contain !important;
-  padding: 14px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 12px !important;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .polish-category-top-banner {
-  flex-shrink: 0 !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
+  flex-shrink: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 @media screen and (min-width: 768px) {
   .polish-studio-grid {
-    display: grid !important;
-    grid-template-columns: 1fr 310px !important;
-    gap: 16px !important;
-    align-items: start !important;
+    display: grid;
+    grid-template-columns: 1fr 310px;
+    gap: 16px;
+    align-items: start;
   }
 }
 
 .polish-modal-footer {
-  flex-shrink: 0 !important;
-  position: sticky !important;
-  bottom: 0 !important;
-  z-index: var(--z-sticky, 25) !important;
-  padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px)) 18px !important;
-  border-top: 1.5px solid var(--border-color) !important;
-  display: flex !important;
-  justify-content: space-between !important;
-  align-items: center !important;
-  background: var(--bg-surface) !important;
-  box-shadow: 0 -4px 15px rgba(0, 0, 0, 0.08) !important;
+  flex-shrink: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-sticky, 25);
+  padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px)) 18px;
+  border-top: 1.5px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--bg-surface);
+  box-shadow: 0 -4px 15px rgba(0, 0, 0, 0.08);
 }
 
 .polish-viewport-card {
-  background: #090d16 !important;
-  border-radius: var(--radius-md, 14px) !important;
-  border: 1px solid #1e293b !important;
-  padding: 12px 10px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  min-height: 180px !important;
-  position: relative !important;
-  overflow: visible !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
+  background: #090d16;
+  border-radius: var(--radius-md, 14px);
+  border: 1px solid #1e293b;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  position: relative;
+  overflow: visible;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .polish-canvas-wrapper {
@@ -180,30 +180,30 @@
 }
 
 .polish-preset-btn.active {
-  background: var(--primary-light) !important;
-  border-color: var(--primary) !important;
-  color: var(--primary) !important;
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary);
   font-weight: var(--fw-extrabold, 800);
 }
 
 @media screen and (max-width: 767.98px) {
   .modal-polish-studio {
-    max-height: 92vh !important;
-    height: 92vh !important;
-    border-radius: var(--radius-modal-mobile, 22px 22px 0 0) !important;
+    max-height: 92vh;
+    height: 92vh;
+    border-radius: var(--radius-modal-mobile, 22px 22px 0 0);
   }
   .polish-modal-body {
-    grid-template-columns: 1fr !important;
-    gap: 12px !important;
-    padding: 12px !important;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 12px;
   }
   .polish-viewport-card {
-    min-height: 180px !important;
-    padding: 8px !important;
+    min-height: 180px;
+    padding: 8px;
   }
   .polish-canvas-wrapper,
   #polish-canvas {
-    max-height: 220px !important;
+    max-height: 220px;
   }
 }
 
