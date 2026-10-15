@@ -1250,7 +1250,28 @@ export class ClaimsManager {
   }
 
   async loadNextClaimsPage() {
-    if (!this.claimsLedgerHasMore || !this.claimsLedgerNextCursor) return;
+    if (!this.claimsLedgerHasMore) return;
+
+    // A page restored from IndexedDB has no serializable Firestore snapshot cursor.
+    // Refresh that page only when the user actually asks to move forward.
+    if (!this.claimsLedgerNextCursor) {
+      try {
+        const refreshed = await db.getInsuranceClaimsPage(
+          this.claimsLedgerPageSize,
+          this.claimsLedgerPageCursors[this.claimsLedgerPage - 1] || null,
+          this.claimsLedgerPage,
+          true
+        );
+        this.claimsLedgerData = refreshed.claims || [];
+        this.claimsLedgerNextCursor = refreshed.nextCursor || null;
+        this.claimsLedgerHasMore = Boolean(refreshed.hasMore);
+        this.renderClaimsLedgerTable();
+      } catch (_) {
+        return;
+      }
+    }
+
+    if (!this.claimsLedgerNextCursor) return;
     this.claimsLedgerPageCursors[this.claimsLedgerPage] = this.claimsLedgerNextCursor;
     this.claimsLedgerPage += 1;
     await this.loadClaims(false);
