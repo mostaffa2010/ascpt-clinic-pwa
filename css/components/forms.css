@@ -90,8 +90,8 @@
 .modern-input-wrapper:has(.modern-input-icon) input,
 .modern-input-wrapper:has(.modern-input-icon) .form-control,
 .modern-input-wrapper:has(.modern-input-icon) .modern-input {
-  padding-right: 44px !important;
-  padding-left: 14px !important;
+  padding-right: 44px;
+  padding-left: 14px;
 }
 
 .modern-input-wrapper input::placeholder,
@@ -948,17 +948,17 @@ input[type="radio"]:focus-visible {
 }
 
 .multi-picker-row:hover {
-  border-color: var(--primary) !important;
+  border-color: var(--primary);
 }
 
 .multi-picker-row.selected {
-  background-color: var(--primary-light) !important;
-  border-color: var(--primary) !important;
+  background-color: var(--primary-light);
+  border-color: var(--primary);
 }
 
 [data-theme="dark"] .multi-picker-row.selected {
-  background-color: var(--primary-alpha-20) !important;
-  border-color: var(--primary) !important;
+  background-color: var(--primary-alpha-20);
+  border-color: var(--primary);
 }
 
 .multi-select-preview {
@@ -974,8 +974,8 @@ input[type="radio"]:focus-visible {
   border-radius: var(--radius-xs);
 }
 
-.form-group-modern {
-  margin: 0 !important;
+ .form-group-modern {
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1050,55 +1050,55 @@ input[type="radio"]:focus-visible {
 }
 
 .gender-btn-pill.male.active {
-  background: var(--primary) !important;
-  color: #ffffff !important;
+  background: var(--primary);
+  color: #ffffff;
   box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);
 }
 
 .gender-btn-pill.female.active {
-  background: var(--female) !important;
-  color: #ffffff !important;
+  background: var(--female);
+  color: #ffffff;
   box-shadow: 0 2px 8px rgba(236, 72, 153, 0.3);
 }
 
 [data-theme="dark"] .gender-btn-pill.male.active {
-  background: var(--primary) !important;
-  color: #ffffff !important;
+  background: var(--primary);
+  color: #ffffff;
   box-shadow: 0 2px 8px rgba(2, 132, 199, 0.4);
 }
 [data-theme="dark"] .gender-btn-pill.female.active {
-  background: var(--female) !important;
-  color: #ffffff !important;
+  background: var(--female);
+  color: #ffffff;
   box-shadow: 0 2px 8px rgba(219, 39, 119, 0.4);
 }
 
 .password-input-group {
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  width: 100% !important;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
 }
 
 .password-input-group .password-input-field {
-  flex: 1 !important;
-  text-align: right !important;
-  direction: rtl !important;
-  padding: 10px 14px !important;
-  font-size: 0.92rem !important;
-  box-sizing: border-box !important;
-  border-radius: var(--radius-base) !important;
-  border: 1.5px solid var(--border-color) !important;
+  flex: 1;
+  text-align: right;
+  direction: rtl;
+  padding: 10px 14px;
+  font-size: 0.92rem;
+  box-sizing: border-box;
+  border-radius: var(--radius-base);
+  border: 1.5px solid var(--border-color);
 }
 
 .password-input-group .password-input-field:focus,
 .password-input-group .password-input-field:not(:placeholder-shown) {
-  direction: ltr !important;
-  text-align: left !important;
+  direction: ltr;
+  text-align: left;
 }
 
 .password-input-group .password-input-field::placeholder {
-  text-align: right !important;
-  direction: rtl !important;
+  text-align: right;
+  direction: rtl;
 }
 
 /* ==========================================================================
@@ -1126,7 +1126,7 @@ input[type="radio"]:focus-visible {
 }
 
 .search-box input.form-control {
-  padding-right: 38px !important;
+  padding-right: 38px;
   width: 100%;
 }
 
