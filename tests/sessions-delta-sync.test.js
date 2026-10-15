@@ -604,7 +604,7 @@ async function testScenario5() {
   assert.equal(cachedDay?.length, 1, 'Day cache must be patched in-place with new session');
   const cachedMonth = db._sessionsByDateCache.get('2026-10')?.data;
   assert.equal(cachedMonth?.length, 1, 'Month cache must be patched in-place with new session');
-  console.log('✓ Scenario 4 passed: Live session creation triggers targeted delta-fetch (exactly 1 read, not full collection).');
+  console.log('✓ Scenario 5 passed: Live session creation triggers targeted delta-fetch (exactly 1 read, not full collection).');
 }
 
 // -----------------------------------------------------------------------------
