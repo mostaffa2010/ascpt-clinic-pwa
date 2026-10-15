@@ -110,9 +110,9 @@ class MockSessionsDeltaDb {
         }
       }
 
-      // Check IndexedDB day cache
+      // Check IndexedDB day cache for historical days only
       let idbDay = this.idbStore.get('ascpt_sessions_date_' + filterDate);
-      if (!forceRefresh && Array.isArray(idbDay)) {
+      if (!forceRefresh && !isToday && Array.isArray(idbDay)) {
         this._sessionsByDateCache.set(filterDate, { data: idbDay, time: now });
         return [...idbDay];
       }
