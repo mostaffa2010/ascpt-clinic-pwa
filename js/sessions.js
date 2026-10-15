@@ -1328,7 +1328,8 @@ export class SessionsManager {
       try {
         const isExam = (this.entryMode === 'examination');
         const itemLabel = isExam ? 'كشف' : 'جلسة';
-        const existingOnDate = (await db.getSessions(sessionDateVal) || []).filter(s =>
+        // Fresh Firestore read: never let a stale local cache allow a duplicate session.
+        const existingOnDate = (await db.getSessions(sessionDateVal, true) || []).filter(s =>
           s.patientId === this.selectedPatientId &&
           !s.isHomeVisit && s.visitType !== 'home' &&
           (isExam ? s.entryType === 'examination' : (s.entryType === 'session' || !s.entryType)) &&
@@ -1364,7 +1365,17 @@ export class SessionsManager {
           isOverrideDuplicate = true;
         }
       } catch (dupErr) {
-        console.warn('Duplicate record check notice:', dupErr);
+        console.error('Duplicate record verification failed:', dupErr);
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = isExam ? '<i class="fa-solid fa-stethoscope"></i> حفظ الكشف' : '<i class="fa-solid fa-check"></i> حفظ الجلسة';
+        }
+        await this.app.showAlert(
+          'تعذر التحقق من وجود جلسة سابقة لهذا المريض في هذا التاريخ. لم يتم حفظ الجلسة لتجنب تسجيلها مرتين.',
+          'تعذر التحقق من التكرار',
+          'warning'
+        );
+        return;
       }
     }
 
