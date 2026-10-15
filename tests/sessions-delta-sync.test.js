@@ -687,6 +687,13 @@ function testScenario8() {
   assert.ok(dbCode.includes('_dispatchSessionsChange(payload)'), 'db.js must declare _dispatchSessionsChange');
   assert.ok(dbCode.includes('ascpt_sessions_month_'), 'db.js must reference ascpt_sessions_month_');
   assert.ok(dbCode.includes('lastChangedSessionIsHomeVisit'), 'db.js must sync lastChangedSessionIsHomeVisit');
+
+  // Regression guard: local session caches must be patched before publishing the sync-version echo.
+  const saveSessionStart = dbCode.indexOf('async saveSession(sessionData, currentUser)');
+  const localCachePatch = dbCode.indexOf('// Update local and scoped caches in place (0 reads)', saveSessionStart);
+  const syncVersionWrite = dbCode.indexOf('_suppressNextOwnSessionsVersionEvent = true;', saveSessionStart);
+  assert.ok(saveSessionStart >= 0 && localCachePatch > saveSessionStart && syncVersionWrite > saveSessionStart, 'saveSession markers must exist');
+  assert.ok(localCachePatch < syncVersionWrite, 'Session caches must be updated before realtime sync echo');
   assert.ok(dbCode.includes('recentChangedSessions'), 'db.js must write recentChangedSessions array');
 
   // js/finance.js checks
