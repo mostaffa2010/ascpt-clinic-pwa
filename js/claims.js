@@ -37,6 +37,11 @@ export class ClaimsManager {
 
     // Claims Ledger State
     this.claimsLedgerData = [];
+    this.claimsLedgerPageSize = 10;
+    this.claimsLedgerPage = 1;
+    this.claimsLedgerPageCursors = [null];
+    this.claimsLedgerNextCursor = null;
+    this.claimsLedgerHasMore = false;
     this.ledgerStatusFilter = 'all';
     this.ledgerCompanyFilter = 'all';
     this.ledgerSearchQuery = '';
@@ -62,24 +67,9 @@ export class ClaimsManager {
   handleInsuranceClaimsSyncChange(change) {
     if (!change) return;
 
-    if (change.action === 'deleted') {
-      this.claimsLedgerData = (this.claimsLedgerData || []).filter(c => c.id !== change.claimId);
-    } else if (change.claim) {
-      const list = Array.isArray(this.claimsLedgerData) ? [...this.claimsLedgerData] : [];
-      const index = list.findIndex(c => c.id === change.claim.id);
-      if (index >= 0) {
-        list[index] = change.claim;
-      } else {
-        list.unshift(change.claim);
-      }
-      list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      this.claimsLedgerData = list;
-    } else {
-      this.loadClaims().catch(() => {});
-      return;
-    }
-
-    this.renderClaimsLedgerTable();
+    // Sync can shift page boundaries (especially when a new claim is added),
+    // so refresh the current page instead of patching only the visible 10 rows.
+    this.loadClaims(true).catch(() => {});
   }
 
   _getDefaultMonthDates() {
@@ -270,6 +260,17 @@ export class ClaimsManager {
 
     // Event Delegation for Claims Ledger Cards & Table
     const ledgerMob = document.getElementById('claims-ledger-mobile-cards');
+    if (ledgerMob) {
+      ledgerMob.addEventListener('click', async (e) => {
+        const pageBtn = e.target.closest('.claims-ledger-page-btn');
+        if (!pageBtn) return;
+        if (pageBtn.getAttribute('data-ledger-page') === 'next') {
+          await this.loadNextClaimsPage();
+        } else {
+          await this.loadPreviousClaimsPage();
+        }
+      });
+    }
     if (ledgerMob) {
       ledgerMob.addEventListener('click', async (e) => {
         const settleBtn = e.target.closest('.btn-settle-ledger-claim');
@@ -1223,17 +1224,64 @@ export class ClaimsManager {
   }
 
   // ================= 4. Claims Ledger Management Methods =================
-  async loadClaims() {
+  async loadClaims(reset = true) {
     try {
       if (!this._dropdownPopulated) {
         await this.populateCompaniesDropdown();
         this._dropdownPopulated = true;
       }
-      this.claimsLedgerData = await db.getInsuranceClaims();
+      if (reset) {
+        this.claimsLedgerPage = 1;
+        this.claimsLedgerPageCursors = [null];
+      }
+      const cursor = this.claimsLedgerPageCursors[this.claimsLedgerPage - 1] || null;
+      const result = await db.getInsuranceClaimsPage(
+        this.claimsLedgerPageSize,
+        cursor,
+        this.claimsLedgerPage
+      );
+      this.claimsLedgerData = result.claims || [];
+      this.claimsLedgerNextCursor = result.nextCursor || null;
+      this.claimsLedgerHasMore = Boolean(result.hasMore);
       this.renderClaimsLedgerTable();
     } catch (err) {
       console.error('Error loading claims ledger:', err);
     }
+  }
+
+  async loadNextClaimsPage() {
+    if (!this.claimsLedgerHasMore) return;
+
+    // A page restored from IndexedDB has no serializable Firestore snapshot cursor.
+    // Refresh that page only when the user actually asks to move forward.
+    if (!this.claimsLedgerNextCursor) {
+      try {
+        const refreshed = await db.getInsuranceClaimsPage(
+          this.claimsLedgerPageSize,
+          this.claimsLedgerPageCursors[this.claimsLedgerPage - 1] || null,
+          this.claimsLedgerPage,
+          true
+        );
+        this.claimsLedgerData = refreshed.claims || [];
+        this.claimsLedgerNextCursor = refreshed.nextCursor || null;
+        this.claimsLedgerHasMore = Boolean(refreshed.hasMore);
+        this.renderClaimsLedgerTable();
+      } catch (_) {
+        return;
+      }
+    }
+
+    if (!this.claimsLedgerNextCursor) return;
+    this.claimsLedgerPageCursors[this.claimsLedgerPage] = this.claimsLedgerNextCursor;
+    this.claimsLedgerPage += 1;
+    await this.loadClaims(false);
+  }
+
+  async loadPreviousClaimsPage() {
+    if (this.claimsLedgerPage <= 1) return;
+    this.claimsLedgerPage -= 1;
+    this.claimsLedgerPageCursors.length = this.claimsLedgerPage + 1;
+    await this.loadClaims(false);
   }
 
   renderClaimsLedgerTable() {
@@ -1356,7 +1404,21 @@ export class ClaimsManager {
               </div>
             </div>
           `;
-        }).join('');
+        }).join('') + (
+          this.claimsLedgerPage > 1 || this.claimsLedgerHasMore
+            ? `
+              <div class="claims-ledger-pagination" dir="rtl">
+                <button type="button" class="btn btn-outline btn-sm claims-ledger-page-btn" data-ledger-page="next" ${this.claimsLedgerHasMore ? '' : 'disabled'}>
+                  <i class="fa-solid fa-chevron-right"></i> التالي
+                </button>
+                <span class="claims-ledger-page-indicator">صفحة ${toArabicDigits(this.claimsLedgerPage)}</span>
+                <button type="button" class="btn btn-outline btn-sm claims-ledger-page-btn" data-ledger-page="prev" ${this.claimsLedgerPage > 1 ? '' : 'disabled'}>
+                  السابق <i class="fa-solid fa-chevron-left"></i>
+                </button>
+              </div>
+            `
+            : ''
+        );
       }
   }
 
@@ -1372,8 +1434,9 @@ export class ClaimsManager {
       return;
     }
 
-    // Check if duplicate claim exists for same company & period
-    const existing = this.claimsLedgerData.find(c => 
+    // Check against the full claims collection, not only the current pagination page.
+    const allClaims = await db.getInsuranceClaims();
+    const existing = allClaims.find(c => 
       c.companyName === this.currentCompany &&
       c.startDate === this.startDate &&
       c.endDate === this.endDate
@@ -1395,7 +1458,7 @@ export class ClaimsManager {
       const yy = String(now.getFullYear()).slice(-2);
       const mm = String(now.getMonth() + 1).padStart(2, '0');
       const prefix = `CLM-${yy}${mm}-`;
-      const usedSequences = this.claimsLedgerData
+      const usedSequences = allClaims
         .map(c => String(c.claimCode || ''))
         .filter(code => code.startsWith(prefix))
         .map(code => parseInt(code.slice(prefix.length), 10))
