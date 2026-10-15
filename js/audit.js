@@ -1048,6 +1048,9 @@ export class AuditAndAdminManager {
     let programs = [];
     try {
       programs = db.getClinicalPrograms(true);
+      if (typeof db.migrateClinicalProgramReferences === 'function') {
+        await db.migrateClinicalProgramReferences(false);
+      }
     } catch (err) {
       console.error('Error loading clinical programs:', err);
     }

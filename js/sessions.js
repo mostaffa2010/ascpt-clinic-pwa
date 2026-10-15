@@ -1415,6 +1415,7 @@ export class SessionsManager {
       isSpecial,
       sessionPricingType: selectedProgram,
       programType: selectedProgram,
+      programId: selectedProgram,
       date: sessionDateVal,
       patientId: this.selectedPatientId,
       patientName,

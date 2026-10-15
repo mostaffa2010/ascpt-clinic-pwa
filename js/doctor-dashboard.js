@@ -16,6 +16,7 @@ export class DoctorDashboardManager {
     this._hasLoadedOnce = false;
     this._analyticsLoaded = false;
     this._analyticsMonth = null;
+    this._analyticsScope = null;
     this.unsubscribeTodaySessions = null;
     this._subscribedDate = null;
     this.unsubscribeSessionsSync = null;
@@ -516,7 +517,8 @@ export class DoctorDashboardManager {
     // Reuse loaded analytics if already present for this month and not force-refreshed.
     // Home visits have their own dataset and must be loaded at least once when that filter is opened.
     const homeVisitsNeedLoad = this.currentFilter === 'home-visits' && !this._homeVisitsAnalyticsLoaded;
-    if (!forceRefresh && !homeVisitsNeedLoad && this._analyticsLoaded && this._analyticsMonth === month && Array.isArray(this.docSessions) && this.docSessions.length > 0) {
+    const analyticsScope = this.currentFilter === 'lifetime' ? 'lifetime' : 'month';
+    if (!forceRefresh && !homeVisitsNeedLoad && this._analyticsLoaded && this._analyticsMonth === month && this._analyticsScope === analyticsScope && Array.isArray(this.docSessions) && this.docSessions.length > 0) {
       this.renderAnalyticsUI(month);
       return;
     }
@@ -528,7 +530,7 @@ export class DoctorDashboardManager {
     const [docList, doctorMonthSessions, allPatients] = await Promise.all([
       db.getDoctorsList(),
       (typeof db.getSessionsForDoctor === 'function')
-        ? db.getSessionsForDoctor(docUid, docName, month, forceRefresh)
+        ? db.getSessionsForDoctor(docUid, docName, this.currentFilter === 'lifetime' ? null : month, forceRefresh)
         : db.getSessions(month, forceRefresh),
       db.getPatients()
     ]);
@@ -573,6 +575,7 @@ export class DoctorDashboardManager {
 
     this._analyticsLoaded = true;
     this._analyticsMonth = month;
+    this._analyticsScope = analyticsScope;
 
     this.renderAnalyticsUI(month);
   }
