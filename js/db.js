@@ -5687,6 +5687,22 @@ class FirestoreDatabaseService {
         ? await getDoc(doc(firestoreDb, 'insurance_claims', claimId))
         : null;
 
+      // Enforce claim-code uniqueness at the data layer so duplicate codes
+      // cannot be created by another UI flow or concurrent client.
+      const normalizedClaimCode = String(dataToSave.claimCode || '').trim().toUpperCase();
+      if (normalizedClaimCode) {
+        const duplicateSnapshot = await getDocs(query(
+          collection(firestoreDb, 'insurance_claims'),
+          where('claimCode', '==', normalizedClaimCode),
+          limit(2)
+        ));
+        const duplicate = duplicateSnapshot.docs.some(snapshot => snapshot.id !== claimId);
+        if (duplicate) {
+          throw new Error('رقم المطالبة مستخدم بالفعل. يرجى استخدام رقم مطالبة مختلف.');
+        }
+        dataToSave.claimCode = normalizedClaimCode;
+      }
+
       await setDoc(doc(firestoreDb, 'insurance_claims', claimId), dataToSave, { merge: true });
 
       this._suppressNextOwnInsuranceClaimsVersionEvent = true;

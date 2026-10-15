@@ -1394,8 +1394,15 @@ export class ClaimsManager {
       const now = new Date();
       const yy = String(now.getFullYear()).slice(-2);
       const mm = String(now.getMonth() + 1).padStart(2, '0');
-      const seq = (this.claimsLedgerData.length + 1).toString().padStart(2, '0');
-      claimCode = `CLM-${yy}${mm}-${seq}`;
+      const prefix = `CLM-${yy}${mm}-`;
+      const usedSequences = this.claimsLedgerData
+        .map(c => String(c.claimCode || ''))
+        .filter(code => code.startsWith(prefix))
+        .map(code => parseInt(code.slice(prefix.length), 10))
+        .filter(Number.isFinite);
+      const nextSequence = usedSequences.length ? Math.max(...usedSequences) + 1 : 1;
+      const seq = String(nextSequence).padStart(2, '0');
+      claimCode = `${prefix}${seq}`;
     }
 
     const totalPatients = checkedItems.length;
