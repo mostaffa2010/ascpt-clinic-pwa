@@ -298,27 +298,27 @@
   .doc-stack-container .doc-stack-card,
   .hero-styled-card.doc-stack-card,
   .doc-stack-card {
-    position: relative !important;
-    top: auto !important;
-    left: auto !important;
-    right: auto !important;
-    bottom: auto !important;
-    height: auto !important;
-    min-height: 180px !important;
-    transform: none !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-    z-index: var(--z-elevate, 1) !important;
-    pointer-events: auto !important;
-    will-change: auto !important;
-    box-shadow: var(--shadow-sm) !important;
-    border: 1.5px solid var(--border-color) !important;
-    background: var(--bg-surface) !important;
-    cursor: default !important;
-    transition: box-shadow var(--transition-normal, 0.2s ease), border-color var(--transition-normal, 0.2s ease) !important;
-    margin-bottom: 0 !important;
-    width: 100% !important;
-    box-sizing: border-box !important;
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    height: auto;
+    min-height: 180px;
+    transform: none;
+    opacity: 1;
+    visibility: visible;
+    z-index: var(--z-elevate, 1);
+    pointer-events: auto;
+    will-change: auto;
+    box-shadow: var(--shadow-sm);
+    border: 1.5px solid var(--border-color);
+    background: var(--bg-surface);
+    cursor: default;
+    transition: box-shadow var(--transition-normal, 0.2s ease), border-color var(--transition-normal, 0.2s ease);
+    margin-bottom: 0;
+    width: 100%;
+    box-sizing: border-box;
   }
 
   .doc-stack-wrapper .doc-stack-card.is-active-card,
