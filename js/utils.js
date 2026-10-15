@@ -900,27 +900,27 @@ export function formatDoctorName(name, fallback = "طبيب المركز") {
 export function toArabicDate(str) {
   if (!str) return '';
   const eng = toEnglishDigits(String(str)).trim();
-  const ymdMatch = eng.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const ymdMatch = eng.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
   if (ymdMatch) {
     const y = ymdMatch[1];
     const m = ymdMatch[2].padStart(2, '0');
     const d = ymdMatch[3].padStart(2, '0');
     return toArabicDigits(`${d}-${m}-${y}`);
   }
-  const dmyMatch = eng.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+  const dmyMatch = eng.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
   if (dmyMatch) {
     const d = dmyMatch[1].padStart(2, '0');
     const m = dmyMatch[2].padStart(2, '0');
     const y = dmyMatch[3];
     return toArabicDigits(`${d}-${m}-${y}`);
   }
-  const ymMatch = eng.match(/^(\d{4})-(\d{1,2})$/);
+  const ymMatch = eng.match(/^(\d{4})[-\/](\d{1,2})$/);
   if (ymMatch) {
     const y = ymMatch[1];
     const m = ymMatch[2].padStart(2, '0');
     return toArabicDigits(`${m}-${y}`);
   }
-  const myMatch = eng.match(/^(\d{1,2})-(\d{4})$/);
+  const myMatch = eng.match(/^(\d{1,2})[-\/](\d{4})$/);
   if (myMatch) {
     const m = myMatch[1].padStart(2, '0');
     const y = myMatch[2];
@@ -930,7 +930,7 @@ export function toArabicDate(str) {
 }
 
 /**
- * Normalizes an Arabic or English date string (DD-MM-YYYY or YYYY-MM-DD, MM-YYYY or YYYY-MM)
+ * Normalizes an Arabic or English date string (DD-MM-YYYY, DD/MM/YYYY, YYYY-MM-DD, YYYY/MM/DD, MM-YYYY, MM/YYYY, YYYY-MM, YYYY/MM)
  * back to standard ISO 8601 (YYYY-MM-DD or YYYY-MM) with ASCII digits.
  * @param {string} str
  * @returns {string}
@@ -938,27 +938,27 @@ export function toArabicDate(str) {
 export function toISODate(str) {
   if (!str) return '';
   const eng = toEnglishDigits(String(str)).trim();
-  const dmyMatch = eng.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+  const dmyMatch = eng.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
   if (dmyMatch) {
     const d = dmyMatch[1].padStart(2, '0');
     const m = dmyMatch[2].padStart(2, '0');
     const y = dmyMatch[3];
     return `${y}-${m}-${d}`;
   }
-  const ymdMatch = eng.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const ymdMatch = eng.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
   if (ymdMatch) {
     const y = ymdMatch[1];
     const m = ymdMatch[2].padStart(2, '0');
     const d = ymdMatch[3].padStart(2, '0');
     return `${y}-${m}-${d}`;
   }
-  const myMatch = eng.match(/^(\d{1,2})-(\d{4})$/);
+  const myMatch = eng.match(/^(\d{1,2})[-\/](\d{4})$/);
   if (myMatch) {
     const m = myMatch[1].padStart(2, '0');
     const y = myMatch[2];
     return `${y}-${m}`;
   }
-  const ymMatch = eng.match(/^(\d{4})-(\d{1,2})$/);
+  const ymMatch = eng.match(/^(\d{4})[-\/](\d{1,2})$/);
   if (ymMatch) {
     const y = ymMatch[1];
     const m = ymMatch[2].padStart(2, '0');

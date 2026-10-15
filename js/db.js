@@ -24,7 +24,7 @@ import {
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS, applyConfigOverrides } from './clinic-config.js';
-import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining, getLocalDateStr, isDoctorMatch, normalizeArabic } from './utils.js';
+import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining, getLocalDateStr, isDoctorMatch, normalizeArabic, toISODate, toArabicDigits } from './utils.js';
 
 function cleanFirestoreData(obj) {
   if (!obj || typeof obj !== 'object') return obj;
@@ -1485,9 +1485,55 @@ class FirestoreDatabaseService {
   }
 
   // ================= 2. Sessions Management (Zero-Cost Scoped Architecture) =================
+  _normalizeSessionRecord(s) {
+    if (!s || typeof s !== 'object') return s;
+    if (s.date && typeof s.date === 'string') {
+      const norm = toISODate(s.date);
+      if (norm && norm !== s.date) {
+        const healed = { ...s, date: norm };
+        if (healed.id && this.isCloud) {
+          try {
+            setDoc(doc(firestoreDb, 'sessions', healed.id), { date: norm }, { merge: true }).catch(() => {});
+          } catch (_) {}
+        }
+        return healed;
+      }
+    }
+    return s;
+  }
+
+  _buildLegacyDateVariants(isoDate) {
+    if (!isoDate || isoDate.length !== 10) return [];
+    const parts = isoDate.split('-');
+    if (parts.length !== 3) return [];
+    const [y, m, d] = parts;
+    const dNoZero = String( parseInt(d, 10) );
+    const mNoZero = String( parseInt(m, 10) );
+    const dmyDash = `${d}-${m}-${y}`;
+    const dmySlash = `${d}/${m}/${y}`;
+    const ymdSlash = `${y}/${m}/${d}`;
+    const dmySlashShort = `${dNoZero}/${mNoZero}/${y}`;
+    const dmyDashShort = `${dNoZero}-${mNoZero}-${y}`;
+    const raw = [
+      dmyDash,
+      dmySlash,
+      ymdSlash,
+      dmySlashShort,
+      dmyDashShort,
+      toArabicDigits(isoDate),
+      toArabicDigits(dmyDash),
+      toArabicDigits(dmySlash),
+      toArabicDigits(ymdSlash)
+    ];
+    return [...new Set(raw.filter(v => v && v !== isoDate))];
+  }
+
   async getSessions(filterDate = null, forceRefresh = false) {
     this.ensureConnected();
     const now = Date.now();
+    if (filterDate && typeof filterDate === 'string') {
+      filterDate = toISODate(filterDate) || filterDate.trim();
+    }
 
     // 1. Specific Day Scoped Query (e.g. today 'YYYY-MM-DD') -> Reads only that single day's docs (~20 docs vs 2,000)!
     if (filterDate && filterDate.length === 10) {
@@ -1496,20 +1542,23 @@ class FirestoreDatabaseService {
         return [...cached.data];
       }
 
-      // Zero-Cost: If parent month is already cached in memory, extract day sessions with 0 reads!
-      const monthKey = filterDate.substring(0, 7);
-      if (!forceRefresh && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey)) {
-        const monthCached = this._sessionsByDateCache.get(monthKey);
-        if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
-          const list = (monthCached.data || []).filter(s => s.date === filterDate);
-          const sorted = this._filterAndSortSessions(list, filterDate);
-          this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
-          return [...sorted];
-        }
-      }
-
       const todayStr = getLocalDateStr();
       const isToday = (filterDate === todayStr);
+      const monthKey = filterDate.substring(0, 7);
+
+      // Zero-Cost: If parent month is already cached in memory, extract day sessions with 0 reads!
+      // Safeguard: Never assume a cached month is complete for today or if list is empty — query Firestore directly
+      if (!isToday && !forceRefresh && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey)) {
+        const monthCached = this._sessionsByDateCache.get(monthKey);
+        if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
+          const list = (monthCached.data || []).filter(s => (toISODate(s.date) || s.date) === filterDate);
+          if (list.length > 0) {
+            const sorted = this._filterAndSortSessions(list, filterDate);
+            this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
+            return [...sorted];
+          }
+        }
+      }
 
       // Check persistent IndexedDB disk cache for past days only (past days are historical and never change).
       // For today, clinic operations are live — do not let a partial disk snapshot hide new sessions!
@@ -1526,12 +1575,11 @@ class FirestoreDatabaseService {
       }
 
       // Zero-Cost: If parent month is cached in persistent IndexedDB, extract day sessions with 0 reads!
-      if (!forceRefresh) {
+      if (!isToday && !forceRefresh) {
         try {
           const idbMonthData = await idbCache.get('ascpt_sessions_month_' + monthKey);
           if (Array.isArray(idbMonthData) && idbMonthData.length > 0) {
-            const list = idbMonthData.filter(s => s.date === filterDate);
-            const todayStr = getLocalDateStr();
+            const list = idbMonthData.filter(s => (toISODate(s.date) || s.date) === filterDate);
             // Safeguard: Never assume a cached month is complete for today or if list is empty — query Firestore directly
             if (list.length > 0 && filterDate !== todayStr) {
               this._sessionsByDateCache.set(monthKey, { data: idbMonthData, time: now });
@@ -1552,13 +1600,49 @@ class FirestoreDatabaseService {
             where('date', '==', filterDate)
           );
           const snap = await getDocs(q);
-          const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+          const docsMap = new Map();
+          snap.docs.forEach(d => docsMap.set(d.id, { ...d.data(), id: d.id }));
+
+          // Self-heal any sessions saved with non-ISO slash/reversed/Arabic date strings for this date
+          if (!this._healedDatesSet) this._healedDatesSet = new Set();
+          if (!this._healedDatesSet.has(filterDate) || forceRefresh) {
+            this._healedDatesSet.add(filterDate);
+            const variants = this._buildLegacyDateVariants(filterDate);
+            if (variants.length > 0) {
+              try {
+                const qVar = query(
+                  collection(firestoreDb, 'sessions'),
+                  where('date', 'in', variants)
+                );
+                const snapVar = await getDocs(qVar);
+                snapVar.docs.forEach(d => {
+                  if (!docsMap.has(d.id)) {
+                    docsMap.set(d.id, this._normalizeSessionRecord({ ...d.data(), id: d.id }));
+                  }
+                });
+              } catch (_) {}
+            }
+          }
+
+          const list = Array.from(docsMap.values());
           const sorted = this._filterAndSortSessions(list, filterDate);
           this._sessionsByDateCache.set(filterDate, { data: sorted, time: Date.now() });
-          list.forEach(s => this._sessionDocCache.set(s.id, s));
+          sorted.forEach(s => this._sessionDocCache.set(s.id, s));
           try {
             await idbCache.set('ascpt_sessions_date_' + filterDate, sorted);
           } catch (_) {}
+
+          // Keep parent month cache synchronized with fresh day results so Monthly Report & Doctor Accounts stay accurate
+          if (sorted.length > 0 && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey)) {
+            const mEntry = this._sessionsByDateCache.get(monthKey);
+            if (mEntry && Array.isArray(mEntry.data)) {
+              const otherDays = mEntry.data.filter(s => (toISODate(s.date) || s.date) !== filterDate);
+              mEntry.data = this._filterAndSortSessions([...otherDays, ...sorted], monthKey);
+              mEntry.time = Date.now();
+              try { idbCache.set('ascpt_sessions_month_' + monthKey, mEntry.data); } catch (_) {}
+            }
+          }
+
           return [...sorted];
         } catch (err) {
           if (cached) return [...cached.data];
@@ -1570,8 +1654,18 @@ class FirestoreDatabaseService {
 
     // 2. Specific Month Scoped Query (e.g. 'YYYY-MM') -> Reads only that month's docs
     if (filterDate && filterDate.length === 7) {
+      const todayStr = getLocalDateStr();
+      const isCurrentMonth = (filterDate === todayStr.substring(0, 7));
+
       const cached = this._sessionsByDateCache.get(filterDate);
       if (!forceRefresh && cached && (now - cached.time < this.MONTH_CACHE_TTL)) {
+        if (isCurrentMonth && this._sessionsByDateCache.has(todayStr)) {
+          const todayData = this._sessionsByDateCache.get(todayStr)?.data || [];
+          if (todayData.length > 0) {
+            const otherDays = (cached.data || []).filter(s => (toISODate(s.date) || s.date) !== todayStr);
+            cached.data = this._filterAndSortSessions([...otherDays, ...todayData], filterDate);
+          }
+        }
         return [...cached.data];
       }
 
@@ -1579,10 +1673,21 @@ class FirestoreDatabaseService {
       if (!forceRefresh) {
         try {
           const idbMonthData = await idbCache.get('ascpt_sessions_month_' + filterDate);
-          if (Array.isArray(idbMonthData)) {
-            const sorted = this._filterAndSortSessions(idbMonthData, filterDate);
+          if (Array.isArray(idbMonthData) && idbMonthData.length > 0) {
+            let combined = idbMonthData;
+            if (isCurrentMonth) {
+              try {
+                const todaySessions = await this.getSessions(todayStr, false);
+                const otherDays = idbMonthData.filter(s => (toISODate(s.date) || s.date) !== todayStr);
+                combined = [...otherDays, ...(todaySessions || [])];
+              } catch (_) {}
+            }
+            const sorted = this._filterAndSortSessions(combined, filterDate);
             this._sessionsByDateCache.set(filterDate, { data: sorted, time: now });
             sorted.forEach(s => this._sessionDocCache.set(s.id, s));
+            if (isCurrentMonth) {
+              try { idbCache.set('ascpt_sessions_month_' + filterDate, sorted); } catch (_) {}
+            }
             return [...sorted];
           }
         } catch (_) {}
@@ -1596,10 +1701,18 @@ class FirestoreDatabaseService {
             where('date', '<=', filterDate + '-31')
           );
           const snap = await getDocs(q);
-          const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+          let list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+          if (isCurrentMonth) {
+            try {
+              const todaySessions = await this.getSessions(todayStr, forceRefresh);
+              if (Array.isArray(todaySessions) && todaySessions.length > 0) {
+                list = [...list, ...todaySessions];
+              }
+            } catch (_) {}
+          }
           const sorted = this._filterAndSortSessions(list, filterDate);
           this._sessionsByDateCache.set(filterDate, { data: sorted, time: Date.now() });
-          list.forEach(s => this._sessionDocCache.set(s.id, s));
+          sorted.forEach(s => this._sessionDocCache.set(s.id, s));
           try {
             await idbCache.set('ascpt_sessions_month_' + filterDate, sorted);
           } catch (_) {}
@@ -1640,10 +1753,22 @@ class FirestoreDatabaseService {
   async getSessionsForDoctor(docUid, docName = '', monthStr = null, forceRefresh = false) {
     this.ensureConnected();
     const now = Date.now();
+    if (monthStr && typeof monthStr === 'string') {
+      monthStr = toISODate(monthStr) || monthStr.trim();
+    }
+    const todayStr = getLocalDateStr();
+    const isCurrentMonth = Boolean(monthStr && monthStr === todayStr.substring(0, 7));
     const cacheKey = `doc_${docUid || docName}_${monthStr || 'all'}`;
     if (!this._sessionsByDoctorCache) this._sessionsByDoctorCache = new Map();
     const cached = this._sessionsByDoctorCache.get(cacheKey);
     if (!forceRefresh && cached && (now - cached.time < this.MONTH_CACHE_TTL)) {
+      if (isCurrentMonth && this._sessionsByDateCache.has(todayStr)) {
+        const todayDocList = (this._sessionsByDateCache.get(todayStr)?.data || []).filter(s => isDoctorMatch(s, docUid, docName));
+        if (todayDocList.length > 0) {
+          const otherDays = (cached.data || []).filter(s => (toISODate(s.date) || s.date) !== todayStr);
+          cached.data = this._filterAndSortSessions([...otherDays, ...todayDocList], null);
+        }
+      }
       return [...cached.data];
     }
 
@@ -1651,7 +1776,13 @@ class FirestoreDatabaseService {
     if (monthStr && this._sessionsByDateCache && this._sessionsByDateCache.has(monthStr)) {
       const monthCached = this._sessionsByDateCache.get(monthStr);
       if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
-        const list = (monthCached.data || []).filter(s => isDoctorMatch(s, docUid, docName));
+        let baseData = monthCached.data || [];
+        if (isCurrentMonth && this._sessionsByDateCache.has(todayStr)) {
+          const todayData = this._sessionsByDateCache.get(todayStr)?.data || [];
+          const otherDays = baseData.filter(s => (toISODate(s.date) || s.date) !== todayStr);
+          baseData = [...otherDays, ...todayData];
+        }
+        const list = this._filterAndSortSessions(baseData.filter(s => isDoctorMatch(s, docUid, docName)), null);
         this._sessionsByDoctorCache.set(cacheKey, { data: list, time: now });
         return [...list];
       }
@@ -1663,7 +1794,15 @@ class FirestoreDatabaseService {
       try {
         const idbMonthData = await idbCache.get('ascpt_sessions_month_' + monthStr);
         if (Array.isArray(idbMonthData) && idbMonthData.length > 0) {
-          const list = idbMonthData.filter(s => isDoctorMatch(s, docUid, docName));
+          let combinedMonth = idbMonthData;
+          if (isCurrentMonth) {
+            try {
+              const todaySessions = await this.getSessions(todayStr, false);
+              const otherDays = idbMonthData.filter(s => (toISODate(s.date) || s.date) !== todayStr);
+              combinedMonth = [...otherDays, ...(todaySessions || [])];
+            } catch (_) {}
+          }
+          const list = combinedMonth.filter(s => isDoctorMatch(s, docUid, docName));
           const sorted = this._filterAndSortSessions(list, null);
           this._sessionsByDoctorCache.set(cacheKey, { data: sorted, time: now });
           sorted.forEach(s => this._sessionDocCache.set(s.id, s));
@@ -1773,6 +1912,7 @@ class FirestoreDatabaseService {
           } catch (_) {}
         }
 
+        list = list.map(s => this._normalizeSessionRecord(s));
         if (monthStr) {
           list = list.filter(s => s.date && s.date.startsWith(monthStr));
         }
@@ -1918,8 +2058,8 @@ class FirestoreDatabaseService {
   async getSessionsInRange(startDate, endDate, forceRefresh = false) {
     this.ensureConnected();
     const now = Date.now();
-    const sTrim = (startDate || '').trim();
-    const eTrim = (endDate || '').trim();
+    const sTrim = toISODate((startDate || '').trim()) || (startDate || '').trim();
+    const eTrim = toISODate((endDate || '').trim()) || (endDate || '').trim();
     if (!sTrim && !eTrim) {
       return [];
     }
@@ -1930,12 +2070,24 @@ class FirestoreDatabaseService {
       return [...cached.data];
     }
 
+    const todayStr = getLocalDateStr();
+    const rangeIncludesToday = (!sTrim || sTrim <= todayStr) && (!eTrim || eTrim >= todayStr);
+
     // Zero-Cost: If range falls within an already-cached month, extract in 0 reads!
     if (sTrim && eTrim && sTrim.length >= 7 && eTrim.length >= 7 && sTrim.slice(0, 7) === eTrim.slice(0, 7)) {
       const monthKey = sTrim.slice(0, 7);
       const monthCached = this._sessionsByDateCache.get(monthKey);
-      if (!forceRefresh && monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
-        const list = (monthCached.data || []).filter(s => s.date >= sTrim && s.date <= eTrim);
+      if (!forceRefresh && monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL) && (!rangeIncludesToday || this._sessionsByDateCache.has(todayStr))) {
+        let baseData = monthCached.data || [];
+        if (rangeIncludesToday && this._sessionsByDateCache.has(todayStr)) {
+          const todayData = this._sessionsByDateCache.get(todayStr)?.data || [];
+          const otherDays = baseData.filter(s => (toISODate(s.date) || s.date) !== todayStr);
+          baseData = [...otherDays, ...todayData];
+        }
+        const list = baseData.filter(s => {
+          const d = toISODate(s.date) || s.date;
+          return d >= sTrim && d <= eTrim;
+        });
         const sorted = this._filterAndSortSessions(list, null);
         this._sessionsByDateCache.set(cacheKey, { data: sorted, time: now });
         return [...sorted];
@@ -2093,8 +2245,10 @@ class FirestoreDatabaseService {
         const curToday = getLocalDateStr();
         const curMonth = curToday.substring(0, 7);
         try {
-          idbCache.remove('ascpt_sessions_date_' + curToday);
-          idbCache.remove('ascpt_sessions_month_' + curMonth);
+          await Promise.allSettled([
+            idbCache.remove('ascpt_sessions_date_' + curToday),
+            idbCache.remove('ascpt_sessions_month_' + curMonth)
+          ]);
         } catch (_) {}
         this._dispatchSessionsChange({
           action: 'retroactive_refresh',
@@ -2558,12 +2712,25 @@ class FirestoreDatabaseService {
   }
 
   _filterAndSortSessions(sessionsList, filterDate) {
-    let sessions = [...sessionsList];
-    if (filterDate) {
-      if (filterDate.length === 7) {
-        sessions = sessions.filter(s => s.date && s.date.startsWith(filterDate));
+    const normFilter = (filterDate && typeof filterDate === 'string') ? (toISODate(filterDate) || filterDate.trim()) : filterDate;
+    const rawList = Array.isArray(sessionsList) ? sessionsList : [];
+    const dedupMap = new Map();
+    const withoutId = [];
+    for (const item of rawList) {
+      if (!item) continue;
+      const normItem = this._normalizeSessionRecord(item);
+      if (normItem.id) {
+        dedupMap.set(normItem.id, normItem);
       } else {
-        sessions = sessions.filter(s => s.date === filterDate);
+        withoutId.push(normItem);
+      }
+    }
+    let sessions = [...dedupMap.values(), ...withoutId];
+    if (normFilter) {
+      if (normFilter.length === 7) {
+        sessions = sessions.filter(s => s.date && s.date.startsWith(normFilter));
+      } else {
+        sessions = sessions.filter(s => s.date === normFilter);
       }
     }
 
@@ -2588,6 +2755,8 @@ class FirestoreDatabaseService {
       lastEditedAt: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
     };
 
+    rawDataToSave.date = toISODate(rawDataToSave.date) || getLocalDateStr();
+
     if (rawDataToSave.doctor) {
       rawDataToSave.doctor = formatDoctorName(rawDataToSave.doctor);
     }
@@ -2609,42 +2778,7 @@ class FirestoreDatabaseService {
       const sDocName = dataToSave.doctor || '';
       this.invalidateDoctorSessionsCache(sDocUid, sDocName, sMonth);
 
-      try {
-        this._suppressNextOwnSessionsVersionEvent = true;
-        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-          sessionsVersion: increment(1),
-          lastChangedSessionId: sessionId,
-          lastChangedSessionAction: isEdit ? 'updated' : 'created',
-          lastChangedSessionDoctorUid: sDocUid,
-          lastChangedSessionDoctorName: sDocName,
-          lastChangedSessionDate: sDate,
-          lastChangedSessionMonth: sMonth,
-          lastChangedSessionPatientId: dataToSave.patientId || '',
-          lastChangedSessionPatientName: dataToSave.patientName || '',
-          lastChangedSessionIsHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
-          lastChangedSessionTimestamp: Date.now(),
-          recentChangedSessions: arrayUnion({
-            id: sessionId,
-            action: isEdit ? 'updated' : 'created',
-            doctorUid: sDocUid,
-            doctorName: sDocName,
-            date: sDate,
-            month: sMonth,
-            patientId: dataToSave.patientId || '',
-            patientName: dataToSave.patientName || '',
-            isHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
-            ts: Date.now()
-          })
-        }, { merge: true });
-        if (typeof this._lastSeenSessionsVersion === 'number') {
-          this._lastSeenSessionsVersion++;
-          try { idbCache.set('ascpt_sessions_cached_version', this._lastSeenSessionsVersion); } catch (_) {}
-        }
-      } catch (verErr) {
-        console.warn('Failed to increment sessionsVersion:', verErr);
-      }
-
-      // Update local and scoped caches in place (0 reads)
+      // Update local and scoped caches in place BEFORE triggering syncVersion pulse so listeners always see fresh cache
       this._sessionDocCache.set(sessionId, dataToSave);
       if (sDate && this._sessionsByDateCache.has(sDate)) {
         const dEntry = this._sessionsByDateCache.get(sDate);
@@ -2659,7 +2793,9 @@ class FirestoreDatabaseService {
           const idbDay = await idbCache.get('ascpt_sessions_date_' + sDate);
           if (Array.isArray(idbDay)) {
             const filtered = idbDay.filter(s => s.id !== sessionId);
-            idbCache.set('ascpt_sessions_date_' + sDate, this._filterAndSortSessions([...filtered, dataToSave], sDate));
+            const sortedDay = this._filterAndSortSessions([...filtered, dataToSave], sDate);
+            this._sessionsByDateCache.set(sDate, { data: sortedDay, time: Date.now() });
+            idbCache.set('ascpt_sessions_date_' + sDate, sortedDay);
           }
         } catch (_) {}
       }
@@ -2676,7 +2812,9 @@ class FirestoreDatabaseService {
           const idbMonth = await idbCache.get('ascpt_sessions_month_' + sMonth);
           if (Array.isArray(idbMonth)) {
             const filtered = idbMonth.filter(s => s.id !== sessionId);
-            idbCache.set('ascpt_sessions_month_' + sMonth, this._filterAndSortSessions([...filtered, dataToSave], sMonth));
+            const sortedMonth = this._filterAndSortSessions([...filtered, dataToSave], sMonth);
+            this._sessionsByDateCache.set(sMonth, { data: sortedMonth, time: Date.now() });
+            idbCache.set('ascpt_sessions_month_' + sMonth, sortedMonth);
           }
         } catch (_) {}
       }
@@ -2721,6 +2859,41 @@ class FirestoreDatabaseService {
         this._sessionsLastFetch = Date.now();
       }
 
+      try {
+        this._suppressNextOwnSessionsVersionEvent = true;
+        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          sessionsVersion: increment(1),
+          lastChangedSessionId: sessionId,
+          lastChangedSessionAction: isEdit ? 'updated' : 'created',
+          lastChangedSessionDoctorUid: sDocUid,
+          lastChangedSessionDoctorName: sDocName,
+          lastChangedSessionDate: sDate,
+          lastChangedSessionMonth: sMonth,
+          lastChangedSessionPatientId: dataToSave.patientId || '',
+          lastChangedSessionPatientName: dataToSave.patientName || '',
+          lastChangedSessionIsHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
+          lastChangedSessionTimestamp: Date.now(),
+          recentChangedSessions: arrayUnion({
+            id: sessionId,
+            action: isEdit ? 'updated' : 'created',
+            doctorUid: sDocUid,
+            doctorName: sDocName,
+            date: sDate,
+            month: sMonth,
+            patientId: dataToSave.patientId || '',
+            patientName: dataToSave.patientName || '',
+            isHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
+            ts: Date.now()
+          })
+        }, { merge: true });
+        if (this._suppressNextOwnSessionsVersionEvent && typeof this._lastSeenSessionsVersion === 'number') {
+          this._lastSeenSessionsVersion++;
+          try { idbCache.set('ascpt_sessions_cached_version', this._lastSeenSessionsVersion); } catch (_) {}
+        }
+      } catch (verErr) {
+        console.warn('Failed to increment sessionsVersion:', verErr);
+      }
+
       return dataToSave;
     } catch (err) {
       console.error('Firestore saveSession error:', err);
@@ -2746,6 +2919,7 @@ class FirestoreDatabaseService {
       const rawDataToSave = {
         ...sessionData,
         id: sessionId,
+        date: toISODate(sessionData.date) || sessionData.date || getLocalDateStr(),
         recordedAt: sessionData.recordedAt || timeStr,
         recordedBy: sessionData.recordedBy || recBy,
         createdAt: sessionData.createdAt || nowIso,
@@ -2911,7 +3085,7 @@ class FirestoreDatabaseService {
             ts: Date.now()
           })
         }, { merge: true });
-        if (typeof this._lastSeenSessionsVersion === 'number') {
+        if (this._suppressNextOwnSessionsVersionEvent && typeof this._lastSeenSessionsVersion === 'number') {
           this._lastSeenSessionsVersion++;
           try { idbCache.set('ascpt_sessions_cached_version', this._lastSeenSessionsVersion); } catch (_) {}
         }

@@ -705,6 +705,50 @@ function testScenario8() {
   console.log('✓ Scenario 8 passed: All source code contracts and method signatures verified.');
 }
 
+// -----------------------------------------------------------------------------
+// Scenario 9: Today (2026-10-15) Session Visibility, Stale Month Cache Guard & Slash Date Normalization
+// -----------------------------------------------------------------------------
+async function testScenario9() {
+  const { toISODate, toArabicDate } = await import('../js/utils.js');
+  const dbCode = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
+  const sessionsCode = fs.readFileSync(path.join(rootDir, 'js/sessions.js'), 'utf-8');
+
+  // 1. Verify slash and dash date normalization (15/10/2026, ١٥/١٠/٢٠٢٦, 2026/10/15 -> 2026-10-15)
+  assert.equal(toISODate('15/10/2026'), '2026-10-15', 'DD/MM/YYYY must normalize to 2026-10-15');
+  assert.equal(toISODate('١٥/١٠/٢٠٢٦'), '2026-10-15', 'Arabic DD/MM/YYYY must normalize to 2026-10-15');
+  assert.equal(toISODate('15-10-2026'), '2026-10-15', 'DD-MM-YYYY must normalize to 2026-10-15');
+  assert.equal(toISODate('١٥-١٠-٢٠٢٦'), '2026-10-15', 'Arabic DD-MM-YYYY must normalize to 2026-10-15');
+  assert.equal(toISODate('2026/10/15'), '2026-10-15', 'YYYY/MM/DD must normalize to 2026-10-15');
+  assert.equal(toISODate('10/2026'), '2026-10', 'MM/YYYY must normalize to 2026-10');
+  assert.equal(toISODate('2026/10'), '2026-10', 'YYYY/MM must normalize to 2026-10');
+  assert.equal(toArabicDate('2026/10/15'), '١٥-١٠-٢٠٢٦', 'toArabicDate must format YYYY/MM/DD');
+  assert.equal(toArabicDate('15/10/2026'), '١٥-١٠-٢٠٢٦', 'toArabicDate must format DD/MM/YYYY');
+
+  // 2. Verify db.js guards against stale in-memory month cache hiding today's sessions
+  assert.ok(
+    dbCode.includes('if (!isToday && !forceRefresh && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey))'),
+    'db.js must never let an in-memory month cache short-circuit Today'
+  );
+  assert.ok(
+    dbCode.includes('_normalizeSessionRecord(') && dbCode.includes('_buildLegacyDateVariants('),
+    'db.js must normalize and self-heal non-ISO session date strings'
+  );
+
+  // 3. Verify saveSession updates local caches BEFORE writing meta/syncVersion
+  const saveSessionIdx = dbCode.indexOf('async saveSession(');
+  const cachePatchIdx = dbCode.indexOf('this._sessionDocCache.set(sessionId, dataToSave);', saveSessionIdx);
+  const syncVerWriteIdx = dbCode.indexOf("setDoc(doc(firestoreDb, 'meta', 'syncVersion')", saveSessionIdx);
+  assert.ok(cachePatchIdx > saveSessionIdx && syncVerWriteIdx > cachePatchIdx, 'saveSession must patch local caches before triggering meta/syncVersion snapshot');
+
+  // 4. Verify sessions.js synchronizes currentSessionDate with sessionDateVal on save
+  assert.ok(
+    sessionsCode.includes('this.currentSessionDate = sessionDateVal;'),
+    'sessions.js must synchronize currentSessionDate on save so loadTodaySessions always loads the saved date'
+  );
+
+  console.log('✓ Scenario 9 passed: Today (2026-10-15) session visibility, stale month cache guard, and slash date normalization verified.');
+}
+
 async function runAllTests() {
   await testScenario1();
   await testScenario2();
@@ -714,8 +758,9 @@ async function runAllTests() {
   await testScenario6();
   await testScenario7();
   testScenario8();
+  await testScenario9();
   console.log('===================================================================');
-  console.log('✓ All 8 Sessions Real-Time Delta Sync & Multi-Device Tests Passed Successfully (100%)!');
+  console.log('✓ All 9 Sessions Real-Time Delta Sync & Multi-Device Tests Passed Successfully (100%)!');
   console.log('===================================================================');
 }
 

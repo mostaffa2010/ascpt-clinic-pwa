@@ -82,6 +82,7 @@ export class SessionsManager {
       dateInput.addEventListener('change', (e) => {
         const val = toISODate(e.target.value) || toISODate(e.target.dataset?.isoDate) || this.todayDateStr;
         this.currentSessionDate = val;
+        if (e.target.dataset) e.target.dataset.isoDate = val;
         this.currentPage = 1;
         this.syncQuickDateButtons(this.currentSessionDate);
         this.updateDateLabel();
@@ -894,7 +895,8 @@ export class SessionsManager {
         await this.autoRestoreLastSessionSettings(patient);
         // Duplicate Warning: Check if patient already had a session today
         try {
-          const checkDate = toISODate(document.getElementById('session-date')?.value) || this.currentSessionDate || getLocalDateStr();
+          const dateEl = document.getElementById('session-date');
+          const checkDate = toISODate(dateEl?.value) || toISODate(dateEl?.dataset?.isoDate) || toISODate(this.currentSessionDate) || getLocalDateStr();
           const existing = (await db.getSessions(checkDate) || []).filter(s =>
             s.patientId === patient.id &&
             !s.isHomeVisit && s.visitType !== 'home' &&
@@ -1319,7 +1321,9 @@ export class SessionsManager {
     const amountPaid = parseFloat(toEnglishDigits(document.getElementById('session-amount-paid').value)) || 0;
     const notes = document.getElementById('session-notes').value.trim();
 
-    const sessionDateVal = toISODate(document.getElementById('session-date')?.value) || this.currentSessionDate;
+    const dateEl = document.getElementById('session-date');
+    const sessionDateVal = toISODate(dateEl?.value) || toISODate(dateEl?.dataset?.isoDate) || toISODate(this.currentSessionDate) || getLocalDateStr();
+    this.currentSessionDate = sessionDateVal;
     const isEdit = Boolean(this.editingSessionId);
     let isOverrideDuplicate = false;
 
@@ -1932,7 +1936,7 @@ export class SessionsManager {
     // 2. Set state
     this.editingSessionId = s.id;
     this.expandSessionForm();
-    this.currentSessionDate = s.date || this.todayDateStr;
+    this.currentSessionDate = toISODate(s.date) || this.todayDateStr;
     const dateInput = document.getElementById('session-date');
     if (dateInput) { dateInput.value = toArabicDate(this.currentSessionDate); dateInput.dataset.isoDate = this.currentSessionDate; }
     this.updateDateLabel();
@@ -2013,6 +2017,7 @@ export class SessionsManager {
   }
 
   async loadTodaySessions() {
+    this.currentSessionDate = toISODate(this.currentSessionDate) || this.todayDateStr;
     if (!this._hasLoadedOnce && (!this.sessions || this.sessions.length === 0)) {
       this.renderSkeleton();
     }
