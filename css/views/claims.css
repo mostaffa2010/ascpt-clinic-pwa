@@ -543,6 +543,35 @@
   margin-top: 12px;
 }
 
+.claims-ledger-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+
+.claims-ledger-page-btn {
+  min-width: 88px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.claims-ledger-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.claims-ledger-page-indicator {
+  min-width: 72px;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-muted);
+}
+
 /* Ledger Action Buttons */
 .btn-settle-ledger-claim {
   color: var(--primary);
