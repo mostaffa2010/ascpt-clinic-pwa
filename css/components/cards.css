@@ -103,16 +103,16 @@
 
 /* Stack Card: Scoped to mobile screens (< 768px) for swipe deck behavior */
 @media screen and (max-width: 767.98px) {
-  .doc-stack-wrapper .doc-stack-container .doc-stack-card,
+   .doc-stack-wrapper .doc-stack-container .doc-stack-card,
   .doc-stack-container .doc-stack-card,
   .hero-styled-card.doc-stack-card,
   .doc-stack-card {
-    position: absolute !important;
-    top: 0 !important;
-    left: 28px !important;
-    right: 0 !important;
-    height: 100% !important;
-    margin-bottom: 0 !important;
+    position: absolute;
+    top: 0;
+    left: 28px;
+    right: 0;
+    height: 100%;
+    margin-bottom: 0;
     border-radius: 20px;
     box-sizing: border-box;
     cursor: pointer;
