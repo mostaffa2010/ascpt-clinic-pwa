@@ -50,6 +50,7 @@ export class FinanceManager {
     this.initExpensesSyncSubscription();
     this.initSessionsSyncSubscription();
     this.initInsuranceSettlementsSyncSubscription();
+    this.initCashHandoffSyncSubscription();
   }
 
   initSessionsSyncSubscription() {
@@ -86,6 +87,21 @@ export class FinanceManager {
         dashPatients.textContent = toArabicDigits((sessions || []).length);
       }
     } catch (_) {}
+  }
+
+  initCashHandoffSyncSubscription() {
+    if (this._cashHandoffSyncUnsubscribe) return;
+    if (typeof db.subscribeToCashHandoffs !== 'function') return;
+
+    this._cashHandoffSyncUnsubscribe = db.subscribeToCashHandoffs((change) => {
+      if (!change) return;
+      const changedDate = change.date || null;
+      if (changedDate && changedDate !== this.currentDate) return;
+
+      if (this.reportMode === 'daily') {
+        this.loadDailyReport().catch(() => {});
+      }
+    });
   }
 
   initInsuranceSettlementsSyncSubscription() {

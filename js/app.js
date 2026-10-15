@@ -180,6 +180,9 @@ class App {
     try {
       await auth.init(async (user) => {
         if (user) {
+          if (!this._usersRealtimeSyncUnsubscribe && typeof db.subscribeToUsers === 'function') {
+            this._usersRealtimeSyncUnsubscribe = db.subscribeToUsers(() => {});
+          }
           const h = new Date().getHours();
           const gText = (h >= 5 && h < 12) ? 'صباح الخير' : (h >= 12 && h < 17 ? 'مساء الخير' : 'مساء النور');
           this.updateHeroGreetings(gText, user);
