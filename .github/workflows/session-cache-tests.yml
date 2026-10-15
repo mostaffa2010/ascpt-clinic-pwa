@@ -1,0 +1,26 @@
+name: Session Cache Tests
+
+on:
+  push:
+    branches:
+      - "fix/session-log-program-cache"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  session-cache-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: |
+          node --check js/db.js
+          node --check js/sessions.js
+      - run: node tests/sessions-delta-sync.test.js
