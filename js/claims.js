@@ -67,24 +67,9 @@ export class ClaimsManager {
   handleInsuranceClaimsSyncChange(change) {
     if (!change) return;
 
-    if (change.action === 'deleted') {
-      this.claimsLedgerData = (this.claimsLedgerData || []).filter(c => c.id !== change.claimId);
-    } else if (change.claim) {
-      const list = Array.isArray(this.claimsLedgerData) ? [...this.claimsLedgerData] : [];
-      const index = list.findIndex(c => c.id === change.claim.id);
-      if (index >= 0) {
-        list[index] = change.claim;
-      } else {
-        list.unshift(change.claim);
-      }
-      list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      this.claimsLedgerData = list;
-    } else {
-      this.loadClaims().catch(() => {});
-      return;
-    }
-
-    this.renderClaimsLedgerTable();
+    // Sync can shift page boundaries (especially when a new claim is added),
+    // so refresh the current page instead of patching only the visible 10 rows.
+    this.loadClaims(false).catch(() => {});
   }
 
   _getDefaultMonthDates() {
@@ -1250,7 +1235,11 @@ export class ClaimsManager {
         this.claimsLedgerPageCursors = [null];
       }
       const cursor = this.claimsLedgerPageCursors[this.claimsLedgerPage - 1] || null;
-      const result = await db.getInsuranceClaimsPage(this.claimsLedgerPageSize, cursor);
+      const result = await db.getInsuranceClaimsPage(
+        this.claimsLedgerPageSize,
+        cursor,
+        this.claimsLedgerPage
+      );
       this.claimsLedgerData = result.claims || [];
       this.claimsLedgerNextCursor = result.nextCursor || null;
       this.claimsLedgerHasMore = Boolean(result.hasMore);
