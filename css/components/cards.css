@@ -116,8 +116,8 @@
     border-radius: 20px;
     box-sizing: border-box;
     cursor: pointer;
-    contain: none !important;
-    content-visibility: visible !important;
+    contain: none;
+    content-visibility: visible;
     /* 100% GPU-only transitions: transforms and opacity */
     transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
                 opacity 0.24s ease,
