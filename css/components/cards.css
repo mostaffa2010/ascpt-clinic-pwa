@@ -465,11 +465,11 @@
 
 .mobile-only-cards-container,
 .universal-cards-grid {
-  display: grid !important;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important;
-  gap: 14px !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 @media screen and (max-width: 767.98px) {
@@ -605,18 +605,18 @@
 @media screen and (max-width: 767.98px) {
   .mobile-only-cards-container,
   .universal-cards-grid {
-    grid-template-columns: 1fr !important;
-    gap: 12px !important;
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
 }
 
 .mobile-only-cards-container .hero-styled-card,
 .universal-cards-grid .hero-styled-card {
-  margin-bottom: 0 !important;
-  box-sizing: border-box !important;
-  display: flex !important;
-  flex-direction: column !important;
-  justify-content: space-between !important;
+  margin-bottom: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 .mobile-only-cards-container .empty-state-card,
