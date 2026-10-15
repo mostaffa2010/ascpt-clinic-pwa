@@ -37,6 +37,11 @@ export class ClaimsManager {
 
     // Claims Ledger State
     this.claimsLedgerData = [];
+    this.claimsLedgerPageSize = 10;
+    this.claimsLedgerPage = 1;
+    this.claimsLedgerPageCursors = [null];
+    this.claimsLedgerNextCursor = null;
+    this.claimsLedgerHasMore = false;
     this.ledgerStatusFilter = 'all';
     this.ledgerCompanyFilter = 'all';
     this.ledgerSearchQuery = '';
@@ -270,6 +275,17 @@ export class ClaimsManager {
 
     // Event Delegation for Claims Ledger Cards & Table
     const ledgerMob = document.getElementById('claims-ledger-mobile-cards');
+    if (ledgerMob) {
+      ledgerMob.addEventListener('click', async (e) => {
+        const pageBtn = e.target.closest('.claims-ledger-page-btn');
+        if (!pageBtn) return;
+        if (pageBtn.getAttribute('data-ledger-page') === 'next') {
+          await this.loadNextClaimsPage();
+        } else {
+          await this.loadPreviousClaimsPage();
+        }
+      });
+    }
     if (ledgerMob) {
       ledgerMob.addEventListener('click', async (e) => {
         const settleBtn = e.target.closest('.btn-settle-ledger-claim');
@@ -1223,17 +1239,39 @@ export class ClaimsManager {
   }
 
   // ================= 4. Claims Ledger Management Methods =================
-  async loadClaims() {
+  async loadClaims(reset = true) {
     try {
       if (!this._dropdownPopulated) {
         await this.populateCompaniesDropdown();
         this._dropdownPopulated = true;
       }
-      this.claimsLedgerData = await db.getInsuranceClaims();
+      if (reset) {
+        this.claimsLedgerPage = 1;
+        this.claimsLedgerPageCursors = [null];
+      }
+      const cursor = this.claimsLedgerPageCursors[this.claimsLedgerPage - 1] || null;
+      const result = await db.getInsuranceClaimsPage(this.claimsLedgerPageSize, cursor);
+      this.claimsLedgerData = result.claims || [];
+      this.claimsLedgerNextCursor = result.nextCursor || null;
+      this.claimsLedgerHasMore = Boolean(result.hasMore);
       this.renderClaimsLedgerTable();
     } catch (err) {
       console.error('Error loading claims ledger:', err);
     }
+  }
+
+  async loadNextClaimsPage() {
+    if (!this.claimsLedgerHasMore || !this.claimsLedgerNextCursor) return;
+    this.claimsLedgerPageCursors[this.claimsLedgerPage] = this.claimsLedgerNextCursor;
+    this.claimsLedgerPage += 1;
+    await this.loadClaims(false);
+  }
+
+  async loadPreviousClaimsPage() {
+    if (this.claimsLedgerPage <= 1) return;
+    this.claimsLedgerPage -= 1;
+    this.claimsLedgerPageCursors.length = this.claimsLedgerPage + 1;
+    await this.loadClaims(false);
   }
 
   renderClaimsLedgerTable() {
@@ -1356,7 +1394,21 @@ export class ClaimsManager {
               </div>
             </div>
           `;
-        }).join('');
+        }).join('') + (
+          this.claimsLedgerPage > 1 || this.claimsLedgerHasMore
+            ? `
+              <div class="claims-ledger-pagination" dir="rtl">
+                <button type="button" class="btn btn-outline btn-sm claims-ledger-page-btn" data-ledger-page="next" ${this.claimsLedgerHasMore ? '' : 'disabled'}>
+                  <i class="fa-solid fa-chevron-right"></i> التالي
+                </button>
+                <span class="claims-ledger-page-indicator">صفحة ${toArabicDigits(this.claimsLedgerPage)}</span>
+                <button type="button" class="btn btn-outline btn-sm claims-ledger-page-btn" data-ledger-page="prev" ${this.claimsLedgerPage > 1 ? '' : 'disabled'}>
+                  السابق <i class="fa-solid fa-chevron-left"></i>
+                </button>
+              </div>
+            `
+            : ''
+        );
       }
   }
 
