@@ -2005,23 +2005,24 @@ export class FinanceManager {
       </div>
     `;
 
-    // Center today's column using the chart's own viewport; never touch page scroll.
+    // Center today's column inside this chart only. scrollIntoView handles RTL
+    // scroll models consistently; restore the page position so the main page never moves.
     requestAnimationFrame(() => {
       const chartScroller = document.getElementById('admin-days-scroll-wrapper');
       const todayColumn = chartScroller?.querySelector('.chart-day-col.is-today');
       if (!chartScroller || !todayColumn) return;
 
-      const scrollerRect = chartScroller.getBoundingClientRect();
-      const todayRect = todayColumn.getBoundingClientRect();
-      const delta = (todayRect.left + todayRect.width / 2)
-        - (scrollerRect.left + scrollerRect.width / 2);
+      const pageX = window.scrollX;
+      const pageY = window.scrollY;
 
-      if (Math.abs(delta) < 1) return;
+      todayColumn.scrollIntoView({
+        behavior: 'auto',
+        block: 'nearest',
+        inline: 'center'
+      });
 
-      if (getComputedStyle(chartScroller).direction === 'rtl') {
-        chartScroller.scrollLeft -= delta;
-      } else {
-        chartScroller.scrollLeft += delta;
+      if (window.scrollX !== pageX || window.scrollY !== pageY) {
+        window.scrollTo(pageX, pageY);
       }
     });
   }
