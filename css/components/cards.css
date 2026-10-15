@@ -329,14 +329,14 @@
   .doc-stack-card.is-peeking-card,
   .doc-stack-card.is-hidden-card,
   .doc-stack-card.is-passed-card {
-    opacity: 1 !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
-    transform: none !important;
-    cursor: default !important;
-    box-shadow: var(--shadow-sm) !important;
-    border: 1.5px solid var(--border-color) !important;
-    background: var(--bg-surface) !important;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: none;
+    cursor: default;
+    box-shadow: var(--shadow-sm);
+    border: 1.5px solid var(--border-color);
+    background: var(--bg-surface);
   }
 
   [data-theme="dark"] .doc-stack-card,
