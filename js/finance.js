@@ -2005,23 +2005,23 @@ export class FinanceManager {
       </div>
     `;
 
-    // Keep the page position untouched; only center today's column inside the chart's
-    // own horizontal scroller after the chart has been painted.
+    // Center today's column using the chart's own viewport; never touch page scroll.
     requestAnimationFrame(() => {
       const chartScroller = document.getElementById('admin-days-scroll-wrapper');
       const todayColumn = chartScroller?.querySelector('.chart-day-col.is-today');
       if (!chartScroller || !todayColumn) return;
 
-      const targetScrollLeft = todayColumn.offsetLeft
-        - (chartScroller.clientWidth - todayColumn.offsetWidth) / 2;
+      const scrollerRect = chartScroller.getBoundingClientRect();
+      const todayRect = todayColumn.getBoundingClientRect();
+      const delta = (todayRect.left + todayRect.width / 2)
+        - (scrollerRect.left + scrollerRect.width / 2);
 
-      // In RTL browsers (including mobile Chrome), scrollLeft may use the
-      // negative coordinate model, so derive the target from the right edge.
+      if (Math.abs(delta) < 1) return;
+
       if (getComputedStyle(chartScroller).direction === 'rtl') {
-        const maxNegativeScroll = chartScroller.scrollWidth - chartScroller.clientWidth;
-        chartScroller.scrollLeft = -(maxNegativeScroll - targetScrollLeft);
+        chartScroller.scrollLeft -= delta;
       } else {
-        chartScroller.scrollLeft = targetScrollLeft;
+        chartScroller.scrollLeft += delta;
       }
     });
   }
