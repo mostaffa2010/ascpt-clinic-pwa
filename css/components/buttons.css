@@ -113,16 +113,16 @@
 }
 
 .btn-batch-pattern.active {
-  background-color: var(--primary) !important;
-  color: #ffffff !important;
-  border-color: var(--primary) !important;
-  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35) !important;
+  background-color: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35);
 }
 
 [data-theme="dark"] .btn-batch-pattern.active {
-  background-color: var(--primary) !important;
-  color: #ffffff !important;
-  border-color: var(--primary) !important;
+  background-color: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
 }
 
 /* ==========================================================================
@@ -227,11 +227,11 @@ button.btn-edit-chips.active i,
 }
 
 [data-theme="dark"] .btn-edit-chips.active {
-  background-color: var(--primary) !important;
-  color: #0f172a !important;
-  font-weight: var(--fw-extrabold) !important;
-  border-color: var(--primary) !important;
-  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.35) !important;
+  background-color: var(--primary);
+  color: #0f172a;
+  font-weight: var(--fw-extrabold);
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.35);
 }
 
 
@@ -292,9 +292,10 @@ button.btn-edit-chips.active i,
 }
 
 [data-theme="dark"] .btn-quick-attend:hover {
-  background: rgba(245, 158, 11, 0.25) !important;
+  background: rgba(245, 158, 11, 0.25);
 }
 
+/* Kept !important: role-based force-hide must beat any display rule so doctors never see the quick-attend button */
 html.role-doctor .btn-quick-attend,
 body.role-doctor .btn-quick-attend {
   display: none !important;
@@ -335,77 +336,77 @@ body.role-doctor .btn-quick-attend {
   background: var(--primary-light);
 }
 
-.btn-pwd-eye {
-  width: 44px !important;
-  min-width: 44px !important;
-  height: 42px !important;
-  border-radius: var(--radius-base) !important;
-  border: 1.5px solid var(--border-color) !important;
-  background: var(--bg-subtle) !important;
-  color: var(--text-muted) !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  cursor: pointer !important;
-  flex-shrink: 0 !important;
-  transition: var(--transition-fast) !important;
-  outline: none !important;
-  -webkit-tap-highlight-color: transparent !important;
+button.btn-pwd-eye {
+  width: 44px;
+  min-width: 44px;
+  height: 42px;
+  border-radius: var(--radius-base);
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: var(--transition-fast);
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.btn-pwd-eye:hover {
-  border-color: var(--primary) !important;
-  color: var(--primary) !important;
-  background: rgba(2, 132, 199, 0.08) !important;
+button.btn-pwd-eye:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: rgba(2, 132, 199, 0.08);
 }
 
-.btn-pwd-eye:active {
-  transform: scale(0.96) !important;
+button.btn-pwd-eye:active {
+  transform: scale(0.96);
 }
 
-[data-theme="dark"] .btn-pwd-eye {
-  background: rgba(30, 41, 59, 0.7) !important;
-  border-color: rgba(56, 189, 248, 0.25) !important;
-  color: var(--text-muted) !important;
+[data-theme="dark"] button.btn-pwd-eye {
+  background: rgba(30, 41, 59, 0.7);
+  border-color: rgba(56, 189, 248, 0.25);
+  color: var(--text-muted);
 }
 
-[data-theme="dark"] .btn-pwd-eye:hover {
-  border-color: var(--primary) !important;
-  color: var(--primary) !important;
+[data-theme="dark"] button.btn-pwd-eye:hover {
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 /* Polish Category Chips */
-.btn-cat-chip {
-  border-radius: var(--radius-base) !important;
-  font-size: 0.78rem !important;
-  font-weight: var(--fw-bold) !important;
-  padding: 6px 12px !important;
-  border: 1.5px solid var(--border-color) !important;
-  background: var(--bg-surface) !important;
-  color: var(--text-main) !important;
-  cursor: pointer !important;
-  transition: var(--transition-fast) !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 5px !important;
+button.btn-cat-chip {
+  border-radius: var(--radius-base);
+  font-size: 0.78rem;
+  font-weight: var(--fw-bold);
+  padding: 6px 12px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: var(--transition-fast);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
-.btn-cat-chip:hover {
-  border-color: var(--primary) !important;
-  color: var(--primary) !important;
+button.btn-cat-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
-.btn-cat-chip.active {
-  background: var(--primary) !important;
-  color: #ffffff !important;
-  border-color: var(--primary) !important;
-  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35) !important;
+button.btn-cat-chip.active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
 }
 
-.btn-change-cat-choice:hover {
-  border-color: var(--primary) !important;
-  background: var(--primary-light) !important;
-  color: var(--primary) !important;
-  transform: translateY(-2px) !important;
+button.btn-change-cat-choice:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary);
+  transform: translateY(-2px);
 }
 
