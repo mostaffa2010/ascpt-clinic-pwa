@@ -1417,6 +1417,7 @@ export class SessionsManager {
       entryType: this.entryMode, // 'session' | 'examination'
       examType: this.entryMode === 'examination' ? this.examType : null,
       isSpecial,
+      programId: selectedProgram,
       sessionPricingType: selectedProgram,
       programType: selectedProgram,
       date: sessionDateVal,

@@ -549,15 +549,17 @@ const docSeniorEmpty = {
 assert.equal(store9.resolveDoctorRate(docSeniorEmpty, 'regular'), 50, 'Empty custom rate falls back to program senior rate (50 EGP)');
 assert.equal(store9.resolveDoctorRate(docSeniorEmpty, 'scoliosis'), 80, 'Empty custom rate falls back to program senior scoliosis rate (80 EGP)');
 
-// Case D: Verify financial modules use db.resolveDoctorRate
+// Case D: Verify financial modules resolve dues through central logic
+// (via calculateDoctorSessionDues wrapper, which internally uses
+// resolveSessionProgram + resolveDoctorRate — see js/db.js:5307-5308)
 const financeContent = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
-assert.ok(financeContent.includes("db.resolveDoctorRate(docObj, 'regular')"), 'finance.js must use db.resolveDoctorRate');
+assert.ok(financeContent.includes("db.calculateDoctorSessionDues(docObj,"), 'finance.js must resolve dues through central logic');
 
 const docDashContent = fs.readFileSync(path.join(rootDir, 'js/doctor-dashboard.js'), 'utf-8');
-assert.ok(docDashContent.includes("db.resolveDoctorRate(docInfo, 'regular')"), 'doctor-dashboard.js must use db.resolveDoctorRate');
+assert.ok(docDashContent.includes("db.calculateDoctorSessionDues(docInfo,"), 'doctor-dashboard.js must resolve dues through central logic');
 
 const exportContent = fs.readFileSync(path.join(rootDir, 'js/export.js'), 'utf-8');
-assert.ok(exportContent.includes("db.resolveDoctorRate(docObj, 'regular')"), 'export.js must use db.resolveDoctorRate');
+assert.ok(exportContent.includes("db.calculateDoctorSessionDues(docObj,"), 'export.js must resolve dues through central logic');
 
 console.log('✓ Scenario 9 passed: Doctor rate priority and seniority fallback verified.');
 
