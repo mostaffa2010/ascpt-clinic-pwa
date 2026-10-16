@@ -1444,7 +1444,7 @@ class FirestoreDatabaseService {
         if (!isEdit) {
           syncPayload.patientsCount = increment(1);
         }
-        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), syncPayload, { merge: true });
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), syncPayload, { merge: true }), 3000);
         if (typeof this._lastSeenPatientsVersion === 'number') {
           this._lastSeenPatientsVersion++;
           try { idbCache.set('ascpt_patients_cached_version', this._lastSeenPatientsVersion); } catch (_) {}
@@ -1477,7 +1477,7 @@ class FirestoreDatabaseService {
       await deleteDoc(doc(firestoreDb, 'patients', patientId));
       try {
         this._suppressNextOwnPatientsVersionEvent = true;
-        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
           patientsVersion: increment(1),
           patientsCount: increment(-1),
           lastChangedPatientId: patientId,
@@ -1487,7 +1487,7 @@ class FirestoreDatabaseService {
             action: 'deleted',
             ts: Date.now()
           })
-        }, { merge: true });
+        }, { merge: true }), 3000);
         if (typeof this._lastSeenPatientsVersion === 'number') {
           this._lastSeenPatientsVersion++;
           try { idbCache.set('ascpt_patients_cached_version', this._lastSeenPatientsVersion); } catch (_) {}
@@ -2961,7 +2961,10 @@ class FirestoreDatabaseService {
           }
           removeOfflineOp(null, op.qId);
           sent++;
-        } catch (_) {
+        } catch (e) {
+          // Auth/permission failures must not burn retries: retry later without penalty.
+          const msg = String((e && e.message) || '');
+          if (/permission|not-authorized|unauthenticated|Missing or insufficient/i.test(msg)) break;
           if (noteOfflineReplayFailure(null, op.qId) === 'dropped') continue;
           break;
         }
@@ -3010,7 +3013,7 @@ class FirestoreDatabaseService {
 
       try {
         this._suppressNextOwnSessionsVersionEvent = true;
-        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
           sessionsVersion: increment(1),
           lastChangedSessionId: sessionId,
           lastChangedSessionAction: isEdit ? 'updated' : 'created',
@@ -3034,7 +3037,7 @@ class FirestoreDatabaseService {
             isHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
             ts: Date.now()
           })
-        }, { merge: true });
+        }, { merge: true }), 3000);
         if (this._suppressNextOwnSessionsVersionEvent && typeof this._lastSeenSessionsVersion === 'number') {
           this._lastSeenSessionsVersion++;
           try { idbCache.set('ascpt_sessions_cached_version', this._lastSeenSessionsVersion); } catch (_) {}
@@ -3162,7 +3165,7 @@ class FirestoreDatabaseService {
         const batchHomeVisits = preparedSessions.filter(s => Boolean(s.isHomeVisit || s.visitType === 'home'));
         const batchDoctorUids = [...new Set(batchHomeVisits.map(s => s.doctorUid).filter(Boolean))];
         const batchDoctorNames = [...new Set(batchHomeVisits.map(s => s.doctor).filter(Boolean))];
-        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
           sessionsVersion: increment(1),
           lastChangedSessionAction: 'batch_saved',
           lastChangedSessionIsHomeVisit: batchHomeVisits.length > 0,
@@ -3170,7 +3173,7 @@ class FirestoreDatabaseService {
           lastChangedSessionDoctorUids: batchDoctorUids,
           lastChangedSessionDoctorNames: batchDoctorNames,
           lastChangedSessionTimestamp: Date.now()
-        }, { merge: true });
+        }, { merge: true }), 3000);
       } catch (verErr) {
         console.warn('Failed to increment sessionsVersion for batch:', verErr);
       }
@@ -3314,7 +3317,7 @@ class FirestoreDatabaseService {
 
       try {
         this._suppressNextOwnSessionsVersionEvent = true;
-        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
           sessionsVersion: increment(1),
           lastChangedSessionId: sessionId,
           lastChangedSessionAction: 'deleted',
@@ -3338,7 +3341,7 @@ class FirestoreDatabaseService {
             isHomeVisit: isHomeVisit,
             ts: Date.now()
           })
-        }, { merge: true });
+        }, { merge: true }), 3000);
         if (this._suppressNextOwnSessionsVersionEvent && typeof this._lastSeenSessionsVersion === 'number') {
           this._lastSeenSessionsVersion++;
           try { idbCache.set('ascpt_sessions_cached_version', this._lastSeenSessionsVersion); } catch (_) {}
@@ -3384,11 +3387,11 @@ class FirestoreDatabaseService {
       this.invalidateDoctorSessionsCache();
       try {
         this._suppressNextOwnSessionsVersionEvent = true;
-        await setDoc(doc(firestoreDb, "meta", "syncVersion"), {
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, "meta", "syncVersion"), {
           sessionsVersion: increment(1),
           lastChangedSessionAction: "batch_deleted",
           lastChangedSessionTimestamp: Date.now()
-        }, { merge: true });
+        }, { merge: true }), 3000);
       } catch (verErr) {
         console.warn("Failed to increment sessionsVersion on batch delete:", verErr);
       }
@@ -6519,11 +6522,11 @@ class FirestoreDatabaseService {
       await withOfflineStallGuard(setDoc(ref, payload), 2500);
     try {
       this._suppressNextOwnAppointmentsVersionEvent = true;
-      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
         appointmentsVersion: increment(1),
         lastChangedAppointmentId: ref.id,
         lastChangedAppointmentAction: 'created'
-      }, { merge: true });
+      }, { merge: true }), 3000);
       if (typeof this._lastSeenAppointmentsVersion === 'number') {
         this._lastSeenAppointmentsVersion++;
         try { localStorage.setItem('ascpt_appointments_cached_version', String(this._lastSeenAppointmentsVersion)); } catch (_) {}
@@ -6562,11 +6565,11 @@ class FirestoreDatabaseService {
       await withOfflineStallGuard(updateDoc(ref, payload), 2500);
     try {
       this._suppressNextOwnAppointmentsVersionEvent = true;
-      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
         appointmentsVersion: increment(1),
         lastChangedAppointmentId: apptId,
         lastChangedAppointmentAction: 'updated'
-      }, { merge: true });
+      }, { merge: true }), 3000);
     } catch (verErr) {
       console.warn('Failed to increment appointmentsVersion:', verErr);
     }
@@ -6602,11 +6605,11 @@ class FirestoreDatabaseService {
       await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'appointments', apptId)), 2500);
     try {
       this._suppressNextOwnAppointmentsVersionEvent = true;
-      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
         appointmentsVersion: increment(1),
         lastChangedAppointmentId: apptId,
         lastChangedAppointmentAction: 'deleted'
-      }, { merge: true });
+      }, { merge: true }), 3000);
     } catch (verErr) {
       console.warn('Failed to increment appointmentsVersion:', verErr);
     }

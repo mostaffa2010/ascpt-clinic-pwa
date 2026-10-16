@@ -15,8 +15,15 @@ export class PWAManager {
     let previousState = navigator.onLine;
     // Replays locally queued writes. Runs on boot, periodically, and on reconnect
     // because the 'online' event may never fire if the outage went unnoticed.
+    // Auth-gated: never replay before sign-in, or failures would burn retry
+    // attempts and poison-drop ops that only need credentials.
     const tryReplayQueue = () => {
       try {
+        let signedIn = false;
+        try {
+          signedIn = Boolean(window.auth && typeof window.auth.getCurrentUser === 'function' && window.auth.getCurrentUser());
+        } catch (_) {}
+        if (!signedIn) return;
         if (window.db && typeof window.db.getOfflineSessionQueueCount === 'function'
           && window.db.getOfflineSessionQueueCount() > 0
           && typeof window.db.replayOfflineSessionQueue === 'function') {
