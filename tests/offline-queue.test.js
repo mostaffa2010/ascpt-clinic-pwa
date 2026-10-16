@@ -134,12 +134,22 @@ console.log('✓ All 6 Offline Session Queue assertions passed successfully!');
   console.log('✓ Scenario 8 passed: offline stall rejection verified.');
 }
 
-// 9. Stall guard: online slow promises are NOT cut (pass-through when online)
+// 9. Stall guard: online slow promises are NOT cut before onlineMs
 {
   const slow = new Promise((resolve) => setTimeout(() => resolve('late'), 80));
-  const val = await withOfflineStallGuard(slow, 10);
-  assert.equal(val, 'late', 'Online slow promise must not be cut by the guard');
+  const val = await withOfflineStallGuard(slow, 10, 5000);
+  assert.equal(val, 'late', 'Online slow promise must not be cut before onlineMs');
   console.log('✓ Scenario 9 passed: online pass-through verified.');
+}
+
+// 9b. Stall guard: default timeout applies to both modes (fast everywhere)
+{
+  const hanging = new Promise(() => {});
+  const started = Date.now();
+  await assert.rejects(withOfflineStallGuard(hanging, 60), isStallError);
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 2000, `Default timeout must apply online too (took ${elapsed}ms)`);
+  console.log('✓ Scenario 9c passed: unified timeout verified.');
 }
 
 // 9b. Stall guard: custom timeout is honored (fast offline fallback)

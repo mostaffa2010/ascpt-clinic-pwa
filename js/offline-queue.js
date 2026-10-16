@@ -51,12 +51,12 @@ export function shouldQueueOffline(err) {
   return isOfflineNow() || isStallError(err) || isNetworkError(err);
 }
 
-// Races a promise against a watchdog. Offline => short timeout (fast local save).
-// "Online" => longer backstop so a dead-but-"connected" network degrades instead
-// of hanging the UI forever. Callers queue on stall via shouldQueueOffline().
-export function withOfflineStallGuard(promise, ms = 2500, onlineMs = 12000) {
+// Races a promise against a watchdog. Same timeout online and offline unless
+// onlineMs is given: over-queueing is data-safe (replay reuses docId + merge),
+// while hanging the UI is not. Callers queue on stall via shouldQueueOffline().
+export function withOfflineStallGuard(promise, ms = 1500, onlineMs = null) {
   const offline = isOfflineNow();
-  const timeout = offline ? ms : onlineMs;
+  const timeout = offline ? ms : (onlineMs === null || onlineMs === undefined ? ms : onlineMs);
   let timer = null;
   const safe = Promise.resolve(promise);
   safe.catch(() => {});
@@ -121,6 +121,18 @@ export function enqueueOp(store, op) {
       enqueuedAt: new Date().toISOString()
     });
     writeQueue(store, list);
+    // If the browser claims to be online, this was likely a slow network rather
+    // than a real outage: retry the replay soon so the op doesn't wait for the
+    // periodic timer. Replay is idempotent (same docId + merge).
+    try {
+      if (!isOfflineNow() && typeof window !== 'undefined' && window && window.db
+        && typeof window.db.replayOfflineSessionQueue === 'function') {
+        const t = setTimeout(() => {
+          try { window.db.replayOfflineSessionQueue().catch(() => {}); } catch (_) {}
+        }, 5000);
+        if (t && typeof t.unref === 'function') t.unref();
+      }
+    } catch (_) {}
   }
   return readQueue(store).length;
 }
