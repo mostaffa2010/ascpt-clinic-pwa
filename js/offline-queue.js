@@ -137,6 +137,26 @@ export function getOfflineQueueCount(store) {
   return readQueue(store).length;
 }
 
+// Last replay outcome for on-device diagnostics (survives reload).
+export function recordReplayResult(sent, pending) {
+  try {
+    const store = getStore();
+    if (!store) return;
+    store.setItem('ascpt_offline_last_replay', JSON.stringify({ sent, pending, at: new Date().toISOString() }));
+  } catch (_) {}
+}
+
+export function readReplayResult() {
+  try {
+    const store = getStore();
+    if (!store) return null;
+    const raw = store.getItem('ascpt_offline_last_replay');
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 export function removeOfflineOp(store, qId) {
   const next = readQueue(store).filter((op) => op && op.qId !== qId);
   writeQueue(store, next);

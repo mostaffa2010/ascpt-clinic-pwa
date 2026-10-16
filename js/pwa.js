@@ -3,12 +3,44 @@
 // ========================================================
 
 import { triggerHaptic } from './utils.js';
+import { peekOfflineQueue, getOfflineQueueCount, readReplayResult } from './offline-queue.js';
 
 export class PWAManager {
   static init() {
     this.initOnlineStatus();
     this.initInstallPrompt();
     this.initPullToReload();
+    this.initOfflineDiagnostics();
+  }
+
+  // On-device diagnostics: tap the version label 5 times quickly to see
+  // version, connectivity, pending queue and last replay outcome.
+  static initOfflineDiagnostics() {
+    try {
+      const label = document.getElementById('admin-system-version-label');
+      if (!label) return;
+      let taps = 0;
+      let timer = null;
+      label.addEventListener('click', () => {
+        taps++;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => { taps = 0; }, 2500);
+        if (taps >= 5) {
+          taps = 0;
+          try {
+            const ops = peekOfflineQueue(null);
+            const replay = readReplayResult();
+            const lines = [
+              'النسخة: ' + (label.textContent || '').trim(),
+              'المتصفح شايف نت: ' + (navigator.onLine ? 'أيوه' : 'لأ'),
+              'عمليات معلقة: ' + ops.length + (ops.length ? ' (' + ops.map((o) => (o && o.kind) || '?').join('، ') + ')' : ''),
+              'آخر إرسال: ' + (replay ? ('أُرسل ' + replay.sent + '، متبقي ' + replay.pending + ' — ' + replay.at) : 'مفيش')
+            ];
+            window.alert(lines.join('\n'));
+          } catch (_) {}
+        }
+      });
+    } catch (_) {}
   }
 
   static initOnlineStatus() {

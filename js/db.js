@@ -23,7 +23,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
-import { isOfflineNow, enqueueOfflineSession, enqueueOp, peekOfflineQueue, removeOfflineOp, getOfflineQueueCount, noteOfflineReplayFailure, withOfflineStallGuard, buildReplayInput, shouldQueueOffline } from './offline-queue.js';
+import { isOfflineNow, enqueueOfflineSession, enqueueOp, peekOfflineQueue, removeOfflineOp, getOfflineQueueCount, noteOfflineReplayFailure, withOfflineStallGuard, buildReplayInput, shouldQueueOffline, recordReplayResult } from './offline-queue.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS, applyConfigOverrides } from './clinic-config.js';
 import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining, getLocalDateStr, isDoctorMatch, normalizeArabic, toISODate, toArabicDigits } from './utils.js';
 
@@ -2970,6 +2970,7 @@ class FirestoreDatabaseService {
         }
       }
     } catch (_) {}
+    try { recordReplayResult(sent, this.getOfflineSessionQueueCount()); } catch (_) {}
     return { sent, pending: this.getOfflineSessionQueueCount() };
   }
 
