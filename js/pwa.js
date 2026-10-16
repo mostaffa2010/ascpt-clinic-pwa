@@ -13,6 +13,21 @@ export class PWAManager {
 
   static initOnlineStatus() {
     let previousState = navigator.onLine;
+    // Replays locally queued writes. Runs on boot, periodically, and on reconnect
+    // because the 'online' event may never fire if the outage went unnoticed.
+    const tryReplayQueue = () => {
+      try {
+        if (window.db && typeof window.db.getOfflineSessionQueueCount === 'function'
+          && window.db.getOfflineSessionQueueCount() > 0
+          && typeof window.db.replayOfflineSessionQueue === 'function') {
+          window.db.replayOfflineSessionQueue().then((res) => {
+            if (res && res.sent > 0 && window.app && typeof window.app.showToast === 'function') {
+              window.app.showToast(`تم إرسال ${res.sent} عملية محفوظة إلى السيرفر`, 'success');
+            }
+          }).catch(() => {});
+        }
+      } catch (_) {}
+    };
     const updateOnlineStatus = () => {
       const isOnline = navigator.onLine;
       const dot = document.getElementById('net-status-dot');
@@ -30,18 +45,8 @@ export class PWAManager {
           if (window.app && typeof window.app.showToast === 'function') {
             window.app.showToast('تم استعادة الاتصال بالإنترنت بنجاح', 'success');
           }
-          // Replay locally queued session saves (offline safety net), then report.
-          try {
-            if (window.db && typeof window.db.getOfflineSessionQueueCount === 'function'
-              && window.db.getOfflineSessionQueueCount() > 0
-              && typeof window.db.replayOfflineSessionQueue === 'function') {
-              window.db.replayOfflineSessionQueue().then((res) => {
-                if (res && res.sent > 0 && window.app && typeof window.app.showToast === 'function') {
-                  window.app.showToast(`تم إرسال ${res.sent} عملية محفوظة إلى السيرفر`, 'success');
-                }
-              }).catch(() => {});
-            }
-          } catch (_) {}
+          // Replay locally queued writes (offline safety net), then report.
+          try { if (typeof tryReplayQueue === 'function') tryReplayQueue(); } catch (_) {}
         }
       }
     };
@@ -49,6 +54,15 @@ export class PWAManager {
     window.addEventListener('online', updateOnlineStatus);
     window.addEventListener('offline', updateOnlineStatus);
     updateOnlineStatus();
+
+    // Boot + periodic replay (see note above).
+    try { setTimeout(tryReplayQueue, 8000); } catch (_) {}
+    try { setInterval(() => {
+      try {
+        if (window.db && typeof window.db.getOfflineSessionQueueCount === 'function'
+          && window.db.getOfflineSessionQueueCount() > 0) tryReplayQueue();
+      } catch (_) {}
+    }, 60000); } catch (_) {}
   }
 
   static initInstallPrompt() {
