@@ -7,6 +7,7 @@ import { escapeHTML, getLocalDateStr, sequencePatientSessionsChronologically, sa
 import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
+import { withOfflineStallGuard } from './offline-queue.js';
 
 export class PatientsManager {
   constructor(app) {
@@ -2020,14 +2021,14 @@ export class PatientsManager {
     );
 
     if (confirmed) {
-      await db.deletePatient(patientId);
-      await db.logAudit('حذف مريض', `قام بحذف ملف المريض: ${p.name}`, auth.getCurrentUser());
+      const delRes = await db.deletePatient(patientId);
+      await withOfflineStallGuard(db.logAudit('حذف مريض', `قام بحذف ملف المريض: ${p.name}`, auth.getCurrentUser()), 2500).catch(() => {});
       this.patients = this.patients.filter(item => item.id !== patientId);
       this.updateTotalCountBadge();
       this.renderFilterPickerCounts();
       this.app.switchView('patients');
       this.renderPatients();
-      this.app.showToast(`تم حذف ملف المريض (${p.name}) بنجاح`);
+      this.app.showToast(delRes && delRes._queuedOffline ? 'تم الحذف محليا — سيُرسل تلقائيا عند عودة الإنترنت' : `تم حذف ملف المريض (${p.name}) بنجاح`);
     }
   }
 
@@ -2253,12 +2254,13 @@ export class PatientsManager {
     try {
       const isNew = !id;
       const actionResult = await db.savePatient(patientData, currentUser);
+      const patientQueuedOffline = Boolean(actionResult && actionResult._queuedOffline);
       const savedId = (actionResult && actionResult.id) ? actionResult.id : (patientData.id || id);
       const auditDesc = id 
         ? `تعديل ملف المريض: ${name}`
         : `تسجيل مريض جديد: ${name} (نظام: ${billing})`;
         
-      try { await db.logAudit(id ? 'تعديل مريض' : 'إضافة مريض', auditDesc, currentUser); } catch (_) {}
+      try { await withOfflineStallGuard(db.logAudit(id ? 'تعديل مريض' : 'إضافة مريض', auditDesc, currentUser), 2500); } catch (_) {}
 
       if (saveBtn) {
         saveBtn.disabled = false;
@@ -2306,9 +2308,10 @@ export class PatientsManager {
         this.newlyAddedPatientId = savedId;
         const promptName = document.getElementById('action-prompt-patient-name');
         if (promptName) promptName.textContent = name;
+        if (patientQueuedOffline) this.app.showToast('تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت');
         this.app.openModal('modal-patient-action-prompt');
       } else {
-        this.app.showToast('تم تعديل بيانات المريض بنجاح');
+        this.app.showToast(patientQueuedOffline ? 'تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت' : 'تم تعديل بيانات المريض بنجاح');
       }
     } catch (err) {
       console.error('handleSavePatient error:', err);
@@ -2327,9 +2330,9 @@ export class PatientsManager {
     const confirmed = await this.app.showConfirm(`هل أنت متأكد من حذف ملف المريض: ${p.name}؟ هذا الإجراء لا يمكن التراجع عنه.`, 'تأكيد حذف المريض');
     if (confirmed) {
       const currentUser = auth.getCurrentUser();
-      await db.deletePatient(patientId);
-      await db.logAudit('حذف مريض', `قام بحذف ملف المريض: ${p.name}`, currentUser);
-      this.app.showToast('تم حذف ملف المريض');
+      const delRes = await db.deletePatient(patientId);
+      await withOfflineStallGuard(db.logAudit('حذف مريض', `قام بحذف ملف المريض: ${p.name}`, currentUser), 2500).catch(() => {});
+      this.app.showToast(delRes && delRes._queuedOffline ? 'تم الحذف محليا — سيُرسل تلقائيا عند عودة الإنترنت' : 'تم حذف ملف المريض');
       this.renderAllInsuranceChips();
       this.patients = this.patients.filter(item => item.id !== patientId);
       const card = document.querySelector(`.patient-card[data-patient-id="${patientId}"]`);

@@ -85,20 +85,32 @@ function makeQId() {
   return 'q_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 1e9).toString(36);
 }
 
-export function enqueueOfflineSession(store, sessionId, input, userName) {
+// Generic enqueue for any domain op.
+// op: { kind, docId, input, userName }
+// kinds: session-save|session-delete|session-settle|patient-save|patient-delete|
+//        appointment-create|appointment-update|appointment-status|appointment-delete
+// Same docId + merge semantics on replay => no duplicates by construction.
+export function enqueueOp(store, op) {
   const list = readQueue(store);
-  if (!list.some((op) => op && op.sessionId === sessionId)) {
+  const docId = op && (op.docId || op.sessionId);
+  const kind = op && op.kind;
+  if (docId && !list.some((o) => o && (o.docId || o.sessionId) === docId && o.kind === kind)) {
     list.push({
       qId: makeQId(),
-      kind: 'session-save',
-      sessionId,
-      input: input || {},
-      userName: userName || '',
+      kind,
+      docId,
+      sessionId: docId,
+      input: (op && op.input) || {},
+      userName: (op && op.userName) || '',
       enqueuedAt: new Date().toISOString()
     });
     writeQueue(store, list);
   }
   return readQueue(store).length;
+}
+
+export function enqueueOfflineSession(store, sessionId, input, userName) {
+  return enqueueOp(store, { kind: 'session-save', docId: sessionId, input, userName });
 }
 
 export function peekOfflineQueue(store) {
@@ -115,11 +127,12 @@ export function removeOfflineOp(store, qId) {
   return next.length;
 }
 
-// Builds the replay payload: the originally generated sessionId always wins,
+// Builds the replay payload: the originally generated docId always wins,
 // so replay writes the SAME doc (merge) and can never create a duplicate.
+// Back-compatible with phase-1 ops stored under sessionId.
 export function buildReplayInput(op) {
   const input = { ...((op && op.input) || {}) };
-  const id = (op && (op.sessionId || (op.input && op.input.id))) || null;
+  const id = (op && (op.docId || op.sessionId || (op.input && op.input.id))) || null;
   input.id = id;
   return input;
 }

@@ -1451,7 +1451,7 @@ async function runTests() {
   assert.ok(sessionsSrc.includes("handleLocalSessionChange('deleted'"), 'sessions.js must notify doctorDashboardManager on session delete');
   assert.ok(sessionsSrc.includes("handleLocalSessionChange(isEdit ? 'updated' : 'created'"), 'sessions.js must notify doctorDashboardManager on session save');
   assert.ok(dbSrc.includes('isLocalEcho: true'), 'db.js must dispatch local delta sync events even when suppressing cloud echo');
-  assert.ok(dbSrc.includes('await this.getSessionById(sessionId)'), 'db.js must safely resolve session metadata before deletion if not cached');
+  assert.ok(dbSrc.includes('this.getSessionById(sessionId)'), 'db.js must safely resolve session metadata before deletion if not cached');
 
   const appSrc = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
   assert.ok(appSrc.includes('dynamicZ = 1000 + (stackDepth * 100)'), 'app.js must dynamically elevate z-index for nested sub-modals');

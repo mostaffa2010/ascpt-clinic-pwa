@@ -23,7 +23,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
-import { isOfflineNow, enqueueOfflineSession, peekOfflineQueue, removeOfflineOp, getOfflineQueueCount, noteOfflineReplayFailure, withOfflineStallGuard, buildReplayInput } from './offline-queue.js';
+import { isOfflineNow, enqueueOfflineSession, enqueueOp, peekOfflineQueue, removeOfflineOp, getOfflineQueueCount, noteOfflineReplayFailure, withOfflineStallGuard, buildReplayInput } from './offline-queue.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS, applyConfigOverrides } from './clinic-config.js';
 import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining, getLocalDateStr, isDoctorMatch, normalizeArabic, toISODate, toArabicDigits } from './utils.js';
 
@@ -1375,6 +1375,37 @@ class FirestoreDatabaseService {
     };
   }
 
+  // Local cache bookkeeping for a saved patient (memory + IndexedDB).
+  // Shared by online save and offline-queue paths so lists update instantly.
+  _applySavedPatientToCaches(patientId, dataToSave) {
+    if (this._patientsCache) {
+      const idx = this._patientsCache.findIndex(p => p.id === patientId);
+      if (idx !== -1) {
+        this._patientsCache[idx] = { ...this._patientsCache[idx], ...dataToSave };
+      } else {
+        this._patientsCache.unshift(dataToSave);
+      }
+      this._patientsLastFetch = Date.now();
+    }
+    try {
+      if (this._patientsCache) {
+        idbCache.set('ascpt_cached_patients', this._patientsCache);
+        idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
+      }
+    } catch (_) {}
+  }
+
+  _removePatientFromCaches(patientId) {
+    if (this._patientsCache) {
+      this._patientsCache = this._patientsCache.filter(p => p.id !== patientId);
+      this._patientsLastFetch = Date.now();
+      try {
+        idbCache.set('ascpt_cached_patients', this._patientsCache);
+        idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
+      } catch (_) {}
+    }
+  }
+
   async savePatient(patientData, currentUser) {
     this.ensureConnected();
     const isEdit = Boolean(patientData.id);
@@ -1423,24 +1454,18 @@ class FirestoreDatabaseService {
       }
 
       // Update in-memory cache and sessionStorage in place (0 additional reads)
-      if (this._patientsCache) {
-        const idx = this._patientsCache.findIndex(p => p.id === patientId);
-        if (idx !== -1) {
-          this._patientsCache[idx] = { ...this._patientsCache[idx], ...dataToSave };
-        } else {
-          this._patientsCache.unshift(dataToSave);
-        }
-        this._patientsLastFetch = Date.now();
-      }
-      try {
-        if (this._patientsCache) {
-          idbCache.set('ascpt_cached_patients', this._patientsCache);
-          idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
-        }
-      } catch (_) {}
+      this._applySavedPatientToCaches(patientId, dataToSave);
 
       return { status: isEdit ? 'updated' : 'created', id: patientId };
     } catch (err) {
+      // Offline safety net (phase 2: reception): queue + show locally, replay on reconnect.
+      if (isOfflineNow()) {
+        try {
+          enqueueOp(null, { kind: 'patient-save', docId: patientId, input: patientData, userName: currentUser?.name || '' });
+          this._applySavedPatientToCaches(patientId, { ...dataToSave });
+          return { status: isEdit ? 'updated' : 'created', id: patientId, _queuedOffline: true };
+        } catch (_) {}
+      }
       console.error('Firestore savePatient error:', err);
       throw new Error('فشل حفظ بيانات المريض في قاعدة البيانات.');
     }
@@ -1471,15 +1496,18 @@ class FirestoreDatabaseService {
         console.warn('Failed to increment patientsVersion:', verErr);
       }
       if (this._patientsCache) {
-        this._patientsCache = this._patientsCache.filter(p => p.id !== patientId);
-        this._patientsLastFetch = Date.now();
-        try {
-          idbCache.set('ascpt_cached_patients', this._patientsCache);
-          idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
-        } catch (_) {}
+        this._removePatientFromCaches(patientId);
       }
       return true;
     } catch (err) {
+      // Offline safety net: queue the delete, hide locally, replay on reconnect.
+      if (isOfflineNow()) {
+        try {
+          enqueueOp(null, { kind: 'patient-delete', docId: patientId, input: {}, userName: '' });
+          this._removePatientFromCaches(patientId);
+          return { deleted: true, id: patientId, _queuedOffline: true };
+        } catch (_) {}
+      }
       console.error('Firestore deletePatient error:', err);
       throw new Error('فشل حذف ملف المريض من قاعدة البيانات.');
     }
@@ -2868,19 +2896,69 @@ class FirestoreDatabaseService {
     }
   }
 
-  // Replays locally queued session saves FIFO when back online.
-  // Same sessionId + merge:true => server-side no-duplicate by construction.
+  // Replays locally queued writes FIFO when back online.
+  // Same docId + merge semantics => no duplicates by construction.
+  // Unknown/poisoned entries are dropped after retries so they never block the queue.
   async replayOfflineSessionQueue() {
     let sent = 0;
     try {
       const ops = peekOfflineQueue(null);
       for (const op of ops) {
-        if (!op || op.kind !== 'session-save') continue;
+        if (!op || !op.kind) continue;
         if (isOfflineNow()) break;
+        const docId = op.docId || op.sessionId || null;
+        const userParam = { name: op.userName || '' };
         try {
-          // Reuse the originally generated sessionId: same id + merge => exactly one doc.
-          const input = buildReplayInput(op);
-          await this.saveSession(input, { name: op.userName || '' });
+          switch (op.kind) {
+            case 'session-save': {
+              const input = buildReplayInput(op);
+              await this.saveSession(input, userParam);
+              break;
+            }
+            case 'session-delete': {
+              if (!docId) throw new Error('missing docId');
+              await this.deleteSession(docId);
+              break;
+            }
+            case 'session-settle': {
+              const ids = (op.input && op.input.ids) || [];
+              if (!Array.isArray(ids) || ids.length === 0) throw new Error('missing ids');
+              await this.settleBatchSessions(ids, userParam);
+              break;
+            }
+            case 'patient-save': {
+              const input = buildReplayInput(op);
+              await this.savePatient(input, userParam);
+              break;
+            }
+            case 'patient-delete': {
+              if (!docId) throw new Error('missing docId');
+              await this.deletePatient(docId);
+              break;
+            }
+            case 'appointment-create': {
+              const input = buildReplayInput(op);
+              await this.addAppointment(input);
+              break;
+            }
+            case 'appointment-update': {
+              if (!docId) throw new Error('missing docId');
+              await this.updateAppointment(docId, { ...(op.input || {}) });
+              break;
+            }
+            case 'appointment-status': {
+              if (!docId) throw new Error('missing docId');
+              await this.updateAppointmentStatus(docId, op.input?.status, (op.input && op.input.meta) || {});
+              break;
+            }
+            case 'appointment-delete': {
+              if (!docId) throw new Error('missing docId');
+              await this.deleteAppointment(docId);
+              break;
+            }
+            default:
+              throw new Error('unknown kind: ' + op.kind);
+          }
           removeOfflineOp(null, op.qId);
           sent++;
         } catch (_) {
@@ -2984,6 +3062,36 @@ class FirestoreDatabaseService {
     }
   }
 
+  // Patches day/month caches for a batch of prepared sessions (0 reads).
+  _patchBatchDatesToCaches(preparedSessions) {
+    const affectedDates = new Set(preparedSessions.map(s => s.date).filter(Boolean));
+    const affectedMonths = new Set(preparedSessions.map(s => s.date && s.date.length >= 7 ? s.date.substring(0, 7) : null).filter(Boolean));
+
+    affectedDates.forEach(dStr => {
+      if (this._sessionsByDateCache.has(dStr)) {
+        const dEntry = this._sessionsByDateCache.get(dStr);
+        const newForDate = preparedSessions.filter(s => s.date === dStr);
+        const newIds = new Set(newForDate.map(s => s.id));
+        const filtered = dEntry.data.filter(s => !newIds.has(s.id));
+        dEntry.data = this._filterAndSortSessions([...filtered, ...newForDate], dStr);
+        dEntry.time = Date.now();
+        try { idbCache.set('ascpt_sessions_date_' + dStr, dEntry.data); } catch (_) {}
+      }
+    });
+
+    affectedMonths.forEach(mStr => {
+      if (this._sessionsByDateCache.has(mStr)) {
+        const mEntry = this._sessionsByDateCache.get(mStr);
+        const newForMonth = preparedSessions.filter(s => s.date && s.date.startsWith(mStr));
+        const newIds = new Set(newForMonth.map(s => s.id));
+        const filtered = mEntry.data.filter(s => !newIds.has(s.id));
+        mEntry.data = this._filterAndSortSessions([...filtered, ...newForMonth], mStr);
+        mEntry.time = Date.now();
+        try { idbCache.set('ascpt_sessions_month_' + mStr, mEntry.data); } catch (_) {}
+      }
+    });
+  }
+
   async saveBatchSessions(sessionsList, currentUser) {
     this.ensureConnected();
     if (!Array.isArray(sessionsList) || sessionsList.length === 0) return [];
@@ -3046,7 +3154,7 @@ class FirestoreDatabaseService {
     });
 
     try {
-      await batch.commit();
+      await withOfflineStallGuard(batch.commit(), 2500);
       this._sessionsLastFetch = Date.now();
       this.invalidateDoctorSessionsCache();
       try {
@@ -3074,37 +3182,102 @@ class FirestoreDatabaseService {
       }
 
       // Patch date and month caches in-place (0 reads)
-      const affectedDates = new Set(preparedSessions.map(s => s.date).filter(Boolean));
-      const affectedMonths = new Set(preparedSessions.map(s => s.date && s.date.length >= 7 ? s.date.substring(0, 7) : null).filter(Boolean));
-
-      affectedDates.forEach(dStr => {
-        if (this._sessionsByDateCache.has(dStr)) {
-          const dEntry = this._sessionsByDateCache.get(dStr);
-          const newForDate = preparedSessions.filter(s => s.date === dStr);
-          const newIds = new Set(newForDate.map(s => s.id));
-          const filtered = dEntry.data.filter(s => !newIds.has(s.id));
-          dEntry.data = this._filterAndSortSessions([...filtered, ...newForDate], dStr);
-          dEntry.time = Date.now();
-          try { idbCache.set('ascpt_sessions_date_' + dStr, dEntry.data); } catch (_) {}
-        }
-      });
-
-      affectedMonths.forEach(mStr => {
-        if (this._sessionsByDateCache.has(mStr)) {
-          const mEntry = this._sessionsByDateCache.get(mStr);
-          const newForMonth = preparedSessions.filter(s => s.date && s.date.startsWith(mStr));
-          const newIds = new Set(newForMonth.map(s => s.id));
-          const filtered = mEntry.data.filter(s => !newIds.has(s.id));
-          mEntry.data = this._filterAndSortSessions([...filtered, ...newForMonth], mStr);
-          mEntry.time = Date.now();
-          try { idbCache.set('ascpt_sessions_month_' + mStr, mEntry.data); } catch (_) {}
-        }
-      });
+      this._patchBatchDatesToCaches(preparedSessions);
 
       return preparedSessions;
     } catch (err) {
+      // Offline safety net: queue items individually (same ids => no duplicates on replay).
+      if (isOfflineNow()) {
+        try {
+          preparedSessions.forEach((s) => {
+            enqueueOp(null, { kind: 'session-save', docId: s.id, input: s, userName: currentUser?.name || '' });
+          });
+          this._patchBatchDatesToCaches(preparedSessions);
+          return preparedSessions.map((s) => ({ ...s, _queuedOffline: true }));
+        } catch (_) {}
+      }
       console.error('Firestore saveBatchSessions error:', err);
       throw new Error('فشل حفظ حزمة الجلسات في قاعدة البيانات.');
+    }
+  }
+
+  // Removes a session doc from every local cache layer (memory + IndexedDB).
+  // Shared by online delete and offline-queue paths so lists update instantly.
+  // meta: { sDate, sMonth, patientId } — any missing field degrades to a full sweep.
+  async _removeSessionFromCaches(sessionId, meta = {}) {
+    const sDate = meta.sDate || '';
+    const sMonth = meta.sMonth || (sDate && sDate.length >= 7 ? sDate.substring(0, 7) : '');
+    const patientId = meta.patientId || null;
+    this._sessionDocCache.delete(sessionId);
+    const sweepDateEntries = () => {
+      for (const [key, entry] of this._sessionsByDateCache.entries()) {
+        if (Array.isArray(entry.data) && entry.data.some(s => s.id === sessionId)) {
+          entry.data = entry.data.filter(s => s.id !== sessionId);
+          entry.time = Date.now();
+          if (key.length === 10) {
+            try { idbCache.set('ascpt_sessions_date_' + key, entry.data); } catch (_) {}
+          } else if (key.length === 7) {
+            try { idbCache.set('ascpt_sessions_month_' + key, entry.data); } catch (_) {}
+          }
+        }
+      }
+    };
+    if (sDate && this._sessionsByDateCache.has(sDate)) {
+      const dEntry = this._sessionsByDateCache.get(sDate);
+      if (Array.isArray(dEntry.data)) {
+        dEntry.data = dEntry.data.filter(s => s.id !== sessionId);
+        dEntry.time = Date.now();
+        try { idbCache.set('ascpt_sessions_date_' + sDate, dEntry.data); } catch (_) {}
+      }
+    } else if (sDate) {
+      try {
+        const idbDay = await idbCache.get('ascpt_sessions_date_' + sDate);
+        if (Array.isArray(idbDay)) {
+          idbCache.set('ascpt_sessions_date_' + sDate, idbDay.filter(s => s.id !== sessionId));
+        }
+      } catch (_) {}
+    } else {
+      sweepDateEntries();
+    }
+    if (sMonth && this._sessionsByDateCache.has(sMonth)) {
+      const mEntry = this._sessionsByDateCache.get(sMonth);
+      if (Array.isArray(mEntry.data)) {
+        mEntry.data = mEntry.data.filter(s => s.id !== sessionId);
+        mEntry.time = Date.now();
+        try { idbCache.set('ascpt_sessions_month_' + sMonth, mEntry.data); } catch (_) {}
+      }
+    } else if (sMonth) {
+      try {
+        const idbMonth = await idbCache.get('ascpt_sessions_month_' + sMonth);
+        if (Array.isArray(idbMonth)) {
+          idbCache.set('ascpt_sessions_month_' + sMonth, idbMonth.filter(s => s.id !== sessionId));
+        }
+      } catch (_) {}
+    } else {
+      sweepDateEntries();
+    }
+    // Full sweep: catches entries under legacy/variant date keys too.
+    sweepDateEntries();
+    for (const [pId, entry] of this._sessionsByPatientCache.entries()) {
+      if (patientId && pId !== patientId) continue;
+      if (Array.isArray(entry.data) && entry.data.some(s => s.id === sessionId)) {
+        entry.data = entry.data.filter(s => s.id !== sessionId);
+        entry.time = Date.now();
+      }
+    }
+    if (patientId) {
+      this._sessionsByPatientCache.delete(patientId);
+      try {
+        idbCache.remove('ascpt_patient_sessions_' + patientId);
+      } catch (_) {}
+    }
+    if (this._sessionsCache) {
+      this._sessionsCache = this._sessionsCache.filter(s => s.id !== sessionId);
+      this._sessionsLastFetch = Date.now();
+    }
+    if (this._homeVisitsCache) {
+      this._homeVisitsCache = this._homeVisitsCache.filter(s => s.id !== sessionId);
+      try { idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache); } catch (_) {}
     }
   }
 
@@ -3120,7 +3293,7 @@ class FirestoreDatabaseService {
       let cachedDoc = this._sessionDocCache.get(sessionId);
       if (!cachedDoc) {
         try {
-          cachedDoc = await this.getSessionById(sessionId);
+          cachedDoc = await withOfflineStallGuard(this.getSessionById(sessionId), 2500);
         } catch (_) {}
       }
       let isHomeVisit = false;
@@ -3136,7 +3309,7 @@ class FirestoreDatabaseService {
         isHomeVisit = Boolean(cachedDoc.isHomeVisit || cachedDoc.visitType === 'home');
       }
 
-      await deleteDoc(doc(firestoreDb, 'sessions', sessionId));
+      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'sessions', sessionId)), 2500);
       this.invalidateDoctorSessionsCache(sDocUid, sDocName, sMonth);
 
       try {
@@ -3173,73 +3346,17 @@ class FirestoreDatabaseService {
       } catch (verErr) {
         console.warn('Failed to increment sessionsVersion on delete:', verErr);
       }
-      this._sessionDocCache.delete(sessionId);
-      if (sDate && this._sessionsByDateCache.has(sDate)) {
-        const dEntry = this._sessionsByDateCache.get(sDate);
-        if (Array.isArray(dEntry.data)) {
-          dEntry.data = dEntry.data.filter(s => s.id !== sessionId);
-          dEntry.time = Date.now();
-          try { idbCache.set('ascpt_sessions_date_' + sDate, dEntry.data); } catch (_) {}
-        }
-      } else if (sDate) {
-        try {
-          const idbDay = await idbCache.get('ascpt_sessions_date_' + sDate);
-          if (Array.isArray(idbDay)) {
-            idbCache.set('ascpt_sessions_date_' + sDate, idbDay.filter(s => s.id !== sessionId));
-          }
-        } catch (_) {}
-      }
-      if (sMonth && this._sessionsByDateCache.has(sMonth)) {
-        const mEntry = this._sessionsByDateCache.get(sMonth);
-        if (Array.isArray(mEntry.data)) {
-          mEntry.data = mEntry.data.filter(s => s.id !== sessionId);
-          mEntry.time = Date.now();
-          try { idbCache.set('ascpt_sessions_month_' + sMonth, mEntry.data); } catch (_) {}
-        }
-      } else if (sMonth) {
-        try {
-          const idbMonth = await idbCache.get('ascpt_sessions_month_' + sMonth);
-          if (Array.isArray(idbMonth)) {
-            idbCache.set('ascpt_sessions_month_' + sMonth, idbMonth.filter(s => s.id !== sessionId));
-          }
-        } catch (_) {}
-      }
-      for (const [key, entry] of this._sessionsByDateCache.entries()) {
-        if (Array.isArray(entry.data) && entry.data.some(s => s.id === sessionId)) {
-          entry.data = entry.data.filter(s => s.id !== sessionId);
-          entry.time = Date.now();
-          if (key.length === 10) {
-            try { idbCache.set('ascpt_sessions_date_' + key, entry.data); } catch (_) {}
-          } else if (key.length === 7) {
-            try { idbCache.set('ascpt_sessions_month_' + key, entry.data); } catch (_) {}
-          }
-        }
-      }
-      for (const [pId, entry] of this._sessionsByPatientCache.entries()) {
-        if (Array.isArray(entry.data) && entry.data.some(s => s.id === sessionId)) {
-          entry.data = entry.data.filter(s => s.id !== sessionId);
-          entry.time = Date.now();
-          try {
-            idbCache.remove('ascpt_patient_sessions_' + pId);
-          } catch (_) {}
-        }
-      }
-      if (patientId) {
-        this._sessionsByPatientCache.delete(patientId);
-        try {
-          idbCache.remove('ascpt_patient_sessions_' + patientId);
-        } catch (_) {}
-      }
-      if (this._sessionsCache) {
-        this._sessionsCache = this._sessionsCache.filter(s => s.id !== sessionId);
-        this._sessionsLastFetch = Date.now();
-      }
-      if (this._homeVisitsCache) {
-        this._homeVisitsCache = this._homeVisitsCache.filter(s => s.id !== sessionId);
-        try { idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache); } catch (_) {}
-      }
+      await this._removeSessionFromCaches(sessionId, { sDate, sMonth, patientId });
       return true;
     } catch (err) {
+      // Offline safety net: queue the delete, hide locally, replay on reconnect.
+      if (isOfflineNow()) {
+        try {
+          enqueueOp(null, { kind: 'session-delete', docId: sessionId, input: {}, userName: '' });
+          await this._removeSessionFromCaches(sessionId, { sDate, sMonth, patientId });
+          return { deleted: true, id: sessionId, _queuedOffline: true };
+        } catch (_) {}
+      }
       console.error('Firestore deleteSession error:', err);
       throw new Error('فشل حذف الجلسة من قاعدة البيانات.');
     }
@@ -3262,7 +3379,7 @@ class FirestoreDatabaseService {
         batch.delete(doc(firestoreDb, 'sessions', id));
         this._sessionDocCache.delete(id);
       });
-      await batch.commit();
+      await withOfflineStallGuard(batch.commit(), 2500);
 
       this.invalidateDoctorSessionsCache();
       try {
@@ -3316,9 +3433,67 @@ class FirestoreDatabaseService {
       }
       return true;
     } catch (err) {
+      // Offline safety net: queue one delete per id (FIFO keeps create-then-delete order).
+      if (isOfflineNow()) {
+        try {
+          sessionIds.forEach((id) => {
+            const c = this._sessionDocCache.get(id);
+            enqueueOp(null, { kind: 'session-delete', docId: id, input: {}, userName: '' });
+            this._removeSessionFromCaches(id, {
+              sDate: (c && c.date) || '',
+              sMonth: (c && c.date && c.date.length >= 7) ? c.date.substring(0, 7) : '',
+              patientId: (c && c.patientId) || null
+            }).catch(() => {});
+          });
+          this.invalidateDoctorSessionsCache();
+          return { deleted: true, count: sessionIds.length, _queuedOffline: true };
+        } catch (_) {}
+      }
       console.error('Firestore deleteBatchSessions error:', err);
       throw new Error('فشل حذف الجلسات من قاعدة البيانات.');
     }
+  }
+
+  // Marks settled flags across local caches (memory + IndexedDB).
+  // Shared by online settle and offline-queue paths.
+  _markSessionsSettledInCaches(sessionIds, info) {
+    const nowIso = info.nowIso;
+    const settledBy = info.settledBy;
+    const idSet = new Set(sessionIds);
+    if (this._homeVisitsCache) {
+      this._homeVisitsCache.forEach(s => {
+        if (idSet.has(s.id)) {
+          s.isPreSettled = true;
+          s.settledAt = nowIso;
+          s.settledBy = settledBy;
+        }
+      });
+      try {
+        idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache);
+        idbCache.set('ascpt_home_visits_last_sync', new Date().toISOString());
+      } catch (_) {}
+    }
+    if (this._sessionsCache) {
+      this._sessionsCache.forEach(s => {
+        if (idSet.has(s.id)) {
+          s.isPreSettled = true;
+          s.settledAt = nowIso;
+          s.settledBy = settledBy;
+        }
+      });
+    }
+    for (const entry of this._sessionsByDateCache.values()) {
+      if (Array.isArray(entry.data)) {
+        entry.data.forEach(s => {
+          if (idSet.has(s.id)) {
+            s.isSettled = true;
+            s.settledAt = nowIso;
+            s.settledBy = settledBy;
+          }
+        });
+      }
+    }
+    this._sessionsByPatientCache.clear();
   }
 
   // Batch Sessions Settlement Engine (Zero-Cost Atomic Batch Update)
@@ -3344,48 +3519,22 @@ class FirestoreDatabaseService {
           this._sessionDocCache.set(id, { ...cached, isPreSettled: true, settledAt: nowIso, settledBy });
         }
       });
-      await batch.commit();
+      await withOfflineStallGuard(batch.commit(), 2500);
 
       // Update in-memory caches
-      if (this._homeVisitsCache) {
-        const idSet = new Set(sessionIds);
-        this._homeVisitsCache.forEach(s => {
-          if (idSet.has(s.id)) {
-            s.isPreSettled = true;
-            s.settledAt = nowIso;
-            s.settledBy = settledBy;
-          }
-        });
-        try {
-          idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache);
-          idbCache.set('ascpt_home_visits_last_sync', new Date().toISOString());
-        } catch (_) {}
-      }
-      if (this._sessionsCache) {
-        const idSet = new Set(sessionIds);
-        this._sessionsCache.forEach(s => {
-          if (idSet.has(s.id)) {
-            s.isPreSettled = true;
-            s.settledAt = nowIso;
-            s.settledBy = settledBy;
-          }
-        });
-      }
-      const idSet = new Set(sessionIds);
-      for (const entry of this._sessionsByDateCache.values()) {
-        if (Array.isArray(entry.data)) {
-          entry.data.forEach(s => {
-            if (idSet.has(s.id)) {
-              s.isSettled = true;
-              s.settledAt = nowIso;
-              s.settledBy = settledBy;
-            }
-          });
-        }
-      }
+      this._markSessionsSettledInCaches(sessionIds, { nowIso, settledBy });
       this._sessionsByPatientCache.clear();
       return true;
     } catch (err) {
+      // Offline safety net: queue the settle, mark locally, replay on reconnect.
+      if (isOfflineNow()) {
+        try {
+          enqueueOp(null, { kind: 'session-settle', docId: sessionIds.join(','), input: { ids: [...sessionIds] }, userName: currentUser?.name || '' });
+          this._markSessionsSettledInCaches(sessionIds, { nowIso, settledBy });
+          this._sessionsByPatientCache.clear();
+          return { settled: true, count: sessionIds.length, _queuedOffline: true };
+        } catch (_) {}
+      }
       console.error('Firestore settleBatchSessions error:', err);
       throw new Error('فشل تسجيل تسوية الجلسات في قاعدة البيانات.');
     }
@@ -6069,6 +6218,22 @@ class FirestoreDatabaseService {
     }
 
     // 3. Query Firestore with Inflight Request Deduplication
+    // Offline fast-lane: serve any cached snapshot (even stale/empty), never stall.
+    if (isOfflineNow()) {
+      if (this._appointmentsCache) return [...this._appointmentsCache];
+      try {
+        let off = await idbCache.get('ascpt_cached_appointments');
+        if (!off) {
+          const local = localStorage.getItem('ascpt_cached_appointments');
+          if (local) off = JSON.parse(local);
+        }
+        if (Array.isArray(off)) {
+          this._appointmentsCache = off;
+          this._appointmentsLastFetch = now;
+          return [...off];
+        }
+      } catch (_) {}
+    }
     return this._runInflight('getAppointments_' + Boolean(forceRefresh), async () => {
       try {
         const snap = await getDocs(collection(firestoreDb, 'appointments'));
@@ -6314,17 +6479,44 @@ class FirestoreDatabaseService {
     };
   }
 
+  // Local cache bookkeeping for an appointment doc.
+  // mode: 'upsert' (create), 'merge' (update existing only), null (delete).
+  // Shared by online paths and offline-queue paths so lists update instantly.
+  _patchAppointmentCache(apptId, dataOrNull, mode = 'upsert') {
+    if (dataOrNull) {
+      if (!this._appointmentsCache) this._appointmentsCache = [];
+      const idx = this._appointmentsCache.findIndex(a => a.id === apptId);
+      if (idx !== -1) {
+        this._appointmentsCache[idx] = { ...this._appointmentsCache[idx], ...dataOrNull };
+      } else if (mode === 'upsert') {
+        this._appointmentsCache.push(dataOrNull);
+      }
+    } else if (this._appointmentsCache) {
+      this._appointmentsCache = this._appointmentsCache.filter(a => a.id !== apptId);
+    }
+    this._appointmentsLastFetch = Date.now();
+    try {
+      idbCache.set('ascpt_cached_appointments', this._appointmentsCache || []);
+      idbCache.set('ascpt_appointments_last_sync', String(Date.now()));
+      localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache || []));
+      localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
+    } catch (_) {}
+  }
+
   async addAppointment(apptData) {
     this.ensureConnected();
-    const ref = doc(collection(firestoreDb, 'appointments'));
+    // Respect a pre-generated id (offline-queue replay) so replays never duplicate.
+    const apptId = (apptData && apptData.id) || doc(collection(firestoreDb, 'appointments')).id;
+    const ref = doc(firestoreDb, 'appointments', apptId);
     const payload = {
       ...apptData,
-      id: ref.id,
-      createdAt: new Date().toISOString()
+      id: apptId,
+      createdAt: (apptData && apptData.createdAt) || new Date().toISOString()
     };
     if (payload.doctorName) payload.doctorName = formatDoctorName(payload.doctorName);
     if (payload.doctor) payload.doctor = formatDoctorName(payload.doctor);
-    await setDoc(ref, payload);
+    try {
+      await withOfflineStallGuard(setDoc(ref, payload), 2500);
     try {
       this._suppressNextOwnAppointmentsVersionEvent = true;
       await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
@@ -6341,18 +6533,20 @@ class FirestoreDatabaseService {
     }
 
     // Update in-memory cache and localStorage synchronously
-    if (!this._appointmentsCache) {
-      this._appointmentsCache = [];
-    }
-    this._appointmentsCache.push(payload);
-    this._appointmentsLastFetch = Date.now();
-    try {
-      idbCache.set('ascpt_cached_appointments', this._appointmentsCache);
-      idbCache.set('ascpt_appointments_last_sync', String(Date.now()));
-      localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
-      localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
-    } catch (_) {}
+    this._patchAppointmentCache(apptId, payload);
     return payload;
+    } catch (err) {
+      // Offline safety net: queue the create, show locally, replay on reconnect.
+      if (isOfflineNow()) {
+        try {
+          enqueueOp(null, { kind: 'appointment-create', docId: apptId, input: apptData, userName: '' });
+          this._patchAppointmentCache(apptId, payload);
+          return { ...payload, _queuedOffline: true };
+        } catch (_) {}
+      }
+      console.error('Firestore addAppointment error:', err);
+      throw err;
+    }
   }
 
   async updateAppointment(apptId, updates) {
@@ -6364,7 +6558,8 @@ class FirestoreDatabaseService {
     };
     if (payload.doctorName) payload.doctorName = formatDoctorName(payload.doctorName);
     if (payload.doctor) payload.doctor = formatDoctorName(payload.doctor);
-    await updateDoc(ref, payload);
+    try {
+      await withOfflineStallGuard(updateDoc(ref, payload), 2500);
     try {
       this._suppressNextOwnAppointmentsVersionEvent = true;
       await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
@@ -6377,22 +6572,20 @@ class FirestoreDatabaseService {
     }
 
     // Update in-memory cache and localStorage synchronously
-    if (this._appointmentsCache) {
-      const idx = this._appointmentsCache.findIndex(a => a.id === apptId);
-      if (idx !== -1) {
-        this._appointmentsCache[idx] = { ...this._appointmentsCache[idx], ...payload };
-      }
-    }
-    this._appointmentsLastFetch = Date.now();
-    try {
-      if (this._appointmentsCache) {
-        idbCache.set('ascpt_cached_appointments', this._appointmentsCache);
-        idbCache.set('ascpt_appointments_last_sync', String(Date.now()));
-        localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
-        localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
-      }
-    } catch (_) {}
+    this._patchAppointmentCache(apptId, payload, 'merge');
     return { id: apptId, ...payload };
+    } catch (err) {
+      // Offline safety net: queue the update, show locally, replay on reconnect.
+      if (isOfflineNow()) {
+        try {
+          enqueueOp(null, { kind: 'appointment-update', docId: apptId, input: updates, userName: '' });
+          this._patchAppointmentCache(apptId, payload, 'merge');
+          return { id: apptId, ...payload, _queuedOffline: true };
+        } catch (_) {}
+      }
+      console.error('Firestore updateAppointment error:', err);
+      throw err;
+    }
   }
 
   async updateAppointmentStatus(apptId, status, meta = {}) {
@@ -6405,7 +6598,8 @@ class FirestoreDatabaseService {
 
   async deleteAppointment(apptId) {
     this.ensureConnected();
-    await deleteDoc(doc(firestoreDb, 'appointments', apptId));
+    try {
+      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'appointments', apptId)), 2500);
     try {
       this._suppressNextOwnAppointmentsVersionEvent = true;
       await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
@@ -6418,14 +6612,20 @@ class FirestoreDatabaseService {
     }
 
     // Update in-memory cache and localStorage synchronously
-    if (this._appointmentsCache) {
-      this._appointmentsCache = this._appointmentsCache.filter(a => a.id !== apptId);
+    this._patchAppointmentCache(apptId, null);
+    return { id: apptId, deleted: true };
+    } catch (err) {
+      // Offline safety net: queue the delete, hide locally, replay on reconnect.
+      if (isOfflineNow()) {
+        try {
+          enqueueOp(null, { kind: 'appointment-delete', docId: apptId, input: {}, userName: '' });
+          this._patchAppointmentCache(apptId, null);
+          return { id: apptId, deleted: true, _queuedOffline: true };
+        } catch (_) {}
+      }
+      console.error('Firestore deleteAppointment error:', err);
+      throw err;
     }
-    this._appointmentsLastFetch = Date.now();
-    try {
-      localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache || []));
-      localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
-    } catch (_) {}
   }
 
   // ================= 9.1 Shift Overrides (Temporary Doctor Coverage) =================

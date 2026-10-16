@@ -2371,14 +2371,19 @@ export class SessionsManager {
     const confirmed = await this.app.showConfirm(`هل أنت متأكد من حذف ${itemLabel} من سجلات اليوم؟`, `تأكيد حذف ${itemLabel}`);
     if (confirmed) {
       const currentUser = auth.getCurrentUser();
-      await db.deleteSession(sessionId);
+      const delRes = await db.deleteSession(sessionId);
+      const wasQueued = Boolean(delRes && delRes._queuedOffline);
       const auditAction = s?.entryType === 'examination' ? 'حذف كشف' : 'حذف جلسة';
-      await db.logAudit(auditAction, `حذف حركة ${itemLabel} برقم ${sessionId}`, currentUser);
-      this.app.showToast(`تم حذف ${itemLabel}`);
+      await withOfflineStallGuard(db.logAudit(auditAction, `حذف حركة ${itemLabel} برقم ${sessionId}`, currentUser), 2500).catch(() => {});
+      this.app.showToast(wasQueued ? 'تم الحذف محليا — سيُرسل تلقائيا عند عودة الإنترنت' : `تم حذف ${itemLabel}`);
       this.renderAllInsuranceChips();
       this.renderBodyPartsChips();
-      await this.loadTodaySessions();
-      await this.app.financeManager.loadDailyReport();
+      try {
+        await withOfflineStallGuard(this.loadTodaySessions(), 2500);
+      } catch (e) { if (!isStallError(e)) throw e; }
+      try {
+        await withOfflineStallGuard(this.app.financeManager.loadDailyReport(), 2500);
+      } catch (e) { if (!isStallError(e)) throw e; }
       if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {
         this.app.doctorDashboardManager.handleLocalSessionChange('deleted', sessionId, s);
       }
@@ -2795,10 +2800,11 @@ export class SessionsManager {
       const sessionIds = matchingSessions.map(s => s.id);
       const targetPatientId = group?.patientId || matchingSessions[0]?.patientId || (typeof patientIdOrRef === 'string' && patientIdOrRef.length > 5 ? patientIdOrRef : null);
 
-      await db.deleteBatchSessions(sessionIds);
+      const batchRes = await db.deleteBatchSessions(sessionIds);
+      const batchQueued = Boolean(batchRes && batchRes._queuedOffline);
 
-      await db.logAudit('حذف زيارات منزلية', `حذف جواب زيارات منزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}${refTxt}`, currentUser);
-      this.app.showToast(`تم بنجاح حذف جواب الزيارات المنزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}`, 'success');
+      await withOfflineStallGuard(db.logAudit('حذف زيارات منزلية', `حذف جواب زيارات منزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}${refTxt}`, currentUser), 2500).catch(() => {});
+      this.app.showToast(batchQueued ? 'تم الحذف محليا — سيُرسل تلقائيا عند عودة الإنترنت' : `تم بنجاح حذف جواب الزيارات المنزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}`, 'success');
 
       await this.updateHomeVisitsBadge();
       await this.renderHomeVisitsList();
@@ -2885,10 +2891,11 @@ export class SessionsManager {
 
     try {
       const sessionIds = matchingSessions.map(s => s.id);
-      await db.settleBatchSessions(sessionIds, currentUser);
+      const settleRes = await db.settleBatchSessions(sessionIds, currentUser);
+      const settleQueued = Boolean(settleRes && settleRes._queuedOffline);
 
-      await db.logAudit('تسوية زيارات منزلية', `اعتماد تسوية جواب زيارات منزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}${refTxt}`, currentUser);
-      this.app.showToast(`تمت تسوية جواب الزيارات المنزلية (${toArabicDigits(count)} زيارة) للمريض ${pName} بنجاح`, 'success');
+      await withOfflineStallGuard(db.logAudit('تسوية زيارات منزلية', `اعتماد تسوية جواب زيارات منزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}${refTxt}`, currentUser), 2500).catch(() => {});
+      this.app.showToast(settleQueued ? 'تمت التسوية محليا — سيُرسل تلقائيا عند عودة الإنترنت' : `تمت تسوية جواب الزيارات المنزلية (${toArabicDigits(count)} زيارة) للمريض ${pName} بنجاح`, 'success');
 
       await this.updateHomeVisitsBadge();
       await this.renderHomeVisitsList();

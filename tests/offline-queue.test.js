@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {
   isOfflineNow,
   enqueueOfflineSession,
+  enqueueOp,
   peekOfflineQueue,
   getOfflineQueueCount,
   removeOfflineOp,
@@ -183,3 +184,33 @@ console.log('✓ All 10 Offline Session Queue assertions passed successfully!');
 }
 
 console.log('✓ All 11 Offline Session Queue assertions passed successfully!');
+
+// 12. Generic kinds: reception domains enqueue with stable docIds
+{
+  const store = makeStore();
+  clearOfflineQueue(store);
+  enqueueOp(store, { kind: 'patient-save', docId: 'p1', input: { name: 'Ali' }, userName: 'Amal' });
+  enqueueOp(store, { kind: 'appointment-create', docId: 'a1', input: { status: 'scheduled' }, userName: '' });
+  enqueueOp(store, { kind: 'appointment-status', docId: 'a1', input: { status: 'waiting' }, userName: '' });
+  enqueueOp(store, { kind: 'patient-delete', docId: 'p2', input: {}, userName: '' });
+  enqueueOp(store, { kind: 'session-delete', docId: 's1', input: {}, userName: '' });
+  enqueueOp(store, { kind: 'session-settle', docId: 's2,s3', input: { ids: ['s2', 's3'] }, userName: 'Amal' });
+  assert.equal(getOfflineQueueCount(store), 6, 'All reception kinds must enqueue');
+  const kinds = peekOfflineQueue(store).map((o) => o.kind);
+  assert.deepEqual(kinds, ['patient-save', 'appointment-create', 'appointment-status', 'patient-delete', 'session-delete', 'session-settle'], 'FIFO order must hold across kinds');
+  // Same doc, different kind => separate ops (e.g. create then status change)
+  enqueueOp(store, { kind: 'appointment-create', docId: 'a1', input: {}, userName: '' });
+  assert.equal(getOfflineQueueCount(store), 6, 'Same docId+kind must dedupe');
+  console.log('✓ Scenario 12 passed: generic kinds verified.');
+}
+
+// 13. buildReplayInput prefers docId (phase-2 shape), falls back to sessionId
+{
+  const rebuilt = buildReplayInput({ kind: 'appointment-create', docId: 'a9', input: { status: 'scheduled' } });
+  assert.equal(rebuilt.id, 'a9', 'Replay input must carry docId');
+  const legacy = buildReplayInput({ kind: 'session-save', sessionId: 's9', input: { id: null } });
+  assert.equal(legacy.id, 's9', 'Legacy sessionId ops must still resolve');
+  console.log('✓ Scenario 13 passed: replay identity across kinds verified.');
+}
+
+console.log('✓ All 13 Offline Session Queue assertions passed successfully!');

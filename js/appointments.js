@@ -1961,6 +1961,11 @@ export class AppointmentsManager {
         status: 'scheduled',
         cancelledDates: [],
         createdBy: auth.getCurrentUser()?.name || 'الاستقبال'
+      }).then((res) => {
+        if (res && res._queuedOffline && this.app?.showToast) {
+          this.app.showToast('تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت');
+        }
+        return res;
       });
 
       this.app.closeModal('modal-appointment');
@@ -1997,8 +2002,8 @@ export class AppointmentsManager {
     if (!confirmed) return;
 
     try {
-      await db.deleteAppointment(apptId);
-      this.app.showToast(`تم حذف موعد ${pName} بنجاح`);
+      const delRes = await db.deleteAppointment(apptId);
+      this.app.showToast(delRes && delRes._queuedOffline ? 'تم الحذف محليا — سيُرسل تلقائيا عند عودة الإنترنت' : `تم حذف موعد ${pName} بنجاح`);
       if (Array.isArray(this.appointments)) {
         this.appointments = this.appointments.filter(a => a.id !== apptId);
       }
@@ -2523,6 +2528,7 @@ export class AppointmentsManager {
     if (btnSubmit) btnSubmit.disabled = true;
 
     let createdCount = 0;
+    let queuedCopyCount = 0;
     try {
       for (const targetDate of targetDates) {
         // Double check Friday
@@ -2537,7 +2543,7 @@ export class AppointmentsManager {
         );
         if (alreadyExists) continue;
 
-        await db.addAppointment({
+        const createdRes = await db.addAppointment({
           doctorUid: chosenDocUid,
           doctorName: formatDoctorName(chosenDocName),
           timeSlot: chosenSlot,
@@ -2549,12 +2555,13 @@ export class AppointmentsManager {
           copiedFromId: this.copyingAppt.id,
           createdBy: auth.getCurrentUser()?.name || 'الاستقبال'
         });
+        if (createdRes && createdRes._queuedOffline) queuedCopyCount++;
         createdCount++;
       }
 
       this.app.closeModal('modal-copy-appointment');
       if (createdCount > 0) {
-        this.app.showToast(`تم نسخ موعد ${this.copyingAppt.patientName} بنجاح إلى (${createdCount} أيام)!`);
+        this.app.showToast(queuedCopyCount > 0 ? 'تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت' : `تم نسخ موعد ${this.copyingAppt.patientName} بنجاح إلى (${createdCount} أيام)!`);
 
         if (chosenDocUid && window.app?.notificationsManager) {
           try {
@@ -2973,7 +2980,7 @@ export class AppointmentsManager {
 
       this.app?.closeModal('modal-walkin-attendance');
       if (this.app?.showToast) {
-        this.app.showToast(`تم تأكيد حضور المريض (${patientName}) وإرسال إشعار فوري للطبيب! ✓`, 'success');
+        this.app.showToast(savedAppt && savedAppt._queuedOffline ? 'تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت' : `تم تأكيد حضور المريض (${patientName}) وإرسال إشعار فوري للطبيب! ✓`, 'success');
       }
 
       await this.renderReceptionWaitingList();
