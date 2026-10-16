@@ -30,6 +30,18 @@ export class PWAManager {
           if (window.app && typeof window.app.showToast === 'function') {
             window.app.showToast('تم استعادة الاتصال بالإنترنت بنجاح', 'success');
           }
+          // Replay locally queued session saves (offline safety net), then report.
+          try {
+            if (window.db && typeof window.db.getOfflineSessionQueueCount === 'function'
+              && window.db.getOfflineSessionQueueCount() > 0
+              && typeof window.db.replayOfflineSessionQueue === 'function') {
+              window.db.replayOfflineSessionQueue().then((res) => {
+                if (res && res.sent > 0 && window.app && typeof window.app.showToast === 'function') {
+                  window.app.showToast(`تم إرسال ${res.sent} عملية محفوظة إلى السيرفر`, 'success');
+                }
+              }).catch(() => {});
+            }
+          } catch (_) {}
         }
       }
     };

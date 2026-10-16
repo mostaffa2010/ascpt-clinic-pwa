@@ -23,6 +23,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
+import { isOfflineNow, enqueueOfflineSession, peekOfflineQueue, removeOfflineOp, getOfflineQueueCount } from './offline-queue.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS, applyConfigOverrides } from './clinic-config.js';
 import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining, getLocalDateStr, isDoctorMatch, normalizeArabic, toISODate, toArabicDigits } from './utils.js';
 
@@ -2743,6 +2744,113 @@ class FirestoreDatabaseService {
     });
   }
 
+  // Applies a saved session doc to every local cache layer (memory + IndexedDB).
+  // Shared by the online save path and the offline-queue path so the UI sees
+  // the session immediately in both cases. Pure local bookkeeping, no network.
+  async _applySavedSessionToCaches(sessionId, dataToSave) {
+    const sDate = dataToSave.date || '';
+    const sMonth = sDate && sDate.length >= 7 ? sDate.substring(0, 7) : '';
+    this._sessionDocCache.set(sessionId, dataToSave);
+    if (sDate && this._sessionsByDateCache.has(sDate)) {
+      const dEntry = this._sessionsByDateCache.get(sDate);
+      if (Array.isArray(dEntry.data)) {
+        const filtered = dEntry.data.filter(s => s.id !== sessionId);
+        dEntry.data = this._filterAndSortSessions([...filtered, dataToSave], sDate);
+        dEntry.time = Date.now();
+        try { idbCache.set('ascpt_sessions_date_' + sDate, dEntry.data); } catch (_) {}
+      }
+    } else if (sDate) {
+      try {
+        const idbDay = await idbCache.get('ascpt_sessions_date_' + sDate);
+        if (Array.isArray(idbDay)) {
+          const filtered = idbDay.filter(s => s.id !== sessionId);
+          const sortedDay = this._filterAndSortSessions([...filtered, dataToSave], sDate);
+          this._sessionsByDateCache.set(sDate, { data: sortedDay, time: Date.now() });
+          idbCache.set('ascpt_sessions_date_' + sDate, sortedDay);
+        }
+      } catch (_) {}
+    }
+    if (sMonth && this._sessionsByDateCache.has(sMonth)) {
+      const mEntry = this._sessionsByDateCache.get(sMonth);
+      if (Array.isArray(mEntry.data)) {
+        const filtered = mEntry.data.filter(s => s.id !== sessionId);
+        mEntry.data = this._filterAndSortSessions([...filtered, dataToSave], sMonth);
+        mEntry.time = Date.now();
+        try { idbCache.set('ascpt_sessions_month_' + sMonth, mEntry.data); } catch (_) {}
+      }
+    }
+    if (dataToSave.patientId) {
+      if (this._sessionsByPatientCache.has(dataToSave.patientId)) {
+        const pEntry = this._sessionsByPatientCache.get(dataToSave.patientId);
+        if (Array.isArray(pEntry.data)) {
+          const filtered = pEntry.data.filter(s => s.id !== sessionId);
+          pEntry.data = this._filterAndSortSessions([...filtered, dataToSave], null);
+          pEntry.time = Date.now();
+          try {
+            idbCache.set('ascpt_patient_sessions_' + dataToSave.patientId, { data: pEntry.data, time: Date.now() });
+          } catch (_) {}
+        }
+      } else {
+        try {
+          idbCache.remove('ascpt_patient_sessions_' + dataToSave.patientId);
+        } catch (_) {}
+      }
+    }
+    if (dataToSave.isHomeVisit || dataToSave.visitType === 'home') {
+      if (!this._homeVisitsCache) this._homeVisitsCache = [];
+      const hIdx = this._homeVisitsCache.findIndex(s => s.id === sessionId);
+      if (hIdx !== -1) {
+        this._homeVisitsCache[hIdx] = { ...this._homeVisitsCache[hIdx], ...dataToSave };
+      } else {
+        this._homeVisitsCache.unshift(dataToSave);
+      }
+      this._homeVisitsLastFetch = Date.now();
+      try {
+        idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache);
+        idbCache.set('ascpt_home_visits_last_sync', new Date().toISOString());
+      } catch (_) {}
+    }
+    if (this._sessionsCache) {
+      const idx = this._sessionsCache.findIndex(s => s.id === sessionId);
+      if (idx !== -1) {
+        this._sessionsCache[idx] = { ...this._sessionsCache[idx], ...dataToSave };
+      } else {
+        this._sessionsCache.unshift(dataToSave);
+      }
+      this._sessionsLastFetch = Date.now();
+    }
+  }
+
+  // Number of session saves waiting for connectivity. UI-free; surfaced via toasts.
+  getOfflineSessionQueueCount() {
+    try {
+      return getOfflineQueueCount(null);
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  // Replays locally queued session saves FIFO when back online.
+  // Same sessionId + merge:true => server-side no-duplicate by construction.
+  async replayOfflineSessionQueue() {
+    let sent = 0;
+    try {
+      const ops = peekOfflineQueue(null);
+      for (const op of ops) {
+        if (!op || op.kind !== 'session-save') continue;
+        if (isOfflineNow()) break;
+        try {
+          await this.saveSession(op.input || {}, { name: op.userName || '' });
+          removeOfflineOp(null, op.qId);
+          sent++;
+        } catch (_) {
+          break;
+        }
+      }
+    } catch (_) {}
+    return { sent, pending: this.getOfflineSessionQueueCount() };
+  }
+
   async saveSession(sessionData, currentUser) {
     this.ensureConnected();
     const isEdit = Boolean(sessionData.id);
@@ -2779,85 +2887,7 @@ class FirestoreDatabaseService {
       this.invalidateDoctorSessionsCache(sDocUid, sDocName, sMonth);
 
       // Update local and scoped caches in place BEFORE triggering syncVersion pulse so listeners always see fresh cache
-      this._sessionDocCache.set(sessionId, dataToSave);
-      if (sDate && this._sessionsByDateCache.has(sDate)) {
-        const dEntry = this._sessionsByDateCache.get(sDate);
-        if (Array.isArray(dEntry.data)) {
-          const filtered = dEntry.data.filter(s => s.id !== sessionId);
-          dEntry.data = this._filterAndSortSessions([...filtered, dataToSave], sDate);
-          dEntry.time = Date.now();
-          try { idbCache.set('ascpt_sessions_date_' + sDate, dEntry.data); } catch (_) {}
-        }
-      } else if (sDate) {
-        try {
-          const idbDay = await idbCache.get('ascpt_sessions_date_' + sDate);
-          if (Array.isArray(idbDay)) {
-            const filtered = idbDay.filter(s => s.id !== sessionId);
-            const sortedDay = this._filterAndSortSessions([...filtered, dataToSave], sDate);
-            this._sessionsByDateCache.set(sDate, { data: sortedDay, time: Date.now() });
-            idbCache.set('ascpt_sessions_date_' + sDate, sortedDay);
-          }
-        } catch (_) {}
-      }
-      if (sMonth && this._sessionsByDateCache.has(sMonth)) {
-        const mEntry = this._sessionsByDateCache.get(sMonth);
-        if (Array.isArray(mEntry.data)) {
-          const filtered = mEntry.data.filter(s => s.id !== sessionId);
-          mEntry.data = this._filterAndSortSessions([...filtered, dataToSave], sMonth);
-          mEntry.time = Date.now();
-          try { idbCache.set('ascpt_sessions_month_' + sMonth, mEntry.data); } catch (_) {}
-        }
-      } else if (sMonth) {
-        try {
-          const idbMonth = await idbCache.get('ascpt_sessions_month_' + sMonth);
-          if (Array.isArray(idbMonth)) {
-            const filtered = idbMonth.filter(s => s.id !== sessionId);
-            const sortedMonth = this._filterAndSortSessions([...filtered, dataToSave], sMonth);
-            this._sessionsByDateCache.set(sMonth, { data: sortedMonth, time: Date.now() });
-            idbCache.set('ascpt_sessions_month_' + sMonth, sortedMonth);
-          }
-        } catch (_) {}
-      }
-      if (dataToSave.patientId) {
-        if (this._sessionsByPatientCache.has(dataToSave.patientId)) {
-          const pEntry = this._sessionsByPatientCache.get(dataToSave.patientId);
-          if (Array.isArray(pEntry.data)) {
-            const filtered = pEntry.data.filter(s => s.id !== sessionId);
-            pEntry.data = this._filterAndSortSessions([...filtered, dataToSave], null);
-            pEntry.time = Date.now();
-            try {
-              idbCache.set('ascpt_patient_sessions_' + dataToSave.patientId, { data: pEntry.data, time: Date.now() });
-            } catch (_) {}
-          }
-        } else {
-          try {
-            idbCache.remove('ascpt_patient_sessions_' + dataToSave.patientId);
-          } catch (_) {}
-        }
-      }
-      if (dataToSave.isHomeVisit || dataToSave.visitType === 'home') {
-        if (!this._homeVisitsCache) this._homeVisitsCache = [];
-        const hIdx = this._homeVisitsCache.findIndex(s => s.id === sessionId);
-        if (hIdx !== -1) {
-          this._homeVisitsCache[hIdx] = { ...this._homeVisitsCache[hIdx], ...dataToSave };
-        } else {
-          this._homeVisitsCache.unshift(dataToSave);
-        }
-        this._homeVisitsLastFetch = Date.now();
-        try {
-          idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache);
-          idbCache.set('ascpt_home_visits_last_sync', new Date().toISOString());
-        } catch (_) {}
-      }
-      if (this._sessionsCache) {
-        const idx = this._sessionsCache.findIndex(s => s.id === sessionId);
-        if (idx !== -1) {
-          this._sessionsCache[idx] = { ...this._sessionsCache[idx], ...dataToSave };
-        } else {
-          this._sessionsCache.unshift(dataToSave);
-        }
-        this._sessionsLastFetch = Date.now();
-      }
+      await this._applySavedSessionToCaches(sessionId, dataToSave);
 
       try {
         this._suppressNextOwnSessionsVersionEvent = true;
@@ -2896,6 +2926,16 @@ class FirestoreDatabaseService {
 
       return dataToSave;
     } catch (err) {
+      // Safety net: when the write fails while offline (e.g. persistent cache
+      // unavailable), keep the save locally and replay it on reconnect instead
+      // of losing the receptionist's work. Online errors keep the old behavior.
+      if (isOfflineNow()) {
+        try {
+          enqueueOfflineSession(null, sessionId, sessionData, currentUser?.name || '');
+          await this._applySavedSessionToCaches(sessionId, dataToSave);
+          return { ...dataToSave, _queuedOffline: true };
+        } catch (_) {}
+      }
       console.error('Firestore saveSession error:', err);
       const codeStr = err?.code ? `[${err.code}] ` : '';
       const msgStr = err?.message || String(err);

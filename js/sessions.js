@@ -1570,7 +1570,10 @@ export class SessionsManager {
     }
 
     try { await db.logAudit(auditAction, auditDesc, currentUser); } catch (_) {}
-    const toastMsg = isEdit 
+    const wasQueuedOffline = Boolean(saveRes && saveRes._queuedOffline);
+    const toastMsg = wasQueuedOffline
+      ? 'تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت'
+      : isEdit 
       ? (this.entryMode === 'examination' ? 'تم تعديل بيانات الكشف بنجاح' : 'تم تعديل بيانات الجلسة بنجاح')
       : (this.entryMode === 'examination' ? 'تم تسجيل وحفظ الكشف بنجاح' : 'تم تسجيل وحفظ الجلسة بنجاح');
     this.app.showToast(toastMsg);
