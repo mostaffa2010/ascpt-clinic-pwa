@@ -9,6 +9,7 @@ export { isDoctorExamining };
 import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
+import { withOfflineStallGuard, isStallError } from './offline-queue.js';
 
 function getClinicalProgramsReportLabel() {
   try {
@@ -580,6 +581,7 @@ export class FinanceManager {
 
     try {
       const savedSettlement = await db.saveInsuranceSettlement(settlementData, currentUser);
+      const settleQueued = Boolean(savedSettlement && savedSettlement._queuedOffline);
 
       // Update linked claim if this settlement was initiated from a claim
       try {
@@ -627,8 +629,12 @@ export class FinanceManager {
       } catch (_) {}
 
       this.app.closeModal('modal-settle-claim');
-      this.app.showToast(`تم تسجيل تحصيل مطالبة (${company}) بمبلغ صافي ${formatCurrencyArabic(netAmount)}`);
-      await this.loadReport();
+      this.app.showToast(settleQueued ? 'تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت' : `تم تسجيل تحصيل مطالبة (${company}) بمبلغ صافي ${formatCurrencyArabic(netAmount)}`);
+      if (settleQueued) {
+        await withOfflineStallGuard(this.loadReport(), 2500).catch(() => {});
+      } else {
+        await this.loadReport();
+      }
       if (this.app.claimsManager && typeof this.app.claimsManager.loadClaims === 'function') {
         await this.app.claimsManager.loadClaims();
       }
@@ -644,7 +650,7 @@ export class FinanceManager {
 
     try {
       const currentUser = auth.getCurrentUser();
-      await db.deleteInsuranceSettlement(id);
+      const delSettleRes = await db.deleteInsuranceSettlement(id);
 
       // Revert any claim linked to this settlement
       try {
@@ -662,8 +668,8 @@ export class FinanceManager {
         }
       } catch (_) {}
 
-      try { await db.logAudit('حذف تحصيل تأمين', `حذف حركة تحصيل تأمين برقم ${id}`, currentUser); } catch (_) {}
-      this.app.showToast('تم حذف حركة التحصيل بنجاح');
+      try { await withOfflineStallGuard(db.logAudit('حذف تحصيل تأمين', `حذف حركة تحصيل تأمين برقم ${id}`, currentUser), 800); } catch (_) {}
+      this.app.showToast(delSettleRes && delSettleRes._queuedOffline ? 'تم الحذف محليا — سيُرسل تلقائيا عند عودة الإنترنت' : 'تم حذف حركة التحصيل بنجاح');
       await this.loadReport();
       if (this.app.claimsManager && typeof this.app.claimsManager.loadClaims === 'function') {
         await this.app.claimsManager.loadClaims();
@@ -708,16 +714,21 @@ export class FinanceManager {
       recordedBy: currentUser?.name || 'مدير المركز'
     };
 
-    await db.saveExpense(expenseData, currentUser);
-    try { await db.logAudit('تسجيل مصروف', `تسجيل مصروف: ${fullTitle} بمبلغ ${formatCurrencyArabic(amount)}`, currentUser); } catch (_) {}
+    const expRes = await db.saveExpense(expenseData, currentUser);
+    const expQueued = Boolean(expRes && expRes._queuedOffline);
+    try { await withOfflineStallGuard(db.logAudit('تسجيل مصروف', `تسجيل مصروف: ${fullTitle} بمبلغ ${formatCurrencyArabic(amount)}`, currentUser), 800); } catch (_) {}
 
     this.app.closeModal('modal-expense');
-    this.app.showToast('تم تسجيل وحفظ المصروف بنجاح');
+    this.app.showToast(expQueued ? 'تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت' : 'تم تسجيل وحفظ المصروف بنجاح');
     document.getElementById('form-expense')?.reset();
     if (this.app?.updateCustomSelectDisplay) {
       this.app.updateCustomSelectDisplay('exp-category-select');
     }
-    await this.loadReport();
+    if (expQueued) {
+      await withOfflineStallGuard(this.loadReport(), 2500).catch(() => {});
+    } else {
+      await this.loadReport();
+    }
     this.app.refreshAll();
   }
 
@@ -729,10 +740,15 @@ export class FinanceManager {
     }
     const confirmed = await this.app.showConfirm('هل أنت متأكد من حذف هذا المصروف نهائياً؟ سيتم خصمه وتحديث إجماليات الحسابات والخزينة فوراً.', 'تأكيد حذف المصروف');
     if (confirmed) {
-      await db.deleteExpense(expenseId);
-      try { await db.logAudit('حذف مصروف', `حذف مصروف برقم ${expenseId}`, currentUser); } catch (_) {}
-      this.app.showToast('تم حذف المصروف بنجاح وتحديث الحسابات');
-      await this.loadReport();
+      const delExpRes = await db.deleteExpense(expenseId);
+      const delExpQueued = Boolean(delExpRes && delExpRes._queuedOffline);
+      try { await withOfflineStallGuard(db.logAudit('حذف مصروف', `حذف مصروف برقم ${expenseId}`, currentUser), 800); } catch (_) {}
+      this.app.showToast(delExpQueued ? 'تم الحذف محليا — سيُرسل تلقائيا عند عودة الإنترنت' : 'تم حذف المصروف بنجاح وتحديث الحسابات');
+      if (delExpQueued) {
+        await withOfflineStallGuard(this.loadReport(), 2500).catch(() => {});
+      } else {
+        await this.loadReport();
+      }
       this.app.refreshAll();
     }
   }
@@ -3050,22 +3066,23 @@ export class FinanceManager {
     if (!confirmed) return;
 
     try {
-      await db.saveCashHandoff({
+      const handoffRes = await db.saveCashHandoff({
         date: this.currentDate,
         netCash: currentNetCash,
         handedBy: currentUser.name,
         handedByUid: currentUser.uid
       }, currentUser);
+      const handoffQueued = Boolean(handoffRes && handoffRes._queuedOffline);
 
       try {
-        await this.app.auditManager?.logAction(
+        await withOfflineStallGuard(this.app.auditManager?.logAction(
           'تسليم نقدية الدرج',
           'تم تسليم عهدة نقدية الدرج ليوم ' + this.currentDate + ' بمبلغ ' + currentNetCash + ' ج.م',
           currentUser
-        );
+        ), 800);
       } catch (_) {}
 
-      this.app.showToast('تم تسجيل وتأكيد تسليم النقدية بنجاح!', 'success');
+      this.app.showToast(handoffQueued ? 'تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت' : 'تم تسجيل وتأكيد تسليم النقدية بنجاح!', 'success');
 
       if (window.app?.notificationsManager) {
         try {
@@ -3080,7 +3097,11 @@ export class FinanceManager {
           console.warn('Cash handoff notification notice:', notifErr);
         }
       }
-      await this.loadDailyReport();
+      if (handoffQueued) {
+        await withOfflineStallGuard(this.loadDailyReport(), 2500).catch(() => {});
+      } else {
+        await this.loadDailyReport();
+      }
     } catch (err) {
       console.error('Cash handoff error:', err);
       this.app.showAlert('تعذر تسجيل تسليم النقدية: ' + err.message, 'خطأ', 'danger');

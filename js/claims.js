@@ -8,6 +8,7 @@ import { escapeHTML, getLocalDateStr, normalizeArabic, formatDoctorName, toArabi
 import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
+import { withOfflineStallGuard } from './offline-queue.js';
 
 export class ClaimsManager {
   constructor(app) {
@@ -1458,13 +1459,18 @@ export class ClaimsManager {
 
     try {
       const currentUser = auth.getCurrentUser();
-      await db.saveInsuranceClaim(claimData, currentUser);
+      const claimRes = await db.saveInsuranceClaim(claimData, currentUser);
+      const claimQueued = Boolean(claimRes && claimRes._queuedOffline);
       try {
-        await db.logAudit('اعتماد مطالبة تأمين', `حفظ مطالبة ${claimData.companyName} (${claimCode}) بقيمة ${totalAmount.toLocaleString('en-US')} ج.م`, currentUser);
+        await withOfflineStallGuard(db.logAudit('اعتماد مطالبة تأمين', `حفظ مطالبة ${claimData.companyName} (${claimCode}) بقيمة ${totalAmount.toLocaleString('en-US')} ج.م`, currentUser), 800);
       } catch (_) {}
 
-      this.app.showToast(`تم حفظ واعتماد المطالبة (${claimCode}) بنجاح وإدراجها في السجل.`);
-      await this.loadClaims();
+      this.app.showToast(claimQueued ? 'تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت' : `تم حفظ واعتماد المطالبة (${claimCode}) بنجاح وإدراجها في السجل.`);
+      if (claimQueued) {
+        await withOfflineStallGuard(this.loadClaims(), 2500).catch(() => {});
+      } else {
+        await this.loadClaims();
+      }
 
       const ledgerCard = document.getElementById('claims-ledger-card');
       if (ledgerCard) {
@@ -1530,12 +1536,16 @@ export class ClaimsManager {
 
     try {
       const currentUser = auth.getCurrentUser();
-      await db.deleteInsuranceClaim(claimId);
+      const delClaimRes = await db.deleteInsuranceClaim(claimId);
       try {
-        await db.logAudit('حذف مطالبة تأمين', `حذف مطالبة برقم ${claimId}`, currentUser);
+        await withOfflineStallGuard(db.logAudit('حذف مطالبة تأمين', `حذف مطالبة برقم ${claimId}`, currentUser), 800);
       } catch (_) {}
-      this.app.showToast('تم حذف المطالبة من السجل بنجاح');
-      await this.loadClaims();
+      this.app.showToast(delClaimRes && delClaimRes._queuedOffline ? 'تم الحذف محليا — سيُرسل تلقائيا عند عودة الإنترنت' : 'تم حذف المطالبة من السجل بنجاح');
+      if (delClaimRes && delClaimRes._queuedOffline) {
+        await withOfflineStallGuard(this.loadClaims(), 2500).catch(() => {});
+      } else {
+        await this.loadClaims();
+      }
     } catch (err) {
       this.app.showAlert('تعذر حذف المطالبة: ' + err.message, 'خطأ', 'danger');
     }

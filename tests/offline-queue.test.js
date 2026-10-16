@@ -237,3 +237,24 @@ const netErr14 = Object.assign(new Error('Failed to get document because the cli
 console.log('✓ All 14 Offline Session Queue assertions passed successfully!');
 
 console.log('✓ Offline Session Queue suite complete: 14 scenarios green.');
+
+// 15. Money kinds: expenses, settlements, handoffs, claims, letters
+{
+  const store = makeStore();
+  clearOfflineQueue(store);
+  enqueueOp(store, { kind: 'expense-save', docId: 'e1', input: { amount: 200 }, userName: 'Admin' });
+  enqueueOp(store, { kind: 'expense-delete', docId: 'e2', input: {}, userName: '' });
+  enqueueOp(store, { kind: 'settlement-save', docId: 'st1', input: { netAmount: 900 }, userName: 'Admin' });
+  enqueueOp(store, { kind: 'settlement-delete', docId: 'st2', input: {}, userName: '' });
+  enqueueOp(store, { kind: 'handoff-save', docId: '2026-10-16', input: { date: '2026-10-16', netCash: '100' }, userName: 'Amal' });
+  enqueueOp(store, { kind: 'claim-save', docId: 'c1', input: { companyName: 'X' }, userName: 'Admin' });
+  enqueueOp(store, { kind: 'claim-update', docId: 'c1', input: { status: 'settled' }, userName: '' });
+  enqueueOp(store, { kind: 'claim-delete', docId: 'c2', input: {}, userName: '' });
+  enqueueOp(store, { kind: 'letter-add', docId: 'l1', input: { patientId: 'p1' }, userName: '' });
+  assert.equal(getOfflineQueueCount(store), 9, 'All money kinds must enqueue');
+  const rebuilt = buildReplayInput({ kind: 'expense-save', docId: 'e1', input: { amount: 200 } });
+  assert.equal(rebuilt.id, 'e1', 'Money replay must reuse docId');
+  console.log('✓ Scenario 15 passed: money kinds verified.');
+}
+
+console.log('✓ Offline Money Queue suite complete: 15 scenarios green.');
