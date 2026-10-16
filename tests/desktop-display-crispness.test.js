@@ -9,8 +9,8 @@ const rootDir = path.resolve(__dirname, '..');
 
 console.log('--- Running ASCPT Unit Tests: Desktop Display Crispness & High-Contrast Typography ---');
 
-// Load CSS Files
-const cardsCssContent = fs.readFileSync(path.join(rootDir, 'css/components/cards.css'), 'utf-8');
+// Load CSS Files (normalize CRLF so assertions hold on Windows checkouts too)
+const cardsCssContent = fs.readFileSync(path.join(rootDir, 'css/components/cards.css'), 'utf-8').replace(/\r\n/g, '\n');
 const tokensCssContent = fs.readFileSync(path.join(rootDir, 'css/design-tokens.css'), 'utf-8');
 const baseCssContent = fs.readFileSync(path.join(rootDir, 'css/base.css'), 'utf-8');
 const receptionCssContent = fs.readFileSync(path.join(rootDir, 'css/views/reception.css'), 'utf-8');

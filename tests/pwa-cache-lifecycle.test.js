@@ -54,6 +54,18 @@ assert.ok(
   swContent.includes(`const CACHE_NAME = '${expectedCacheName}';`),
   `sw.js CACHE_NAME must be explicitly versioned as ${expectedCacheName}`
 );
+const staleBusters = [...htmlContent.matchAll(/\?v=(\d+\.\d+\.\d+)/g)]
+  .map((m) => m[1])
+  .filter((v) => v !== targetVersion);
+assert.equal(
+  staleBusters.length,
+  0,
+  `index.html must not retain stale ?v= versions (found: ${[...new Set(staleBusters)].join(', ') || 'none'})`
+);
+assert.ok(
+  htmlContent.includes(`الإصدار ${targetVersion}`),
+  `index.html fallback version label must match package.json version (${targetVersion})`
+);
 console.log(`✓ Scenario 1 passed: Version synchronized across package.json, clinic-config, manifest, and sw.js (${expectedCacheName}).`);
 
 // -------------------------------------------------------------------------
