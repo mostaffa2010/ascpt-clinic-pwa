@@ -30,11 +30,17 @@ export class PWAManager {
           try {
             const ops = peekOfflineQueue(null);
             const replay = readReplayResult();
+            let lastToast = null;
+            try {
+              const rawT = localStorage.getItem('ascpt_last_toast');
+              lastToast = rawT ? JSON.parse(rawT) : null;
+            } catch (_) {}
             const lines = [
               'النسخة: ' + (label.textContent || '').trim(),
               'المتصفح شايف نت: ' + (navigator.onLine ? 'أيوه' : 'لأ'),
               'عمليات معلقة: ' + ops.length + (ops.length ? ' (' + ops.map((o) => (o && o.kind) || '?').join('، ') + ')' : ''),
-              'آخر إرسال: ' + (replay ? ('أُرسل ' + replay.sent + '، متبقي ' + replay.pending + ' — ' + replay.at) : 'مفيش')
+              'آخر إرسال: ' + (replay ? ('أُرسل ' + replay.sent + '، متبقي ' + replay.pending + ' — ' + replay.at) : 'مفيش'),
+              'آخر تنبيه: ' + (lastToast ? (lastToast.msg + ' — ' + lastToast.at) : 'مفيش')
             ];
             window.alert(lines.join('\n'));
           } catch (_) {}

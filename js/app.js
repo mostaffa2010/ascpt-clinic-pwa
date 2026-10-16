@@ -2468,7 +2468,6 @@ class App {
       toast.style.removeProperty('display');
       triggerHaptic(type === 'error' ? 'warning' : 'success');
       msgEl.textContent = message;
-
       toast.className = 'toast-capsule';
       if (type === 'error' || message.includes('خطأ') || message.includes('فشل') || message.includes('غير مسموح')) {
         toast.classList.add('is-error');
@@ -2482,12 +2481,16 @@ class App {
       }
 
       if (this._toastTimer) clearTimeout(this._toastTimer);
+      // Offline-saves stay visible longer so a later connectivity toast can't hide them.
+      const stickyOffline = typeof message === 'string' && message.includes('سيُرسل تلقائيا');
+      // Record last toast for on-device diagnostics (tap version x5).
+      try { localStorage.setItem('ascpt_last_toast', JSON.stringify({ msg: message, at: new Date().toISOString() })); } catch (_) {}
       // Force reflow for smooth re-trigger
       void toast.offsetWidth;
       toast.classList.add('show');
       this._toastTimer = setTimeout(() => {
         toast.classList.remove('show');
-      }, 3200);
+      }, stickyOffline ? 30000 : 3200);
     }
   }
 

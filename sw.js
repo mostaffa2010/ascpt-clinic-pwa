@@ -1,11 +1,11 @@
 // ========================================================
 // ASCPT - Service Worker & Offline PWA Cache Engine
 // Alexandria Specialized Center for Physical Therapy
-// Version: 1.1.6 (Cache: ascpt-prod-v1.1.6)
+// Version: 1.1.7 (Cache: ascpt-prod-v1.1.7)
 // Deterministic Update Detection & Fault-Tolerant Cache Architecture
 // ========================================================
 
-const CACHE_NAME = 'ascpt-prod-v1.1.6';
+const CACHE_NAME = 'ascpt-prod-v1.1.7';
 
 // Core App Shell assets required for offline rendering
 const APP_SHELL_ASSETS = [
