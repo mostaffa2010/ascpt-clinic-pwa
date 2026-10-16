@@ -16,6 +16,9 @@
 
 /* ----------------------------------------------------------------------------
    1. Light Mode Baseline (Bright, Clean Clinic Gray with White Shimmer)
+   NOTE: keeps !important — skeleton elements pair with component classes
+   (e.g. .hero-styled-card.skeleton-card in sessions.js/doctor-dashboard.js),
+   so the shimmer must beat component backgrounds by design.
    ---------------------------------------------------------------------------- */
 .skeleton-shimmer {
   background: var(--skeleton-shimmer) !important;
@@ -101,27 +104,27 @@
 
 /* Card & Block Containers */
 .sk-card-compact {
-  padding: 11px 13px !important;
-  margin-bottom: 10px !important;
-  border-radius: 14px !important;
+  padding: 11px 13px;
+  margin-bottom: 10px;
+  border-radius: 14px;
 }
 
 .sk-card-hero {
-  padding: 12px 14px !important;
-  margin-bottom: 10px !important;
-  border-radius: 14px !important;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border-radius: 14px;
 }
 
 .sk-card-padded {
-  padding: 14px !important;
-  border-radius: var(--radius-md, 16px) !important;
+  padding: 14px;
+  border-radius: var(--radius-md, 16px);
 }
 
 .sk-slot-banner {
   flex: 1;
   min-width: 140px;
-  height: 46px !important;
-  border-radius: var(--radius-sm, 10px) !important;
+  height: 46px;
+  border-radius: var(--radius-sm, 10px);
 }
 
 .sk-slot-group {
@@ -133,6 +136,7 @@
 
 /* ----------------------------------------------------------------------------
    2. Dark Mode Overrides (Strictly scoped under [data-theme="dark"])
+   NOTE: keeps !important — must beat the guarded base above (also !important).
    ---------------------------------------------------------------------------- */
 [data-theme="dark"] .skeleton-shimmer {
   background: var(--skeleton-shimmer) !important;
@@ -147,49 +151,49 @@
 
 /* Card Layout Structure Helpers */
 .sk-card-top-row {
-  display: flex !important;
-  align-items: flex-start !important;
-  justify-content: space-between !important;
-  gap: 8px !important;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .sk-card-info-wrap {
-  display: flex !important;
-  align-items: center !important;
-  gap: 10px !important;
-  min-width: 0 !important;
-  flex: 1 !important;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
 }
 
 .sk-card-lines-wrap {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 6px !important;
-  flex: 1 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
 }
 
 .sk-card-badges-wrap {
-  display: flex !important;
-  gap: 6px !important;
+  display: flex;
+  gap: 6px;
 }
 
 .sk-card-bottom-row {
-  display: flex !important;
-  justify-content: space-between !important;
-  align-items: center !important;
-  margin-top: 10px !important;
-  padding-top: 8px !important;
-  border-top: 1px dashed var(--border-color, #e2e8f0) !important;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-color, #e2e8f0);
 }
 
 .skeleton-table-cell {
-  padding: 12px !important;
+  padding: 12px;
 }
 
 .skeleton-table-row {
-  display: flex !important;
-  align-items: center !important;
-  gap: 12px !important;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 /* ==========================================================================
