@@ -23,7 +23,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
-import { isOfflineNow, enqueueOfflineSession, peekOfflineQueue, removeOfflineOp, getOfflineQueueCount, noteOfflineReplayFailure, withOfflineStallGuard } from './offline-queue.js';
+import { isOfflineNow, enqueueOfflineSession, peekOfflineQueue, removeOfflineOp, getOfflineQueueCount, noteOfflineReplayFailure, withOfflineStallGuard, buildReplayInput } from './offline-queue.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS, applyConfigOverrides } from './clinic-config.js';
 import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining, getLocalDateStr, isDoctorMatch, normalizeArabic, toISODate, toArabicDigits } from './utils.js';
 
@@ -1397,7 +1397,7 @@ class FirestoreDatabaseService {
     }
 
     try {
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'patients', patientId), dataToSave, { merge: true }));
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'patients', patientId), dataToSave, { merge: true }), 2500);
       try {
         this._suppressNextOwnPatientsVersionEvent = true;
         const syncPayload = {
@@ -2878,7 +2878,9 @@ class FirestoreDatabaseService {
         if (!op || op.kind !== 'session-save') continue;
         if (isOfflineNow()) break;
         try {
-          await this.saveSession(op.input || {}, { name: op.userName || '' });
+          // Reuse the originally generated sessionId: same id + merge => exactly one doc.
+          const input = buildReplayInput(op);
+          await this.saveSession(input, { name: op.userName || '' });
           removeOfflineOp(null, op.qId);
           sent++;
         } catch (_) {
@@ -2917,7 +2919,7 @@ class FirestoreDatabaseService {
     const dataToSave = cleanFirestoreData(rawDataToSave);
 
     try {
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'sessions', sessionId), dataToSave, { merge: true }));
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'sessions', sessionId), dataToSave, { merge: true }), 2500);
 
       const sDate = dataToSave.date || '';
       const sMonth = sDate && sDate.length >= 7 ? sDate.substring(0, 7) : '';

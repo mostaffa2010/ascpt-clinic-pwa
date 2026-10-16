@@ -115,6 +115,15 @@ export function removeOfflineOp(store, qId) {
   return next.length;
 }
 
+// Builds the replay payload: the originally generated sessionId always wins,
+// so replay writes the SAME doc (merge) and can never create a duplicate.
+export function buildReplayInput(op) {
+  const input = { ...((op && op.input) || {}) };
+  const id = (op && (op.sessionId || (op.input && op.input.id))) || null;
+  input.id = id;
+  return input;
+}
+
 // Records a failed replay. Drops the op after maxAttempts so one poisoned
 // entry can never block newer saves behind it. Returns 'dropped' | 'kept'.
 export function noteOfflineReplayFailure(store, qId, maxAttempts = 5) {

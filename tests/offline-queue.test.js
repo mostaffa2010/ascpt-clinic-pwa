@@ -15,6 +15,7 @@ import {
   noteOfflineReplayFailure,
   withOfflineStallGuard,
   isStallError,
+  buildReplayInput,
   OFFLINE_STALL_MESSAGE
 } from '../js/offline-queue.js';
 
@@ -138,6 +139,23 @@ console.log('✓ All 6 Offline Session Queue assertions passed successfully!');
   console.log('✓ Scenario 9 passed: online pass-through verified.');
 }
 
+// 9b. Stall guard: custom timeout is honored (fast offline fallback)
+{
+  const origDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true });
+  try {
+    const hanging = new Promise(() => {});
+    const started = Date.now();
+    await assert.rejects(withOfflineStallGuard(hanging, 100), isStallError);
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 2000, `Custom timeout must fire fast (took ${elapsed}ms)`);
+  } finally {
+    if (origDesc) Object.defineProperty(globalThis, 'navigator', origDesc);
+    else delete globalThis.navigator;
+  }
+  console.log('✓ Scenario 9b passed: custom timeout verified.');
+}
+
 // 10. Poisoned entries are dropped after retries, never block the queue
 {
   const store = makeStore();
@@ -153,3 +171,15 @@ console.log('✓ All 6 Offline Session Queue assertions passed successfully!');
 }
 
 console.log('✓ All 10 Offline Session Queue assertions passed successfully!');
+
+// 11. Replay must reuse the original sessionId (regression: no duplicate docs)
+{
+  const rebuilt = buildReplayInput({ qId: 'q1', kind: 'session-save', sessionId: 'abc123', input: { id: null, patientId: 'p1' }, userName: 'Amal' });
+  assert.equal(rebuilt.id, 'abc123', 'Replay input must carry the original sessionId');
+  assert.equal(rebuilt.patientId, 'p1', 'Replay input must preserve payload fields');
+  const noId = buildReplayInput(null);
+  assert.equal(noId.id, null, 'Empty op must yield null id (fresh save path)');
+  console.log('✓ Scenario 11 passed: replay identity verified.');
+}
+
+console.log('✓ All 11 Offline Session Queue assertions passed successfully!');
