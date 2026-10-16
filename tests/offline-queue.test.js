@@ -11,7 +11,11 @@ import {
   peekOfflineQueue,
   getOfflineQueueCount,
   removeOfflineOp,
-  clearOfflineQueue
+  clearOfflineQueue,
+  noteOfflineReplayFailure,
+  withOfflineStallGuard,
+  isStallError,
+  OFFLINE_STALL_MESSAGE
 } from '../js/offline-queue.js';
 
 console.log('--- Running ASCPT Unit Tests: Offline Session Queue ---');
@@ -98,3 +102,54 @@ function makeStore(seed) {
 }
 
 console.log('✓ All 6 Offline Session Queue assertions passed successfully!');
+
+// 7. Stall guard: fast promises pass through untouched
+{
+  const val = await withOfflineStallGuard(Promise.resolve(42), 50);
+  assert.equal(val, 42, 'Fast promise must pass through the guard');
+  console.log('✓ Scenario 7 passed: fast pass-through verified.');
+}
+
+// 8. Stall guard: offline hang rejects with stall error (never hangs the UI)
+{
+  const origDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true });
+  try {
+    assert.equal(isOfflineNow(), true, 'Stubbed navigator must read as offline');
+    const hanging = new Promise(() => {});
+    await assert.rejects(
+      withOfflineStallGuard(hanging, 30),
+      (err) => isStallError(err) && err.message === OFFLINE_STALL_MESSAGE,
+      'Offline hang must reject with stall error'
+    );
+  } finally {
+    if (origDesc) Object.defineProperty(globalThis, 'navigator', origDesc);
+    else delete globalThis.navigator;
+  }
+  assert.equal(isOfflineNow(), false, 'Guard cleanup must restore online detection');
+  console.log('✓ Scenario 8 passed: offline stall rejection verified.');
+}
+
+// 9. Stall guard: online slow promises are NOT cut (pass-through when online)
+{
+  const slow = new Promise((resolve) => setTimeout(() => resolve('late'), 80));
+  const val = await withOfflineStallGuard(slow, 10);
+  assert.equal(val, 'late', 'Online slow promise must not be cut by the guard');
+  console.log('✓ Scenario 9 passed: online pass-through verified.');
+}
+
+// 10. Poisoned entries are dropped after retries, never block the queue
+{
+  const store = makeStore();
+  clearOfflineQueue(store);
+  enqueueOfflineSession(store, 'bad1', {}, '');
+  const qId = peekOfflineQueue(store)[0].qId;
+  for (let i = 0; i < 4; i++) {
+    assert.equal(noteOfflineReplayFailure(store, qId), 'kept', 'Early failures must keep the op');
+  }
+  assert.equal(noteOfflineReplayFailure(store, qId), 'dropped', 'Op must drop after max attempts');
+  assert.equal(getOfflineQueueCount(store), 0, 'Dropped op must leave the queue');
+  console.log('✓ Scenario 10 passed: poisoned-entry protection verified.');
+}
+
+console.log('✓ All 10 Offline Session Queue assertions passed successfully!');

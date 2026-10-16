@@ -23,7 +23,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
-import { isOfflineNow, enqueueOfflineSession, peekOfflineQueue, removeOfflineOp, getOfflineQueueCount } from './offline-queue.js';
+import { isOfflineNow, enqueueOfflineSession, peekOfflineQueue, removeOfflineOp, getOfflineQueueCount, noteOfflineReplayFailure, withOfflineStallGuard } from './offline-queue.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS, applyConfigOverrides } from './clinic-config.js';
 import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining, getLocalDateStr, isDoctorMatch, normalizeArabic, toISODate, toArabicDigits } from './utils.js';
 
@@ -1397,7 +1397,7 @@ class FirestoreDatabaseService {
     }
 
     try {
-      await setDoc(doc(firestoreDb, 'patients', patientId), dataToSave, { merge: true });
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'patients', patientId), dataToSave, { merge: true }));
       try {
         this._suppressNextOwnPatientsVersionEvent = true;
         const syncPayload = {
@@ -1594,6 +1594,20 @@ class FirestoreDatabaseService {
         } catch (_) {}
       }
 
+      if (isOfflineNow()) {
+        // Offline: serve memory (any age) then disk (any age, today included) — never stall.
+        const memDay = this._sessionsByDateCache.get(filterDate);
+        if (memDay && Array.isArray(memDay.data)) return [...memDay.data];
+        try {
+          const offDay = await idbCache.get('ascpt_sessions_date_' + filterDate);
+          if (Array.isArray(offDay)) {
+            const sortedOff = this._filterAndSortSessions(offDay, filterDate);
+            this._sessionsByDateCache.set(filterDate, { data: sortedOff, time: Date.now() });
+            sortedOff.forEach(s => { if (s && s.id) this._sessionDocCache.set(s.id, s); });
+            return [...sortedOff];
+          }
+        } catch (_) {}
+      }
       return this._runInflight('getSessions_' + filterDate + '_' + Boolean(forceRefresh), async () => {
         try {
           const q = query(
@@ -1963,6 +1977,30 @@ class FirestoreDatabaseService {
           return [...idbList];
         }
       } catch (_) {}
+    }
+    if (isOfflineNow()) {
+      // Offline: serve the best-available snapshot immediately, never stall on the network.
+      if (cached && Array.isArray(cached.data)) return [...cached.data];
+      try {
+        const offIdb = await idbCache.get('ascpt_patient_sessions_' + patientId);
+        const offList = Array.isArray(offIdb) ? offIdb : offIdb?.data;
+        if (Array.isArray(offList)) {
+          this._sessionsByPatientCache.set(cacheKey, { data: offList, time: offList?.time || now });
+          offList.forEach(s => { if (s && s.id) this._sessionDocCache.set(s.id, s); });
+          return [...offList];
+        }
+      } catch (_) {}
+      if (this._sessionDocCache && this._sessionDocCache.size > 0) {
+        const mine = [];
+        for (const sDoc of this._sessionDocCache.values()) {
+          if (!sDoc) continue;
+          const matchPid = patientId && (sDoc.patientId === patientId || String(sDoc.patientId) === String(patientId));
+          const matchPname = fallbackPatientName && sDoc.patientName && sDoc.patientName.trim() === String(fallbackPatientName).trim();
+          if (matchPid || matchPname) mine.push({ ...sDoc });
+        }
+        if (mine.length > 0) return mine;
+      }
+      return [];
     }
     try {
       const docsMap = new Map();
@@ -2844,6 +2882,7 @@ class FirestoreDatabaseService {
           removeOfflineOp(null, op.qId);
           sent++;
         } catch (_) {
+          if (noteOfflineReplayFailure(null, op.qId) === 'dropped') continue;
           break;
         }
       }
@@ -2878,7 +2917,7 @@ class FirestoreDatabaseService {
     const dataToSave = cleanFirestoreData(rawDataToSave);
 
     try {
-      await setDoc(doc(firestoreDb, 'sessions', sessionId), dataToSave, { merge: true });
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'sessions', sessionId), dataToSave, { merge: true }));
 
       const sDate = dataToSave.date || '';
       const sMonth = sDate && sDate.length >= 7 ? sDate.substring(0, 7) : '';

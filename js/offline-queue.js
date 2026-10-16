@@ -30,6 +30,29 @@ export function isOfflineNow() {
   return false;
 }
 
+export const OFFLINE_STALL_MESSAGE = '__OFFLINE_STALL__';
+
+export function isStallError(err) {
+  return Boolean(err && err.message === OFFLINE_STALL_MESSAGE);
+}
+
+// Races a promise against an offline watchdog. Online => pass-through.
+// Offline + stall beyond ms => reject with stall error so callers degrade
+// to cache instead of hanging the UI (e.g. reception save flow).
+export function withOfflineStallGuard(promise, ms = 8000) {
+  if (!isOfflineNow()) return promise;
+  let timer = null;
+  const safe = Promise.resolve(promise);
+  safe.catch(() => {});
+  const guard = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      if (isOfflineNow()) reject(new Error(OFFLINE_STALL_MESSAGE));
+    }, ms);
+  });
+  const raced = Promise.race([safe, guard]);
+  return raced.finally(() => { if (timer) clearTimeout(timer); });
+}
+
 function readQueue(store) {
   const target = store || getStore();
   if (!target) return [...memoryFallback];
@@ -90,6 +113,22 @@ export function removeOfflineOp(store, qId) {
   const next = readQueue(store).filter((op) => op && op.qId !== qId);
   writeQueue(store, next);
   return next.length;
+}
+
+// Records a failed replay. Drops the op after maxAttempts so one poisoned
+// entry can never block newer saves behind it. Returns 'dropped' | 'kept'.
+export function noteOfflineReplayFailure(store, qId, maxAttempts = 5) {
+  const list = readQueue(store);
+  const op = list.find((o) => o && o.qId === qId);
+  if (!op) return 'dropped';
+  op.attempts = (op.attempts || 0) + 1;
+  if (op.attempts >= maxAttempts) {
+    try { console.warn('Dropping poisoned offline op after retries:', op.kind, op.sessionId); } catch (_) {}
+    writeQueue(store, list.filter((o) => o && o.qId !== qId));
+    return 'dropped';
+  }
+  writeQueue(store, list);
+  return 'kept';
 }
 
 export function clearOfflineQueue(store) {

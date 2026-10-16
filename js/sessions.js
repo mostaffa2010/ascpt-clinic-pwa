@@ -7,6 +7,7 @@ import { CLINIC_CONFIG } from './clinic-config.js';
 import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
+import { withOfflineStallGuard, isStallError } from './offline-queue.js';
 
 export class SessionsManager {
   get todayDateStr() {
@@ -1513,16 +1514,16 @@ export class SessionsManager {
     // Automatic Appointment Sync: Mark matching appointment as attended (v2.0.0)
     try {
       if (typeof db.getAppointments === 'function' && typeof db.updateAppointmentStatus === 'function') {
-        const allAppts = await db.getAppointments();
+        const allAppts = await withOfflineStallGuard(db.getAppointments());
         const matchedAppt = allAppts.find(a =>
           a.patientId === this.selectedPatientId &&
           (a.date === sessionDateVal || !a.date) &&
           a.status !== 'completed'
         );
         if (matchedAppt) {
-          await db.updateAppointmentStatus(matchedAppt.id, 'attended', {
+          await withOfflineStallGuard(db.updateAppointmentStatus(matchedAppt.id, 'attended', {
             attendedAt: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
-          });
+          }));
           matchedAppt.status = 'attended';
         }
       }
@@ -1569,7 +1570,7 @@ export class SessionsManager {
         : `تسجيل جلسة${specialNote} للمريض ${patientName} مع ${auditDoc} بتاريخ ${sessionDateVal} (${selectedParts.length} أعضاء: ${selectedParts.join('، ')} - مسدد: ${amountPaid} ج.م)${overrideNote}`;
     }
 
-    try { await db.logAudit(auditAction, auditDesc, currentUser); } catch (_) {}
+    try { await withOfflineStallGuard(db.logAudit(auditAction, auditDesc, currentUser)); } catch (_) {}
     const wasQueuedOffline = Boolean(saveRes && saveRes._queuedOffline);
     const toastMsg = wasQueuedOffline
       ? 'تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت'
@@ -1580,10 +1581,14 @@ export class SessionsManager {
     this.resetSessionForm();
     this.renderAllInsuranceChips();
     this.renderBodyPartsChips();
-    await this.loadTodaySessions();
+    try {
+      await withOfflineStallGuard(this.loadTodaySessions());
+    } catch (e) { if (!isStallError(e)) throw e; }
     
     // التحديث الفوري للحسابات والتقرير اليومي
-    await this.app.financeManager.loadDailyReport();
+    try {
+      await withOfflineStallGuard(this.app.financeManager.loadDailyReport());
+    } catch (e) { if (!isStallError(e)) throw e; }
     if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {
       this.app.doctorDashboardManager.handleLocalSessionChange(isEdit ? 'updated' : 'created', this.newlyAddedSessionId, sessionData);
     }
