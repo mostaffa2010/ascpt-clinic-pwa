@@ -23,7 +23,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 import { firestoreDb, isConfigured } from './firebase-init.js';
-import { isOfflineNow, enqueueOfflineSession, enqueueOp, peekOfflineQueue, removeOfflineOp, getOfflineQueueCount, noteOfflineReplayFailure, withOfflineStallGuard, buildReplayInput } from './offline-queue.js';
+import { isOfflineNow, enqueueOfflineSession, enqueueOp, peekOfflineQueue, removeOfflineOp, getOfflineQueueCount, noteOfflineReplayFailure, withOfflineStallGuard, buildReplayInput, shouldQueueOffline } from './offline-queue.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS, applyConfigOverrides } from './clinic-config.js';
 import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining, getLocalDateStr, isDoctorMatch, normalizeArabic, toISODate, toArabicDigits } from './utils.js';
 
@@ -1459,7 +1459,7 @@ class FirestoreDatabaseService {
       return { status: isEdit ? 'updated' : 'created', id: patientId };
     } catch (err) {
       // Offline safety net (phase 2: reception): queue + show locally, replay on reconnect.
-      if (isOfflineNow()) {
+      if (shouldQueueOffline(err)) {
         try {
           enqueueOp(null, { kind: 'patient-save', docId: patientId, input: patientData, userName: currentUser?.name || '' });
           this._applySavedPatientToCaches(patientId, { ...dataToSave });
@@ -1501,7 +1501,7 @@ class FirestoreDatabaseService {
       return true;
     } catch (err) {
       // Offline safety net: queue the delete, hide locally, replay on reconnect.
-      if (isOfflineNow()) {
+      if (shouldQueueOffline(err)) {
         try {
           enqueueOp(null, { kind: 'patient-delete', docId: patientId, input: {}, userName: '' });
           this._removePatientFromCaches(patientId);
@@ -3048,7 +3048,7 @@ class FirestoreDatabaseService {
       // Safety net: when the write fails while offline (e.g. persistent cache
       // unavailable), keep the save locally and replay it on reconnect instead
       // of losing the receptionist's work. Online errors keep the old behavior.
-      if (isOfflineNow()) {
+      if (shouldQueueOffline(err)) {
         try {
           enqueueOfflineSession(null, sessionId, sessionData, currentUser?.name || '');
           await this._applySavedSessionToCaches(sessionId, dataToSave);
@@ -3187,7 +3187,7 @@ class FirestoreDatabaseService {
       return preparedSessions;
     } catch (err) {
       // Offline safety net: queue items individually (same ids => no duplicates on replay).
-      if (isOfflineNow()) {
+      if (shouldQueueOffline(err)) {
         try {
           preparedSessions.forEach((s) => {
             enqueueOp(null, { kind: 'session-save', docId: s.id, input: s, userName: currentUser?.name || '' });
@@ -3350,7 +3350,7 @@ class FirestoreDatabaseService {
       return true;
     } catch (err) {
       // Offline safety net: queue the delete, hide locally, replay on reconnect.
-      if (isOfflineNow()) {
+      if (shouldQueueOffline(err)) {
         try {
           enqueueOp(null, { kind: 'session-delete', docId: sessionId, input: {}, userName: '' });
           await this._removeSessionFromCaches(sessionId, { sDate, sMonth, patientId });
@@ -3434,7 +3434,7 @@ class FirestoreDatabaseService {
       return true;
     } catch (err) {
       // Offline safety net: queue one delete per id (FIFO keeps create-then-delete order).
-      if (isOfflineNow()) {
+      if (shouldQueueOffline(err)) {
         try {
           sessionIds.forEach((id) => {
             const c = this._sessionDocCache.get(id);
@@ -3527,7 +3527,7 @@ class FirestoreDatabaseService {
       return true;
     } catch (err) {
       // Offline safety net: queue the settle, mark locally, replay on reconnect.
-      if (isOfflineNow()) {
+      if (shouldQueueOffline(err)) {
         try {
           enqueueOp(null, { kind: 'session-settle', docId: sessionIds.join(','), input: { ids: [...sessionIds] }, userName: currentUser?.name || '' });
           this._markSessionsSettledInCaches(sessionIds, { nowIso, settledBy });
@@ -6537,7 +6537,7 @@ class FirestoreDatabaseService {
     return payload;
     } catch (err) {
       // Offline safety net: queue the create, show locally, replay on reconnect.
-      if (isOfflineNow()) {
+      if (shouldQueueOffline(err)) {
         try {
           enqueueOp(null, { kind: 'appointment-create', docId: apptId, input: apptData, userName: '' });
           this._patchAppointmentCache(apptId, payload);
@@ -6576,7 +6576,7 @@ class FirestoreDatabaseService {
     return { id: apptId, ...payload };
     } catch (err) {
       // Offline safety net: queue the update, show locally, replay on reconnect.
-      if (isOfflineNow()) {
+      if (shouldQueueOffline(err)) {
         try {
           enqueueOp(null, { kind: 'appointment-update', docId: apptId, input: updates, userName: '' });
           this._patchAppointmentCache(apptId, payload, 'merge');
@@ -6616,7 +6616,7 @@ class FirestoreDatabaseService {
     return { id: apptId, deleted: true };
     } catch (err) {
       // Offline safety net: queue the delete, hide locally, replay on reconnect.
-      if (isOfflineNow()) {
+      if (shouldQueueOffline(err)) {
         try {
           enqueueOp(null, { kind: 'appointment-delete', docId: apptId, input: {}, userName: '' });
           this._patchAppointmentCache(apptId, null);

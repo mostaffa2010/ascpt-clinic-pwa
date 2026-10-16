@@ -36,18 +36,34 @@ export function isStallError(err) {
   return Boolean(err && err.message === OFFLINE_STALL_MESSAGE);
 }
 
-// Races a promise against an offline watchdog. Online => pass-through.
-// Offline + stall beyond ms => reject with stall error so callers degrade
-// to cache instead of hanging the UI (e.g. reception save flow).
-export function withOfflineStallGuard(promise, ms = 8000) {
-  if (!isOfflineNow()) return promise;
+// True for Firestore/network failures that mean "not really connected",
+// even when navigator.onLine lies (Wi-Fi with no upstream, captive portals).
+export function isNetworkError(err) {
+  if (!err) return false;
+  if (err.code === 'unavailable' || err.code === 'deadline-exceeded' || err.code === 'cancelled') return true;
+  const msg = String((err && err.message) || err);
+  return /client is offline|network error|failed to fetch|load failed|network request failed|internet|offline/i.test(msg);
+}
+
+// Queue when offline OR the error proves the network is unusable OR we stalled.
+// Over-queueing is safe: replay reuses the same docId with merge (no duplicates).
+export function shouldQueueOffline(err) {
+  return isOfflineNow() || isStallError(err) || isNetworkError(err);
+}
+
+// Races a promise against a watchdog. Offline => short timeout (fast local save).
+// "Online" => longer backstop so a dead-but-"connected" network degrades instead
+// of hanging the UI forever. Callers queue on stall via shouldQueueOffline().
+export function withOfflineStallGuard(promise, ms = 2500, onlineMs = 12000) {
+  const offline = isOfflineNow();
+  const timeout = offline ? ms : onlineMs;
   let timer = null;
   const safe = Promise.resolve(promise);
   safe.catch(() => {});
   const guard = new Promise((_, reject) => {
     timer = setTimeout(() => {
-      if (isOfflineNow()) reject(new Error(OFFLINE_STALL_MESSAGE));
-    }, ms);
+      reject(new Error(OFFLINE_STALL_MESSAGE));
+    }, timeout);
   });
   const raced = Promise.race([safe, guard]);
   return raced.finally(() => { if (timer) clearTimeout(timer); });

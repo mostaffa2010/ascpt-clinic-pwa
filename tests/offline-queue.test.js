@@ -16,6 +16,8 @@ import {
   noteOfflineReplayFailure,
   withOfflineStallGuard,
   isStallError,
+  isNetworkError,
+  shouldQueueOffline,
   buildReplayInput,
   OFFLINE_STALL_MESSAGE
 } from '../js/offline-queue.js';
@@ -213,4 +215,15 @@ console.log('✓ All 11 Offline Session Queue assertions passed successfully!');
   console.log('✓ Scenario 13 passed: replay identity across kinds verified.');
 }
 
-console.log('✓ All 13 Offline Session Queue assertions passed successfully!');
+// 14. Network-error queue trigger (navigator-independent safety)
+const netErr14 = Object.assign(new Error('Failed to get document because the client is offline.'), { code: 'unavailable' });
+{
+  assert.equal(isNetworkError(netErr14), true, 'Firestore offline error must count as network error');
+  assert.equal(isNetworkError(new Error('permission-denied')), false, 'Permission errors must NOT queue');
+  assert.equal(shouldQueueOffline(netErr14), true, 'Network errors must trigger queueing even if navigator lies');
+  console.log('✓ Scenario 14 passed: network-error trigger verified.');
+}
+
+console.log('✓ All 14 Offline Session Queue assertions passed successfully!');
+
+console.log('✓ Offline Session Queue suite complete: 14 scenarios green.');

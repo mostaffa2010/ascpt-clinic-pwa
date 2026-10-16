@@ -893,12 +893,12 @@ export class SessionsManager {
     } else {
       this.updateSessionPaymentUI(patient);
       if (!this.editingSessionId) {
-        await this.autoRestoreLastSessionSettings(patient);
+        await withOfflineStallGuard(this.autoRestoreLastSessionSettings(patient), 4000).catch(() => {});
         // Duplicate Warning: Check if patient already had a session today
         try {
           const dateEl = document.getElementById('session-date');
           const checkDate = toISODate(dateEl?.value) || toISODate(dateEl?.dataset?.isoDate) || toISODate(this.currentSessionDate) || getLocalDateStr();
-          const existing = (await db.getSessions(checkDate) || []).filter(s =>
+          const existing = ((await withOfflineStallGuard(db.getSessions(checkDate), 4000).catch(() => [])) || []).filter(s =>
             s.patientId === patient.id &&
             !s.isHomeVisit && s.visitType !== 'home' &&
             (s.entryType === 'session' || !s.entryType) &&
