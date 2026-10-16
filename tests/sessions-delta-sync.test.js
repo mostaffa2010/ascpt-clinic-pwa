@@ -735,9 +735,13 @@ async function testScenario9() {
   );
 
   // 3. Verify saveSession updates local caches BEFORE writing meta/syncVersion
+  // (inline patch or the extracted _applySavedSessionToCaches helper — same order, same behavior)
   const saveSessionIdx = dbCode.indexOf('async saveSession(');
-  const cachePatchIdx = dbCode.indexOf('this._sessionDocCache.set(sessionId, dataToSave);', saveSessionIdx);
   const syncVerWriteIdx = dbCode.indexOf("setDoc(doc(firestoreDb, 'meta', 'syncVersion')", saveSessionIdx);
+  let cachePatchIdx = dbCode.indexOf('this._sessionDocCache.set(sessionId, dataToSave);', saveSessionIdx);
+  if (cachePatchIdx === -1 || cachePatchIdx > syncVerWriteIdx) {
+    cachePatchIdx = dbCode.indexOf('await this._applySavedSessionToCaches(sessionId, dataToSave);', saveSessionIdx);
+  }
   assert.ok(cachePatchIdx > saveSessionIdx && syncVerWriteIdx > cachePatchIdx, 'saveSession must patch local caches before triggering meta/syncVersion snapshot');
 
   // 4. Verify sessions.js synchronizes currentSessionDate with sessionDateVal on save

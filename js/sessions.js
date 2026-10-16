@@ -7,6 +7,7 @@ import { CLINIC_CONFIG } from './clinic-config.js';
 import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
+import { withOfflineStallGuard, isStallError } from './offline-queue.js';
 
 export class SessionsManager {
   get todayDateStr() {
@@ -1444,14 +1445,14 @@ export class SessionsManager {
     // Keep the patient picker ordered by the most recent completed interaction.
     // Only a newly recorded session/examination changes this timestamp; editing a
     // historical record must not unexpectedly reorder the picker.
+    // Best-effort patient touch-ups run WITHOUT blocking the save feedback
+    // (fire-and-forget with stall guard offline; results merged back on success).
     if (patient && !isEdit) {
-      try {
-        const interactionAt = new Date().toISOString();
-        await db.savePatient({ ...patient, lastInteractionAt: interactionAt }, currentUser);
-        patient.lastInteractionAt = interactionAt;
-      } catch (interactionErr) {
-        console.warn('Update patient interaction timestamp notice:', interactionErr);
-      }
+      const interactionAt = new Date().toISOString();
+      withOfflineStallGuard(db.savePatient({ ...patient, lastInteractionAt: interactionAt }, currentUser), 2500).then(
+        () => { patient.lastInteractionAt = interactionAt; },
+        (e) => { if (!isStallError(e)) console.warn('Update patient interaction timestamp notice:', e); }
+      );
     }
 
     // Dynamic Treating / Examining Doctor Synchronization:
@@ -1483,52 +1484,52 @@ export class SessionsManager {
       }
 
       if (needsPatientSave) {
-        try {
-          await db.savePatient(updatePayload, currentUser);
-          Object.assign(patient, updatePayload);
-        } catch (docAssignErr) {
-          console.warn('Sync doctor to patient notice:', docAssignErr);
-        }
+        withOfflineStallGuard(db.savePatient(updatePayload, currentUser), 2500).then(
+          () => { Object.assign(patient, updatePayload); },
+          (e) => { if (!isStallError(e)) console.warn('Sync doctor to patient notice:', e); }
+        );
       }
     }
 
     // Synchronize session body parts back to patient record if not set
     if (patient && selectedParts.length > 0) {
-      try {
-        const pCurrentParts = Array.isArray(patient.bodyParts) ? patient.bodyParts : [];
-        if (pCurrentParts.length === 0) {
-          await db.savePatient({
-            ...patient,
-            bodyParts: selectedParts,
-            affectedArea: selectedParts.join('، ')
-          }, currentUser);
-          patient.bodyParts = selectedParts;
-          patient.affectedArea = selectedParts.join('، ');
-        }
-      } catch (pSyncErr) {
-        console.warn('Sync patient body parts notice:', pSyncErr);
+      const pCurrentParts = Array.isArray(patient.bodyParts) ? patient.bodyParts : [];
+      if (pCurrentParts.length === 0) {
+        withOfflineStallGuard(db.savePatient({
+          ...patient,
+          bodyParts: selectedParts,
+          affectedArea: selectedParts.join('، ')
+        }, currentUser), 2500).then(
+          () => {
+            patient.bodyParts = selectedParts;
+            patient.affectedArea = selectedParts.join('، ');
+          },
+          (e) => { if (!isStallError(e)) console.warn('Sync patient body parts notice:', e); }
+        );
       }
     }
 
-    // Automatic Appointment Sync: Mark matching appointment as attended (v2.0.0)
-    try {
-      if (typeof db.getAppointments === 'function' && typeof db.updateAppointmentStatus === 'function') {
-        const allAppts = await db.getAppointments();
-        const matchedAppt = allAppts.find(a =>
-          a.patientId === this.selectedPatientId &&
-          (a.date === sessionDateVal || !a.date) &&
-          a.status !== 'completed'
-        );
-        if (matchedAppt) {
-          await db.updateAppointmentStatus(matchedAppt.id, 'attended', {
-            attendedAt: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
-          });
-          matchedAppt.status = 'attended';
+    // Automatic Appointment Sync: best-effort, never blocks save feedback.
+    (async () => {
+      try {
+        if (typeof db.getAppointments === 'function' && typeof db.updateAppointmentStatus === 'function') {
+          const allAppts = await withOfflineStallGuard(db.getAppointments(), 2500);
+          const matchedAppt = allAppts.find(a =>
+            a.patientId === this.selectedPatientId &&
+            (a.date === sessionDateVal || !a.date) &&
+            a.status !== 'completed'
+          );
+          if (matchedAppt) {
+            await withOfflineStallGuard(db.updateAppointmentStatus(matchedAppt.id, 'attended', {
+              attendedAt: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
+            }), 2500);
+            matchedAppt.status = 'attended';
+          }
         }
+      } catch (syncErr) {
+        if (!isStallError(syncErr)) console.warn('Sync appointment status notice:', syncErr);
       }
-    } catch (syncErr) {
-      console.warn('Sync appointment status notice:', syncErr);
-    }
+    })();
     // Trigger Push Notification to Attending Doctor on Patient Arrival (v2.10.0)
     if (!isEdit && (doctorUid || doctor)) {
       try {
@@ -1569,18 +1570,25 @@ export class SessionsManager {
         : `تسجيل جلسة${specialNote} للمريض ${patientName} مع ${auditDoc} بتاريخ ${sessionDateVal} (${selectedParts.length} أعضاء: ${selectedParts.join('، ')} - مسدد: ${amountPaid} ج.م)${overrideNote}`;
     }
 
-    try { await db.logAudit(auditAction, auditDesc, currentUser); } catch (_) {}
-    const toastMsg = isEdit 
+    withOfflineStallGuard(db.logAudit(auditAction, auditDesc, currentUser), 2500).catch(() => {});
+    const wasQueuedOffline = Boolean(saveRes && saveRes._queuedOffline);
+    const toastMsg = wasQueuedOffline
+      ? 'تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت'
+      : isEdit 
       ? (this.entryMode === 'examination' ? 'تم تعديل بيانات الكشف بنجاح' : 'تم تعديل بيانات الجلسة بنجاح')
       : (this.entryMode === 'examination' ? 'تم تسجيل وحفظ الكشف بنجاح' : 'تم تسجيل وحفظ الجلسة بنجاح');
     this.app.showToast(toastMsg);
     this.resetSessionForm();
     this.renderAllInsuranceChips();
     this.renderBodyPartsChips();
-    await this.loadTodaySessions();
+    try {
+      await withOfflineStallGuard(this.loadTodaySessions(), 2500);
+    } catch (e) { if (!isStallError(e)) throw e; }
     
     // التحديث الفوري للحسابات والتقرير اليومي
-    await this.app.financeManager.loadDailyReport();
+    try {
+      await withOfflineStallGuard(this.app.financeManager.loadDailyReport(), 2500);
+    } catch (e) { if (!isStallError(e)) throw e; }
     if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {
       this.app.doctorDashboardManager.handleLocalSessionChange(isEdit ? 'updated' : 'created', this.newlyAddedSessionId, sessionData);
     }

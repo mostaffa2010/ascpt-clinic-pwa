@@ -1,0 +1,185 @@
+// =========================================================================
+// ASCPT — Offline Session Queue (safety net) unit tests
+// js/offline-queue.js must: keep FIFO order, survive reload via storage,
+// tolerate corrupt storage, dedupe by sessionId, and never throw.
+// =========================================================================
+
+import assert from 'node:assert/strict';
+import {
+  isOfflineNow,
+  enqueueOfflineSession,
+  peekOfflineQueue,
+  getOfflineQueueCount,
+  removeOfflineOp,
+  clearOfflineQueue,
+  noteOfflineReplayFailure,
+  withOfflineStallGuard,
+  isStallError,
+  buildReplayInput,
+  OFFLINE_STALL_MESSAGE
+} from '../js/offline-queue.js';
+
+console.log('--- Running ASCPT Unit Tests: Offline Session Queue ---');
+
+function makeStore(seed) {
+  let data = seed === undefined ? null : seed;
+  return {
+    getItem: () => data,
+    setItem: (_k, v) => { data = String(v); },
+    _peek: () => data
+  };
+}
+
+// 1. FIFO order + count
+{
+  const store = makeStore();
+  clearOfflineQueue(store);
+  enqueueOfflineSession(store, 's1', { id: null, patientId: 'p1' }, 'Amal');
+  enqueueOfflineSession(store, 's2', { id: null, patientId: 'p2' }, 'Amal');
+  assert.equal(getOfflineQueueCount(store), 2, 'Queue must hold 2 ops');
+  const ops = peekOfflineQueue(store);
+  assert.equal(ops[0].sessionId, 's1', 'First op must be s1 (FIFO)');
+  assert.equal(ops[1].sessionId, 's2', 'Second op must be s2 (FIFO)');
+  assert.equal(ops[0].kind, 'session-save', 'Op kind must be session-save');
+  assert.ok(ops[0].qId && ops[0].enqueuedAt, 'Op must carry qId + timestamp');
+  console.log('✓ Scenario 1 passed: FIFO order and count verified.');
+}
+
+// 2. Dedupe by sessionId (replay-safe, no double send)
+{
+  const store = makeStore();
+  clearOfflineQueue(store);
+  enqueueOfflineSession(store, 's1', { id: null }, 'Amal');
+  enqueueOfflineSession(store, 's1', { id: null }, 'Amal');
+  assert.equal(getOfflineQueueCount(store), 1, 'Same sessionId must not enqueue twice');
+  console.log('✓ Scenario 2 passed: sessionId dedupe verified.');
+}
+
+// 3. Persistence round-trip through storage
+{
+  const store = makeStore();
+  clearOfflineQueue(store);
+  enqueueOfflineSession(store, 's9', { id: null, amountPaid: 50 }, 'Karim');
+  const raw = store._peek();
+  assert.ok(raw.includes('s9'), 'Queue must persist to storage');
+  const reloaded = peekOfflineQueue(store);
+  assert.equal(reloaded.length, 1, 'Queue must survive reload');
+  assert.equal(reloaded[0].input.amountPaid, 50, 'Payload must round-trip intact');
+  console.log('✓ Scenario 3 passed: storage persistence verified.');
+}
+
+// 4. Corrupt storage must not throw, starts empty
+{
+  const store = makeStore('###not-json###');
+  assert.equal(getOfflineQueueCount(store), 0, 'Corrupt storage must read as empty');
+  enqueueOfflineSession(store, 's1', {}, '');
+  assert.equal(getOfflineQueueCount(store), 1, 'Queue must recover after corruption');
+  console.log('✓ Scenario 4 passed: corrupt storage tolerance verified.');
+}
+
+// 5. Remove + clear
+{
+  const store = makeStore();
+  clearOfflineQueue(store);
+  enqueueOfflineSession(store, 's1', {}, '');
+  enqueueOfflineSession(store, 's2', {}, '');
+  const qId = peekOfflineQueue(store)[0].qId;
+  removeOfflineOp(store, qId);
+  assert.equal(getOfflineQueueCount(store), 1, 'Remove must drop one op');
+  assert.equal(peekOfflineQueue(store)[0].sessionId, 's2', 'Remaining op must be s2');
+  clearOfflineQueue(store);
+  assert.equal(getOfflineQueueCount(store), 0, 'Clear must empty the queue');
+  console.log('✓ Scenario 5 passed: remove and clear verified.');
+}
+
+// 6. Node has no navigator/localStorage: memory fallback, never throws
+{
+  assert.equal(isOfflineNow(), false, 'isOfflineNow must be false without navigator');
+  clearOfflineQueue(null);
+  enqueueOfflineSession(null, 'mem1', { id: null }, '');
+  assert.equal(getOfflineQueueCount(null), 1, 'Memory fallback must hold ops');
+  clearOfflineQueue(null);
+  console.log('✓ Scenario 6 passed: memory fallback verified.');
+}
+
+console.log('✓ All 6 Offline Session Queue assertions passed successfully!');
+
+// 7. Stall guard: fast promises pass through untouched
+{
+  const val = await withOfflineStallGuard(Promise.resolve(42), 50);
+  assert.equal(val, 42, 'Fast promise must pass through the guard');
+  console.log('✓ Scenario 7 passed: fast pass-through verified.');
+}
+
+// 8. Stall guard: offline hang rejects with stall error (never hangs the UI)
+{
+  const origDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true });
+  try {
+    assert.equal(isOfflineNow(), true, 'Stubbed navigator must read as offline');
+    const hanging = new Promise(() => {});
+    await assert.rejects(
+      withOfflineStallGuard(hanging, 30),
+      (err) => isStallError(err) && err.message === OFFLINE_STALL_MESSAGE,
+      'Offline hang must reject with stall error'
+    );
+  } finally {
+    if (origDesc) Object.defineProperty(globalThis, 'navigator', origDesc);
+    else delete globalThis.navigator;
+  }
+  assert.equal(isOfflineNow(), false, 'Guard cleanup must restore online detection');
+  console.log('✓ Scenario 8 passed: offline stall rejection verified.');
+}
+
+// 9. Stall guard: online slow promises are NOT cut (pass-through when online)
+{
+  const slow = new Promise((resolve) => setTimeout(() => resolve('late'), 80));
+  const val = await withOfflineStallGuard(slow, 10);
+  assert.equal(val, 'late', 'Online slow promise must not be cut by the guard');
+  console.log('✓ Scenario 9 passed: online pass-through verified.');
+}
+
+// 9b. Stall guard: custom timeout is honored (fast offline fallback)
+{
+  const origDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true });
+  try {
+    const hanging = new Promise(() => {});
+    const started = Date.now();
+    await assert.rejects(withOfflineStallGuard(hanging, 100), isStallError);
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 2000, `Custom timeout must fire fast (took ${elapsed}ms)`);
+  } finally {
+    if (origDesc) Object.defineProperty(globalThis, 'navigator', origDesc);
+    else delete globalThis.navigator;
+  }
+  console.log('✓ Scenario 9b passed: custom timeout verified.');
+}
+
+// 10. Poisoned entries are dropped after retries, never block the queue
+{
+  const store = makeStore();
+  clearOfflineQueue(store);
+  enqueueOfflineSession(store, 'bad1', {}, '');
+  const qId = peekOfflineQueue(store)[0].qId;
+  for (let i = 0; i < 4; i++) {
+    assert.equal(noteOfflineReplayFailure(store, qId), 'kept', 'Early failures must keep the op');
+  }
+  assert.equal(noteOfflineReplayFailure(store, qId), 'dropped', 'Op must drop after max attempts');
+  assert.equal(getOfflineQueueCount(store), 0, 'Dropped op must leave the queue');
+  console.log('✓ Scenario 10 passed: poisoned-entry protection verified.');
+}
+
+console.log('✓ All 10 Offline Session Queue assertions passed successfully!');
+
+// 11. Replay must reuse the original sessionId (regression: no duplicate docs)
+{
+  const rebuilt = buildReplayInput({ qId: 'q1', kind: 'session-save', sessionId: 'abc123', input: { id: null, patientId: 'p1' }, userName: 'Amal' });
+  assert.equal(rebuilt.id, 'abc123', 'Replay input must carry the original sessionId');
+  assert.equal(rebuilt.patientId, 'p1', 'Replay input must preserve payload fields');
+  const noId = buildReplayInput(null);
+  assert.equal(noId.id, null, 'Empty op must yield null id (fresh save path)');
+  console.log('✓ Scenario 11 passed: replay identity verified.');
+}
+
+console.log('✓ All 11 Offline Session Queue assertions passed successfully!');
