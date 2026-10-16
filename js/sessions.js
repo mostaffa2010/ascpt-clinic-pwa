@@ -893,12 +893,12 @@ export class SessionsManager {
     } else {
       this.updateSessionPaymentUI(patient);
       if (!this.editingSessionId) {
-        await withOfflineStallGuard(this.autoRestoreLastSessionSettings(patient), 4000).catch(() => {});
+        await withOfflineStallGuard(this.autoRestoreLastSessionSettings(patient), 1500).catch(() => {});
         // Duplicate Warning: Check if patient already had a session today
         try {
           const dateEl = document.getElementById('session-date');
           const checkDate = toISODate(dateEl?.value) || toISODate(dateEl?.dataset?.isoDate) || toISODate(this.currentSessionDate) || getLocalDateStr();
-          const existing = ((await withOfflineStallGuard(db.getSessions(checkDate), 4000).catch(() => [])) || []).filter(s =>
+          const existing = ((await withOfflineStallGuard(db.getSessions(checkDate), 1500).catch(() => [])) || []).filter(s =>
             s.patientId === patient.id &&
             !s.isHomeVisit && s.visitType !== 'home' &&
             (s.entryType === 'session' || !s.entryType) &&
@@ -1449,7 +1449,7 @@ export class SessionsManager {
     // (fire-and-forget with stall guard offline; results merged back on success).
     if (patient && !isEdit) {
       const interactionAt = new Date().toISOString();
-      withOfflineStallGuard(db.savePatient({ ...patient, lastInteractionAt: interactionAt }, currentUser), 2500).then(
+      withOfflineStallGuard(db.savePatient({ ...patient, lastInteractionAt: interactionAt }, currentUser), 800).then(
         () => { patient.lastInteractionAt = interactionAt; },
         (e) => { if (!isStallError(e)) console.warn('Update patient interaction timestamp notice:', e); }
       );
@@ -1484,7 +1484,7 @@ export class SessionsManager {
       }
 
       if (needsPatientSave) {
-        withOfflineStallGuard(db.savePatient(updatePayload, currentUser), 2500).then(
+        withOfflineStallGuard(db.savePatient(updatePayload, currentUser), 800).then(
           () => { Object.assign(patient, updatePayload); },
           (e) => { if (!isStallError(e)) console.warn('Sync doctor to patient notice:', e); }
         );
@@ -1499,7 +1499,7 @@ export class SessionsManager {
           ...patient,
           bodyParts: selectedParts,
           affectedArea: selectedParts.join('، ')
-        }, currentUser), 2500).then(
+        }, currentUser), 800).then(
           () => {
             patient.bodyParts = selectedParts;
             patient.affectedArea = selectedParts.join('، ');
@@ -1513,7 +1513,7 @@ export class SessionsManager {
     (async () => {
       try {
         if (typeof db.getAppointments === 'function' && typeof db.updateAppointmentStatus === 'function') {
-          const allAppts = await withOfflineStallGuard(db.getAppointments(), 2500);
+          const allAppts = await withOfflineStallGuard(db.getAppointments(), 800);
           const matchedAppt = allAppts.find(a =>
             a.patientId === this.selectedPatientId &&
             (a.date === sessionDateVal || !a.date) &&
@@ -1522,7 +1522,7 @@ export class SessionsManager {
           if (matchedAppt) {
             await withOfflineStallGuard(db.updateAppointmentStatus(matchedAppt.id, 'attended', {
               attendedAt: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
-            }), 2500);
+            }), 800);
             matchedAppt.status = 'attended';
           }
         }
@@ -1570,7 +1570,7 @@ export class SessionsManager {
         : `تسجيل جلسة${specialNote} للمريض ${patientName} مع ${auditDoc} بتاريخ ${sessionDateVal} (${selectedParts.length} أعضاء: ${selectedParts.join('، ')} - مسدد: ${amountPaid} ج.م)${overrideNote}`;
     }
 
-    withOfflineStallGuard(db.logAudit(auditAction, auditDesc, currentUser), 2500).catch(() => {});
+    withOfflineStallGuard(db.logAudit(auditAction, auditDesc, currentUser), 800).catch(() => {});
     const wasQueuedOffline = Boolean(saveRes && saveRes._queuedOffline);
     const toastMsg = wasQueuedOffline
       ? 'تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت'
@@ -1582,12 +1582,12 @@ export class SessionsManager {
     this.renderAllInsuranceChips();
     this.renderBodyPartsChips();
     try {
-      await withOfflineStallGuard(this.loadTodaySessions(), 2500);
+      await withOfflineStallGuard(this.loadTodaySessions(), 800);
     } catch (e) { if (!isStallError(e)) throw e; }
     
     // التحديث الفوري للحسابات والتقرير اليومي
     try {
-      await withOfflineStallGuard(this.app.financeManager.loadDailyReport(), 2500);
+      await withOfflineStallGuard(this.app.financeManager.loadDailyReport(), 800);
     } catch (e) { if (!isStallError(e)) throw e; }
     if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {
       this.app.doctorDashboardManager.handleLocalSessionChange(isEdit ? 'updated' : 'created', this.newlyAddedSessionId, sessionData);
@@ -2374,15 +2374,15 @@ export class SessionsManager {
       const delRes = await db.deleteSession(sessionId);
       const wasQueued = Boolean(delRes && delRes._queuedOffline);
       const auditAction = s?.entryType === 'examination' ? 'حذف كشف' : 'حذف جلسة';
-      await withOfflineStallGuard(db.logAudit(auditAction, `حذف حركة ${itemLabel} برقم ${sessionId}`, currentUser), 2500).catch(() => {});
+      await withOfflineStallGuard(db.logAudit(auditAction, `حذف حركة ${itemLabel} برقم ${sessionId}`, currentUser), 800).catch(() => {});
       this.app.showToast(wasQueued ? 'تم الحذف محليا — سيُرسل تلقائيا عند عودة الإنترنت' : `تم حذف ${itemLabel}`);
       this.renderAllInsuranceChips();
       this.renderBodyPartsChips();
       try {
-        await withOfflineStallGuard(this.loadTodaySessions(), 2500);
+        await withOfflineStallGuard(this.loadTodaySessions(), 800);
       } catch (e) { if (!isStallError(e)) throw e; }
       try {
-        await withOfflineStallGuard(this.app.financeManager.loadDailyReport(), 2500);
+        await withOfflineStallGuard(this.app.financeManager.loadDailyReport(), 800);
       } catch (e) { if (!isStallError(e)) throw e; }
       if (this.app?.doctorDashboardManager && typeof this.app.doctorDashboardManager.handleLocalSessionChange === 'function') {
         this.app.doctorDashboardManager.handleLocalSessionChange('deleted', sessionId, s);
@@ -2803,7 +2803,7 @@ export class SessionsManager {
       const batchRes = await db.deleteBatchSessions(sessionIds);
       const batchQueued = Boolean(batchRes && batchRes._queuedOffline);
 
-      await withOfflineStallGuard(db.logAudit('حذف زيارات منزلية', `حذف جواب زيارات منزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}${refTxt}`, currentUser), 2500).catch(() => {});
+      await withOfflineStallGuard(db.logAudit('حذف زيارات منزلية', `حذف جواب زيارات منزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}${refTxt}`, currentUser), 800).catch(() => {});
       this.app.showToast(batchQueued ? 'تم الحذف محليا — سيُرسل تلقائيا عند عودة الإنترنت' : `تم بنجاح حذف جواب الزيارات المنزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}`, 'success');
 
       await this.updateHomeVisitsBadge();
@@ -2894,7 +2894,7 @@ export class SessionsManager {
       const settleRes = await db.settleBatchSessions(sessionIds, currentUser);
       const settleQueued = Boolean(settleRes && settleRes._queuedOffline);
 
-      await withOfflineStallGuard(db.logAudit('تسوية زيارات منزلية', `اعتماد تسوية جواب زيارات منزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}${refTxt}`, currentUser), 2500).catch(() => {});
+      await withOfflineStallGuard(db.logAudit('تسوية زيارات منزلية', `اعتماد تسوية جواب زيارات منزلية (${toArabicDigits(count)} زيارة) للمريض ${pName}${refTxt}`, currentUser), 800).catch(() => {});
       this.app.showToast(settleQueued ? 'تمت التسوية محليا — سيُرسل تلقائيا عند عودة الإنترنت' : `تمت تسوية جواب الزيارات المنزلية (${toArabicDigits(count)} زيارة) للمريض ${pName} بنجاح`, 'success');
 
       await this.updateHomeVisitsBadge();

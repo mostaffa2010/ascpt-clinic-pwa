@@ -1428,7 +1428,7 @@ class FirestoreDatabaseService {
     }
 
     try {
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'patients', patientId), dataToSave, { merge: true }), 2500);
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'patients', patientId), dataToSave, { merge: true }), 800);
       try {
         this._suppressNextOwnPatientsVersionEvent = true;
         const syncPayload = {
@@ -3001,7 +3001,7 @@ class FirestoreDatabaseService {
     const dataToSave = cleanFirestoreData(rawDataToSave);
 
     try {
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'sessions', sessionId), dataToSave, { merge: true }), 2500);
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'sessions', sessionId), dataToSave, { merge: true }), 800);
 
       const sDate = dataToSave.date || '';
       const sMonth = sDate && sDate.length >= 7 ? sDate.substring(0, 7) : '';
@@ -3158,7 +3158,7 @@ class FirestoreDatabaseService {
     });
 
     try {
-      await withOfflineStallGuard(batch.commit(), 2500);
+      await withOfflineStallGuard(batch.commit(), 800);
       this._sessionsLastFetch = Date.now();
       this.invalidateDoctorSessionsCache();
       try {
@@ -3297,7 +3297,7 @@ class FirestoreDatabaseService {
       let cachedDoc = this._sessionDocCache.get(sessionId);
       if (!cachedDoc) {
         try {
-          cachedDoc = await withOfflineStallGuard(this.getSessionById(sessionId), 2500);
+          cachedDoc = await withOfflineStallGuard(this.getSessionById(sessionId), 800);
         } catch (_) {}
       }
       let isHomeVisit = false;
@@ -3313,7 +3313,7 @@ class FirestoreDatabaseService {
         isHomeVisit = Boolean(cachedDoc.isHomeVisit || cachedDoc.visitType === 'home');
       }
 
-      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'sessions', sessionId)), 2500);
+      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'sessions', sessionId)), 800);
       this.invalidateDoctorSessionsCache(sDocUid, sDocName, sMonth);
 
       try {
@@ -3383,7 +3383,7 @@ class FirestoreDatabaseService {
         batch.delete(doc(firestoreDb, 'sessions', id));
         this._sessionDocCache.delete(id);
       });
-      await withOfflineStallGuard(batch.commit(), 2500);
+      await withOfflineStallGuard(batch.commit(), 800);
 
       this.invalidateDoctorSessionsCache();
       try {
@@ -3523,7 +3523,7 @@ class FirestoreDatabaseService {
           this._sessionDocCache.set(id, { ...cached, isPreSettled: true, settledAt: nowIso, settledBy });
         }
       });
-      await withOfflineStallGuard(batch.commit(), 2500);
+      await withOfflineStallGuard(batch.commit(), 800);
 
       // Update in-memory caches
       this._markSessionsSettledInCaches(sessionIds, { nowIso, settledBy });
@@ -6520,7 +6520,7 @@ class FirestoreDatabaseService {
     if (payload.doctorName) payload.doctorName = formatDoctorName(payload.doctorName);
     if (payload.doctor) payload.doctor = formatDoctorName(payload.doctor);
     try {
-      await withOfflineStallGuard(setDoc(ref, payload), 2500);
+      await withOfflineStallGuard(setDoc(ref, payload), 800);
     try {
       this._suppressNextOwnAppointmentsVersionEvent = true;
       await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
@@ -6563,7 +6563,7 @@ class FirestoreDatabaseService {
     if (payload.doctorName) payload.doctorName = formatDoctorName(payload.doctorName);
     if (payload.doctor) payload.doctor = formatDoctorName(payload.doctor);
     try {
-      await withOfflineStallGuard(updateDoc(ref, payload), 2500);
+      await withOfflineStallGuard(updateDoc(ref, payload), 800);
     try {
       this._suppressNextOwnAppointmentsVersionEvent = true;
       await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
@@ -6603,7 +6603,7 @@ class FirestoreDatabaseService {
   async deleteAppointment(apptId) {
     this.ensureConnected();
     try {
-      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'appointments', apptId)), 2500);
+      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'appointments', apptId)), 800);
     try {
       this._suppressNextOwnAppointmentsVersionEvent = true;
       await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {

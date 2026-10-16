@@ -2022,7 +2022,7 @@ export class PatientsManager {
 
     if (confirmed) {
       const delRes = await db.deletePatient(patientId);
-      await withOfflineStallGuard(db.logAudit('حذف مريض', `قام بحذف ملف المريض: ${p.name}`, auth.getCurrentUser()), 2500).catch(() => {});
+      await withOfflineStallGuard(db.logAudit('حذف مريض', `قام بحذف ملف المريض: ${p.name}`, auth.getCurrentUser()), 800).catch(() => {});
       this.patients = this.patients.filter(item => item.id !== patientId);
       this.updateTotalCountBadge();
       this.renderFilterPickerCounts();
@@ -2260,7 +2260,7 @@ export class PatientsManager {
         ? `تعديل ملف المريض: ${name}`
         : `تسجيل مريض جديد: ${name} (نظام: ${billing})`;
         
-      try { await withOfflineStallGuard(db.logAudit(id ? 'تعديل مريض' : 'إضافة مريض', auditDesc, currentUser), 2500); } catch (_) {}
+      try { await withOfflineStallGuard(db.logAudit(id ? 'تعديل مريض' : 'إضافة مريض', auditDesc, currentUser), 800); } catch (_) {}
 
       if (saveBtn) {
         saveBtn.disabled = false;
@@ -2331,7 +2331,7 @@ export class PatientsManager {
     if (confirmed) {
       const currentUser = auth.getCurrentUser();
       const delRes = await db.deletePatient(patientId);
-      await withOfflineStallGuard(db.logAudit('حذف مريض', `قام بحذف ملف المريض: ${p.name}`, currentUser), 2500).catch(() => {});
+      await withOfflineStallGuard(db.logAudit('حذف مريض', `قام بحذف ملف المريض: ${p.name}`, currentUser), 800).catch(() => {});
       this.app.showToast(delRes && delRes._queuedOffline ? 'تم الحذف محليا — سيُرسل تلقائيا عند عودة الإنترنت' : 'تم حذف ملف المريض');
       this.renderAllInsuranceChips();
       this.patients = this.patients.filter(item => item.id !== patientId);
@@ -3668,7 +3668,7 @@ export class PatientsManager {
   printCurrentSheet() {
     if (this._isPrinting) return;
     this._isPrinting = true;
-    setTimeout(() => { this._isPrinting = false; }, 2500);
+    setTimeout(() => { this._isPrinting = false; }, 800);
 
     const currentUser = auth.getCurrentUser();
     if (!RolesManager.canPrintSheet(currentUser)) {
@@ -3811,7 +3811,7 @@ export class PatientsManager {
     }
 
     this._isPrinting = true;
-    setTimeout(() => { this._isPrinting = false; }, 2500);
+    setTimeout(() => { this._isPrinting = false; }, 800);
 
     const currentUser = auth.getCurrentUser();
     const todayLabel = toArabicDigits(new Date().toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' }));
@@ -4026,7 +4026,7 @@ export class PatientsManager {
   printCashReceipt() {
     if (this._isPrinting) return;
     this._isPrinting = true;
-    setTimeout(() => { this._isPrinting = false; }, 2500);
+    setTimeout(() => { this._isPrinting = false; }, 800);
 
     const p = this.activeReceiptPatient;
     if (!p) return;
@@ -4102,7 +4102,7 @@ export class PatientsManager {
   printMedicalStatement() {
     if (this._isPrinting) return;
     this._isPrinting = true;
-    setTimeout(() => { this._isPrinting = false; }, 2500);
+    setTimeout(() => { this._isPrinting = false; }, 800);
 
     const p = this.activeStatementPatient;
     if (!p) return;
