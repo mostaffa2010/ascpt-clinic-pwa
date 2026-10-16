@@ -2384,12 +2384,8 @@ class App {
   openModal(modalId, options = {}) {
     const modal = document.getElementById(modalId);
     if (modal) {
-      const toast = document.getElementById('toast-notification');
-      if (toast) {
-        toast.classList.remove('show');
-        toast.style.removeProperty('display');
-        if (this._toastTimer) clearTimeout(this._toastTimer);
-      }
+      // NOTE: toasts are intentionally left visible (z-index sits above modals);
+      // hiding them here used to swallow save confirmations shown just before a modal.
       if (options.noSlide) {
         modal.classList.add('modal-no-slide');
       } else {
