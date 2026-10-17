@@ -1745,6 +1745,15 @@ class FirestoreDatabaseService {
           );
           const snap = await getDocs(q);
           let list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+          if (list.length === 0 && !isCurrentMonth) {
+            try {
+              const all = await this.getSessions(null, forceRefresh);
+              const fallbackFiltered = this._filterAndSortSessions(all, filterDate);
+              if (fallbackFiltered.length > 0) {
+                list = fallbackFiltered;
+              }
+            } catch (_) {}
+          }
           if (isCurrentMonth) {
             try {
               const todaySessions = await this.getSessions(todayStr, forceRefresh);
@@ -3647,7 +3656,16 @@ class FirestoreDatabaseService {
         );
         const snap = await getDocs(q);
         const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-        const sorted = this._filterExpenses(list, filterDate);
+        let sorted = this._filterExpenses(list, filterDate);
+        if (sorted.length === 0) {
+          try {
+            const allExp = await this.getExpenses(null, forceRefresh);
+            const fallbackExp = this._filterExpenses(allExp, filterDate);
+            if (fallbackExp.length > 0) {
+              sorted = fallbackExp;
+            }
+          } catch (_) {}
+        }
         this._expensesByDateCache.set(filterDate, { data: sorted, time: now });
         try {
           await idbCache.set('ascpt_cached_expenses_' + filterDate, sorted);
