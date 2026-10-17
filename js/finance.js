@@ -181,7 +181,8 @@ export class FinanceManager {
         }
       });
       monthPicker.addEventListener('change', (e) => {
-        this.currentMonth = toISODate(e.target.value);
+        const rawIso = e.target.dataset?.isoDate || e.target.value;
+        this.currentMonth = toISODate(rawIso);
         this.loadMonthlyReport();
       });
     }

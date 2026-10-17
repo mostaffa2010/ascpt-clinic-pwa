@@ -3720,12 +3720,20 @@ class FirestoreDatabaseService {
   }
 
   _filterExpenses(expensesList, filterDate) {
-    let expenses = [...expensesList];
+    let raw = Array.isArray(expensesList) ? expensesList : [];
+    let expenses = raw.map(e => ({
+      ...e,
+      date: toISODate(e.date) || e.date
+    }));
     if (filterDate) {
-      if (filterDate.length === 7) {
-        return expenses.filter(e => e.date && e.date.startsWith(filterDate));
+      const normFilt = toISODate(filterDate) || filterDate;
+      if (normFilt.length === 7) {
+        return expenses.filter(e => {
+          const eDate = toISODate(e.date) || e.date;
+          return eDate && eDate.startsWith(normFilt);
+        });
       }
-      return expenses.filter(e => e.date === filterDate);
+      return expenses.filter(e => (toISODate(e.date) || e.date) === normFilt);
     }
     return expenses;
   }
@@ -5900,6 +5908,11 @@ class FirestoreDatabaseService {
   async getInsuranceSettlements(dateStr = null, monthStr = null, forceRefresh = false) {
     this.ensureConnected();
     const now = Date.now();
+    if (monthStr && typeof monthStr === 'string') {
+      monthStr = toISODate(monthStr) || monthStr.trim();
+      const mm = monthStr.match(/^(\d{4})-(\d{1,2})$/);
+      if (mm) monthStr = mm[1] + '-' + mm[2].padStart(2, '0');
+    }
     if (!this._insuranceSettlementsCache) this._insuranceSettlementsCache = new Map();
 
     const cacheKey = dateStr ? `d_${dateStr}` : (monthStr ? `m_${monthStr}` : 'all');
