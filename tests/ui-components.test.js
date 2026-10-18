@@ -288,6 +288,7 @@ assert(dbClaimsContent.includes('deleteInsuranceSettlement('), 'db-claims.js mus
 assert(dbClaimsContent.includes('getCashHandoff('), 'db-claims.js must implement getCashHandoff');
 assert(dbClaimsContent.includes('saveCashHandoff('), 'db-claims.js must implement saveCashHandoff');
 assert(dbClaimsContent.includes('addInsuranceLetter('), 'db-claims.js must implement addInsuranceLetter');
+assert(dbClaimsContent.includes('toISODate'), 'db-claims.js must import toISODate');
 assert(dbClaimsContent.includes('getInsuranceLetters('), 'db-claims.js must implement getInsuranceLetters');
 assert(dbJsForGuardrail.includes('this.claimsManager = new DbClaimsManager(this);'), 'db.js must instantiate DbClaimsManager');
 console.log('✓ 16e. Database Claims & Settlements Modularization: Verified dedicated module and delegation parity.');
@@ -302,6 +303,23 @@ assert(dbAuditContent.includes('purgeOldAuditLogs('), 'db-audit.js must implemen
 assert(dbAuditContent.includes('logAudit('), 'db-audit.js must implement logAudit');
 assert(dbJsForGuardrail.includes('this.auditManager = new DbAuditManager(this);'), 'db.js must instantiate DbAuditManager');
 console.log('✓ 16f. Database Audit Trail Modularization: Verified dedicated module and delegation parity.');
+
+// 16g. Strict Guardrail: Database Appointments & Shift Overrides Modularization Parity
+const dbApptsPath = path.join(rootDir, 'js/db-appointments.js');
+assert(fs.existsSync(dbApptsPath), 'js/db-appointments.js must exist');
+const dbApptsContent = fs.readFileSync(dbApptsPath, 'utf-8');
+assert(dbApptsContent.includes('class DbAppointmentsManager'), 'db-appointments.js must export DbAppointmentsManager');
+assert(dbApptsContent.includes('getAppointmentSlots('), 'db-appointments.js must implement getAppointmentSlots');
+assert(dbApptsContent.includes('saveAppointmentSlots('), 'db-appointments.js must implement saveAppointmentSlots');
+assert(dbApptsContent.includes('getAppointments('), 'db-appointments.js must implement getAppointments');
+assert(dbApptsContent.includes('addAppointment('), 'db-appointments.js must implement addAppointment');
+assert(dbApptsContent.includes('updateAppointment('), 'db-appointments.js must implement updateAppointment');
+assert(dbApptsContent.includes('deleteAppointment('), 'db-appointments.js must implement deleteAppointment');
+assert(dbApptsContent.includes('getShiftOverrides('), 'db-appointments.js must implement getShiftOverrides');
+assert(dbApptsContent.includes('addShiftOverride('), 'db-appointments.js must implement addShiftOverride');
+assert(dbApptsContent.includes('deleteShiftOverride('), 'db-appointments.js must implement deleteShiftOverride');
+assert(dbJsForGuardrail.includes('this.appointmentsManager = new DbAppointmentsManager(this);'), 'db.js must instantiate DbAppointmentsManager');
+console.log('✓ 16g. Database Appointments & Shift Overrides Modularization: Verified dedicated module and delegation parity.');
 
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
@@ -610,7 +628,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js'));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
