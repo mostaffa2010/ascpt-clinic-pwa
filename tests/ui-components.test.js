@@ -551,6 +551,23 @@ const apptsJsForDoctorGuard = fs.readFileSync(path.join(rootDir, 'js/appointment
 assert(apptsJsForDoctorGuard.includes('this.doctorManager = new AppointmentsDoctorManager(this);'), 'appointments.js must instantiate AppointmentsDoctorManager');
 console.log('✓ 16v. Appointments Doctor Schedule & Stack Deck Modularization: Verified dedicated module and delegation parity.');
 
+// 16w. Strict Guardrail: Appointments Operations & Modals Modularization Parity
+const apptsOpsPath = path.join(rootDir, 'js/appointments-operations.js');
+assert(fs.existsSync(apptsOpsPath), 'js/appointments-operations.js must exist');
+const apptsOpsContent = fs.readFileSync(apptsOpsPath, 'utf-8');
+assert(apptsOpsContent.includes('class AppointmentsOperationsManager'), 'appointments-operations.js must export AppointmentsOperationsManager');
+assert(apptsOpsContent.includes('openMoveModal('), 'appointments-operations.js must implement openMoveModal');
+assert(apptsOpsContent.includes('handleConfirmMoveAppointment('), 'appointments-operations.js must implement handleConfirmMoveAppointment');
+assert(apptsOpsContent.includes('openEditSlotModal('), 'appointments-operations.js must implement openEditSlotModal');
+assert(apptsOpsContent.includes('openAddSlotModal('), 'appointments-operations.js must implement openAddSlotModal');
+assert(apptsOpsContent.includes('openShiftCoverageModal('), 'appointments-operations.js must implement openShiftCoverageModal');
+assert(apptsOpsContent.includes('handleSubmitShiftCoverage('), 'appointments-operations.js must implement handleSubmitShiftCoverage');
+assert(apptsOpsContent.includes('openCopyModal('), 'appointments-operations.js must implement openCopyModal');
+assert(apptsOpsContent.includes('handleConfirmCopyAppointment('), 'appointments-operations.js must implement handleConfirmCopyAppointment');
+const apptsJsForOpsGuard = fs.readFileSync(path.join(rootDir, 'js/appointments.js'), 'utf-8');
+assert(apptsJsForOpsGuard.includes('this.operationsManager = new AppointmentsOperationsManager(this);'), 'appointments.js must instantiate AppointmentsOperationsManager');
+console.log('✓ 16w. Appointments Operations & Modals Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -858,7 +875,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
