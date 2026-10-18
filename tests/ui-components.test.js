@@ -232,6 +232,19 @@ const freshSessionsContent = fs.readFileSync(sessionsJsPath, 'utf-8');
 assert(freshSessionsContent.includes('btn-settle-hv'), 'sessions.js must include btn-settle-hv in home visits actions');
 console.log('✓ 16. Sessions Screen Home Visits Tab: Verified view switcher, tabs, containers, and delete methods parity.');
 
+// 16b. Strict Guardrail: Sessions Screen Today Sessions Feed Modularization Parity
+const todaySessionsPath = path.join(rootDir, 'js/today-sessions.js');
+assert(fs.existsSync(todaySessionsPath), 'js/today-sessions.js must exist');
+const todaySessionsContent = fs.readFileSync(todaySessionsPath, 'utf-8');
+assert(todaySessionsContent.includes('class TodaySessionsManager'), 'today-sessions.js must export TodaySessionsManager');
+assert(todaySessionsContent.includes('loadTodaySessions('), 'today-sessions.js must implement loadTodaySessions');
+assert(todaySessionsContent.includes('renderTodaySessionsList('), 'today-sessions.js must implement renderTodaySessionsList');
+assert(todaySessionsContent.includes('renderFilteredTodaySessions('), 'today-sessions.js must implement renderFilteredTodaySessions');
+assert(todaySessionsContent.includes('deleteSession('), 'today-sessions.js must implement deleteSession');
+assert(todaySessionsContent.includes('clearClinicSearch('), 'today-sessions.js must implement clearClinicSearch');
+assert(freshSessionsContent.includes('this.todaySessions = new TodaySessionsManager(this);'), 'sessions.js must instantiate TodaySessionsManager');
+console.log('✓ 16b. Today Sessions Feed Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
