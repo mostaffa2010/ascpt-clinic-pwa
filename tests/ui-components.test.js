@@ -524,6 +524,20 @@ const financeJsForSettlementsGuard = fs.readFileSync(path.join(rootDir, 'js/fina
 assert(financeJsForSettlementsGuard.includes('this.settlementsManager = new FinanceSettlementsManager(this);'), 'finance.js must instantiate FinanceSettlementsManager');
 console.log('✓ 16t. Finance Settlements & Cash Handoff Modularization: Verified dedicated module and delegation parity.');
 
+// 16u. Strict Guardrail: Appointments Reception Waiting List & Walk-in Modularization Parity
+const apptsWaitingPath = path.join(rootDir, 'js/appointments-waiting.js');
+assert(fs.existsSync(apptsWaitingPath), 'js/appointments-waiting.js must exist');
+const apptsWaitingContent = fs.readFileSync(apptsWaitingPath, 'utf-8');
+assert(apptsWaitingContent.includes('class AppointmentsWaitingManager'), 'appointments-waiting.js must export AppointmentsWaitingManager');
+assert(apptsWaitingContent.includes('renderReceptionWaitingList('), 'appointments-waiting.js must implement renderReceptionWaitingList');
+assert(apptsWaitingContent.includes('markPatientArrived('), 'appointments-waiting.js must implement markPatientArrived');
+assert(apptsWaitingContent.includes('openWalkInModal('), 'appointments-waiting.js must implement openWalkInModal');
+assert(apptsWaitingContent.includes('selectWalkInPatient('), 'appointments-waiting.js must implement selectWalkInPatient');
+assert(apptsWaitingContent.includes('handleWalkInSubmit('), 'appointments-waiting.js must implement handleWalkInSubmit');
+const apptsJsForWaitingGuard = fs.readFileSync(path.join(rootDir, 'js/appointments.js'), 'utf-8');
+assert(apptsJsForWaitingGuard.includes('this.waitingManager = new AppointmentsWaitingManager(this);'), 'appointments.js must instantiate AppointmentsWaitingManager');
+console.log('✓ 16u. Appointments Reception Waiting List & Walk-in Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -831,7 +845,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
