@@ -274,6 +274,24 @@ assert(dbOptionsContent.includes('deleteInsuranceCompany('), 'db-options.js must
 assert(dbJsForGuardrail.includes('this.optionsManager = new DbOptionsManager(this);'), 'db.js must instantiate DbOptionsManager');
 console.log('✓ 16d. Database Clinical Options & Insurance Modularization: Verified dedicated module and delegation parity.');
 
+// 16e. Strict Guardrail: Database Claims & Settlements Modularization Parity
+const dbClaimsPath = path.join(rootDir, 'js/db-claims.js');
+assert(fs.existsSync(dbClaimsPath), 'js/db-claims.js must exist');
+const dbClaimsContent = fs.readFileSync(dbClaimsPath, 'utf-8');
+assert(dbClaimsContent.includes('class DbClaimsManager'), 'db-claims.js must export DbClaimsManager');
+assert(dbClaimsContent.includes('getInsuranceClaims('), 'db-claims.js must implement getInsuranceClaims');
+assert(dbClaimsContent.includes('saveInsuranceClaim('), 'db-claims.js must implement saveInsuranceClaim');
+assert(dbClaimsContent.includes('deleteInsuranceClaim('), 'db-claims.js must implement deleteInsuranceClaim');
+assert(dbClaimsContent.includes('getInsuranceSettlements('), 'db-claims.js must implement getInsuranceSettlements');
+assert(dbClaimsContent.includes('saveInsuranceSettlement('), 'db-claims.js must implement saveInsuranceSettlement');
+assert(dbClaimsContent.includes('deleteInsuranceSettlement('), 'db-claims.js must implement deleteInsuranceSettlement');
+assert(dbClaimsContent.includes('getCashHandoff('), 'db-claims.js must implement getCashHandoff');
+assert(dbClaimsContent.includes('saveCashHandoff('), 'db-claims.js must implement saveCashHandoff');
+assert(dbClaimsContent.includes('addInsuranceLetter('), 'db-claims.js must implement addInsuranceLetter');
+assert(dbClaimsContent.includes('getInsuranceLetters('), 'db-claims.js must implement getInsuranceLetters');
+assert(dbJsForGuardrail.includes('this.claimsManager = new DbClaimsManager(this);'), 'db.js must instantiate DbClaimsManager');
+console.log('✓ 16e. Database Claims & Settlements Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
