@@ -363,6 +363,21 @@ assert(dbUsersContent.includes('invalidateUsersCache('), 'db-users.js must imple
 assert(dbJsForGuardrail.includes('this.usersManager = new DbUsersManager(this);'), 'db.js must instantiate DbUsersManager');
 console.log('✓ 16j. Database Users & Doctors Directory Modularization: Verified dedicated module and delegation parity.');
 
+// 16k. Strict Guardrail: Database Patients Modularization Parity
+const dbPatientsPath = path.join(rootDir, 'js/db-patients.js');
+assert(fs.existsSync(dbPatientsPath), 'js/db-patients.js must exist');
+const dbPatientsContent = fs.readFileSync(dbPatientsPath, 'utf-8');
+assert(dbPatientsContent.includes('class DbPatientsManager'), 'db-patients.js must export DbPatientsManager');
+assert(dbPatientsContent.includes('getPatients('), 'db-patients.js must implement getPatients');
+assert(dbPatientsContent.includes('getPatient('), 'db-patients.js must implement getPatient');
+assert(dbPatientsContent.includes('savePatient('), 'db-patients.js must implement savePatient');
+assert(dbPatientsContent.includes('deletePatient('), 'db-patients.js must implement deletePatient');
+assert(dbPatientsContent.includes('searchPatientInCloud('), 'db-patients.js must implement searchPatientInCloud');
+assert(dbPatientsContent.includes('subscribeToPatients('), 'db-patients.js must implement subscribeToPatients');
+assert(dbPatientsContent.includes('_handlePatientsSyncPulse('), 'db-patients.js must implement _handlePatientsSyncPulse');
+assert(dbJsForGuardrail.includes('this.patientsManager = new DbPatientsManager(this);'), 'db.js must instantiate DbPatientsManager');
+console.log('✓ 16k. Database Patients Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -670,7 +685,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',

@@ -116,8 +116,10 @@ const loadPatientsBody = loadPatientsMatch ? loadPatientsMatch[1] : '';
 assert.ok(!loadPatientsBody.includes('loadTodaySessions'), 'loadPatients must not eagerly call loadTodaySessions');
 assert.ok(!loadPatientsBody.includes('appointmentsManager.loadAll'), 'loadPatients must not eagerly call appointmentsManager.loadAll');
 
+const patDbFile = fs.existsSync(path.join(rootDir, 'js/db-patients.js')) ? path.join(rootDir, 'js/db-patients.js') : path.join(rootDir, 'js/db.js');
+const patDbSource = fs.readFileSync(patDbFile, 'utf-8');
 const dbSource = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
-assert.ok(dbSource.includes('idbCache.get(\'ascpt_cached_patients\')'), 'js/db.js must read cached patients from IndexedDB');
+assert.ok(patDbSource.includes('idbCache.get(\'ascpt_cached_patients\')') || dbSource.includes('idbCache.get(\'ascpt_cached_patients\')'), 'must read cached patients from IndexedDB');
 
 console.log('✓ Scenario 4 passed: All Phase 4 source code contracts verified.');
 
@@ -147,7 +149,7 @@ console.log('✓ Scenario 6 passed: Cloud search merges found patient into local
 // Test 4.7: Contract Verification for Cloud Search and Ceiling in Source Files
 assert.ok(dbSource.includes('searchPatientInCloud('), 'js/db.js must export searchPatientInCloud');
 assert.ok(dbSource.includes('getRemotePatientsCount('), 'js/db.js must export getRemotePatientsCount');
-assert.ok(dbSource.includes('this._remotePatientsCount > 500'), 'js/db.js must implement 500 ceiling condition');
+assert.ok(patDbSource.includes('this._remotePatientsCount > 500') || dbSource.includes('this._remotePatientsCount > 500'), 'must implement 500 ceiling condition');
 assert.ok(patSource.includes('btn-search-cloud-archive'), 'js/patients.js must render cloud archive search button');
 console.log('✓ Scenario 7 passed: All 500-ceiling and Cloud Search source contracts verified.');
 console.log('===================================================================');
