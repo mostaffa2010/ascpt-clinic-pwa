@@ -351,6 +351,18 @@ assert(dbExpensesContent.includes('toISODate'), 'db-expenses.js must import toIS
 assert(dbJsForGuardrail.includes('this.expensesManager = new DbExpensesManager(this);'), 'db.js must instantiate DbExpensesManager');
 console.log('✓ 16i. Database Expenses Modularization: Verified dedicated module and delegation parity.');
 
+// 16j. Strict Guardrail: Database Users & Doctors Directory Modularization Parity
+const dbUsersPath = path.join(rootDir, 'js/db-users.js');
+assert(fs.existsSync(dbUsersPath), 'js/db-users.js must exist');
+const dbUsersContent = fs.readFileSync(dbUsersPath, 'utf-8');
+assert(dbUsersContent.includes('class DbUsersManager'), 'db-users.js must export DbUsersManager');
+assert(dbUsersContent.includes('getUsers('), 'db-users.js must implement getUsers');
+assert(dbUsersContent.includes('getDoctorsList('), 'db-users.js must implement getDoctorsList');
+assert(dbUsersContent.includes('getDoctors('), 'db-users.js must implement getDoctors');
+assert(dbUsersContent.includes('invalidateUsersCache('), 'db-users.js must implement invalidateUsersCache');
+assert(dbJsForGuardrail.includes('this.usersManager = new DbUsersManager(this);'), 'db.js must instantiate DbUsersManager');
+console.log('✓ 16j. Database Users & Doctors Directory Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -658,7 +670,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
