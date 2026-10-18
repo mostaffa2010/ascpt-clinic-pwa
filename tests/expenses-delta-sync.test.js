@@ -433,16 +433,18 @@ console.log('✓ Scenario 5 passed: Writer self-echo is suppressed with 0 collec
 // -------------------------------------------------------------
 // Scenario 6: Source code contracts & signatures in js/db.js and js/finance.js
 // -------------------------------------------------------------
+const expensesDbFile = fs.existsSync(path.join(rootDir, 'js', 'db-expenses.js')) ? path.join(rootDir, 'js', 'db-expenses.js') : path.join(rootDir, 'js', 'db.js');
+const expDbCode = fs.readFileSync(expensesDbFile, 'utf-8');
 const dbCode = fs.readFileSync(path.join(rootDir, 'js', 'db.js'), 'utf-8');
 const finCode = fs.readFileSync(path.join(rootDir, 'js', 'finance.js'), 'utf-8');
 
 assert(dbCode.includes('subscribeToExpensesSync(callback)'), 'js/db.js must implement subscribeToExpensesSync(callback)');
-assert(dbCode.includes('_applyExpenseDelta('), 'js/db.js must implement _applyExpenseDelta helper');
-assert(dbCode.includes('expensesVersion: increment(1)'), 'js/db.js must bump expensesVersion in meta/syncVersion');
-assert(dbCode.includes('lastChangedExpenseAction: isEdit ? \'updated\' : \'created\''), 'saveExpense must record lastChangedExpenseAction');
-assert(dbCode.includes('lastChangedExpenseAction: \'deleted\''), 'deleteExpense must record lastChangedExpenseAction: deleted');
-assert(dbCode.includes('ascpt_cached_expenses_'), 'js/db.js must utilize IndexedDB ascpt_cached_expenses_ keys');
-assert(dbCode.includes('ascpt_expenses_cached_version'), 'js/db.js must cache expensesVersion in ascpt_expenses_cached_version');
+assert(expDbCode.includes('_applyExpenseDelta(') || dbCode.includes('_applyExpenseDelta('), 'js/db.js must implement _applyExpenseDelta helper');
+assert(expDbCode.includes('expensesVersion: increment(1)') || dbCode.includes('expensesVersion: increment(1)'), 'js/db.js must bump expensesVersion in meta/syncVersion');
+assert(expDbCode.includes('lastChangedExpenseAction: isEdit ? \'updated\' : \'created\'') || dbCode.includes('lastChangedExpenseAction: isEdit ? \'updated\' : \'created\''), 'saveExpense must record lastChangedExpenseAction');
+assert(expDbCode.includes('lastChangedExpenseAction: \'deleted\'') || dbCode.includes('lastChangedExpenseAction: \'deleted\''), 'deleteExpense must record lastChangedExpenseAction: deleted');
+assert(expDbCode.includes('ascpt_cached_expenses_') || dbCode.includes('ascpt_cached_expenses_'), 'js/db.js must utilize IndexedDB ascpt_cached_expenses_ keys');
+assert(expDbCode.includes('ascpt_expenses_cached_version') || dbCode.includes('ascpt_expenses_cached_version'), 'js/db.js must cache expensesVersion in ascpt_expenses_cached_version');
 
 assert(finCode.includes('db.subscribeToExpensesSync'), 'js/finance.js must subscribe to db.subscribeToExpensesSync');
 assert(finCode.includes('handleExpensesSyncChange(change)'), 'js/finance.js must implement handleExpensesSyncChange(change)');

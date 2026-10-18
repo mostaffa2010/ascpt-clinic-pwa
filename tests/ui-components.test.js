@@ -337,6 +337,20 @@ assert(dbProgramsContent.includes('calculateDoctorSessionDues('), 'therapeutic-p
 assert(dbJsForGuardrail.includes('this.programsManager = new DbProgramsManager(this);'), 'db.js must instantiate DbProgramsManager');
 console.log('✓ 16h. Database Clinical Programs Modularization: Verified dedicated module and delegation parity.');
 
+// 16i. Strict Guardrail: Database Expenses Modularization Parity
+const dbExpensesPath = path.join(rootDir, 'js/db-expenses.js');
+assert(fs.existsSync(dbExpensesPath), 'js/db-expenses.js must exist');
+const dbExpensesContent = fs.readFileSync(dbExpensesPath, 'utf-8');
+assert(dbExpensesContent.includes('class DbExpensesManager'), 'db-expenses.js must export DbExpensesManager');
+assert(dbExpensesContent.includes('getExpenses('), 'db-expenses.js must implement getExpenses');
+assert(dbExpensesContent.includes('saveExpense('), 'db-expenses.js must implement saveExpense');
+assert(dbExpensesContent.includes('deleteExpense('), 'db-expenses.js must implement deleteExpense');
+assert(dbExpensesContent.includes('subscribeToExpensesSync('), 'db-expenses.js must implement subscribeToExpensesSync');
+assert(dbExpensesContent.includes('_handleExpensesSyncPulse('), 'db-expenses.js must implement _handleExpensesSyncPulse');
+assert(dbExpensesContent.includes('toISODate'), 'db-expenses.js must import toISODate');
+assert(dbJsForGuardrail.includes('this.expensesManager = new DbExpensesManager(this);'), 'db.js must instantiate DbExpensesManager');
+console.log('✓ 16i. Database Expenses Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -644,7 +658,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
