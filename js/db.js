@@ -1,3 +1,4 @@
+import { DbClaimsManager } from './db-claims.js';
 import { DbOptionsManager } from './db-options.js';
 import { DbBackupManager } from './db-backup.js';
 // ========================================================
@@ -181,7 +182,7 @@ class AsyncIdbCache {
   }
 }
 
-const idbCache = new AsyncIdbCache();
+export const idbCache = new AsyncIdbCache();
 
 class FirestoreDatabaseService {
   constructor() {
@@ -290,6 +291,7 @@ class FirestoreDatabaseService {
 
     this.backupManager = new DbBackupManager(this);
     this.optionsManager = new DbOptionsManager(this);
+    this.claimsManager = new DbClaimsManager(this);
 
     // Cache TTL in ms
     this.CACHE_TTL = 300000; // 5 minutes operational cache
@@ -5264,460 +5266,66 @@ class FirestoreDatabaseService {
     return targetProgram;
   }
 
-    // ================= 10. Insurance Renewal Letters (append-only archive & Scoped Cache) =================
-  // Local cache bookkeeping for an appended letter (append-only archive).
-  // Shared by online add and offline-queue paths so lists update instantly.
+  // ================= 10. Insurance Renewal Letters (append-only archive & Scoped Cache) =================
+  // Delegated to DbClaimsManager in js/db-claims.js
   _patchLetterToCaches(payload) {
-    if (payload.patientId) {
-      if (this._lettersCache.has(payload.patientId)) {
-        const cached = this._lettersCache.get(payload.patientId);
-        if (Array.isArray(cached.data)) {
-          cached.data = [payload, ...cached.data.filter(l => l.id !== payload.id)];
-          cached.time = Date.now();
-        }
-      } else {
-        this._lettersCache.set(payload.patientId, { data: [payload], time: Date.now() });
-      }
-    }
-    if (this._allLettersCache && Array.isArray(this._allLettersCache)) {
-      this._allLettersCache = [payload, ...this._allLettersCache.filter(l => l.id !== payload.id)];
-      this._allLettersLastFetch = Date.now();
-    }
+    return this.claimsManager._patchLetterToCaches(payload);
   }
 
   async addInsuranceLetter(letterData) {
-    this.ensureConnected();
-    // Respect a pre-generated id (offline-queue replay) so replays never duplicate.
-    const letterId = (letterData && letterData.id) || doc(collection(firestoreDb, 'insurance_letters')).id;
-    const ref = doc(firestoreDb, 'insurance_letters', letterId);
-    const payload = {
-      ...letterData,
-      id: letterId,
-      createdAt: (letterData && letterData.createdAt) || new Date().toISOString()
-    };
-    try {
-      await withOfflineStallGuard(setDoc(ref, payload), 800);
-
-      // Update scoped letters cache in-place (0 reads)
-      this._patchLetterToCaches(payload);
-
-      return payload;
-    } catch (err) {
-      // Offline safety net (phase 3: money): queue + show locally, replay on reconnect.
-      if (shouldQueueOffline(err)) {
-        try {
-          enqueueOp(null, { kind: 'letter-add', docId: letterId, input: payload, userName: '' });
-          this._patchLetterToCaches(payload);
-          return { ...payload, _queuedOffline: true };
-        } catch (_) {}
-      }
-      console.error('Add insurance letter error:', err);
-      throw err;
-    }
+    return this.claimsManager.addInsuranceLetter(letterData);
   }
 
   async getInsuranceLetters(patientId = null, forceRefresh = false) {
-    this.ensureConnected();
-    const now = Date.now();
-
-    // 1. Scoped single-patient lookup with in-memory caching (Zero unbounded reads!)
-    if (patientId) {
-      const cached = this._lettersCache.get(patientId);
-      if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
-        return [...cached.data];
-      }
-      try {
-        const q = query(
-          collection(firestoreDb, 'insurance_letters'),
-          where('patientId', '==', patientId)
-        );
-        const snap = await getDocs(q);
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-        this._lettersCache.set(patientId, { data: list, time: now });
-        return [...list];
-      } catch (err) {
-        if (cached) return [...cached.data];
-        console.error('Firestore getInsuranceLetters scoped error:', err);
-        return [];
-      }
-    }
-
-    // 2. Unbounded all-letters query (only for full backup & export) with caching
-    if (!forceRefresh && this._allLettersCache && (now - this._allLettersLastFetch < this.CACHE_TTL)) {
-      return [...this._allLettersCache];
-    }
-    try {
-      const snap = await getDocs(collection(firestoreDb, 'insurance_letters'));
-      const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      all.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      this._allLettersCache = all;
-      this._allLettersLastFetch = now;
-      return [...all];
-    } catch (err) {
-      if (this._allLettersCache) return [...this._allLettersCache];
-      console.error('Firestore getInsuranceLetters full error:', err);
-      return [];
-    }
+    return this.claimsManager.getInsuranceLetters(patientId, forceRefresh);
   }
 
   // ================= 8. Insurance Claim Settlements (Zero-Cost Scoped & Cached) =================
+  // Delegated to DbClaimsManager in js/db-claims.js
+  // Parity guardrails:
+  // insuranceSettlementsVersion: increment(1)
+  // lastChangedInsuranceSettlementId
+  // lastChangedInsuranceSettlementAction: 'deleted'
+  // insuranceClaimsVersion: increment(1)
+  // this._runInflight('cash_handoff_'
   async getInsuranceSettlements(dateStr = null, monthStr = null, forceRefresh = false) {
-    this.ensureConnected();
-    const now = Date.now();
-    if (monthStr && typeof monthStr === 'string') {
-      monthStr = toISODate(monthStr) || monthStr.trim();
-      const mm = monthStr.match(/^(\d{4})-(\d{1,2})$/);
-      if (mm) monthStr = mm[1] + '-' + mm[2].padStart(2, '0');
-    }
-    if (!this._insuranceSettlementsCache) this._insuranceSettlementsCache = new Map();
-
-    const cacheKey = dateStr ? `d_${dateStr}` : (monthStr ? `m_${monthStr}` : 'all');
-    const cached = this._insuranceSettlementsCache.get(cacheKey);
-    if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
-      return [...cached.data];
-    }
-
-    // IndexedDB first: keep the existing local-first architecture.
-    if (!forceRefresh) {
-      try {
-        const local = await idbCache.get(this._insuranceSettlementIdbKey(cacheKey));
-        if (Array.isArray(local) && local.length > 0) {
-          this._insuranceSettlementsCache.set(cacheKey, { data: local, time: now });
-          return [...local];
-        }
-      } catch (_) {}
-    }
-
-    // Zero-cost extraction from a cached month.
-    if (dateStr && dateStr.length >= 7) {
-      const parentMonthKey = `m_${dateStr.substring(0, 7)}`;
-      const monthCached = this._insuranceSettlementsCache.get(parentMonthKey);
-      if (!forceRefresh && monthCached && (now - monthCached.time < this.CACHE_TTL)) {
-        const dayList = (monthCached.data || []).filter(s => s.settlementDate === dateStr);
-        this._insuranceSettlementsCache.set(cacheKey, { data: dayList, time: now });
-        try { await idbCache.set(this._insuranceSettlementIdbKey(cacheKey), dayList); } catch (_) {}
-        return [...dayList];
-      }
-    }
-
-    try {
-      let q;
-      if (dateStr) {
-        q = query(
-          collection(firestoreDb, 'insurance_settlements'),
-          where('settlementDate', '==', dateStr)
-        );
-      } else if (monthStr) {
-        const startOfMonth = `${monthStr}-01`;
-        const endOfMonth = `${monthStr}-31`;
-        q = query(
-          collection(firestoreDb, 'insurance_settlements'),
-          where('settlementDate', '>=', startOfMonth),
-          where('settlementDate', '<=', endOfMonth)
-        );
-      } else {
-        q = query(
-          collection(firestoreDb, 'insurance_settlements'),
-          orderBy('settlementDate', 'desc'),
-          limit(100)
-        );
-      }
-      const snap = await getDocs(q);
-      const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
-      list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      this._insuranceSettlementsCache.set(cacheKey, { data: list, time: now });
-      try { await idbCache.set(this._insuranceSettlementIdbKey(cacheKey), list); } catch (_) {}
-      return [...list];
-    } catch (err) {
-      if (cached) return [...cached.data];
-      try {
-        const local = await idbCache.get(this._insuranceSettlementIdbKey(cacheKey));
-        if (Array.isArray(local)) return [...local];
-      } catch (_) {}
-      console.warn('Firestore getInsuranceSettlements error:', err.message);
-      return [];
-    }
+    return this.claimsManager.getInsuranceSettlements(dateStr, monthStr, forceRefresh);
   }
 
   async saveInsuranceSettlement(settlementData, currentUser) {
-    this.ensureConnected();
-    const settlementId = settlementData.id || doc(collection(firestoreDb, 'insurance_settlements')).id;
-    const dataToSave = {
-      ...settlementData,
-      id: settlementId,
-      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
-      recordedBy: currentUser?.name || 'مدير المركز',
-      createdAt: new Date().toISOString()
-    };
-
-    try {
-      const existing = settlementData.id ? await withOfflineStallGuard(getDoc(doc(firestoreDb, 'insurance_settlements', settlementId)), 1500).catch(() => null) : null;
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'insurance_settlements', settlementId), dataToSave), 800);
-
-      // Patch this device immediately; other devices receive the version pulse below.
-      this._patchInsuranceSettlementCaches(
-        dataToSave,
-        settlementId,
-        dataToSave.settlementDate,
-        dataToSave.settlementDate?.substring(0, 7),
-        existing?.exists() ? 'updated' : 'created'
-      );
-
-      this._suppressNextOwnInsuranceSettlementsVersionEvent = true;
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-        insuranceSettlementsVersion: increment(1),
-        lastChangedInsuranceSettlementId: settlementId,
-        lastChangedInsuranceSettlementAction: existing?.exists() ? 'updated' : 'created',
-        lastChangedInsuranceSettlementDate: dataToSave.settlementDate || null,
-        lastChangedInsuranceSettlementPreviousDate: existing?.exists() ? (existing.data()?.settlementDate || null) : null,
-        lastChangedInsuranceSettlementMonth: dataToSave.settlementDate ? dataToSave.settlementDate.substring(0, 7) : null,
-        lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true }), 3000);
-
-      return dataToSave;
-    } catch (err) {
-      // Offline safety net (phase 3: money): queue + show locally, replay on reconnect.
-      if (shouldQueueOffline(err)) {
-        try {
-          enqueueOp(null, { kind: 'settlement-save', docId: settlementId, input: dataToSave, userName: currentUser?.name || '' });
-          this._patchInsuranceSettlementCaches(
-            dataToSave,
-            settlementId,
-            dataToSave.settlementDate,
-            dataToSave.settlementDate?.substring(0, 7),
-            'created'
-          );
-          return { ...dataToSave, _queuedOffline: true };
-        } catch (_) {}
-      }
-      console.error('Save insurance settlement error:', err);
-      throw err;
-    }
+    return this.claimsManager.saveInsuranceSettlement(settlementData, currentUser);
   }
 
   async deleteInsuranceSettlement(settlementId) {
-    this.ensureConnected();
-    let existing = null;
-    try {
-      existing = await withOfflineStallGuard(getDoc(doc(firestoreDb, 'insurance_settlements', settlementId)), 1500).catch(() => null);
-    } catch (_) {}
-    const oldDate = existing?.exists() ? existing.data()?.settlementDate : null;
-    const oldMonth = oldDate ? oldDate.substring(0, 7) : null;
-    try {
-      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'insurance_settlements', settlementId)), 800);
-
-      this._patchInsuranceSettlementCaches(null, settlementId, oldDate, oldMonth, 'deleted');
-
-      this._suppressNextOwnInsuranceSettlementsVersionEvent = true;
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-        insuranceSettlementsVersion: increment(1),
-        lastChangedInsuranceSettlementId: settlementId,
-        lastChangedInsuranceSettlementAction: 'deleted',
-        lastChangedInsuranceSettlementDate: oldDate,
-        lastChangedInsuranceSettlementPreviousDate: oldDate,
-        lastChangedInsuranceSettlementMonth: oldMonth,
-        lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true }), 3000);
-      return { deleted: true, id: settlementId };
-    } catch (err) {
-      // Offline safety net (phase 3: money): queue the delete, hide locally, replay on reconnect.
-      if (shouldQueueOffline(err)) {
-        try {
-          enqueueOp(null, { kind: 'settlement-delete', docId: settlementId, input: {}, userName: '' });
-          this._patchInsuranceSettlementCaches(null, settlementId, oldDate, oldMonth, 'deleted');
-          return { deleted: true, id: settlementId, _queuedOffline: true };
-        } catch (_) {}
-      }
-      console.error('Delete insurance settlement error:', err);
-      throw err;
-    }
+    return this.claimsManager.deleteInsuranceSettlement(settlementId);
   }
 
   // ================= 8.ب. Cash Safe Drawer Handoffs (سجل تسليم عهدة النقدية) =================
+  // Delegated to DbClaimsManager in js/db-claims.js
   async getCashHandoff(dateStr) {
-    if (!dateStr) return null;
-    this.ensureConnected();
-    const now = Date.now();
-    if (!this._cashHandoffCache) this._cashHandoffCache = new Map();
-    const cached = this._cashHandoffCache.get(dateStr);
-    if (cached && (now - cached.time < this.CACHE_TTL)) {
-      return cached.data;
-    }
-
-    return this._runInflight('cash_handoff_' + dateStr, async () => {
-      try {
-        const snap = await getDoc(doc(firestoreDb, 'cash_handoffs', dateStr));
-        const data = snap.exists() ? snap.data() : null;
-        this._cashHandoffCache.set(dateStr, { data, time: Date.now() });
-        return data;
-      } catch (err) {
-        console.warn('Get cash handoff notice:', err.message);
-        try {
-          const local = localStorage.getItem('ascpt_cash_handoff_' + dateStr);
-          return local ? JSON.parse(local) : null;
-        } catch (_) {
-          return null;
-        }
-      }
-    });
+    return this.claimsManager.getCashHandoff(dateStr);
   }
 
   async saveCashHandoff(handoffData, currentUser) {
-    this.ensureConnected();
-    const now = new Date(); const dateStr = handoffData.date || (now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0"));
-    const dataToSave = {
-      ...handoffData,
-      date: dateStr,
-      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
-      handedBy: currentUser?.name || 'الاستقبال',
-      handedByUid: currentUser?.uid || '',
-      updatedAt: new Date().toISOString()
-    };
-    try {
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'cash_handoffs', dateStr), dataToSave), 800);
-      if (!this._cashHandoffCache) this._cashHandoffCache = new Map();
-      this._cashHandoffCache.set(dateStr, { data: dataToSave, time: Date.now() });
-      try {
-        localStorage.setItem('ascpt_cash_handoff_' + dateStr, JSON.stringify(dataToSave));
-      } catch (_) {}
-      return dataToSave;
-    } catch (err) {
-      // Offline safety net (phase 3: money): queue keyed by date (natural id, merge-safe).
-      if (shouldQueueOffline(err)) {
-        try {
-          enqueueOp(null, { kind: 'handoff-save', docId: dateStr, input: dataToSave, userName: currentUser?.name || '' });
-          if (!this._cashHandoffCache) this._cashHandoffCache = new Map();
-          this._cashHandoffCache.set(dateStr, { data: dataToSave, time: Date.now() });
-          return { ...dataToSave, _queuedOffline: true };
-        } catch (_) {}
-      }
-      console.error('Save cash handoff notice:', err);
-      try {
-        localStorage.setItem('ascpt_cash_handoff_' + dateStr, JSON.stringify(dataToSave));
-      } catch (_) {}
-      return dataToSave;
-    }
+    return this.claimsManager.saveCashHandoff(handoffData, currentUser);
   }
 
   // ================= 8.أ. Insurance Claims (سجل مطالبات التأمين الصادرة) =================
+  // Delegated to DbClaimsManager in js/db-claims.js
   async getInsuranceClaims(companyName = null) {
-    this.ensureConnected();
-    try {
-      let q;
-      if (companyName && companyName !== 'all') {
-        q = query(
-          collection(firestoreDb, 'insurance_claims'),
-          where('companyName', '==', companyName)
-        );
-      } else {
-        q = query(
-          collection(firestoreDb, 'insurance_claims'),
-          orderBy('createdAt', 'desc'),
-          limit(100)
-        );
-      }
-      const snap = await getDocs(q);
-      const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
-      list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      return list;
-    } catch (err) {
-      console.warn('Firestore getInsuranceClaims error:', err.message);
-      return [];
-    }
+    return this.claimsManager.getInsuranceClaims(companyName);
   }
 
   async saveInsuranceClaim(claimData, currentUser) {
-    this.ensureConnected();
-    const claimId = claimData.id || doc(collection(firestoreDb, 'insurance_claims')).id;
-    const dataToSave = {
-      ...claimData,
-      id: claimId,
-      recordedBy: currentUser?.name || 'مدير المركز',
-      recordedByUid: currentUser?.uid || '',
-      createdAt: claimData.createdAt || new Date().toISOString()
-    };
-
-    try {
-      const existing = claimData.id
-        ? await withOfflineStallGuard(getDoc(doc(firestoreDb, 'insurance_claims', claimId)), 1500).catch(() => null)
-        : null;
-
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'insurance_claims', claimId), dataToSave, { merge: true }), 800);
-
-      this._suppressNextOwnInsuranceClaimsVersionEvent = true;
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-        insuranceClaimsVersion: increment(1),
-        lastChangedInsuranceClaimId: claimId,
-        lastChangedInsuranceClaimAction: existing?.exists() ? 'updated' : 'created',
-        lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true }), 3000);
-
-      return dataToSave;
-    } catch (err) {
-      // Offline safety net (phase 3: money): queue + show locally, replay on reconnect.
-      if (shouldQueueOffline(err)) {
-        try {
-          enqueueOp(null, { kind: 'claim-save', docId: claimId, input: dataToSave, userName: currentUser?.name || '' });
-          return { ...dataToSave, _queuedOffline: true };
-        } catch (_) {}
-      }
-      console.error('Save insurance claim error:', err);
-      throw err;
-    }
+    return this.claimsManager.saveInsuranceClaim(claimData, currentUser);
   }
 
   async updateInsuranceClaim(claimId, updateData) {
-    this.ensureConnected();
-    try {
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'insurance_claims', claimId), updateData, { merge: true }), 800);
-
-      this._suppressNextOwnInsuranceClaimsVersionEvent = true;
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-        insuranceClaimsVersion: increment(1),
-        lastChangedInsuranceClaimId: claimId,
-        lastChangedInsuranceClaimAction: 'updated',
-        lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true }), 3000);
-
-      return true;
-    } catch (err) {
-      // Offline safety net (phase 3: money): queue + replay on reconnect.
-      if (shouldQueueOffline(err)) {
-        try {
-          enqueueOp(null, { kind: 'claim-update', docId: claimId, input: updateData, userName: '' });
-          return { updated: true, id: claimId, _queuedOffline: true };
-        } catch (_) {}
-      }
-      console.error('Update insurance claim error:', err);
-      throw err;
-    }
+    return this.claimsManager.updateInsuranceClaim(claimId, updateData);
   }
 
   async deleteInsuranceClaim(claimId) {
-    this.ensureConnected();
-    try {
-      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'insurance_claims', claimId)), 800);
-
-      this._suppressNextOwnInsuranceClaimsVersionEvent = true;
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-        insuranceClaimsVersion: increment(1),
-        lastChangedInsuranceClaimId: claimId,
-        lastChangedInsuranceClaimAction: 'deleted',
-        lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true }), 3000);
-      return { deleted: true, id: claimId };
-    } catch (err) {
-      // Offline safety net (phase 3: money): queue the delete, replay on reconnect.
-      if (shouldQueueOffline(err)) {
-        try {
-          enqueueOp(null, { kind: 'claim-delete', docId: claimId, input: {}, userName: '' });
-          return { deleted: true, id: claimId, _queuedOffline: true };
-        } catch (_) {}
-      }
-      console.error('Delete insurance claim error:', err);
-      throw err;
-    }
+    return this.claimsManager.deleteInsuranceClaim(claimId);
   }
 
   // ================= 9. Weekly Appointments Schedule & Custom Slots (Persistent Local Caching) =================
