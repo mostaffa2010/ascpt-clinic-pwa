@@ -676,6 +676,8 @@ async function testScenario7() {
 // Scenario 8: Source code contracts and method signatures verification
 // -----------------------------------------------------------------------------
 function testScenario8() {
+  const sessDbFile = fs.existsSync(path.join(rootDir, 'js/db-sessions.js')) ? path.join(rootDir, 'js/db-sessions.js') : path.join(rootDir, 'js/db.js');
+  const sessDbCode = fs.readFileSync(sessDbFile, 'utf-8');
   const dbCode = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
   const financeCode = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
   const sessionsCode = fs.readFileSync(path.join(rootDir, 'js/sessions.js'), 'utf-8');
@@ -685,9 +687,9 @@ function testScenario8() {
   assert.ok(dbCode.includes('subscribeToSessionsSync(callback)'), 'db.js must declare subscribeToSessionsSync');
   assert.ok(dbCode.includes('_applySessionDelta(action,'), 'db.js must declare _applySessionDelta');
   assert.ok(dbCode.includes('_dispatchSessionsChange(payload)'), 'db.js must declare _dispatchSessionsChange');
-  assert.ok(dbCode.includes('ascpt_sessions_month_'), 'db.js must reference ascpt_sessions_month_');
-  assert.ok(dbCode.includes('lastChangedSessionIsHomeVisit'), 'db.js must sync lastChangedSessionIsHomeVisit');
-  assert.ok(dbCode.includes('recentChangedSessions'), 'db.js must write recentChangedSessions array');
+  assert.ok(sessDbCode.includes('ascpt_sessions_month_') || dbCode.includes('ascpt_sessions_month_'), 'db.js must reference ascpt_sessions_month_');
+  assert.ok(sessDbCode.includes('lastChangedSessionIsHomeVisit') || dbCode.includes('lastChangedSessionIsHomeVisit'), 'db.js must sync lastChangedSessionIsHomeVisit');
+  assert.ok(sessDbCode.includes('recentChangedSessions') || dbCode.includes('recentChangedSessions'), 'db.js must write recentChangedSessions array');
 
   // js/finance.js checks
   assert.ok(financeCode.includes('db.subscribeToSessionsSync'), 'finance.js must subscribe to db.subscribeToSessionsSync');
@@ -724,23 +726,23 @@ async function testScenario9() {
   assert.equal(toArabicDate('2026/10/15'), '١٥-١٠-٢٠٢٦', 'toArabicDate must format YYYY/MM/DD');
   assert.equal(toArabicDate('15/10/2026'), '١٥-١٠-٢٠٢٦', 'toArabicDate must format DD/MM/YYYY');
 
-  // 2. Verify db.js guards against stale in-memory month cache hiding today's sessions
+  // 2. Verify guards against stale in-memory month cache hiding today's sessions
+  const sFileToCheck = fs.existsSync(path.join(rootDir, 'js/db-sessions.js')) ? fs.readFileSync(path.join(rootDir, 'js/db-sessions.js'), 'utf-8') : dbCode;
   assert.ok(
-    dbCode.includes('if (!isToday && !forceRefresh && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey))'),
-    'db.js must never let an in-memory month cache short-circuit Today'
+    sFileToCheck.includes('if (!isToday && !forceRefresh && this._sessionsByDateCache && this._sessionsByDateCache.has(monthKey))'),
+    'must never let an in-memory month cache short-circuit Today'
   );
   assert.ok(
-    dbCode.includes('_normalizeSessionRecord(') && dbCode.includes('_buildLegacyDateVariants('),
-    'db.js must normalize and self-heal non-ISO session date strings'
+    sFileToCheck.includes('_normalizeSessionRecord(') && sFileToCheck.includes('_buildLegacyDateVariants('),
+    'must normalize and self-heal non-ISO session date strings'
   );
 
   // 3. Verify saveSession updates local caches BEFORE writing meta/syncVersion
-  // (inline patch or the extracted _applySavedSessionToCaches helper — same order, same behavior)
-  const saveSessionIdx = dbCode.indexOf('async saveSession(');
-  const syncVerWriteIdx = dbCode.indexOf("setDoc(doc(firestoreDb, 'meta', 'syncVersion')", saveSessionIdx);
-  let cachePatchIdx = dbCode.indexOf('this._sessionDocCache.set(sessionId, dataToSave);', saveSessionIdx);
+  const saveSessionIdx = sFileToCheck.indexOf('async saveSession(');
+  const syncVerWriteIdx = sFileToCheck.indexOf("setDoc(doc(firestoreDb, 'meta', 'syncVersion')", saveSessionIdx);
+  let cachePatchIdx = sFileToCheck.indexOf('this._sessionDocCache.set(sessionId, dataToSave);', saveSessionIdx);
   if (cachePatchIdx === -1 || cachePatchIdx > syncVerWriteIdx) {
-    cachePatchIdx = dbCode.indexOf('await this._applySavedSessionToCaches(sessionId, dataToSave);', saveSessionIdx);
+    cachePatchIdx = sFileToCheck.indexOf('await this._applySavedSessionToCaches(sessionId, dataToSave);', saveSessionIdx);
   }
   assert.ok(cachePatchIdx > saveSessionIdx && syncVerWriteIdx > cachePatchIdx, 'saveSession must patch local caches before triggering meta/syncVersion snapshot');
 

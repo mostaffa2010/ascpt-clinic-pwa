@@ -14,6 +14,8 @@ console.log('--- Running ASCPT Unit Tests: Patient Sheet Sessions Real-Time Sync
 // ========================================================
 console.log('Scenario 1: Source code contracts across js/db.js, js/patients.js, and js/sessions.js');
 {
+  const sessDbFile = fs.existsSync(path.join(rootDir, 'js/db-sessions.js')) ? path.join(rootDir, 'js/db-sessions.js') : path.join(rootDir, 'js/db.js');
+  const sessDbCode = fs.readFileSync(sessDbFile, 'utf-8');
   const dbCode = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
   const patientsCode = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
   const sessionsCode = fs.readFileSync(path.join(rootDir, 'js/sessions.js'), 'utf-8');
@@ -28,15 +30,15 @@ console.log('Scenario 1: Source code contracts across js/db.js, js/patients.js, 
     'db.js must have patient sessions cache'
   );
   assert.ok(
-    dbCode.includes('lastChangedSessionPatientId'),
+    sessDbCode.includes('lastChangedSessionPatientId') || dbCode.includes('lastChangedSessionPatientId'),
     'db.js must record lastChangedSessionPatientId in syncVersion metadata'
   );
   assert.ok(
-    dbCode.includes('lastChangedSessionPatientName'),
+    sessDbCode.includes('lastChangedSessionPatientName') || dbCode.includes('lastChangedSessionPatientName'),
     'db.js must record lastChangedSessionPatientName in syncVersion metadata'
   );
   assert.ok(
-    dbCode.includes('this._sessionsByPatientCache.delete(patientId)'),
+    sessDbCode.includes('this._sessionsByPatientCache.delete(patientId)') || dbCode.includes('this._sessionsByPatientCache.delete(patientId)'),
     'db.js must evict/update patient sessions cache on session deltas'
   );
 

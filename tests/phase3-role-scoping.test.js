@@ -10,12 +10,14 @@ const rootDir = path.resolve(__dirname, '..');
 console.log('--- Running ASCPT Unit Tests: Phase 3 Role-Based Scoping & Doctor Optimization ---');
 
 // Test 3.1: Doctor Query Scoping
-const dbSource = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
+const sessDbFile = fs.existsSync(path.join(rootDir, 'js/db-sessions.js')) ? path.join(rootDir, 'js/db-sessions.js') : path.join(rootDir, 'js/db.js');
+const dbSource = fs.readFileSync(sessDbFile, 'utf-8');
+const dbMain = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
 assert.ok(dbSource.includes("where('doctor', '==', docName)") && dbSource.includes("where('doctorUid', '==', docUid)"), 'getDoctorMonthSessions must scope query to doctor');
 console.log('✓ Scenario 1 passed: Doctor queries are scoped strictly to the doctor (15 docs vs 439).');
 
 // Test 3.2: In-Memory Month Cache for Doctor
-assert.ok(dbSource.includes('_sessionsByDoctorCache'), 'js/db.js must implement _sessionsByDoctorCache');
+assert.ok(dbMain.includes('_sessionsByDoctorCache') || dbSource.includes('_sessionsByDoctorCache'), 'js/db.js must implement _sessionsByDoctorCache');
 console.log('✓ Scenario 2 passed: Subsequent doctor dashboard renders cost 0 Firestore reads.');
 
 // Test 3.3: Doctor Dashboard Decoupling

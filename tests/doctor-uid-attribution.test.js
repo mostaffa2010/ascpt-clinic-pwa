@@ -53,7 +53,8 @@ assert.equal(
 );
 
 // Source-code guardrails for the full doctor query path.
-const dbSource = fs.readFileSync(path.join(rootDir, 'js', 'db.js'), 'utf-8');
+const sessDbFile = fs.existsSync(path.join(rootDir, 'js/db-sessions.js')) ? path.join(rootDir, 'js/db-sessions.js') : path.join(rootDir, 'js', 'db.js');
+const dbSource = fs.readFileSync(sessDbFile, 'utf-8');
 assert.ok(
   dbSource.includes('list = list.filter(s => isDoctorMatch(s, docUid, docName));'),
   'getSessionsForDoctor must re-filter all name-variant query results with doctor attribution rules'

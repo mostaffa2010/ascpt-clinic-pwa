@@ -1425,11 +1425,13 @@ async function runTests() {
   // -----------------------------------------------------------------------
   // Scenario 17: Sessions Version-Doc Real-Time Sync & Cache Invalidation Engine
   // -----------------------------------------------------------------------
+  const sessDbFile = fs.existsSync(path.join(rootDir, 'js/db-sessions.js')) ? path.join(rootDir, 'js/db-sessions.js') : path.join(rootDir, 'js/db.js');
+  const sessDbSrc = fs.readFileSync(sessDbFile, 'utf-8');
   const dbSrc = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
-  assert.ok(dbSrc.includes('sessionsVersion: increment(1)'), 'db.js must bump sessionsVersion in meta/syncVersion');
+  assert.ok(sessDbSrc.includes('sessionsVersion: increment(1)') || dbSrc.includes('sessionsVersion: increment(1)'), 'must bump sessionsVersion in meta/syncVersion');
   assert.ok(dbSrc.includes('subscribeToDoctorSessionsSync'), 'db.js must export subscribeToDoctorSessionsSync');
   assert.ok(dbSrc.includes('invalidateDoctorSessionsCache'), 'db.js must define invalidateDoctorSessionsCache');
-  assert.ok(dbSrc.includes("where('doctorUid', '==', docUid)") && dbSrc.includes("where('doctor', '==', docName)"), 'db.js must query both doctorUid and doctor name');
+  assert.ok((sessDbSrc.includes("where('doctorUid', '==', docUid)") && sessDbSrc.includes("where('doctor', '==', docName)")) || (dbSrc.includes("where('doctorUid', '==', docUid)") && dbSrc.includes("where('doctor', '==', docName)")), 'db.js must query both doctorUid and doctor name');
 
   const docDashSrc = fs.readFileSync(path.join(rootDir, 'js/doctor-dashboard.js'), 'utf-8');
   assert.ok(docDashSrc.includes('initSessionsSyncSubscription'), 'doctor-dashboard.js must define initSessionsSyncSubscription');
@@ -1450,8 +1452,8 @@ async function runTests() {
   assert.ok(docDashSrc.includes('handleLocalSessionChange('), 'doctor-dashboard.js must provide handleLocalSessionChange for same-device cross-module sync');
   assert.ok(sessionsSrc.includes("handleLocalSessionChange('deleted'"), 'sessions.js must notify doctorDashboardManager on session delete');
   assert.ok(sessionsSrc.includes("handleLocalSessionChange(isEdit ? 'updated' : 'created'"), 'sessions.js must notify doctorDashboardManager on session save');
-  assert.ok(dbSrc.includes('isLocalEcho: true'), 'db.js must dispatch local delta sync events even when suppressing cloud echo');
-  assert.ok(dbSrc.includes('this.getSessionById(sessionId)'), 'db.js must safely resolve session metadata before deletion if not cached');
+  assert.ok(sessDbSrc.includes('isLocalEcho: true') || dbSrc.includes('isLocalEcho: true'), 'must dispatch local delta sync events even when suppressing cloud echo');
+  assert.ok(sessDbSrc.includes('this.getSessionById(sessionId)') || dbSrc.includes('this.getSessionById(sessionId)'), 'must safely resolve session metadata before deletion if not cached');
 
   const appSrc = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
   assert.ok(appSrc.includes('dynamicZ = 1000 + (stackDepth * 100)'), 'app.js must dynamically elevate z-index for nested sub-modals');
