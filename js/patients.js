@@ -17,7 +17,6 @@ export class PatientsManager {
     this.app = app;
     this.patients = [];
     this._hasLoadedOnce = false;
-    this.currentSheetPatient = null;
     window.patientsManager = this;
     this.insEditMode = false;
     this.currentContractType = "direct";
@@ -2481,22 +2480,22 @@ export class PatientsManager {
   }
 
   // ================= Clinical Patient Sheet (Delegated to js/patient-sheet.js) =================
-  get currentSheetPatient() { return this.sheetManager.currentSheetPatient; }
-  set currentSheetPatient(val) { this.sheetManager.currentSheetPatient = val; }
-  get currentPatientSessions() { return this.sheetManager.currentPatientSessions; }
-  set currentPatientSessions(val) { this.sheetManager.currentPatientSessions = val; }
-  get chipsEditMode() { return this.sheetManager.chipsEditMode; }
-  set chipsEditMode(val) { this.sheetManager.chipsEditMode = val; }
-  get currentSheetModalities() { return this.sheetManager.currentSheetModalities; }
-  set currentSheetModalities(val) { this.sheetManager.currentSheetModalities = val; }
-  get currentSheetProcedures() { return this.sheetManager.currentSheetProcedures; }
-  set currentSheetProcedures(val) { this.sheetManager.currentSheetProcedures = val; }
-  get currentSheetExercises() { return this.sheetManager.currentSheetExercises; }
-  set currentSheetExercises(val) { this.sheetManager.currentSheetExercises = val; }
-  get activeSessionsModalPatient() { return this.sheetManager.activeSessionsModalPatient; }
-  set activeSessionsModalPatient(val) { this.sheetManager.activeSessionsModalPatient = val; }
-  get activeSessionsModalSessions() { return this.sheetManager.activeSessionsModalSessions; }
-  set activeSessionsModalSessions(val) { this.sheetManager.activeSessionsModalSessions = val; }
+  get currentSheetPatient() { return this.sheetManager?.currentSheetPatient || null; }
+  set currentSheetPatient(val) { if (this.sheetManager) this.sheetManager.currentSheetPatient = val; }
+  get currentPatientSessions() { return this.sheetManager?.currentPatientSessions || []; }
+  set currentPatientSessions(val) { if (this.sheetManager) this.sheetManager.currentPatientSessions = val; }
+  get chipsEditMode() { return this.sheetManager?.chipsEditMode || { modality: false, procedure: false, exercise: false }; }
+  set chipsEditMode(val) { if (this.sheetManager) this.sheetManager.chipsEditMode = val; }
+  get currentSheetModalities() { return this.sheetManager?.currentSheetModalities || []; }
+  set currentSheetModalities(val) { if (this.sheetManager) this.sheetManager.currentSheetModalities = val; }
+  get currentSheetProcedures() { return this.sheetManager?.currentSheetProcedures || []; }
+  set currentSheetProcedures(val) { if (this.sheetManager) this.sheetManager.currentSheetProcedures = val; }
+  get currentSheetExercises() { return this.sheetManager?.currentSheetExercises || []; }
+  set currentSheetExercises(val) { if (this.sheetManager) this.sheetManager.currentSheetExercises = val; }
+  get activeSessionsModalPatient() { return this.sheetManager?.activeSessionsModalPatient || null; }
+  set activeSessionsModalPatient(val) { if (this.sheetManager) this.sheetManager.activeSessionsModalPatient = val; }
+  get activeSessionsModalSessions() { return this.sheetManager?.activeSessionsModalSessions || []; }
+  set activeSessionsModalSessions(val) { if (this.sheetManager) this.sheetManager.activeSessionsModalSessions = val; }
 
   togglePatientSheetCard(forceExpand) {
     return this.sheetManager.togglePatientSheetCard(forceExpand);
@@ -2557,22 +2556,22 @@ export class PatientsManager {
   }
 
   // ================= Patient Documents & Printing Hub (Delegated to js/patient-documents.js) =================
-  get batchHvDates() { return this.documentsManager.batchHvDates; }
-  set batchHvDates(val) { this.documentsManager.batchHvDates = val; }
-  get batchHvSelectedPattern() { return this.documentsManager.batchHvSelectedPattern; }
-  set batchHvSelectedPattern(val) { this.documentsManager.batchHvSelectedPattern = val; }
-  get activeBatchPatient() { return this.documentsManager.activeBatchPatient; }
-  set activeBatchPatient(val) { this.documentsManager.activeBatchPatient = val; }
-  get batchSessionType() { return this.documentsManager.batchSessionType; }
-  set batchSessionType(val) { this.documentsManager.batchSessionType = val; }
-  get openedFromDocs() { return this.documentsManager.openedFromDocs; }
-  set openedFromDocs(val) { this.documentsManager.openedFromDocs = val; }
-  get activeDocsPatientId() { return this.documentsManager.activeDocsPatientId; }
-  set activeDocsPatientId(val) { this.documentsManager.activeDocsPatientId = val; }
-  get activeReceiptPatient() { return this.documentsManager.activeReceiptPatient; }
-  set activeReceiptPatient(val) { this.documentsManager.activeReceiptPatient = val; }
-  get activeStatementPatient() { return this.documentsManager.activeStatementPatient; }
-  set activeStatementPatient(val) { this.documentsManager.activeStatementPatient = val; }
+  get batchHvDates() { return this.documentsManager?.batchHvDates || []; }
+  set batchHvDates(val) { if (this.documentsManager) this.documentsManager.batchHvDates = val; }
+  get batchHvSelectedPattern() { return this.documentsManager?.batchHvSelectedPattern || 'sat_mon_wed'; }
+  set batchHvSelectedPattern(val) { if (this.documentsManager) this.documentsManager.batchHvSelectedPattern = val; }
+  get activeBatchPatient() { return this.documentsManager?.activeBatchPatient || null; }
+  set activeBatchPatient(val) { if (this.documentsManager) this.documentsManager.activeBatchPatient = val; }
+  get batchSessionType() { return this.documentsManager?.batchSessionType || 'clinic_batch'; }
+  set batchSessionType(val) { if (this.documentsManager) this.documentsManager.batchSessionType = val; }
+  get openedFromDocs() { return this.documentsManager?.openedFromDocs || false; }
+  set openedFromDocs(val) { if (this.documentsManager) this.documentsManager.openedFromDocs = val; }
+  get activeDocsPatientId() { return this.documentsManager?.activeDocsPatientId || null; }
+  set activeDocsPatientId(val) { if (this.documentsManager) this.documentsManager.activeDocsPatientId = val; }
+  get activeReceiptPatient() { return this.documentsManager?.activeReceiptPatient || null; }
+  set activeReceiptPatient(val) { if (this.documentsManager) this.documentsManager.activeReceiptPatient = val; }
+  get activeStatementPatient() { return this.documentsManager?.activeStatementPatient || null; }
+  set activeStatementPatient(val) { if (this.documentsManager) this.documentsManager.activeStatementPatient = val; }
 
   openInsuranceLetterModalForPatient(patientId, noSlide = false, fromDocs = false) {
     return this.documentsManager.openInsuranceLetterModalForPatient(patientId, noSlide, fromDocs);
@@ -2603,36 +2602,36 @@ export class PatientsManager {
   }
 
   // ================= 12. Medical Imaging, Polish Studio & Lightbox (Delegated to js/patient-images.js) =================
-  get currentPatientImages() { return this.imagingManager.currentPatientImages; }
-  set currentPatientImages(val) { this.imagingManager.currentPatientImages = val; }
-  get polishQueue() { return this.imagingManager.polishQueue; }
-  set polishQueue(val) { this.imagingManager.polishQueue = val; }
-  get currentPolishIndex() { return this.imagingManager.currentPolishIndex; }
-  set currentPolishIndex(val) { this.imagingManager.currentPolishIndex = val; }
-  get polishRotation() { return this.imagingManager.polishRotation; }
-  set polishRotation(val) { this.imagingManager.polishRotation = val; }
-  get polishBrightness() { return this.imagingManager.polishBrightness; }
-  set polishBrightness(val) { this.imagingManager.polishBrightness = val; }
-  get polishContrast() { return this.imagingManager.polishContrast; }
-  set polishContrast(val) { this.imagingManager.polishContrast = val; }
-  get polishPreset() { return this.imagingManager.polishPreset; }
-  set polishPreset(val) { this.imagingManager.polishPreset = val; }
-  get rawOriginalImageObj() { return this.imagingManager.rawOriginalImageObj; }
-  set rawOriginalImageObj(val) { this.imagingManager.rawOriginalImageObj = val; }
-  get currentPolishImageObj() { return this.imagingManager.currentPolishImageObj; }
-  set currentPolishImageObj(val) { this.imagingManager.currentPolishImageObj = val; }
-  get isCropMode() { return this.imagingManager.isCropMode; }
-  set isCropMode(val) { this.imagingManager.isCropMode = val; }
-  get cropBox() { return this.imagingManager.cropBox; }
-  set cropBox(val) { this.imagingManager.cropBox = val; }
-  get lightboxIndex() { return this.imagingManager.lightboxIndex; }
-  set lightboxIndex(val) { this.imagingManager.lightboxIndex = val; }
-  get lightboxZoom() { return this.imagingManager.lightboxZoom; }
-  set lightboxZoom(val) { this.imagingManager.lightboxZoom = val; }
-  get lightboxRotation() { return this.imagingManager.lightboxRotation; }
-  set lightboxRotation(val) { this.imagingManager.lightboxRotation = val; }
-  get targetImageIdForCategory() { return this.imagingManager.targetImageIdForCategory; }
-  set targetImageIdForCategory(val) { this.imagingManager.targetImageIdForCategory = val; }
+  get currentPatientImages() { return this.imagingManager?.currentPatientImages || []; }
+  set currentPatientImages(val) { if (this.imagingManager) this.imagingManager.currentPatientImages = val; }
+  get polishQueue() { return this.imagingManager?.polishQueue || []; }
+  set polishQueue(val) { if (this.imagingManager) this.imagingManager.polishQueue = val; }
+  get currentPolishIndex() { return this.imagingManager?.currentPolishIndex || 0; }
+  set currentPolishIndex(val) { if (this.imagingManager) this.imagingManager.currentPolishIndex = val; }
+  get polishRotation() { return this.imagingManager?.polishRotation || 0; }
+  set polishRotation(val) { if (this.imagingManager) this.imagingManager.polishRotation = val; }
+  get polishBrightness() { return this.imagingManager?.polishBrightness || 100; }
+  set polishBrightness(val) { if (this.imagingManager) this.imagingManager.polishBrightness = val; }
+  get polishContrast() { return this.imagingManager?.polishContrast || 100; }
+  set polishContrast(val) { if (this.imagingManager) this.imagingManager.polishContrast = val; }
+  get polishPreset() { return this.imagingManager?.polishPreset || 'normal'; }
+  set polishPreset(val) { if (this.imagingManager) this.imagingManager.polishPreset = val; }
+  get rawOriginalImageObj() { return this.imagingManager?.rawOriginalImageObj || null; }
+  set rawOriginalImageObj(val) { if (this.imagingManager) this.imagingManager.rawOriginalImageObj = val; }
+  get currentPolishImageObj() { return this.imagingManager?.currentPolishImageObj || null; }
+  set currentPolishImageObj(val) { if (this.imagingManager) this.imagingManager.currentPolishImageObj = val; }
+  get isCropMode() { return this.imagingManager?.isCropMode || false; }
+  set isCropMode(val) { if (this.imagingManager) this.imagingManager.isCropMode = val; }
+  get cropBox() { return this.imagingManager?.cropBox || null; }
+  set cropBox(val) { if (this.imagingManager) this.imagingManager.cropBox = val; }
+  get lightboxIndex() { return this.imagingManager?.lightboxIndex || 0; }
+  set lightboxIndex(val) { if (this.imagingManager) this.imagingManager.lightboxIndex = val; }
+  get lightboxZoom() { return this.imagingManager?.lightboxZoom || 1; }
+  set lightboxZoom(val) { if (this.imagingManager) this.imagingManager.lightboxZoom = val; }
+  get lightboxRotation() { return this.imagingManager?.lightboxRotation || 0; }
+  set lightboxRotation(val) { if (this.imagingManager) this.imagingManager.lightboxRotation = val; }
+  get targetImageIdForCategory() { return this.imagingManager?.targetImageIdForCategory || null; }
+  set targetImageIdForCategory(val) { if (this.imagingManager) this.imagingManager.targetImageIdForCategory = val; }
 
   loadAndRenderPatientImages(patientId) { return this.imagingManager.loadAndRenderPatientImages(patientId); }
   handleDeletePatientImage(imageId) { return this.imagingManager.handleDeletePatientImage(imageId); }
