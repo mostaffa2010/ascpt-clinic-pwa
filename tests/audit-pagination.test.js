@@ -9,14 +9,16 @@ const rootDir = path.resolve(__dirname, '..');
 
 console.log('--- Running ASCPT Unit Tests: Audit Pagination & Date Filter Engine ---');
 
-// 1. Verify db.js getAuditLogs contract
-const dbSource = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
-assert.ok(dbSource.includes('async getAuditLogs(options = 10, forceRefresh = false)'), 'db.js must implement getAuditLogs with default limit 10');
-assert.ok(dbSource.includes('beforeTimestamp'), 'db.js must support beforeTimestamp pagination');
-assert.ok(dbSource.includes('targetDate'), 'db.js must support targetDate filtering');
-assert.ok(dbSource.includes("where('timestampRaw', '>='"), 'db.js must filter startOfDay timestampRaw');
-assert.ok(dbSource.includes("where('timestampRaw', '<='"), 'db.js must filter endOfDay timestampRaw');
-assert.ok(dbSource.includes("where('timestampRaw', '<'"), 'db.js must filter beforeTimestamp');
+// 1. Verify db.js and db-audit.js getAuditLogs contract
+const auditDbFile = fs.existsSync(path.join(rootDir, 'js/db-audit.js')) ? path.join(rootDir, 'js/db-audit.js') : path.join(rootDir, 'js/db.js');
+const dbSource = fs.readFileSync(auditDbFile, 'utf-8');
+const dbMain = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
+assert.ok(dbMain.includes('async getAuditLogs(options = 10, forceRefresh = false)'), 'db.js must implement/delegate getAuditLogs with default limit 10');
+assert.ok(dbSource.includes('beforeTimestamp'), 'db-audit.js must support beforeTimestamp pagination');
+assert.ok(dbSource.includes('targetDate'), 'db-audit.js must support targetDate filtering');
+assert.ok(dbSource.includes("where('timestampRaw', '>='"), 'db-audit.js must filter startOfDay timestampRaw');
+assert.ok(dbSource.includes("where('timestampRaw', '<='"), 'db-audit.js must filter endOfDay timestampRaw');
+assert.ok(dbSource.includes("where('timestampRaw', '<'"), 'db-audit.js must filter beforeTimestamp');
 console.log('✓ Scenario 1 passed: Firestore db.getAuditLogs 10-item pagination and date range contracts verified.');
 
 // 2. Verify audit.js AuditAndAdminManager pagination methods

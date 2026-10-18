@@ -292,6 +292,17 @@ assert(dbClaimsContent.includes('getInsuranceLetters('), 'db-claims.js must impl
 assert(dbJsForGuardrail.includes('this.claimsManager = new DbClaimsManager(this);'), 'db.js must instantiate DbClaimsManager');
 console.log('✓ 16e. Database Claims & Settlements Modularization: Verified dedicated module and delegation parity.');
 
+// 16f. Strict Guardrail: Database Audit Trail Modularization Parity
+const dbAuditPath = path.join(rootDir, 'js/db-audit.js');
+assert(fs.existsSync(dbAuditPath), 'js/db-audit.js must exist');
+const dbAuditContent = fs.readFileSync(dbAuditPath, 'utf-8');
+assert(dbAuditContent.includes('class DbAuditManager'), 'db-audit.js must export DbAuditManager');
+assert(dbAuditContent.includes('getAuditLogs('), 'db-audit.js must implement getAuditLogs');
+assert(dbAuditContent.includes('purgeOldAuditLogs('), 'db-audit.js must implement purgeOldAuditLogs');
+assert(dbAuditContent.includes('logAudit('), 'db-audit.js must implement logAudit');
+assert(dbJsForGuardrail.includes('this.auditManager = new DbAuditManager(this);'), 'db.js must instantiate DbAuditManager');
+console.log('✓ 16f. Database Audit Trail Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
