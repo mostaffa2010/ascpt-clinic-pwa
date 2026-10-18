@@ -21,6 +21,8 @@ const shellCssContent = fs.readFileSync(path.join(rootDir, 'css/views/shell.css'
 const manifestContent = JSON.parse(fs.readFileSync(path.join(rootDir, 'manifest.json'), 'utf-8'));
 const appJsContent = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
 const patientsJsContent = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
+const patientImagesPath = path.join(rootDir, 'js/patient-images.js');
+const patientImagesContent = fs.existsSync(patientImagesPath) ? fs.readFileSync(patientImagesPath, 'utf-8') : '';
 
 // ========================================================
 // Scenario 1: iOS Safari Auto-Zoom Prevention & Modern Form Appearance
@@ -98,8 +100,8 @@ console.log('Scenario 5: Multi-touch gesture exemption for medical imaging');
 console.log('Scenario 6: Android back navigation integration for Lightbox');
 {
   assert.ok(htmlContent.includes('id="modal-image-lightbox" class="modal-backdrop medical-lightbox-overlay'), 'modal-image-lightbox must have modal-backdrop class');
-  assert.ok(patientsJsContent.includes("this.app.openModal('modal-image-lightbox'"), 'openLightbox must call app.openModal');
-  assert.ok(patientsJsContent.includes("this.app.closeModal('modal-image-lightbox'"), 'closeLightbox must call app.closeModal');
+  assert.ok(patientsJsContent.includes("this.app.openModal('modal-image-lightbox'") || patientImagesContent.includes("this.app.openModal('modal-image-lightbox'"), 'openLightbox must call app.openModal');
+  assert.ok(patientsJsContent.includes("this.app.closeModal('modal-image-lightbox'") || patientImagesContent.includes("this.app.closeModal('modal-image-lightbox'"), 'closeLightbox must call app.closeModal');
   assert.ok(appJsContent.includes("modalId === 'modal-image-lightbox'"), 'closeModal in app.js must handle modal-image-lightbox display');
   console.log('✓ Scenario 6 passed: Lightbox integrates seamlessly with Android gesture and browser history.');
 }

@@ -120,13 +120,25 @@ console.log('✓ 5. App Coordinator Parity: batch-hv-doctor is registered in cus
 const patientsJsPath = path.join(rootDir, 'js/patients.js');
 const patientsJsContent = fs.readFileSync(patientsJsPath, 'utf-8');
 
-assert(patientsJsContent.includes("this.app.closeModal('modal-patient-docs', { skipHistory: true });"), "patients.js must use skipHistory: true when transitioning from modal-patient-docs to sub-modals");
+const patientDocsPath = path.join(rootDir, 'js/patient-documents.js');
+const patientDocsContent = fs.existsSync(patientDocsPath) ? fs.readFileSync(patientDocsPath, 'utf-8') : '';
+assert(
+  patientsJsContent.includes("this.app.closeModal('modal-patient-docs', { skipHistory: true });") ||
+  patientDocsContent.includes("this.app.closeModal('modal-patient-docs', { skipHistory: true });"),
+  "patient-documents.js must use skipHistory: true when transitioning from modal-patient-docs to sub-modals"
+);
 assert(appJsContent.includes("this.closeModal(modalId, { skipHistory: true });"), "app.js must use skipHistory: true when returning to modal-patient-docs via close button");
 console.log('✓ 6. Sub-Modals Navigation Parity: Verified skipHistory guards on docs sub-modal transitions.');
 
 // 7. Strict Guardrail: Patient Form Radio Name Parity (Anti-Data Drift)
 assert(htmlContent.includes('name="p-contract-type"'), 'index.html must use name="p-contract-type" for contract switcher');
-assert(patientsJsContent.includes('input[name="p-contract-type"]:checked'), 'patients.js must read input[name="p-contract-type"]:checked during save');
+const patientFormsPath = path.join(rootDir, 'js/patient-forms.js');
+const patientFormsContent = fs.existsSync(patientFormsPath) ? fs.readFileSync(patientFormsPath, 'utf-8') : '';
+assert(
+  patientsJsContent.includes('input[name="p-contract-type"]:checked') ||
+  patientFormsContent.includes('input[name="p-contract-type"]:checked'),
+  'patients.js or patient-forms.js must read input[name="p-contract-type"]:checked during save'
+);
 console.log('✓ 7. Contract Radio Name Parity: Verified HTML and JS contractType selector sync.');
 
 // 8. Strict Guardrail: Patient Registration Modal Scroll & Clearance Integrity
@@ -135,7 +147,11 @@ assert(styleCssContent.includes('#modal-patient .modal-body'), 'style.css must h
 assert(styleCssContent.includes('padding: 16px 18px 100px 18px !important;'), 'modal-patient body must have at least 100px bottom padding to clear footer buttons');
 assert(styleCssContent.includes('touch-action: pan-y !important;'), 'modal-patient body must enable vertical touch gestures (touch-action: pan-y)');
 assert(styleCssContent.includes('#modal-patient #p-insurance-details'), 'style.css must scope #p-insurance-details');
-assert(patientsJsContent.includes("scrollIntoView({ behavior: 'smooth', block: 'nearest' })"), 'patients.js must smoothly scroll insurance box into view when selected');
+assert(
+  patientsJsContent.includes("scrollIntoView({ behavior: 'smooth', block: 'nearest' })") ||
+  patientFormsContent.includes("scrollIntoView({ behavior: 'smooth', block: 'nearest' })"),
+  'patients.js or patient-forms.js must smoothly scroll insurance box into view when selected'
+);
 console.log('✓ 8. Patient Modal Scroll Guardrail: Verified scoped overflow, 100px bottom clearance, and auto-scroll.');
 
 // 9. Strict Guardrail: Insurance Claim Official Printout Isolation & Layout
@@ -392,6 +408,70 @@ assert(dbSessionsContent.includes('subscribeToSessionsSync('), 'db-sessions.js m
 assert(dbSessionsContent.includes('_handleSessionsSyncPulse('), 'db-sessions.js must implement _handleSessionsSyncPulse');
 assert(dbJsForGuardrail.includes('this.sessionsManager = new DbSessionsManager(this);'), 'db.js must instantiate DbSessionsManager');
 console.log('✓ 16l. Database Sessions Modularization: Verified dedicated module and delegation parity.');
+
+// 16m. Strict Guardrail: Patient Medical Imaging & Lightbox Modularization Parity
+const patientImagesPath = path.join(rootDir, 'js/patient-images.js');
+assert(fs.existsSync(patientImagesPath), 'js/patient-images.js must exist');
+const patientImagesContent = fs.readFileSync(patientImagesPath, 'utf-8');
+assert(patientImagesContent.includes('class PatientImagingManager'), 'patient-images.js must export PatientImagingManager');
+assert(patientImagesContent.includes('loadAndRenderPatientImages('), 'patient-images.js must implement loadAndRenderPatientImages');
+assert(patientImagesContent.includes('handleDeletePatientImage('), 'patient-images.js must implement handleDeletePatientImage');
+assert(patientImagesContent.includes('startCropMode('), 'patient-images.js must implement startCropMode');
+assert(patientImagesContent.includes('applyCrop('), 'patient-images.js must implement applyCrop');
+assert(patientImagesContent.includes('openLightbox('), 'patient-images.js must implement openLightbox');
+assert(patientImagesContent.includes('closeLightbox('), 'patient-images.js must implement closeLightbox');
+const patientsJsForGuardrail = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
+assert(patientsJsForGuardrail.includes('this.imagingManager = new PatientImagingManager(this);'), 'patients.js must instantiate PatientImagingManager');
+console.log('✓ 16m. Patient Medical Imaging & Lightbox Modularization: Verified dedicated module and delegation parity.');
+
+// 16n. Strict Guardrail: Patient Documents & Statements Hub Modularization Parity
+const pDocsPath = path.join(rootDir, 'js/patient-documents.js');
+assert(fs.existsSync(pDocsPath), 'js/patient-documents.js must exist');
+const pDocsContent = fs.readFileSync(pDocsPath, 'utf-8');
+assert(pDocsContent.includes('class PatientDocumentsManager'), 'patient-documents.js must export PatientDocumentsManager');
+assert(pDocsContent.includes('openPatientDocsModal('), 'patient-documents.js must implement openPatientDocsModal');
+assert(pDocsContent.includes('openInsuranceLetterModal('), 'patient-documents.js must implement openInsuranceLetterModal');
+assert(pDocsContent.includes('openCashReceiptModal('), 'patient-documents.js must implement openCashReceiptModal');
+assert(pDocsContent.includes('printCashReceipt('), 'patient-documents.js must implement printCashReceipt');
+assert(pDocsContent.includes('openMedicalStatementModal('), 'patient-documents.js must implement openMedicalStatementModal');
+assert(pDocsContent.includes('printMedicalStatement('), 'patient-documents.js must implement printMedicalStatement');
+assert(pDocsContent.includes('openBatchHomeVisitsModal('), 'patient-documents.js must implement openBatchHomeVisitsModal');
+assert(pDocsContent.includes('handleSaveBatchHomeVisits('), 'patient-documents.js must implement handleSaveBatchHomeVisits');
+const patientsJsForDocsGuard = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
+assert(patientsJsForDocsGuard.includes('this.documentsManager = new PatientDocumentsManager(this);'), 'patients.js must instantiate PatientDocumentsManager');
+console.log('✓ 16n. Patient Documents & Statements Modularization: Verified dedicated module and delegation parity.');
+
+// 16o. Strict Guardrail: Patient Clinical Sheet & Timeline Modularization Parity
+const pSheetPath = path.join(rootDir, 'js/patient-sheet.js');
+assert(fs.existsSync(pSheetPath), 'js/patient-sheet.js must exist');
+const pSheetContent = fs.readFileSync(pSheetPath, 'utf-8');
+assert(pSheetContent.includes('class PatientSheetManager'), 'patient-sheet.js must export PatientSheetManager');
+assert(pSheetContent.includes('openPatientSheet('), 'patient-sheet.js must implement openPatientSheet');
+assert(pSheetContent.includes('resolvePatientActiveDoctor('), 'patient-sheet.js must implement resolvePatientActiveDoctor');
+assert(pSheetContent.includes('handleSaveSheet('), 'patient-sheet.js must implement handleSaveSheet');
+assert(pSheetContent.includes('renderPatientSessionsHistoryModal('), 'patient-sheet.js must implement renderPatientSessionsHistoryModal');
+assert(pSheetContent.includes('printCurrentSheet('), 'patient-sheet.js must implement printCurrentSheet');
+assert(pSheetContent.includes('deletePatientSession('), 'patient-sheet.js must implement deletePatientSession');
+const patientsJsForSheetGuard = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
+assert(patientsJsForSheetGuard.includes('this.sheetManager = new PatientSheetManager(this);'), 'patients.js must instantiate PatientSheetManager');
+console.log('✓ 16o. Patient Clinical Sheet Modularization: Verified dedicated module and delegation parity.');
+
+// 16p. Strict Guardrail: Patient Forms & Lifecycle Modularization Parity
+const pFormsPath = path.join(rootDir, 'js/patient-forms.js');
+assert(fs.existsSync(pFormsPath), 'js/patient-forms.js must exist');
+const pFormsContent = fs.readFileSync(pFormsPath, 'utf-8');
+assert(pFormsContent.includes('class PatientFormsManager'), 'patient-forms.js must export PatientFormsManager');
+assert(pFormsContent.includes('openAddModal('), 'patient-forms.js must implement openAddModal');
+assert(pFormsContent.includes('openEditModal('), 'patient-forms.js must implement openEditModal');
+assert(pFormsContent.includes('handleSavePatient('), 'patient-forms.js must implement handleSavePatient');
+assert(pFormsContent.includes('confirmDelete('), 'patient-forms.js must implement confirmDelete');
+assert(pFormsContent.includes('openRenewApprovalModal('), 'patient-forms.js must implement openRenewApprovalModal');
+assert(pFormsContent.includes('handleConfirmRenewApproval('), 'patient-forms.js must implement handleConfirmRenewApproval');
+assert(pFormsContent.includes('promptRollbackLastApprovalCycle('), 'patient-forms.js must implement promptRollbackLastApprovalCycle');
+assert(pFormsContent.includes('rollbackLastApprovalCycle('), 'patient-forms.js must implement rollbackLastApprovalCycle');
+const patientsJsForFormsGuard = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
+assert(patientsJsForFormsGuard.includes('this.formsManager = new PatientFormsManager(this);'), 'patients.js must instantiate PatientFormsManager');
+console.log('✓ 16p. Patient Forms & Registration Lifecycle Modularization: Verified dedicated module and delegation parity.');
 
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
@@ -700,7 +780,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
@@ -761,7 +841,7 @@ allJsModules.forEach(modFile => {
 
   collectDeclarations(modAst);
   checkCalls(modAst);
-  assert(missingCalls.length === 0, );
+  if (missingCalls.length > 0) console.log("FAILURE in module:", modFile, "missing:", missingCalls); assert(missingCalls.length === 0, "Module " + modFile + " has missing calls: " + missingCalls.join(", "));
 });
 console.log('✓ 30. AST Undeclared Function Guardrail: Verified zero undeclared function calls across all ' + allJsModules.length + ' JS modules.');
 

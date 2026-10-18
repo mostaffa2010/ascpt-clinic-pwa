@@ -12,7 +12,8 @@ console.log('--- Running ASCPT Unit Tests: Dynamic Treating Doctor Resolution & 
 
 // Helper to extract resolvePatientActiveDoctor directly from js/patients.js
 function extractResolvePatientActiveDoctor() {
-  const code = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
+  const targetFile = fs.existsSync(path.join(rootDir, 'js/patient-sheet.js')) ? path.join(rootDir, 'js/patient-sheet.js') : path.join(rootDir, 'js/patients.js');
+  const code = fs.readFileSync(targetFile, 'utf-8');
   const startIdx = code.indexOf('resolvePatientActiveDoctor(patient, sessions = [])');
   assert.ok(startIdx !== -1, 'resolvePatientActiveDoctor method must exist in js/patients.js');
 
@@ -328,15 +329,16 @@ console.log('Scenario 6: Printable clinical sheet doctor formatting logic');
 console.log('Scenario 7: Static source code contracts in js/patients.js and js/sessions.js');
 {
   const patientsJs = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
+  const sheetJs = fs.existsSync(path.join(rootDir, 'js/patient-sheet.js')) ? fs.readFileSync(path.join(rootDir, 'js/patient-sheet.js'), 'utf-8') : '';
   const sessionsJs = fs.readFileSync(path.join(rootDir, 'js/sessions.js'), 'utf-8');
 
-  // 1. patients.js checks
-  assert.ok(patientsJs.includes('openPatientClinicalSheet(patientId, fallbackName = null)'), 'openPatientClinicalSheet alias must be defined');
-  assert.ok(patientsJs.includes('resolvePatientActiveDoctor(patient, sessions = [])'), 'resolvePatientActiveDoctor method must be defined');
-  assert.ok(patientsJs.includes('this.resolvePatientActiveDoctor(p, this.currentPatientSessions)'), 'openPatientSheet must call resolvePatientActiveDoctor');
-  assert.ok(patientsJs.includes('docResolution.label'), 'sheet-patient-doctor textContent must be set to docResolution.label');
-  assert.ok(patientsJs.includes('docResolution.tooltip'), 'docWrap tooltip must be bound');
-  assert.ok(!patientsJs.includes('firstSessionWithDoctor'), 'Old buggy firstSessionWithDoctor logic must be completely removed');
+  // 1. patients.js & patient-sheet.js checks
+  assert.ok((patientsJs + sheetJs).includes('openPatientClinicalSheet(patientId, fallbackName = null)'), 'openPatientClinicalSheet alias must be defined');
+  assert.ok((patientsJs + sheetJs).includes('resolvePatientActiveDoctor(patient, sessions = [])'), 'resolvePatientActiveDoctor method must be defined');
+  assert.ok((patientsJs + sheetJs).includes('this.resolvePatientActiveDoctor(p, this.currentPatientSessions)'), 'openPatientSheet must call resolvePatientActiveDoctor');
+  assert.ok((patientsJs + sheetJs).includes('docResolution.label'), 'sheet-patient-doctor textContent must be set to docResolution.label');
+  assert.ok((patientsJs + sheetJs).includes('docResolution.tooltip'), 'docWrap tooltip must be bound');
+  assert.ok(!(patientsJs + sheetJs).includes('firstSessionWithDoctor'), 'Old buggy firstSessionWithDoctor logic must be completely removed');
 
   // 2. sessions.js checks
   assert.ok(sessionsJs.includes('isExamMode'), 'sessions.js must distinguish examination from therapy mode in saveSession');
