@@ -538,6 +538,19 @@ const apptsJsForWaitingGuard = fs.readFileSync(path.join(rootDir, 'js/appointmen
 assert(apptsJsForWaitingGuard.includes('this.waitingManager = new AppointmentsWaitingManager(this);'), 'appointments.js must instantiate AppointmentsWaitingManager');
 console.log('✓ 16u. Appointments Reception Waiting List & Walk-in Modularization: Verified dedicated module and delegation parity.');
 
+// 16v. Strict Guardrail: Appointments Doctor Schedule & Stack Deck Modularization Parity
+const apptsDoctorPath = path.join(rootDir, 'js/appointments-doctor.js');
+assert(fs.existsSync(apptsDoctorPath), 'js/appointments-doctor.js must exist');
+const apptsDoctorContent = fs.readFileSync(apptsDoctorPath, 'utf-8');
+assert(apptsDoctorContent.includes('class AppointmentsDoctorManager'), 'appointments-doctor.js must export AppointmentsDoctorManager');
+assert(apptsDoctorContent.includes('renderForDoctor('), 'appointments-doctor.js must implement renderForDoctor');
+assert(apptsDoctorContent.includes('bindDoctorScheduleEvents('), 'appointments-doctor.js must implement bindDoctorScheduleEvents');
+assert(apptsDoctorContent.includes('buildDoctorStackedScheduleHTML('), 'appointments-doctor.js must implement buildDoctorStackedScheduleHTML');
+assert(apptsDoctorContent.includes('initDocStackDeck('), 'appointments-doctor.js must implement initDocStackDeck');
+const apptsJsForDoctorGuard = fs.readFileSync(path.join(rootDir, 'js/appointments.js'), 'utf-8');
+assert(apptsJsForDoctorGuard.includes('this.doctorManager = new AppointmentsDoctorManager(this);'), 'appointments.js must instantiate AppointmentsDoctorManager');
+console.log('✓ 16v. Appointments Doctor Schedule & Stack Deck Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -845,7 +858,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
