@@ -35,6 +35,8 @@ export class PatientImagingManager {
   }
 
   setupEventListeners() {
+    if (this._listenersAttached) return;
+    this._listenersAttached = true;
     // Medical Imaging Event Listeners (v1.4.78)
     document.getElementById('btn-trigger-add-imaging')?.addEventListener('click', () => {
       document.getElementById('imaging-file-input')?.click();
@@ -63,8 +65,20 @@ export class PatientImagingManager {
     });
 
     // Polish Category Chips (v1.4.82)
-    document.querySelectorAll('.polish-cat-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+    const catContainer = document.getElementById('polish-category-chips');
+    if (catContainer) {
+      catContainer.addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-cat-chip, button[data-cat]');
+        if (btn && btn.dataset.cat) {
+          e.preventDefault();
+          this.setPolishCategory(btn.dataset.cat);
+        }
+      });
+    }
+
+    document.querySelectorAll('.btn-cat-chip, .polish-cat-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
         this.setPolishCategory(btn.dataset.cat);
       });
     });
