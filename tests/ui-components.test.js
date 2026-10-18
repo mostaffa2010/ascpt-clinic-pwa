@@ -245,6 +245,20 @@ assert(todaySessionsContent.includes('clearClinicSearch('), 'today-sessions.js m
 assert(freshSessionsContent.includes('this.todaySessions = new TodaySessionsManager(this);'), 'sessions.js must instantiate TodaySessionsManager');
 console.log('✓ 16b. Today Sessions Feed Modularization: Verified dedicated module and delegation parity.');
 
+// 16c. Strict Guardrail: Database Backup & Media Modularization Parity
+const dbBackupPath = path.join(rootDir, 'js/db-backup.js');
+assert(fs.existsSync(dbBackupPath), 'js/db-backup.js must exist');
+const dbBackupContent = fs.readFileSync(dbBackupPath, 'utf-8');
+assert(dbBackupContent.includes('class DbBackupManager'), 'db-backup.js must export DbBackupManager');
+assert(dbBackupContent.includes('createFullBackup('), 'db-backup.js must implement createFullBackup');
+assert(dbBackupContent.includes('restoreFromBackup('), 'db-backup.js must implement restoreFromBackup');
+assert(dbBackupContent.includes('getPatientImages('), 'db-backup.js must implement getPatientImages');
+assert(dbBackupContent.includes('addPatientImage('), 'db-backup.js must implement addPatientImage');
+assert(dbBackupContent.includes('deletePatientImage('), 'db-backup.js must implement deletePatientImage');
+const dbJsForGuardrail = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
+assert(dbJsForGuardrail.includes('this.backupManager = new DbBackupManager(this);'), 'db.js must instantiate DbBackupManager');
+console.log('✓ 16c. Database Backup Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
