@@ -431,6 +431,21 @@ const patientsJsForDocsGuard = fs.readFileSync(path.join(rootDir, 'js/patients.j
 assert(patientsJsForDocsGuard.includes('this.documentsManager = new PatientDocumentsManager(this);'), 'patients.js must instantiate PatientDocumentsManager');
 console.log('✓ 16n. Patient Documents & Statements Modularization: Verified dedicated module and delegation parity.');
 
+// 16o. Strict Guardrail: Patient Clinical Sheet & Timeline Modularization Parity
+const pSheetPath = path.join(rootDir, 'js/patient-sheet.js');
+assert(fs.existsSync(pSheetPath), 'js/patient-sheet.js must exist');
+const pSheetContent = fs.readFileSync(pSheetPath, 'utf-8');
+assert(pSheetContent.includes('class PatientSheetManager'), 'patient-sheet.js must export PatientSheetManager');
+assert(pSheetContent.includes('openPatientSheet('), 'patient-sheet.js must implement openPatientSheet');
+assert(pSheetContent.includes('resolvePatientActiveDoctor('), 'patient-sheet.js must implement resolvePatientActiveDoctor');
+assert(pSheetContent.includes('handleSaveSheet('), 'patient-sheet.js must implement handleSaveSheet');
+assert(pSheetContent.includes('renderPatientSessionsHistoryModal('), 'patient-sheet.js must implement renderPatientSessionsHistoryModal');
+assert(pSheetContent.includes('printCurrentSheet('), 'patient-sheet.js must implement printCurrentSheet');
+assert(pSheetContent.includes('deletePatientSession('), 'patient-sheet.js must implement deletePatientSession');
+const patientsJsForSheetGuard = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
+assert(patientsJsForSheetGuard.includes('this.sheetManager = new PatientSheetManager(this);'), 'patients.js must instantiate PatientSheetManager');
+console.log('✓ 16o. Patient Clinical Sheet Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -738,7 +753,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
