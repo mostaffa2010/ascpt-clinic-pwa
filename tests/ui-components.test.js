@@ -473,6 +473,20 @@ const patientsJsForFormsGuard = fs.readFileSync(path.join(rootDir, 'js/patients.
 assert(patientsJsForFormsGuard.includes('this.formsManager = new PatientFormsManager(this);'), 'patients.js must instantiate PatientFormsManager');
 console.log('✓ 16p. Patient Forms & Registration Lifecycle Modularization: Verified dedicated module and delegation parity.');
 
+// 16q. Strict Guardrail: Finance Analytics Dashboard Modularization Parity
+const fAnalyticsPath = path.join(rootDir, 'js/finance-analytics.js');
+assert(fs.existsSync(fAnalyticsPath), 'js/finance-analytics.js must exist');
+const fAnalyticsContent = fs.readFileSync(fAnalyticsPath, 'utf-8');
+assert(fAnalyticsContent.includes('class FinanceAnalyticsManager'), 'finance-analytics.js must export FinanceAnalyticsManager');
+assert(fAnalyticsContent.includes('loadAdminDashboardAnalytics('), 'finance-analytics.js must implement loadAdminDashboardAnalytics');
+assert(fAnalyticsContent.includes('renderAdminIncomeExpenseChart('), 'finance-analytics.js must implement renderAdminIncomeExpenseChart');
+assert(fAnalyticsContent.includes('renderAdminDayOfWeekChart('), 'finance-analytics.js must implement renderAdminDayOfWeekChart');
+assert(fAnalyticsContent.includes('renderAdminDoctorWorkload('), 'finance-analytics.js must implement renderAdminDoctorWorkload');
+assert(fAnalyticsContent.includes('openAdminIncomePeriodModal('), 'finance-analytics.js must implement openAdminIncomePeriodModal');
+const financeJsForAnalyticsGuard = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
+assert(financeJsForAnalyticsGuard.includes('this.analyticsManager = new FinanceAnalyticsManager(this);'), 'finance.js must instantiate FinanceAnalyticsManager');
+console.log('✓ 16q. Finance Analytics Dashboard Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -780,7 +794,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
