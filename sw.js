@@ -54,6 +54,7 @@ const APP_SHELL_ASSETS = [
   '/js/patients.js',
   '/js/sessions.js',
   '/js/home-visits.js',
+  '/js/today-sessions.js',
   '/js/finance.js',
   '/js/claims.js',
   '/js/export.js',
