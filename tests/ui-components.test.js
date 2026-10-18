@@ -217,7 +217,8 @@ console.log('✓ 14. Session Edit Scroll-to-Top: Verified immediate and completi
 
 // 15. Strict Guardrail: White-Label Centralization & Dynamic Branding Parity
 const apptsJsPath = path.join(rootDir, 'js/appointments.js');
-const apptsJsContent = fs.readFileSync(apptsJsPath, 'utf-8');
+const apptsGridPathForConfig = path.join(rootDir, 'js/appointments-grid.js');
+const apptsJsContent = fs.readFileSync(apptsJsPath, 'utf-8') + (fs.existsSync(apptsGridPathForConfig) ? '\n' + fs.readFileSync(apptsGridPathForConfig, 'utf-8') : '');
 const dbJsPath = path.join(rootDir, 'js/db.js');
 const dbJsContent = fs.readFileSync(dbJsPath, 'utf-8');
 
@@ -568,6 +569,23 @@ const apptsJsForOpsGuard = fs.readFileSync(path.join(rootDir, 'js/appointments.j
 assert(apptsJsForOpsGuard.includes('this.operationsManager = new AppointmentsOperationsManager(this);'), 'appointments.js must instantiate AppointmentsOperationsManager');
 console.log('✓ 16w. Appointments Operations & Modals Modularization: Verified dedicated module and delegation parity.');
 
+// 16x. Strict Guardrail: Appointments Grid & Action Sheet Modularization Parity
+const apptsGridPath = path.join(rootDir, 'js/appointments-grid.js');
+assert(fs.existsSync(apptsGridPath), 'js/appointments-grid.js must exist');
+const apptsGridContent = fs.readFileSync(apptsGridPath, 'utf-8');
+assert(apptsGridContent.includes('class AppointmentsGridManager'), 'appointments-grid.js must export AppointmentsGridManager');
+assert(apptsGridContent.includes('buildWeeklyMasterHTML('), 'appointments-grid.js must implement buildWeeklyMasterHTML');
+assert(apptsGridContent.includes('buildGridHTML('), 'appointments-grid.js must implement buildGridHTML');
+assert(apptsGridContent.includes('openApptActionSheet('), 'appointments-grid.js must implement openApptActionSheet');
+assert(apptsGridContent.includes('toggleApologyForToday('), 'appointments-grid.js must implement toggleApologyForToday');
+assert(apptsGridContent.includes('handleFinishCourse('), 'appointments-grid.js must implement handleFinishCourse');
+assert(apptsGridContent.includes('handleCheckinFromAppt('), 'appointments-grid.js must implement handleCheckinFromAppt');
+assert(apptsGridContent.includes('handleStatusUpdateFromSheet('), 'appointments-grid.js must implement handleStatusUpdateFromSheet');
+assert(apptsGridContent.includes('handleGridClick('), 'appointments-grid.js must implement handleGridClick');
+const apptsJsForGridGuard = fs.readFileSync(path.join(rootDir, 'js/appointments.js'), 'utf-8');
+assert(apptsJsForGridGuard.includes('this.gridManager = new AppointmentsGridManager(this);'), 'appointments.js must instantiate AppointmentsGridManager');
+console.log('✓ 16x. Appointments Grid & Action Sheet Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -875,7 +893,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js', 'appointments-grid.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
