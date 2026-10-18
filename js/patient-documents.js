@@ -41,7 +41,14 @@ export class PatientDocumentsManager {
   }
 
   get currentSheetPatient() {
-    return this.patientsManager?.currentSheetPatient;
+    return this._localCurrentSheetPatient || this.patientsManager?.currentSheetPatient || null;
+  }
+
+  set currentSheetPatient(val) {
+    this._localCurrentSheetPatient = val;
+    if (this.patientsManager) {
+      this.patientsManager.currentSheetPatient = val;
+    }
   }
 
   openPatientClinicalSheet(id) {
@@ -117,8 +124,8 @@ export class PatientDocumentsManager {
   }
 
   openInsuranceLetterModal(noSlide = false, fromDocs = false) {
-    if (!this.currentSheetPatient) return;
-    const p = this.currentSheetPatient;
+    const p = this.currentSheetPatient || (this.activeDocsPatientId ? this.patients.find((x) => x.id === this.activeDocsPatientId) : null);
+    if (!p) return;
     const sheet = p.clinicalSheet || {};
 
     const rawComp = (p.insuranceCompany || p.insuranceName || '').trim();
@@ -145,7 +152,7 @@ export class PatientDocumentsManager {
   async submitInsuranceLetter() {
     if (this._isPrinting) return;
 
-    const p = this.currentSheetPatient;
+    const p = this.currentSheetPatient || (this.activeDocsPatientId ? this.patients.find((x) => x.id === this.activeDocsPatientId) : null);
     if (!p) return;
 
     const recipientTitle = document.getElementById('ins-letter-company')?.value.trim() || (p.insuranceCompany ? `السادة شركة / ${p.insuranceCompany}` : 'السادة شركة / -');
