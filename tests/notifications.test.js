@@ -97,7 +97,8 @@ console.log('✓ 6. Notifications Center UI: Verified dedicated navigation view 
 // 7. Verify Trigger Hooks in Business Modules
 const sessionsContent = fs.readFileSync(path.join(rootDir, 'js/sessions.js'), 'utf-8');
 const apptsContent = fs.readFileSync(path.join(rootDir, 'js/appointments.js'), 'utf-8');
-const financeContent = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
+const financeSettlementsPath = path.join(rootDir, 'js/finance-settlements.js');
+const financeContent = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8') + (fs.existsSync(financeSettlementsPath) ? '\n' + fs.readFileSync(financeSettlementsPath, 'utf-8') : '');
 
 assert.ok(sessionsContent.includes("type: 'patient_checkin'"), 'sessions.js must dispatch patient_checkin notification to attending doctor');
 assert.ok(apptsContent.includes("type: 'appointment_booked'"), 'appointments.js must dispatch appointment_booked notification to doctor');
