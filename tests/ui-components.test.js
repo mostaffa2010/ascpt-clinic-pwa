@@ -494,6 +494,7 @@ const fMonthlyContent = fs.readFileSync(fMonthlyPath, 'utf-8');
 assert(fMonthlyContent.includes('class FinanceMonthlyManager'), 'finance-monthly.js must export FinanceMonthlyManager');
 assert(fMonthlyContent.includes('renderMonthlySkeleton('), 'finance-monthly.js must implement renderMonthlySkeleton');
 assert(fMonthlyContent.includes('loadMonthlyReport('), 'finance-monthly.js must implement loadMonthlyReport');
+assert(fMonthlyContent.includes("import { RolesManager } from './roles.js';"), 'finance-monthly.js must import RolesManager');
 const financeJsForMonthlyGuard = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
 assert(financeJsForMonthlyGuard.includes('this.monthlyManager = new FinanceMonthlyManager(this);'), 'finance.js must instantiate FinanceMonthlyManager');
 console.log('✓ 16r. Finance Monthly Report Engine Modularization: Verified dedicated module and delegation parity.');
@@ -817,7 +818,7 @@ const knownGlobals = new Set([
   'caches', 'crypto', 'btoa', 'atob', 'alert', 'confirm', 'prompt', 'customElements', 'HTMLElement',
   'Event', 'CustomEvent', 'EventTarget', 'Node', 'Element', 'DocumentFragment', 'MutationObserver',
   'ResizeObserver', 'IntersectionObserver', 'Performance', 'performance', 'screen', 'devicePixelRatio',
-  'Image', 'Audio', 'Notification', 'self', 'globalThis', 'Infinity', 'NaN', 'undefined'
+  'Image', 'Audio', 'Notification', 'self', 'globalThis', 'Infinity', 'NaN', 'undefined', 'this', 'XLSX'
 ]);
 const ignoredParams = new Set(['resolve', 'reject', 'fn', 'cb', 'callback', 'onDeltaChange', 'rawGetDoc', 'rawGetDocs', 'rawOnSnapshot']);
 
@@ -839,6 +840,16 @@ allJsModules.forEach(modFile => {
         n.id.elements.forEach(el => el && el.type === 'Identifier' && declaredNames.add(el.name));
       }
     }
+    if (n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression' || n.type === 'ArrowFunctionExpression') {
+      (n.params || []).forEach(p => {
+        if (p.type === 'Identifier') declaredNames.add(p.name);
+        else if (p.type === 'AssignmentPattern' && p.left.type === 'Identifier') declaredNames.add(p.left.name);
+        else if (p.type === 'ObjectPattern') {
+          p.properties.forEach(pr => pr.value && pr.value.type === 'Identifier' && declaredNames.add(pr.value.name));
+        }
+      });
+    }
+    if (n.type === 'CatchClause' && n.param && n.param.type === 'Identifier') declaredNames.add(n.param.name);
     for (const k in n) {
       if (n[k] && typeof n[k] === 'object') {
         if (Array.isArray(n[k])) n[k].forEach(c => c && typeof c.type === 'string' && collectDeclarations(c));
@@ -854,6 +865,11 @@ allJsModules.forEach(modFile => {
       const fnName = n.callee.name;
       if (!knownGlobals.has(fnName) && !declaredNames.has(fnName) && !ignoredParams.has(fnName)) {
         missingCalls.push(fnName);
+      }
+    } else if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.object.type === 'Identifier') {
+      const objName = n.callee.object.name;
+      if (!knownGlobals.has(objName) && !declaredNames.has(objName) && !ignoredParams.has(objName)) {
+        missingCalls.push(objName + '.' + (n.callee.property.name || '?'));
       }
     }
     for (const k in n) {
