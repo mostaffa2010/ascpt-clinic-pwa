@@ -10,7 +10,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 const db = read(fs.existsSync(path.join(root, 'js/therapeutic-programs.js')) ? 'js/therapeutic-programs.js' : 'js/db.js');
 const dbMain = read('js/db.js');
-const finance = read('js/finance.js');
+const finance = read('js/finance.js') + (fs.existsSync(path.join(root, 'js/finance-monthly.js')) ? read('js/finance-monthly.js') : '');
 const doctorDashboard = read('js/doctor-dashboard.js');
 const exportJs = read('js/export.js');
 const sessions = read('js/sessions.js');

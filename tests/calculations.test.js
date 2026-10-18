@@ -1330,7 +1330,8 @@ assert.ok(indexHtmlContent.includes('مرضى (نقدي / شركات)'), 'Monthl
 assert.ok(indexHtmlContent.includes('monthly-report-programs-header'), 'Monthly doctors table must use dynamic program header (not legacy hard-coded list)');
 assert.ok(indexHtmlContent.includes('>البرنامج</th>'), 'Monthly doctors program column must be labeled البرنامج');
 assert.ok(indexHtmlContent.includes('راتب الاطباء'), 'Monthly doctors table must include "راتب الاطباء" header');
-const financeJsContent = fs.readFileSync('js/finance.js', 'utf8');
+const financeMonthlyFile = fs.existsSync('js/finance-monthly.js') ? fs.readFileSync('js/finance-monthly.js', 'utf8') : '';
+const financeJsContent = fs.readFileSync('js/finance.js', 'utf8') + '\n' + financeMonthlyFile;
 assert.ok(financeJsContent.includes('مجموع رواتب الاطباء'), 'finance.js must render "مجموع رواتب الاطباء" total row');
 assert.ok(financeJsContent.includes('إجمالي راتب الاطباء'), 'finance.js must inject "إجمالي راتب الاطباء" as monthly expense');
 assert.ok(indexHtmlContent.includes('عدد جلسات النقدي'), 'Monthly insurance table must include "عدد جلسات النقدي" header');
