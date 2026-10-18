@@ -72,6 +72,7 @@ const APP_SHELL_ASSETS = [
   '/js/finance.js',
   '/js/finance-analytics.js',
   '/js/finance-monthly.js',
+  '/js/finance-daily.js',
   '/js/claims.js',
   '/js/export.js',
   '/js/audit.js',

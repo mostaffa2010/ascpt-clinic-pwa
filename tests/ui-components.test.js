@@ -499,6 +499,17 @@ const financeJsForMonthlyGuard = fs.readFileSync(path.join(rootDir, 'js/finance.
 assert(financeJsForMonthlyGuard.includes('this.monthlyManager = new FinanceMonthlyManager(this);'), 'finance.js must instantiate FinanceMonthlyManager');
 console.log('✓ 16r. Finance Monthly Report Engine Modularization: Verified dedicated module and delegation parity.');
 
+// 16s. Strict Guardrail: Finance Daily Report Engine Modularization Parity
+const fDailyPath = path.join(rootDir, 'js/finance-daily.js');
+assert(fs.existsSync(fDailyPath), 'js/finance-daily.js must exist');
+const fDailyContent = fs.readFileSync(fDailyPath, 'utf-8');
+assert(fDailyContent.includes('class FinanceDailyManager'), 'finance-daily.js must export FinanceDailyManager');
+assert(fDailyContent.includes('loadDailyReport('), 'finance-daily.js must implement loadDailyReport');
+assert(fDailyContent.includes("import { RolesManager } from './roles.js';"), 'finance-daily.js must import RolesManager');
+const financeJsForDailyGuard = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
+assert(financeJsForDailyGuard.includes('this.dailyManager = new FinanceDailyManager(this);'), 'finance.js must instantiate FinanceDailyManager');
+console.log('✓ 16s. Finance Daily Report Engine Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -806,7 +817,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',

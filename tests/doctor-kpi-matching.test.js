@@ -127,7 +127,8 @@ const hosnyMatched = directorSessions.filter(s => isDoctorMatch(s, null, 'د. ح
 assert.equal(hosnyMatched.length, 25, 'All 25 sessions (23 full + 2 short) must match Dr. Hosny أحمد الجويلي');
 
 // Verify AST Scope Guardrail on js/finance.js to ensure cleanDoc is defined in all map blocks
-const financeCode = fs.readFileSync(path.join(rootDir, 'js', 'finance.js'), 'utf-8');
+const financeDailyPath = path.join(rootDir, 'js', 'finance-daily.js');
+const financeCode = fs.readFileSync(path.join(rootDir, 'js', 'finance.js'), 'utf-8') + (fs.existsSync(financeDailyPath) ? '\n' + fs.readFileSync(financeDailyPath, 'utf-8') : '');
 assert.ok(financeCode.includes('const cleanDoc = cleanDoctorName(doc);'), 'cleanDoc must be declared in finance.js');
 assert.ok(!financeCode.match(/\bconst safeDoc = escapeHTML\(cleanDoc\);[\s\S]*?(?!cleanDoc)/g) === false);
 
