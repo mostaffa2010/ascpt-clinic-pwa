@@ -321,6 +321,22 @@ assert(dbApptsContent.includes('deleteShiftOverride('), 'db-appointments.js must
 assert(dbJsForGuardrail.includes('this.appointmentsManager = new DbAppointmentsManager(this);'), 'db.js must instantiate DbAppointmentsManager');
 console.log('✓ 16g. Database Appointments & Shift Overrides Modularization: Verified dedicated module and delegation parity.');
 
+// 16h. Strict Guardrail: Database Clinical Programs Modularization Parity
+const dbProgramsPath = path.join(rootDir, 'js/therapeutic-programs.js');
+assert(fs.existsSync(dbProgramsPath), 'js/therapeutic-programs.js must exist');
+const dbProgramsContent = fs.readFileSync(dbProgramsPath, 'utf-8');
+assert(dbProgramsContent.includes('class DbProgramsManager'), 'therapeutic-programs.js must export DbProgramsManager');
+assert(dbProgramsContent.includes('getClinicalPrograms('), 'therapeutic-programs.js must implement getClinicalPrograms');
+assert(dbProgramsContent.includes('getClinicalProgramById('), 'therapeutic-programs.js must implement getClinicalProgramById');
+assert(dbProgramsContent.includes('saveClinicalProgram('), 'therapeutic-programs.js must implement saveClinicalProgram');
+assert(dbProgramsContent.includes('deleteClinicalProgram('), 'therapeutic-programs.js must implement deleteClinicalProgram');
+assert(dbProgramsContent.includes('toggleClinicalProgramStatus('), 'therapeutic-programs.js must implement toggleClinicalProgramStatus');
+assert(dbProgramsContent.includes('resolveDoctorRate('), 'therapeutic-programs.js must implement resolveDoctorRate');
+assert(dbProgramsContent.includes('resolveSessionProgram('), 'therapeutic-programs.js must implement resolveSessionProgram');
+assert(dbProgramsContent.includes('calculateDoctorSessionDues('), 'therapeutic-programs.js must implement calculateDoctorSessionDues');
+assert(dbJsForGuardrail.includes('this.programsManager = new DbProgramsManager(this);'), 'db.js must instantiate DbProgramsManager');
+console.log('✓ 16h. Database Clinical Programs Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -628,7 +644,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',

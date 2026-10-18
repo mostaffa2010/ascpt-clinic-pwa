@@ -797,9 +797,11 @@ assert.ok(renderNewUserMatch, 'renderNewUserProgramRates method must be found in
 assert.ok(!renderNewUserMatch[1].includes('this.renderNewUserProgramRates('), 'renderNewUserProgramRates must never call itself recursively');
 
 // D. Verify db.js deleteClinicalProgram implementation and customProgramRates priority
+const programsDbFile = fs.existsSync(path.join(rootDir, 'js/therapeutic-programs.js')) ? path.join(rootDir, 'js/therapeutic-programs.js') : path.join(rootDir, 'js/db.js');
+const progCode = fs.readFileSync(programsDbFile, 'utf-8');
 const dbJsContent12 = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
 assert.ok(dbJsContent12.includes('async deleteClinicalProgram('), 'db.js must implement deleteClinicalProgram');
-assert.ok(dbJsContent12.includes('docObj.customProgramRates'), 'db.js resolveDoctorRate must check customProgramRates with highest priority');
+assert.ok(progCode.includes('docObj.customProgramRates') || dbJsContent12.includes('docObj.customProgramRates'), 'resolveDoctorRate must check customProgramRates with highest priority');
 
 // E. Verify api/admin/users.js handles customProgramRates in POST and PATCH
 const apiUsersContent12 = fs.readFileSync(path.join(rootDir, 'api/admin/users.js'), 'utf-8');

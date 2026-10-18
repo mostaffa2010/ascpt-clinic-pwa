@@ -8,7 +8,8 @@ const root = path.resolve(__dirname, '..');
 
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
-const db = read('js/db.js');
+const db = read(fs.existsSync(path.join(root, 'js/therapeutic-programs.js')) ? 'js/therapeutic-programs.js' : 'js/db.js');
+const dbMain = read('js/db.js');
 const finance = read('js/finance.js');
 const doctorDashboard = read('js/doctor-dashboard.js');
 const exportJs = read('js/export.js');
@@ -22,7 +23,7 @@ console.log('--- Dynamic Clinical Program Lifecycle Guardrails ---');
 
 assert.ok(db.includes('const rawStored = ['), 'Session program resolver must prioritize stored program identity');
 assert.ok(db.includes('Never reinterpret an explicitly stored program'), 'Stored program identity guardrail must be documented');
-assert.ok(db.includes('resolveSessionProgram(session, patient) {'), 'Program resolution must be centralized for consumers');
+assert.ok(dbMain.includes('resolveSessionProgram(session, patient) {') || db.includes('resolveSessionProgram(session, patient) {'), 'Program resolution must be centralized for consumers');
 assert.ok(db.includes('const rate = this.resolveDoctorRate(docObj, progId)'), 'Doctor dues must use the resolved dynamic program');
 assert.ok(db.includes('Archive instead of physically removing the catalog record'), 'Program deletion must preserve catalog metadata for historical sessions');
 assert.ok(db.includes('active: false, deletedAt'), 'Deleted programs must be archived rather than removed');

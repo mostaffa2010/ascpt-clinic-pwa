@@ -264,6 +264,8 @@ console.log('✓ Scenario 5 passed: Writer self-echo is suppressed with 0 cloud 
 // -------------------------------------------------------------------
 // Scenario 6: Source Code Contract Verification in js/db.js and js/app.js
 // -------------------------------------------------------------------
+const programsDbFile = fs.existsSync(path.join(rootDir, 'js/therapeutic-programs.js')) ? path.join(rootDir, 'js/therapeutic-programs.js') : path.join(rootDir, 'js/db.js');
+const progCode = fs.readFileSync(programsDbFile, 'utf-8');
 const dbCode = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
 const appCode = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
 
@@ -276,7 +278,7 @@ assert.ok(dbCode.includes('_handleProgramsSyncPulse('), 'db.js must implement _h
 assert.ok(dbCode.includes('_handleSettingsSyncPulse('), 'db.js must implement _handleSettingsSyncPulse');
 assert.ok(dbCode.includes('_handleOptionsSyncPulse('), 'db.js must implement _handleOptionsSyncPulse');
 
-assert.ok(dbCode.includes('programsVersion: increment(1)'), 'db.js must bump programsVersion on program change');
+assert.ok(progCode.includes('programsVersion: increment(1)') || dbCode.includes('programsVersion: increment(1)'), 'programs module must bump programsVersion on program change');
 assert.ok(dbCode.includes('settingsVersion: increment(1)'), 'db.js must bump settingsVersion on clinic settings save');
 assert.ok(dbCode.includes('optionsVersion: increment(1)'), 'db.js must bump optionsVersion on clinical options change');
 
