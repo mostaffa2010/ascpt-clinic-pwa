@@ -259,6 +259,21 @@ const dbJsForGuardrail = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8'
 assert(dbJsForGuardrail.includes('this.backupManager = new DbBackupManager(this);'), 'db.js must instantiate DbBackupManager');
 console.log('✓ 16c. Database Backup Modularization: Verified dedicated module and delegation parity.');
 
+// 16d. Strict Guardrail: Database Clinical Options & Insurance Directory Modularization Parity
+const dbOptionsPath = path.join(rootDir, 'js/db-options.js');
+assert(fs.existsSync(dbOptionsPath), 'js/db-options.js must exist');
+const dbOptionsContent = fs.readFileSync(dbOptionsPath, 'utf-8');
+assert(dbOptionsContent.includes('class DbOptionsManager'), 'db-options.js must export DbOptionsManager');
+assert(dbOptionsContent.includes('getClinicalOptions('), 'db-options.js must implement getClinicalOptions');
+assert(dbOptionsContent.includes('syncAndSeedCloudOptions('), 'db-options.js must implement syncAndSeedCloudOptions');
+assert(dbOptionsContent.includes('addClinicalOption('), 'db-options.js must implement addClinicalOption');
+assert(dbOptionsContent.includes('deleteClinicalOption('), 'db-options.js must implement deleteClinicalOption');
+assert(dbOptionsContent.includes('getInsuranceCompanies('), 'db-options.js must implement getInsuranceCompanies');
+assert(dbOptionsContent.includes('addInsuranceCompany('), 'db-options.js must implement addInsuranceCompany');
+assert(dbOptionsContent.includes('deleteInsuranceCompany('), 'db-options.js must implement deleteInsuranceCompany');
+assert(dbJsForGuardrail.includes('this.optionsManager = new DbOptionsManager(this);'), 'db.js must instantiate DbOptionsManager');
+console.log('✓ 16d. Database Clinical Options & Insurance Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
