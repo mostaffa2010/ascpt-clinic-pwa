@@ -288,6 +288,7 @@ assert(dbClaimsContent.includes('deleteInsuranceSettlement('), 'db-claims.js mus
 assert(dbClaimsContent.includes('getCashHandoff('), 'db-claims.js must implement getCashHandoff');
 assert(dbClaimsContent.includes('saveCashHandoff('), 'db-claims.js must implement saveCashHandoff');
 assert(dbClaimsContent.includes('addInsuranceLetter('), 'db-claims.js must implement addInsuranceLetter');
+assert(dbClaimsContent.includes('toISODate'), 'db-claims.js must import toISODate');
 assert(dbClaimsContent.includes('getInsuranceLetters('), 'db-claims.js must implement getInsuranceLetters');
 assert(dbJsForGuardrail.includes('this.claimsManager = new DbClaimsManager(this);'), 'db.js must instantiate DbClaimsManager');
 console.log('✓ 16e. Database Claims & Settlements Modularization: Verified dedicated module and delegation parity.');
@@ -627,7 +628,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js'));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
