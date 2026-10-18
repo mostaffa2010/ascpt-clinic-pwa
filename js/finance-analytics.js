@@ -1,5 +1,6 @@
 import { db } from './db.js';
 import { auth } from './auth.js';
+import { CLINIC_CONFIG } from './clinic-config.js';
 import {
   escapeHTML,
   getLocalDateStr,
