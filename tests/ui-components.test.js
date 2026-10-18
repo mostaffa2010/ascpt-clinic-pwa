@@ -393,6 +393,21 @@ assert(dbSessionsContent.includes('_handleSessionsSyncPulse('), 'db-sessions.js 
 assert(dbJsForGuardrail.includes('this.sessionsManager = new DbSessionsManager(this);'), 'db.js must instantiate DbSessionsManager');
 console.log('✓ 16l. Database Sessions Modularization: Verified dedicated module and delegation parity.');
 
+// 16m. Strict Guardrail: Patient Medical Imaging & Lightbox Modularization Parity
+const patientImagesPath = path.join(rootDir, 'js/patient-images.js');
+assert(fs.existsSync(patientImagesPath), 'js/patient-images.js must exist');
+const patientImagesContent = fs.readFileSync(patientImagesPath, 'utf-8');
+assert(patientImagesContent.includes('class PatientImagingManager'), 'patient-images.js must export PatientImagingManager');
+assert(patientImagesContent.includes('loadAndRenderPatientImages('), 'patient-images.js must implement loadAndRenderPatientImages');
+assert(patientImagesContent.includes('handleDeletePatientImage('), 'patient-images.js must implement handleDeletePatientImage');
+assert(patientImagesContent.includes('startCropMode('), 'patient-images.js must implement startCropMode');
+assert(patientImagesContent.includes('applyCrop('), 'patient-images.js must implement applyCrop');
+assert(patientImagesContent.includes('openLightbox('), 'patient-images.js must implement openLightbox');
+assert(patientImagesContent.includes('closeLightbox('), 'patient-images.js must implement closeLightbox');
+const patientsJsForGuardrail = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
+assert(patientsJsForGuardrail.includes('this.imagingManager = new PatientImagingManager(this);'), 'patients.js must instantiate PatientImagingManager');
+console.log('✓ 16m. Patient Medical Imaging & Lightbox Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -700,7 +715,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',

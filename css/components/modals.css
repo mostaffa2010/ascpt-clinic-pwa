@@ -2132,50 +2132,115 @@
 .polish-slider-full { width: 100%; accent-color: var(--primary); }
 
 .polish-toolbar-std {
-  margin-top: 8px;
+  margin-top: 10px;
   display: flex;
-  gap: 6px;
+  gap: 8px;
   z-index: 2;
   flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+.polish-toolbar-std button,
+.polish-crop-toolbar button {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  transition: all 0.2s ease;
 }
 
 .btn-polish-crop {
-  background: rgba(56, 189, 248, 0.12);
+  background: rgba(56, 189, 248, 0.18);
   color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.35);
-  font-size: 0.78rem;
-  padding: 5px 12px;
+  border: 1.5px solid rgba(56, 189, 248, 0.45);
+  font-size: 0.82rem;
+  padding: 7px 14px;
   font-weight: 700;
+  border-radius: var(--radius-base, 8px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.btn-polish-crop:hover {
+  background: rgba(56, 189, 248, 0.32);
+  color: #ffffff;
+  border-color: #38bdf8;
 }
 
 .btn-polish-rotate {
-  background: rgba(255,255,255,0.08);
-  color: #fff;
-  border-color: rgba(255,255,255,0.2);
-  font-size: 0.78rem;
-  padding: 5px 10px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  font-size: 0.82rem;
+  padding: 7px 12px;
+  font-weight: 700;
+  border-radius: var(--radius-base, 8px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.btn-polish-rotate:hover {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.5);
 }
 
 .btn-polish-reset {
-  background: rgba(255,255,255,0.08);
-  color: #f87171;
-  border-color: rgba(239,68,68,0.3);
-  font-size: 0.78rem;
-  padding: 5px 10px;
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  border: 1.5px solid rgba(239, 68, 68, 0.4);
+  font-size: 0.82rem;
+  padding: 7px 12px;
+  font-weight: 700;
+  border-radius: var(--radius-base, 8px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.btn-polish-reset:hover {
+  background: rgba(239, 68, 68, 0.25);
+  color: #ffffff;
+  border-color: #ef4444;
+}
+
+.polish-crop-toolbar {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  z-index: 2;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
 }
 
 .btn-polish-crop-apply {
-  font-size: 0.8rem;
+  background: var(--gradient-primary, linear-gradient(135deg, #0284c7 0%, #0369a1 100%));
+  color: #ffffff;
+  border: none;
+  font-size: 0.82rem;
   font-weight: 800;
-  padding: 5px 14px;
+  padding: 7px 16px;
+  border-radius: var(--radius-base, 8px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
 }
 
 .btn-polish-crop-cancel {
-  color: #f87171;
-  border-color: rgba(239, 68, 68, 0.4);
-  font-size: 0.8rem;
-  padding: 5px 12px;
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  border: 1.5px solid rgba(239, 68, 68, 0.4);
+  font-size: 0.82rem;
+  padding: 7px 14px;
+  border-radius: var(--radius-base, 8px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
 }
 
 .btn-polish-save {
