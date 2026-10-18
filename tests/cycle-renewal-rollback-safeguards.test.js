@@ -41,26 +41,27 @@ console.log('Scenario 1: Source code contracts across index.html, js/patients.js
     'index.html must contain prominent warning card'
   );
 
-  // 2. js/patients.js checks
+  // 2. js/patients.js & patient-forms.js checks
+  const patientFormsFile = fs.existsSync(path.join(rootDir, 'js/patient-forms.js')) ? fs.readFileSync(path.join(rootDir, 'js/patient-forms.js'), 'utf-8') : '';
   assert.ok(
-    patientsJs.includes('promptRollbackLastApprovalCycle(patientId)'),
-    'patients.js must contain promptRollbackLastApprovalCycle method'
+    (patientsJs + patientFormsFile).includes('promptRollbackLastApprovalCycle(patientId)'),
+    'patients.js or patient-forms.js must contain promptRollbackLastApprovalCycle method'
   );
   assert.ok(
-    patientsJs.includes('rollbackLastApprovalCycle(patientId)'),
-    'patients.js must contain rollbackLastApprovalCycle method'
+    (patientsJs + patientFormsFile).includes('rollbackLastApprovalCycle(patientId)'),
+    'patients.js or patient-forms.js must contain rollbackLastApprovalCycle method'
   );
   assert.ok(
-    patientsJs.includes('renewConfirmCheckbox.addEventListener'),
-    'patients.js must bind change event to renewConfirmCheckbox in bindEvents'
+    (patientsJs + patientFormsFile).includes('renewConfirmCheckbox.addEventListener'),
+    'patients.js or patient-forms.js must bind change event to renewConfirmCheckbox in bindEvents'
   );
   assert.ok(
-    patientsJs.includes('confirmCheckbox.checked'),
-    'patients.js must validate confirmation checkbox on submission'
+    (patientsJs + patientFormsFile).includes('confirmCheckbox.checked'),
+    'patients.js or patient-forms.js must validate confirmation checkbox on submission'
   );
   assert.ok(
-    patientsJs.includes('promptRollbackLastApprovalCycle'),
-    'patients.js must expose rollback action in patient docs modal'
+    (patientsJs + patientFormsFile).includes('promptRollbackLastApprovalCycle'),
+    'patients.js or patient-forms.js must expose rollback action in patient docs modal'
   );
 
   // 3. css/components/modals.css checks
