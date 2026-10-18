@@ -1,9 +1,15 @@
 import assert from 'assert';
 import fs from 'fs';
 
-const db = fs.readFileSync('js/db.js', 'utf8');
+const backupFile = fs.existsSync('js/db-backup.js') ? 'js/db-backup.js' : 'js/db.js';
+const db = fs.readFileSync(backupFile, 'utf8');
+const dbMain = fs.readFileSync('js/db.js', 'utf8');
 
 console.log('--- Running ASCPT Test: Full backup/restore completeness ---');
+
+// Verify delegation in main db.js
+assert.ok(dbMain.includes('createFullBackup()'), 'db.js must implement/delegate createFullBackup');
+assert.ok(dbMain.includes('restoreFromBackup(data)'), 'db.js must implement/delegate restoreFromBackup');
 
 const backupStart = db.indexOf('  async createFullBackup() {');
 assert.ok(backupStart >= 0, 'createFullBackup must exist');
