@@ -277,8 +277,10 @@ console.log('Scenario 4: Receptionist access to sessions history directly from p
   );
 
   // Verify docs modal markup contains the button
+  const patientDocsFile = fs.existsSync(path.join(rootDir, 'js/patient-documents.js')) ? fs.readFileSync(path.join(rootDir, 'js/patient-documents.js'), 'utf-8') : '';
   assert.ok(
-    patientsJs.includes("patientsManager.openPatientSessionsModal('${p.id}')"),
+    patientsJs.includes("patientsManager.openPatientSessionsModal('${p.id}')") ||
+    patientDocsFile.includes("patientsManager.openPatientSessionsModal('${p.id}')"),
     'openPatientDocsModal must render openPatientSessionsModal button with patient ID'
   );
 

@@ -120,7 +120,13 @@ console.log('✓ 5. App Coordinator Parity: batch-hv-doctor is registered in cus
 const patientsJsPath = path.join(rootDir, 'js/patients.js');
 const patientsJsContent = fs.readFileSync(patientsJsPath, 'utf-8');
 
-assert(patientsJsContent.includes("this.app.closeModal('modal-patient-docs', { skipHistory: true });"), "patients.js must use skipHistory: true when transitioning from modal-patient-docs to sub-modals");
+const patientDocsPath = path.join(rootDir, 'js/patient-documents.js');
+const patientDocsContent = fs.existsSync(patientDocsPath) ? fs.readFileSync(patientDocsPath, 'utf-8') : '';
+assert(
+  patientsJsContent.includes("this.app.closeModal('modal-patient-docs', { skipHistory: true });") ||
+  patientDocsContent.includes("this.app.closeModal('modal-patient-docs', { skipHistory: true });"),
+  "patient-documents.js must use skipHistory: true when transitioning from modal-patient-docs to sub-modals"
+);
 assert(appJsContent.includes("this.closeModal(modalId, { skipHistory: true });"), "app.js must use skipHistory: true when returning to modal-patient-docs via close button");
 console.log('✓ 6. Sub-Modals Navigation Parity: Verified skipHistory guards on docs sub-modal transitions.');
 
@@ -407,6 +413,23 @@ assert(patientImagesContent.includes('closeLightbox('), 'patient-images.js must 
 const patientsJsForGuardrail = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
 assert(patientsJsForGuardrail.includes('this.imagingManager = new PatientImagingManager(this);'), 'patients.js must instantiate PatientImagingManager');
 console.log('✓ 16m. Patient Medical Imaging & Lightbox Modularization: Verified dedicated module and delegation parity.');
+
+// 16n. Strict Guardrail: Patient Documents & Statements Hub Modularization Parity
+const pDocsPath = path.join(rootDir, 'js/patient-documents.js');
+assert(fs.existsSync(pDocsPath), 'js/patient-documents.js must exist');
+const pDocsContent = fs.readFileSync(pDocsPath, 'utf-8');
+assert(pDocsContent.includes('class PatientDocumentsManager'), 'patient-documents.js must export PatientDocumentsManager');
+assert(pDocsContent.includes('openPatientDocsModal('), 'patient-documents.js must implement openPatientDocsModal');
+assert(pDocsContent.includes('openInsuranceLetterModal('), 'patient-documents.js must implement openInsuranceLetterModal');
+assert(pDocsContent.includes('openCashReceiptModal('), 'patient-documents.js must implement openCashReceiptModal');
+assert(pDocsContent.includes('printCashReceipt('), 'patient-documents.js must implement printCashReceipt');
+assert(pDocsContent.includes('openMedicalStatementModal('), 'patient-documents.js must implement openMedicalStatementModal');
+assert(pDocsContent.includes('printMedicalStatement('), 'patient-documents.js must implement printMedicalStatement');
+assert(pDocsContent.includes('openBatchHomeVisitsModal('), 'patient-documents.js must implement openBatchHomeVisitsModal');
+assert(pDocsContent.includes('handleSaveBatchHomeVisits('), 'patient-documents.js must implement handleSaveBatchHomeVisits');
+const patientsJsForDocsGuard = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
+assert(patientsJsForDocsGuard.includes('this.documentsManager = new PatientDocumentsManager(this);'), 'patients.js must instantiate PatientDocumentsManager');
+console.log('✓ 16n. Patient Documents & Statements Modularization: Verified dedicated module and delegation parity.');
 
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
@@ -715,7 +738,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
