@@ -151,9 +151,12 @@ assert.ok(apptSource.includes("currentView && currentView !== 'appointments' && 
 console.log('✓ Scenario 5 passed: Listener avoids redundant DOM redraws when off-screen.');
 
 // Test 5.6: Source Code Contract Verification
-const dbSource = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
-assert.ok(dbSource.includes("idbCache.get('ascpt_cached_appointments')"), 'js/db.js must read cached appointments from IndexedDB');
-assert.ok(dbSource.includes("this._runInflight('getAppointments_'"), 'js/db.js must deduplicate getAppointments via _runInflight');
+const apptDbFile = fs.existsSync(path.join(rootDir, 'js/db-appointments.js')) ? path.join(rootDir, 'js/db-appointments.js') : path.join(rootDir, 'js/db.js');
+const dbSource = fs.readFileSync(apptDbFile, 'utf-8');
+const dbMain = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf-8');
+assert.ok(dbMain.includes("getAppointments("), 'js/db.js must implement/delegate getAppointments');
+assert.ok(dbSource.includes("idbCache.get('ascpt_cached_appointments')"), 'js/db-appointments.js must read cached appointments from IndexedDB');
+assert.ok(dbSource.includes("this._runInflight('getAppointments_'"), 'js/db-appointments.js must deduplicate getAppointments via _runInflight');
 
 console.log('✓ Scenario 6 passed: All Phase 5 source code contracts verified.');
 console.log('===================================================================');

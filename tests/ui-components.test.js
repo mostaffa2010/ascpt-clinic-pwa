@@ -303,6 +303,23 @@ assert(dbAuditContent.includes('logAudit('), 'db-audit.js must implement logAudi
 assert(dbJsForGuardrail.includes('this.auditManager = new DbAuditManager(this);'), 'db.js must instantiate DbAuditManager');
 console.log('✓ 16f. Database Audit Trail Modularization: Verified dedicated module and delegation parity.');
 
+// 16g. Strict Guardrail: Database Appointments & Shift Overrides Modularization Parity
+const dbApptsPath = path.join(rootDir, 'js/db-appointments.js');
+assert(fs.existsSync(dbApptsPath), 'js/db-appointments.js must exist');
+const dbApptsContent = fs.readFileSync(dbApptsPath, 'utf-8');
+assert(dbApptsContent.includes('class DbAppointmentsManager'), 'db-appointments.js must export DbAppointmentsManager');
+assert(dbApptsContent.includes('getAppointmentSlots('), 'db-appointments.js must implement getAppointmentSlots');
+assert(dbApptsContent.includes('saveAppointmentSlots('), 'db-appointments.js must implement saveAppointmentSlots');
+assert(dbApptsContent.includes('getAppointments('), 'db-appointments.js must implement getAppointments');
+assert(dbApptsContent.includes('addAppointment('), 'db-appointments.js must implement addAppointment');
+assert(dbApptsContent.includes('updateAppointment('), 'db-appointments.js must implement updateAppointment');
+assert(dbApptsContent.includes('deleteAppointment('), 'db-appointments.js must implement deleteAppointment');
+assert(dbApptsContent.includes('getShiftOverrides('), 'db-appointments.js must implement getShiftOverrides');
+assert(dbApptsContent.includes('addShiftOverride('), 'db-appointments.js must implement addShiftOverride');
+assert(dbApptsContent.includes('deleteShiftOverride('), 'db-appointments.js must implement deleteShiftOverride');
+assert(dbJsForGuardrail.includes('this.appointmentsManager = new DbAppointmentsManager(this);'), 'db.js must instantiate DbAppointmentsManager');
+console.log('✓ 16g. Database Appointments & Shift Overrides Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
