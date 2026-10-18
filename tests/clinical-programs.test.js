@@ -552,7 +552,8 @@ assert.equal(store9.resolveDoctorRate(docSeniorEmpty, 'scoliosis'), 80, 'Empty c
 // Case D: Verify financial modules resolve dues through central logic
 // (via calculateDoctorSessionDues wrapper, which internally uses
 // resolveSessionProgram + resolveDoctorRate — see js/db.js:5307-5308)
-const financeContent = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
+const financeMonthlyPath = path.join(rootDir, 'js/finance-monthly.js');
+const financeContent = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8') + (fs.existsSync(financeMonthlyPath) ? '\n' + fs.readFileSync(financeMonthlyPath, 'utf-8') : '');
 assert.ok(financeContent.includes("db.calculateDoctorSessionDues(docObj,"), 'finance.js must resolve dues through central logic');
 
 const docDashContent = fs.readFileSync(path.join(rootDir, 'js/doctor-dashboard.js'), 'utf-8');

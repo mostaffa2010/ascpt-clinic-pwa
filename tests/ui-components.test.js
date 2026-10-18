@@ -473,6 +473,57 @@ const patientsJsForFormsGuard = fs.readFileSync(path.join(rootDir, 'js/patients.
 assert(patientsJsForFormsGuard.includes('this.formsManager = new PatientFormsManager(this);'), 'patients.js must instantiate PatientFormsManager');
 console.log('✓ 16p. Patient Forms & Registration Lifecycle Modularization: Verified dedicated module and delegation parity.');
 
+// 16q. Strict Guardrail: Finance Analytics Dashboard Modularization Parity
+const fAnalyticsPath = path.join(rootDir, 'js/finance-analytics.js');
+assert(fs.existsSync(fAnalyticsPath), 'js/finance-analytics.js must exist');
+const fAnalyticsContent = fs.readFileSync(fAnalyticsPath, 'utf-8');
+assert(fAnalyticsContent.includes('class FinanceAnalyticsManager'), 'finance-analytics.js must export FinanceAnalyticsManager');
+assert(fAnalyticsContent.includes('loadAdminDashboardAnalytics('), 'finance-analytics.js must implement loadAdminDashboardAnalytics');
+assert(fAnalyticsContent.includes('renderAdminIncomeExpenseChart('), 'finance-analytics.js must implement renderAdminIncomeExpenseChart');
+assert(fAnalyticsContent.includes('renderAdminDayOfWeekChart('), 'finance-analytics.js must implement renderAdminDayOfWeekChart');
+assert(fAnalyticsContent.includes('renderAdminDoctorWorkload('), 'finance-analytics.js must implement renderAdminDoctorWorkload');
+assert(fAnalyticsContent.includes('openAdminIncomePeriodModal('), 'finance-analytics.js must implement openAdminIncomePeriodModal');
+const financeJsForAnalyticsGuard = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
+assert(financeJsForAnalyticsGuard.includes('this.analyticsManager = new FinanceAnalyticsManager(this);'), 'finance.js must instantiate FinanceAnalyticsManager');
+console.log('✓ 16q. Finance Analytics Dashboard Modularization: Verified dedicated module and delegation parity.');
+
+// 16r. Strict Guardrail: Finance Monthly Report Engine Modularization Parity
+const fMonthlyPath = path.join(rootDir, 'js/finance-monthly.js');
+assert(fs.existsSync(fMonthlyPath), 'js/finance-monthly.js must exist');
+const fMonthlyContent = fs.readFileSync(fMonthlyPath, 'utf-8');
+assert(fMonthlyContent.includes('class FinanceMonthlyManager'), 'finance-monthly.js must export FinanceMonthlyManager');
+assert(fMonthlyContent.includes('renderMonthlySkeleton('), 'finance-monthly.js must implement renderMonthlySkeleton');
+assert(fMonthlyContent.includes('loadMonthlyReport('), 'finance-monthly.js must implement loadMonthlyReport');
+assert(fMonthlyContent.includes("import { RolesManager } from './roles.js';"), 'finance-monthly.js must import RolesManager');
+const financeJsForMonthlyGuard = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
+assert(financeJsForMonthlyGuard.includes('this.monthlyManager = new FinanceMonthlyManager(this);'), 'finance.js must instantiate FinanceMonthlyManager');
+console.log('✓ 16r. Finance Monthly Report Engine Modularization: Verified dedicated module and delegation parity.');
+
+// 16s. Strict Guardrail: Finance Daily Report Engine Modularization Parity
+const fDailyPath = path.join(rootDir, 'js/finance-daily.js');
+assert(fs.existsSync(fDailyPath), 'js/finance-daily.js must exist');
+const fDailyContent = fs.readFileSync(fDailyPath, 'utf-8');
+assert(fDailyContent.includes('class FinanceDailyManager'), 'finance-daily.js must export FinanceDailyManager');
+assert(fDailyContent.includes('loadDailyReport('), 'finance-daily.js must implement loadDailyReport');
+assert(fDailyContent.includes("import { RolesManager } from './roles.js';"), 'finance-daily.js must import RolesManager');
+const financeJsForDailyGuard = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
+assert(financeJsForDailyGuard.includes('this.dailyManager = new FinanceDailyManager(this);'), 'finance.js must instantiate FinanceDailyManager');
+console.log('✓ 16s. Finance Daily Report Engine Modularization: Verified dedicated module and delegation parity.');
+
+// 16t. Strict Guardrail: Finance Settlements & Cash Handoff Modularization Parity
+const fSettlementsPath = path.join(rootDir, 'js/finance-settlements.js');
+assert(fs.existsSync(fSettlementsPath), 'js/finance-settlements.js must exist');
+const fSettlementsContent = fs.readFileSync(fSettlementsPath, 'utf-8');
+assert(fSettlementsContent.includes('class FinanceSettlementsManager'), 'finance-settlements.js must export FinanceSettlementsManager');
+assert(fSettlementsContent.includes('openSettleClaimModal('), 'finance-settlements.js must implement openSettleClaimModal');
+assert(fSettlementsContent.includes('handleSubmitSettlement('), 'finance-settlements.js must implement handleSubmitSettlement');
+assert(fSettlementsContent.includes('handleDeleteSettlement('), 'finance-settlements.js must implement handleDeleteSettlement');
+assert(fSettlementsContent.includes('handleConfirmCashHandoff('), 'finance-settlements.js must implement handleConfirmCashHandoff');
+assert(fSettlementsContent.includes("import { RolesManager } from './roles.js';"), 'finance-settlements.js must import RolesManager');
+const financeJsForSettlementsGuard = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
+assert(financeJsForSettlementsGuard.includes('this.settlementsManager = new FinanceSettlementsManager(this);'), 'finance.js must instantiate FinanceSettlementsManager');
+console.log('✓ 16t. Finance Settlements & Cash Handoff Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -780,7 +831,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
@@ -792,7 +843,7 @@ const knownGlobals = new Set([
   'caches', 'crypto', 'btoa', 'atob', 'alert', 'confirm', 'prompt', 'customElements', 'HTMLElement',
   'Event', 'CustomEvent', 'EventTarget', 'Node', 'Element', 'DocumentFragment', 'MutationObserver',
   'ResizeObserver', 'IntersectionObserver', 'Performance', 'performance', 'screen', 'devicePixelRatio',
-  'Image', 'Audio', 'Notification', 'self', 'globalThis', 'Infinity', 'NaN', 'undefined'
+  'Image', 'Audio', 'Notification', 'self', 'globalThis', 'Infinity', 'NaN', 'undefined', 'this', 'XLSX'
 ]);
 const ignoredParams = new Set(['resolve', 'reject', 'fn', 'cb', 'callback', 'onDeltaChange', 'rawGetDoc', 'rawGetDocs', 'rawOnSnapshot']);
 
@@ -814,6 +865,16 @@ allJsModules.forEach(modFile => {
         n.id.elements.forEach(el => el && el.type === 'Identifier' && declaredNames.add(el.name));
       }
     }
+    if (n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression' || n.type === 'ArrowFunctionExpression') {
+      (n.params || []).forEach(p => {
+        if (p.type === 'Identifier') declaredNames.add(p.name);
+        else if (p.type === 'AssignmentPattern' && p.left.type === 'Identifier') declaredNames.add(p.left.name);
+        else if (p.type === 'ObjectPattern') {
+          p.properties.forEach(pr => pr.value && pr.value.type === 'Identifier' && declaredNames.add(pr.value.name));
+        }
+      });
+    }
+    if (n.type === 'CatchClause' && n.param && n.param.type === 'Identifier') declaredNames.add(n.param.name);
     for (const k in n) {
       if (n[k] && typeof n[k] === 'object') {
         if (Array.isArray(n[k])) n[k].forEach(c => c && typeof c.type === 'string' && collectDeclarations(c));
@@ -829,6 +890,11 @@ allJsModules.forEach(modFile => {
       const fnName = n.callee.name;
       if (!knownGlobals.has(fnName) && !declaredNames.has(fnName) && !ignoredParams.has(fnName)) {
         missingCalls.push(fnName);
+      }
+    } else if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.object.type === 'Identifier') {
+      const objName = n.callee.object.name;
+      if (!knownGlobals.has(objName) && !declaredNames.has(objName) && !ignoredParams.has(objName)) {
+        missingCalls.push(objName + '.' + (n.callee.property.name || '?'));
       }
     }
     for (const k in n) {

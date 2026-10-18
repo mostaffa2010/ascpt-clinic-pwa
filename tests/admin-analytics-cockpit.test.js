@@ -25,7 +25,9 @@ assert.ok(htmlSource.includes('class="admin-only admin-analytics-cockpit"'), 'da
 console.log('✓ Scenario 1 passed: index.html 3-Card Admin Analytics Cockpit DOM markup & period modal verified.');
 
 // 2. Verify js/finance.js analytics methods & interactive engine
-const finSource = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8');
+const finAnalyticsFile = fs.existsSync(path.join(rootDir, 'js/finance-analytics.js')) ? path.join(rootDir, 'js/finance-analytics.js') : path.join(rootDir, 'js/finance.js');
+const finAnalyticsSource = fs.readFileSync(finAnalyticsFile, 'utf-8');
+const finSource = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf-8') + '\n' + finAnalyticsSource;
 assert.ok(finSource.includes('loadAdminDashboardAnalytics('), 'finance.js must implement loadAdminDashboardAnalytics');
 assert.ok(finSource.includes('renderAdminDayOfWeekChart('), 'finance.js must implement renderAdminDayOfWeekChart');
 assert.ok(finSource.includes('renderAdminDoctorWorkload('), 'finance.js must implement renderAdminDoctorWorkload');
