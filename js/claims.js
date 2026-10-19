@@ -1073,17 +1073,18 @@ export class ClaimsManager {
 
     const printDoc = document.getElementById('printable-insurance-claim');
     if (printDoc) printDoc.style.display = 'block';
-
     document.body.classList.add('printing-claim');
-    window.print();
 
-    const cleanup = () => {
-      document.body.classList.remove('printing-claim');
-      if (printDoc) printDoc.style.display = 'none';
-      window.removeEventListener('afterprint', cleanup);
-    };
-    window.addEventListener('afterprint', cleanup, { once: true });
-    setTimeout(cleanup, 4000);
+    setTimeout(() => {
+      window.print();
+      const cleanup = () => {
+        document.body.classList.remove('printing-claim');
+        if (printDoc) printDoc.style.display = 'none';
+        window.removeEventListener('afterprint', cleanup);
+      };
+      window.addEventListener('afterprint', cleanup, { once: true });
+      setTimeout(cleanup, 6000);
+    }, 150);
   }
 
   printAttendanceCards(singlePatientId = null) {
@@ -1180,11 +1181,19 @@ export class ClaimsManager {
       `;
     }).join('');
 
+    if (container) container.style.display = 'block';
     document.body.classList.add('printing-cards');
-    window.print();
+
     setTimeout(() => {
-      document.body.classList.remove('printing-cards');
-    }, 1500);
+      window.print();
+      const cleanup = () => {
+        document.body.classList.remove('printing-cards');
+        if (container) container.style.display = 'none';
+        window.removeEventListener('afterprint', cleanup);
+      };
+      window.addEventListener('afterprint', cleanup, { once: true });
+      setTimeout(cleanup, 6000);
+    }, 150);
   }
 
   exportClaimExcel() {
