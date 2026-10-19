@@ -20,7 +20,7 @@ import {
 
 import { firestoreDb } from './firebase-init.js';
 import { withOfflineStallGuard, shouldQueueOffline, enqueueOp } from './offline-queue.js';
-import { idbCache } from './db.js';
+import { idbCache, cleanFirestoreData } from './db.js';
 import { formatDoctorName } from './utils.js';
 
 export class DbPatientsManager {
@@ -682,24 +682,26 @@ export class DbPatientsManager {
     const isEdit = Boolean(patientData.id);
     const patientId = patientData.id || doc(collection(firestoreDb, 'patients')).id;
 
-    const dataToSave = {
+    const rawDataToSave = {
       ...patientData,
       id: patientId,
       lastUpdatedAt: new Date().toISOString(),
       lastUpdatedBy: currentUser?.name || 'طاقم المركز'
     };
 
-    if (dataToSave.doctor) dataToSave.doctor = formatDoctorName(dataToSave.doctor);
-    if (dataToSave.examiningDoctor) dataToSave.examiningDoctor = formatDoctorName(dataToSave.examiningDoctor);
-    if (dataToSave.lastTreatingDoctor) dataToSave.lastTreatingDoctor = formatDoctorName(dataToSave.lastTreatingDoctor);
+    if (rawDataToSave.doctor) rawDataToSave.doctor = formatDoctorName(rawDataToSave.doctor);
+    if (rawDataToSave.examiningDoctor) rawDataToSave.examiningDoctor = formatDoctorName(rawDataToSave.examiningDoctor);
+    if (rawDataToSave.lastTreatingDoctor) rawDataToSave.lastTreatingDoctor = formatDoctorName(rawDataToSave.lastTreatingDoctor);
 
     if (!isEdit) {
-      dataToSave.createdAt = new Date().toISOString();
-      dataToSave.createdBy = currentUser?.name || 'استقبال المركز';
+      rawDataToSave.createdAt = new Date().toISOString();
+      rawDataToSave.createdBy = currentUser?.name || 'استقبال المركز';
     }
 
+    const dataToSave = cleanFirestoreData(rawDataToSave);
+
     try {
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'patients', patientId), dataToSave, { merge: true }), 800);
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'patients', patientId), dataToSave, { merge: true }), 2500, 2500);
       try {
         this._suppressNextOwnPatientsVersionEvent = true;
         const syncPayload = {

@@ -45,6 +45,10 @@ export class PatientSheetManager {
     return this.patientsManager?.patients || [];
   }
 
+  set patients(v) {
+    if (this.patientsManager) this.patientsManager.patients = v;
+  }
+
   get openedFromDocs() {
     return this.patientsManager?.openedFromDocs;
   }
@@ -656,59 +660,79 @@ export class PatientSheetManager {
     const saveBtn = document.getElementById('btn-save-sheet');
     if (saveBtn) {
       saveBtn.disabled = true;
-      saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> جاري الحفظ...';
-      setTimeout(() => {
+      saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>جاري الحفظ...</span>';
+    }
+
+    try {
+      // Collect Modalities, Procedures, Exercises
+      const modalities = this.currentSheetModalities || [];
+      const procedures = this.currentSheetProcedures || [];
+      const exercises = this.currentSheetExercises || [];
+
+      const clinicalSheet = {
+        diagnosis: document.getElementById('sheet-diagnosis')?.value.trim() || diagnosis,
+        affectedArea,
+        programId: selectedProg,
+        programType: selectedProg,
+        modalities,
+        customModalities: '',
+        procedures,
+        customProcedures: '',
+        exercises,
+        exerciseDetails: document.getElementById('sheet-exercise-details')?.value.trim() || '',
+        plannedSessions: document.getElementById('sheet-sessions-count')?.value.trim() || '',
+        doctorNotes: document.getElementById('sheet-doctor-notes')?.value.trim() || '',
+        lastUpdated: new Date().toLocaleString('en-US'),
+        updatedBy: (currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب المعالج'))
+      };
+
+      this.currentSheetPatient.programType = selectedProg;
+      this.currentSheetPatient.programId = selectedProg;
+      clinicalSheet.programType = selectedProg;
+      clinicalSheet.programId = selectedProg;
+
+      // Scoped update payload ensuring doctors never touch forbidden demographic fields
+      const updatePayload = {
+        id: this.currentSheetPatient.id,
+        clinicalSheet,
+        programType: selectedProg,
+        programId: selectedProg
+      };
+
+      await db.savePatient(updatePayload, currentUser);
+
+      // Reflect into local memory object
+      this.currentSheetPatient.programType = selectedProg;
+      this.currentSheetPatient.programId = selectedProg;
+      this.currentSheetPatient.clinicalSheet = clinicalSheet;
+
+      const auditActor = currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب');
+      await db.logAudit(
+        'تحديث الشيت الطبي',
+        `قام ${auditActor} بتحديث الشيت الطبي وخطة العلاج للمريض: ${this.currentSheetPatient.name}`,
+        currentUser
+      ).catch(() => {});
+
+      const updateEl = document.getElementById('sheet-last-update-text');
+      if (updateEl) {
+        updateEl.textContent = `${clinicalSheet.lastUpdated} (بواسطة: ${clinicalSheet.updatedBy})`;
+      }
+
+      this.app.showToast('تم حفظ وتحديث الشيت الطبي للمريض بنجاح');
+      this.renderAllInsuranceChips();
+      if (this.currentSheetPatient) {
+        const idx = this.patients.findIndex(p => p.id === this.currentSheetPatient.id);
+        if (idx !== -1) {
+          this.patients[idx] = { ...this.patients[idx], ...this.currentSheetPatient };
+        }
+      }
+    } catch (saveErr) {
+      console.error('Error saving patient sheet:', saveErr);
+      await this.app.showAlert('تعذر حفظ الشيت الطبي: ' + (saveErr.message || 'حدث خطأ غير متوقع'), 'خطأ في الحفظ', 'danger');
+    } finally {
+      if (saveBtn) {
         saveBtn.disabled = false;
-        saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> حفظ الشيت الطبي';
-      }, 1500);
-    }
-
-    // Collect Modalities, Procedures, Exercises
-    const modalities = this.currentSheetModalities || [];
-    const procedures = this.currentSheetProcedures || [];
-    const exercises = this.currentSheetExercises || [];
-
-    const clinicalSheet = {
-      diagnosis: document.getElementById('sheet-diagnosis').value.trim(),
-      affectedArea,
-      programId: selectedProg,
-      modalities,
-      customModalities: '',
-      procedures,
-      customProcedures: '',
-      exercises,
-      exerciseDetails: document.getElementById('sheet-exercise-details').value.trim(),
-      plannedSessions: document.getElementById('sheet-sessions-count').value.trim(),
-      doctorNotes: document.getElementById('sheet-doctor-notes').value.trim(),
-      lastUpdated: new Date().toLocaleString('en-US'),
-      updatedBy: (currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب المعالج'))
-    };
-
-    this.currentSheetPatient.programType = selectedProg;
-    this.currentSheetPatient.programId = selectedProg;
-    clinicalSheet.programType = selectedProg;
-    clinicalSheet.programId = selectedProg;
-    this.currentSheetPatient.clinicalSheet = clinicalSheet;
-    await db.savePatient(this.currentSheetPatient, currentUser);
-
-     const auditActor = currentUser?.role === 'doctor' ? formatDoctorName(currentUser.name) : (currentUser?.name || 'الطبيب');
-    await db.logAudit(
-      'تحديث الشيت الطبي',
-      `قام ${auditActor} بتحديث الشيت الطبي وخطة العلاج للمريض: ${this.currentSheetPatient.name}`,
-      currentUser
-    );
-
-    const updateEl = document.getElementById('sheet-last-update-text');
-    if (updateEl) {
-      updateEl.textContent = `${clinicalSheet.lastUpdated} (بواسطة: ${clinicalSheet.updatedBy})`;
-    }
-
-    this.app.showToast('تم حفظ وتحديث الشيت الطبي للمريض بنجاح');
-    this.renderAllInsuranceChips();
-    if (this.currentSheetPatient) {
-      const idx = this.patients.findIndex(p => p.id === this.currentSheetPatient.id);
-      if (idx !== -1) {
-        this.patients[idx] = { ...this.patients[idx], ...this.currentSheetPatient };
+        saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> <span>حفظ الشيت الطبي</span>';
       }
     }
   }

@@ -1609,63 +1609,63 @@ export class DbSessionsManager {
             }
             case 'patient-save': {
               const input = buildReplayInput(op);
-              await this.savePatient(input, userParam);
+              await (this.db?.savePatient ? this.db.savePatient(input, userParam) : this.db.patientsManager.savePatient(input, userParam));
               break;
             }
             case 'patient-delete': {
               if (!docId) throw new Error('missing docId');
-              await this.deletePatient(docId);
+              await (this.db?.deletePatient ? this.db.deletePatient(docId) : this.db.patientsManager.deletePatient(docId));
               break;
             }
             case 'appointment-create': {
               const input = buildReplayInput(op);
-              await this.addAppointment(input);
+              await (this.db?.addAppointment ? this.db.addAppointment(input) : this.db.appointmentsManager.addAppointment(input));
               break;
             }
             case 'appointment-update': {
               if (!docId) throw new Error('missing docId');
-              await this.updateAppointment(docId, { ...(op.input || {}) });
+              await (this.db?.updateAppointment ? this.db.updateAppointment(docId, { ...(op.input || {}) }) : this.db.appointmentsManager.updateAppointment(docId, { ...(op.input || {}) }));
               break;
             }
             case 'appointment-status': {
               if (!docId) throw new Error('missing docId');
-              await this.updateAppointmentStatus(docId, op.input?.status, (op.input && op.input.meta) || {});
+              await (this.db?.updateAppointmentStatus ? this.db.updateAppointmentStatus(docId, op.input?.status, (op.input && op.input.meta) || {}) : this.db.appointmentsManager.updateAppointmentStatus(docId, op.input?.status, (op.input && op.input.meta) || {}));
               break;
             }
             case 'appointment-delete': {
               if (!docId) throw new Error('missing docId');
-              await this.deleteAppointment(docId);
+              await (this.db?.deleteAppointment ? this.db.deleteAppointment(docId) : this.db.appointmentsManager.deleteAppointment(docId));
               break;
             }
             case 'expense-save': {
               const input = buildReplayInput(op);
-              await this.saveExpense(input, userParam);
+              await (this.db?.saveExpense ? this.db.saveExpense(input, userParam) : this.db.expensesManager.saveExpense(input, userParam));
               break;
             }
             case 'expense-delete': {
               if (!docId) throw new Error('missing docId');
-              await this.deleteExpense(docId);
+              await (this.db?.deleteExpense ? this.db.deleteExpense(docId) : this.db.expensesManager.deleteExpense(docId));
               break;
             }
             case 'settlement-save': {
               const input = buildReplayInput(op);
-              await this.saveInsuranceSettlement(input, userParam);
+              await (this.db?.saveInsuranceSettlement ? this.db.saveInsuranceSettlement(input, userParam) : this.db.claimsManager.saveInsuranceSettlement(input, userParam));
               break;
             }
             case 'settlement-delete': {
               if (!docId) throw new Error('missing docId');
-              await this.deleteInsuranceSettlement(docId);
+              await (this.db?.deleteInsuranceSettlement ? this.db.deleteInsuranceSettlement(docId) : this.db.claimsManager.deleteInsuranceSettlement(docId));
               break;
             }
             case 'handoff-save': {
               const input = { ...(op.input || {}) };
               delete input.id;
-              await this.saveCashHandoff(input, userParam);
+              await (this.db?.saveCashHandoff ? this.db.saveCashHandoff(input, userParam) : this.db.sessionsManager.saveCashHandoff(input, userParam));
               break;
             }
             case 'claim-save': {
               const input = buildReplayInput(op);
-              await this.saveInsuranceClaim(input, userParam);
+              await (this.db?.saveInsuranceClaim ? this.db.saveInsuranceClaim(input, userParam) : this.db.claimsManager.saveInsuranceClaim(input, userParam));
               break;
             }
             case 'claim-update': {

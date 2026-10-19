@@ -81,7 +81,13 @@ service cloud.firestore {
         ) ||
         (
           isDoctor() &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clinicalSheet'])
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'clinicalSheet',
+            'programType',
+            'programId',
+            'lastUpdatedAt',
+            'lastUpdatedBy'
+          ])
         )
       );
 
