@@ -592,8 +592,12 @@ export class DbSessionsManager {
             'دكتورة ' + cleanDoc,
             'دكتوره ' + cleanDoc,
             'د/ ' + cleanDoc,
+            'دكتورة/ ' + cleanDoc,
+            'دكتوره/ ' + cleanDoc,
             'الدكتورة ' + cleanDoc,
-            'الدكتوره ' + cleanDoc
+            'الدكتوره ' + cleanDoc,
+            'الدكتورة/ ' + cleanDoc,
+            'الدكتوره/ ' + cleanDoc
           ];
           const tokens = cleanDoc.split(/\s+/).filter(Boolean);
           if (tokens.length > 1) {
@@ -638,7 +642,10 @@ export class DbSessionsManager {
 
         list = list.map(s => this._normalizeSessionRecord(s));
         if (monthStr) {
-          list = list.filter(s => s.date && s.date.startsWith(monthStr));
+          list = list.filter(s => {
+            const d = toISODate(s.date) || s.date || '';
+            return d.startsWith(monthStr);
+          });
         }
 
         // Name-variant queries above are intentionally kept for historical
@@ -927,14 +934,19 @@ export class DbSessionsManager {
     if (this._sessionsByDoctorCache) {
       this._sessionsByDoctorCache.clear();
     }
-    if (monthStr) {
-      if (docUid) {
-        try { idbCache.remove("ascpt_doc_sessions_doc_" + docUid + "_" + monthStr); } catch (_) {}
-      }
-      if (docName) {
-        try { idbCache.remove("ascpt_doc_sessions_doc_" + docName + "_" + monthStr); } catch (_) {}
-      }
+    const curMonth = monthStr || getLocalDateStr().substring(0, 7);
+    if (docUid) {
+      try { idbCache.remove("ascpt_doc_sessions_doc_" + docUid + "_" + curMonth); } catch (_) {}
+      try { idbCache.remove("ascpt_doc_sessions_doc_" + docUid + "_all"); } catch (_) {}
     }
+    if (docName) {
+      const cleanName = cleanDoctorName(docName);
+      try { idbCache.remove("ascpt_doc_sessions_doc_" + docName + "_" + curMonth); } catch (_) {}
+      try { idbCache.remove("ascpt_doc_sessions_doc_" + cleanName + "_" + curMonth); } catch (_) {}
+      try { idbCache.remove("ascpt_doc_sessions_doc_" + docName + "_all"); } catch (_) {}
+      try { idbCache.remove("ascpt_doc_sessions_doc_" + cleanName + "_all"); } catch (_) {}
+    }
+
   }
 
   updateCachedDoctorSessions(cacheKey, data) {

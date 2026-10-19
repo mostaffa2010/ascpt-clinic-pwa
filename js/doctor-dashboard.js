@@ -387,8 +387,9 @@ export class DoctorDashboardManager {
           }
 
           const isMine = this._isDocMatch(sDoc, docUid, docName);
-          const inCurrentMonth = sDoc.date && sDoc.date.startsWith(currentMonth);
-          const isToday = sDoc.date === todayStr;
+          const sDate = toISODate(sDoc.date) || sDoc.date || '';
+          const inCurrentMonth = sDate && sDate.startsWith(currentMonth);
+          const isToday = sDate === todayStr;
           let updated = false;
 
           if (isMine && inCurrentMonth) {
@@ -577,7 +578,8 @@ export class DoctorDashboardManager {
 
     if (Array.isArray(this.todayDocSessions)) {
       this.todayDocSessions.forEach(s => {
-        if (!existingIds.has(s.id) && s.date && s.date.startsWith(month)) {
+        const sD = toISODate(s.date) || s.date || '';
+        if (!existingIds.has(s.id) && sD && sD.startsWith(month)) {
           mergedSessions.push(s);
           existingIds.add(s.id);
         }
@@ -624,7 +626,7 @@ export class DoctorDashboardManager {
     this.renderTodayKPIs();
 
     // 2. This month's sessions (excluding home visits and cancelled sessions)
-    const monthSessions = (this.docSessions || []).filter((s) => s.date && s.date.startsWith(currentMonth) && !s.isHomeVisit && s.visitType !== 'home' && s.status !== 'cancelled');
+    const monthSessions = (this.docSessions || []).filter((s) => (toISODate(s.date) || s.date || '').startsWith(currentMonth) && !s.isHomeVisit && s.visitType !== 'home' && s.status !== 'cancelled');
     const monthCredited = monthSessions.reduce((acc, s) => {
       if (s.entryType === 'examination') return acc + 1;
       return acc + (s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1);
@@ -816,6 +818,9 @@ export class DoctorDashboardManager {
 
       if (forceRefresh) {
         this._analyticsLoaded = false;
+        if (typeof db.invalidateDoctorSessionsCache === 'function') {
+          db.invalidateDoctorSessionsCache(docUid, docName, currentMonth);
+        }
       }
 
       // Always synchronize operational queue from latest memory cache if present
@@ -1152,7 +1157,7 @@ export class DoctorDashboardManager {
     if (this.currentFilter === 'month') {
       // Month: Unique Patients treated by this doctor in current month
       const patientMap = new Map();
-      const monthSessions = (this.docSessions || []).filter((s) => s.date && s.date.startsWith(currentMonth) && !s.isHomeVisit && s.visitType !== 'home');
+      const monthSessions = (this.docSessions || []).filter((s) => (toISODate(s.date) || s.date || '').startsWith(currentMonth) && !s.isHomeVisit && s.visitType !== 'home');
 
       monthSessions.forEach((s) => {
         const key = s.patientId || s.patientName;

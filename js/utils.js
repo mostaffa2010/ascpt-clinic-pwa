@@ -791,12 +791,16 @@ export function cleanDoctorName(name) {
   if (name && typeof name === "object" && name.name) name = name.name;
   if (!name || typeof name !== "string") return "";
   let s = name.trim();
-  const prefixRegex = /^((أستاذة|أستاذه|استاذة|استاذه)\s+(دكتورة|دكتوره|دكتور)|أستاذ\s+دكتور|استاذ\s+دكتور|أ\.?\s*د[\.\/]?|ا\.?\s*د[\.\/]?|الدكتورة|الدكتوره|الدكتور|دكتورة|دكتوره|دكتور|الطبيبة|الطبيبه|الطبيب|طبيبة|طبيبه|طبيب|د\s*[\.\/]|د\s+)\s*/i;
+  if (s === "-" || s === "غير محدد") return s;
+  const prefixRegex = /^((أستاذة|أستاذه|استاذة|استاذه)\s+(دكتورة|دكتوره|دكتور)[\.\/]?|أستاذ\s+دكتور[\.\/]?|استاذ\s+دكتور[\.\/]?|أ\.?\s*د[\.\/]?|ا\.?\s*د[\.\/]?|الدكتورة[\.\/]?|الدكتوره[\.\/]?|الدكتور[\.\/]?|دكتورة[\.\/]?|دكتوره[\.\/]?|دكتور[\.\/]?|الطبيبة[\.\/]?|الطبيبه[\.\/]?|الطبيب[\.\/]?|طبيبة[\.\/]?|طبيبه[\.\/]?|طبيب[\.\/]?|د\s*[\.\/]|د\s+)\s*/i;
   while (prefixRegex.test(s)) {
     if (/^(طبيب المركز|طبيب|طبيبة|طبيبه|الطبيب المعالج|الطبيب)$/.test(s)) {
       break;
     }
     s = s.replace(prefixRegex, "").trim();
+  }
+  if (s !== "-") {
+    s = s.replace(/^[\.\/\-:]\s*/, "").trim();
   }
   return s;
 }
@@ -817,9 +821,11 @@ export function isDoctorMatch(doctorOrSession, targetUid = null, targetName = nu
   let sDocUid = '';
   let sDocName = '';
 
+  let sExamUid = '';
   if (typeof doctorOrSession === 'object') {
     sDocUid = doctorOrSession.doctorUid || doctorOrSession.uid || '';
     sDocName = doctorOrSession.doctor || doctorOrSession.name || doctorOrSession.examiningDoctor || doctorOrSession.lastTreatingDoctor || '';
+    sExamUid = doctorOrSession.examiningDoctorUid || '';
   } else if (typeof doctorOrSession === 'string') {
     sDocName = doctorOrSession;
   }
@@ -828,10 +834,15 @@ export function isDoctorMatch(doctorOrSession, targetUid = null, targetName = nu
   // A populated but different UID must never fall back to a name match.
   // This prevents two doctors with similar names from sharing sessions.
   const sourceUid = String(sDocUid || '').trim();
+  const sourceExamUid = String(sExamUid || '').trim();
   const requestedUid = String(targetUid || '').trim();
 
-  if (sourceUid && requestedUid) {
-    return sourceUid === requestedUid;
+  if (requestedUid) {
+    if (sourceUid && sourceUid === requestedUid) return true;
+    if (sourceExamUid && sourceExamUid === requestedUid) return true;
+    if (sourceUid && sourceUid !== requestedUid && (!sourceExamUid || sourceExamUid !== requestedUid)) {
+      return false;
+    }
   }
 
   // Legacy compatibility:
