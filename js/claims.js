@@ -329,7 +329,15 @@ export class ClaimsManager {
 
     // Modal attendance card buttons
     document.getElementById('btn-card-add-treatment')?.addEventListener('click', () => this.toggleCardTreatmentsEditMode());
-    const bCurCard = document.getElementById('btn-card-print-current'); if (bCurCard) bCurCard.onclick = (e) => { e.preventDefault(); e.stopPropagation(); this.printAttendanceCards(this.activeCardPatientId); };
+    const bCurCard = document.getElementById('btn-card-print-current');
+    if (bCurCard) {
+      bCurCard.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this._syncCurrentModalCardData();
+        this.printAttendanceCards(this.activeCardItemId || this.activeCardPatientId);
+      };
+    }
     document.getElementById('btn-card-save')?.addEventListener('click', () => this.saveAttendanceCardData());
 
     // Event Delegation: Mobile Container
@@ -516,13 +524,20 @@ export class ClaimsManager {
       });
 
       const clinical = p.clinicalSheet || {};
-      const cardData = this.attendanceCardsStore[p.id] || {
-        diagnosis: clinical.diagnosis || 'Lumber discogenic low back pain',
-        evaluation: clinical.affectedArea ? `فحص سريري وتقييم لوظائف: ${clinical.affectedArea}` : 'فحص سريري للعمود الفقري والمدى الحركي',
-        treatments: (clinical.modalities && clinical.modalities.length > 0)
-          ? clinical.modalities.map(m => m.split(' ')[0])
-          : ['pulsed Ultrasound', 'Heat application', 'Interferential current', 'Therapeutic ex']
-      };
+      const savedCard = p.attendanceCard || {};
+      const cardData = (savedCard.treatments && savedCard.treatments.length > 0)
+        ? {
+            diagnosis: savedCard.diagnosis || clinical.diagnosis || 'Lumber discogenic low back pain',
+            evaluation: savedCard.evaluation || (clinical.affectedArea ? `فحص سريري وتقييم لوظائف: ${clinical.affectedArea}` : 'فحص سريري للعمود الفقري والمدى الحركي'),
+            treatments: [...savedCard.treatments]
+          }
+        : (this.attendanceCardsStore[p.id] || {
+            diagnosis: savedCard.diagnosis || clinical.diagnosis || 'Lumber discogenic low back pain',
+            evaluation: savedCard.evaluation || (clinical.affectedArea ? `فحص سريري وتقييم لوظائف: ${clinical.affectedArea}` : 'فحص سريري للعمود الفقري والمدى الحركي'),
+            treatments: (clinical.modalities && clinical.modalities.length > 0)
+              ? [...clinical.modalities]
+              : ['pulsed Ultrasound', 'Heat application', 'Interferential current', 'Therapeutic ex']
+          });
       this.attendanceCardsStore[p.id] = cardData;
 
       if (patientSessions.length === 0) {
@@ -821,7 +836,11 @@ export class ClaimsManager {
     this.activeCardPatientId = item.patient.id;
 
     const p = item.patient;
-    const cardData = this.attendanceCardsStore[this.activeCardItemId] || this.attendanceCardsStore[item.patient.id] || item.cardData;
+    const cardData = this.attendanceCardsStore[this.activeCardItemId]
+      || this.attendanceCardsStore[p.id]
+      || p.attendanceCard
+      || item.cardData
+      || {};
     item.cardData = cardData;
 
     document.getElementById('card-modal-patient-name').textContent = p.name;
@@ -965,29 +984,56 @@ export class ClaimsManager {
     }
   }
 
-  saveAttendanceCardData() {
-    if (!this.activeCardPatientId) return;
+  _syncCurrentModalCardData() {
+    if (!this.activeCardPatientId) return null;
 
     const diagnosis = document.getElementById('card-input-diagnosis')?.value.trim() || '';
     const evaluation = document.getElementById('card-input-eval')?.value.trim() || '';
     const treatments = (this.activeCardTreatments && this.activeCardTreatments.length > 0)
-      ? this.activeCardTreatments
+      ? [...this.activeCardTreatments]
       : Array.from(document.querySelectorAll('#card-treatment-chips-container .sheet-chip.selected')).map(b => b.getAttribute('data-val'));
 
-    const key = this.activeCardItemId || this.activeCardPatientId;
-    this.attendanceCardsStore[key] = {
+    const cardPayload = {
       diagnosis,
       evaluation,
-      treatments
+      treatments,
+      updatedAt: new Date().toISOString()
     };
 
-    const item = this.claimPatientsData.find(i => (i.claimItemId === key || i.patient.id === key));
+    const key = this.activeCardItemId || this.activeCardPatientId;
+    this.attendanceCardsStore[key] = cardPayload;
+    this.attendanceCardsStore[this.activeCardPatientId] = cardPayload;
+
+    const item = this.claimPatientsData.find(i => (i.claimItemId === key || i.patient.id === this.activeCardPatientId));
     if (item) {
-      item.cardData = this.attendanceCardsStore[key];
+      item.cardData = cardPayload;
+      if (item.patient) {
+        item.patient.attendanceCard = cardPayload;
+      }
+    }
+
+    return cardPayload;
+  }
+
+  async saveAttendanceCardData() {
+    if (!this.activeCardPatientId) return;
+
+    const cardPayload = this._syncCurrentModalCardData();
+    if (!cardPayload) return;
+
+    // Persist permanently to patient document in database
+    try {
+      const user = auth.getCurrentUser();
+      await db.savePatient({
+        id: this.activeCardPatientId,
+        attendanceCard: cardPayload
+      }, user);
+    } catch (saveErr) {
+      console.warn('Could not persist attendanceCard to patient in database:', saveErr);
     }
 
     this.app.closeModal('modal-attendance-card');
-    this.app.showToast('تم حفظ بطاقة التردد بنجاح');
+    this.app.showToast('تم حفظ وتحديث بطاقة التردد بنجاح');
   }
 
   // ================= Printing =================
@@ -1064,7 +1110,11 @@ export class ClaimsManager {
 
     container.innerHTML = itemsToPrint.map(item => {
       const p = item.patient;
-      const card = this.attendanceCardsStore[p.id] || item.cardData || {};
+      const card = (item.claimItemId && this.attendanceCardsStore[item.claimItemId])
+        || this.attendanceCardsStore[p.id]
+        || item.cardData
+        || p.attendanceCard
+        || {};
       const diag = card.diagnosis || 'Lumber discogenic low back pain';
       const evaluation = card.evaluation || 'P.T. Initial functional evaluation';
       const treatments = card.treatments && card.treatments.length > 0

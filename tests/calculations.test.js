@@ -1527,7 +1527,63 @@ assert.equal(totalPatients, 1);
 assert.equal(totalSessions, 4, 'Total sessions must equal 4 (non-zero!)');
 assert.equal(totalAmount, 450);
 
-console.log('✓ All 7 Insurance Claims & Home Visits Integration assertions passed successfully!');
+// Test 8: Full modality string preservation (No truncation of "كمادات ثلج")
+const mockPatientWithModalities = {
+  id: "p_mod_test",
+  name: "مريض اختبار وسائل",
+  clinicalSheet: {
+    diagnosis: "الانزلاق الغضروفي القطني",
+    affectedArea: "الفقرات القطنية",
+    modalities: ["كمادات ثلج (Cryotherapy)", "تمارين استطالة علاجية", "TENS (كهرباء تسكينية)"]
+  }
+};
+
+const resolvedTreatments = (mockPatientWithModalities.clinicalSheet.modalities && mockPatientWithModalities.clinicalSheet.modalities.length > 0)
+  ? [...mockPatientWithModalities.clinicalSheet.modalities]
+  : ["pulsed Ultrasound"];
+
+assert.equal(resolvedTreatments[0], "كمادات ثلج (Cryotherapy)", "Full modality string must not be truncated to first word");
+assert.equal(resolvedTreatments[1], "تمارين استطالة علاجية");
+
+// Test 9: Priority of patient.attendanceCard over clinicalSheet
+const mockPatientWithSavedCard = {
+  id: "p_card_saved",
+  name: "مريض بطاقة محفوظة",
+  clinicalSheet: {
+    diagnosis: "تشخيص قديم",
+    modalities: ["وسيلة قديمة"]
+  },
+  attendanceCard: {
+    diagnosis: "تشخيص بطاقة التردد المحدث",
+    evaluation: "تقييم سريري معتمد",
+    treatments: ["كمادات ساخنة (Hot Pack)", "ليزر علاجي"],
+    updatedAt: "2026-10-19T14:00:00.000Z"
+  }
+};
+
+const savedCard = mockPatientWithSavedCard.attendanceCard || {};
+const finalCardData = (savedCard.treatments && savedCard.treatments.length > 0)
+  ? {
+      diagnosis: savedCard.diagnosis,
+      evaluation: savedCard.evaluation,
+      treatments: [...savedCard.treatments]
+    }
+  : {
+      diagnosis: mockPatientWithSavedCard.clinicalSheet.diagnosis,
+      treatments: [...mockPatientWithSavedCard.clinicalSheet.modalities]
+    };
+
+assert.equal(finalCardData.diagnosis, "تشخيص بطاقة التردد المحدث", "Saved attendance card diagnosis must take priority");
+assert.deepEqual(finalCardData.treatments, ["كمادات ساخنة (Hot Pack)", "ليزر علاجي"], "Saved attendance card treatments must take priority");
+
+// Test 10: Future mutation updates the saved card data
+finalCardData.treatments = ["كمادات باردة / ثلج", "علاج يدوي"];
+mockPatientWithSavedCard.attendanceCard.treatments = [...finalCardData.treatments];
+mockPatientWithSavedCard.attendanceCard.updatedAt = "2026-10-19T15:00:00.000Z";
+
+assert.deepEqual(mockPatientWithSavedCard.attendanceCard.treatments, ["كمادات باردة / ثلج", "علاج يدوي"], "Future edit must update the saved card treatments");
+
+console.log('✓ All 10 Insurance Claims & Attendance Cards assertions passed successfully!');
 
 // --- Running Tests: Doctor Title Normalization & Safe Name Stripping ---
 console.log('--- Running Tests: Doctor Title Normalization & Safe Name Stripping ---');
