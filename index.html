@@ -1010,14 +1010,21 @@
                 <label for="sheet-diagnosis">التشخيص الطبي / شكوى المريض الرئيسية *</label>
                 <textarea id="sheet-diagnosis" class="form-control" rows="3" placeholder="مثال: انزلاق غضروفي عنقي/قطني، خشونة مفصل، أو بالإنجليزية Cervical discogenic pain..." dir="auto" required></textarea>
               </div>
-              <div class="form-group">
-                <div class="sheet-area-header">
-                  <label for="sheet-affected-area">المنطقة أو العضو المصاب *</label>
-                  <button type="button" class="btn btn-outline btn-sm" id="btn-sheet-picker-body-parts">
-                    <i class="fa-solid fa-list-check"></i> قائمة الأعضاء
-                  </button>
+              <div class="form-group form-group-modern" id="sheet-sec-body-parts">
+                <div class="patient-body-parts-label-wrap flex-between-mb6">
+                  <label class="modern-field-label m-0">
+                    <i class="fa-solid fa-bone text-primary"></i> المنطقة أو العضو المصاب <span class="required-star">*</span>
+                  </label>
+                  <span id="sheet-body-parts-badge" class="badge badge-primary">٠ أعضاء</span>
                 </div>
-                <input type="text" id="sheet-affected-area" class="form-control" placeholder="اضغط لاختيار وتحديد الأعضاء من القائمة..." dir="auto" readonly required>
+                <button type="button" class="custom-select-btn modern-select-btn" id="btn-sheet-picker-body-parts">
+                  <div id="sheet-body-parts-preview" class="multi-select-preview">
+                    <span class="text-muted">-- اضغط لاختيار وتحديد الأعضاء من القائمة --</span>
+                  </div>
+                  <i class="fa-solid fa-chevron-down custom-select-arrow"></i>
+                </button>
+                <div class="sheet-selected-tags-grid" id="sheet-body-parts-chips-wrap"></div>
+                <input type="hidden" id="sheet-affected-area" value="" required>
               </div>
             </div>
           </div>

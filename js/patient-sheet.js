@@ -85,6 +85,38 @@ export class PatientSheetManager {
     return this.patientsManager?.renderAllInsuranceChips();
   }
 
+  updateSheetBodyPartsPreview(selectedParts = []) {
+    this.currentSheetBodyParts = Array.isArray(selectedParts) ? [...selectedParts] : [];
+    const previewEl = document.getElementById('sheet-body-parts-preview');
+    const badgeEl = document.getElementById('sheet-body-parts-badge');
+    const chipsWrapEl = document.getElementById('sheet-body-parts-chips-wrap');
+    const hiddenInp = document.getElementById('sheet-affected-area');
+
+    if (badgeEl) badgeEl.textContent = `${toArabicDigits(this.currentSheetBodyParts.length)} أعضاء`;
+    if (hiddenInp) hiddenInp.value = this.currentSheetBodyParts.join('، ');
+
+    if (previewEl) {
+      if (this.currentSheetBodyParts.length === 0) {
+        previewEl.innerHTML = `<span class="text-muted">-- اضغط لاختيار وتحديد الأعضاء من القائمة --</span>`;
+      } else {
+        previewEl.innerHTML = `<span style="font-weight: 700; color: var(--primary); font-size: 0.88rem;"><i class="fa-solid fa-circle-check"></i> تم تحديد ${toArabicDigits(this.currentSheetBodyParts.length)} أعضاء (انظر الشارات بالأسفل)</span>`;
+      }
+    }
+
+    if (chipsWrapEl) {
+      if (this.currentSheetBodyParts.length === 0) {
+        chipsWrapEl.innerHTML = '';
+      } else {
+        chipsWrapEl.innerHTML = this.currentSheetBodyParts.map(part => `
+          <span class="clinical-selected-chip">
+            <i class="fa-solid fa-bone"></i> ${escapeHTML(part)}
+            <button type="button" class="chip-remove-btn" data-action="remove-sheet-body-part" data-val="${escapeHTML(part)}" title="إزالة">&times;</button>
+          </span>
+        `).join('');
+      }
+    }
+  }
+
   renderSheetProgramsList(prog) {
     return this.patientsManager?.renderSheetProgramsList(prog);
   }
@@ -186,20 +218,28 @@ export class PatientSheetManager {
       formSheet.addEventListener('submit', (e) => this.handleSaveSheet(e));
     }
 
-    // Body Parts Picker in Clinical Sheet (v2.8.9)
+    // Body Parts Picker in Clinical Sheet (Pure Multi-Picker Engine)
     const openSheetBodyPartsPicker = () => {
       this.app.openMultiPicker({
         category: 'body_parts',
         title: 'اختر العضو / المنطقة المصابة',
-        currentSelected: (document.getElementById('sheet-affected-area')?.value || '').split(/[,،]/).map(s => s.trim()).filter(Boolean),
+        currentSelected: this.currentSheetBodyParts || [],
         onConfirm: (selected) => {
-          const areaInput = document.getElementById('sheet-affected-area');
-          if (areaInput) areaInput.value = selected.join('، ');
+          this.updateSheetBodyPartsPreview(selected);
         }
       });
     };
     document.getElementById('btn-sheet-picker-body-parts')?.addEventListener('click', openSheetBodyPartsPicker);
-    document.getElementById('sheet-affected-area')?.addEventListener('click', openSheetBodyPartsPicker);
+
+    // Event Delegation: Remove single body part chip from sheet
+    document.getElementById('sheet-body-parts-chips-wrap')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action="remove-sheet-body-part"]');
+      if (btn) {
+        const val = btn.getAttribute('data-val');
+        const updated = (this.currentSheetBodyParts || []).filter(p => p !== val);
+        this.updateSheetBodyPartsPreview(updated);
+      }
+    });
 
     // Program Radios in Sheet: update hint & header badge via event delegation (Phase 4)
     const sheetProgContainer = document.getElementById('sheet-program-segmented-container');
@@ -593,9 +633,20 @@ export class PatientSheetManager {
         : 'لم يتم تعديل الشيت بعد (شيت جديد)';
     }
 
-    // 2. Fill Diagnosis & Affected Area
+    // 2. Fill Diagnosis & Body Parts (Structured from list)
     document.getElementById('sheet-diagnosis').value = sheet.diagnosis || '';
-    document.getElementById('sheet-affected-area').value = sheet.affectedArea || '';
+
+    let initialParts = [];
+    if (Array.isArray(sheet.bodyParts) && sheet.bodyParts.length > 0) {
+      initialParts = [...sheet.bodyParts];
+    } else if (Array.isArray(p.bodyParts) && p.bodyParts.length > 0) {
+      initialParts = [...p.bodyParts];
+    } else if (sheet.affectedArea) {
+      initialParts = sheet.affectedArea.split(/[,،]/).map(s => s.trim()).filter(Boolean);
+    } else if (p.affectedArea) {
+      initialParts = p.affectedArea.split(/[,،]/).map(s => s.trim()).filter(Boolean);
+    }
+    this.updateSheetBodyPartsPreview(initialParts);
 
     // 3, 4, 5. Dynamic Clinical Chips (Manager Controlled)
     this.renderAllClinicalChips(sheet);
@@ -639,10 +690,12 @@ export class PatientSheetManager {
     const diagnosis = document.getElementById('sheet-diagnosis')?.value.trim();
     const selectedProg = document.querySelector('input[name="sheet-program-type"]:checked')?.value || 'regular';
     const isRegularProgram = selectedProg === 'regular';
-    const affectedArea = document.getElementById('sheet-affected-area')?.value.trim()
-      || this.currentSheetPatient?.clinicalSheet?.affectedArea
-      || this.currentSheetPatient?.affectedArea
-      || '';
+    const affectedArea = (this.currentSheetBodyParts && this.currentSheetBodyParts.length > 0)
+      ? this.currentSheetBodyParts.join('، ')
+      : (document.getElementById('sheet-affected-area')?.value.trim()
+        || this.currentSheetPatient?.clinicalSheet?.affectedArea
+        || this.currentSheetPatient?.affectedArea
+        || '');
 
     if (!diagnosis) {
       await this.app.showAlert('يرجى كتابة التشخيص الطبي أو شكوى المريض الرئيسية قبل حفظ الشيت.', 'بيانات مطلوبة', 'warning');
@@ -672,6 +725,7 @@ export class PatientSheetManager {
       const clinicalSheet = {
         diagnosis: document.getElementById('sheet-diagnosis')?.value.trim() || diagnosis,
         affectedArea,
+        bodyParts: [...(this.currentSheetBodyParts || [])],
         programId: selectedProg,
         programType: selectedProg,
         modalities,
@@ -688,6 +742,8 @@ export class PatientSheetManager {
 
       this.currentSheetPatient.programType = selectedProg;
       this.currentSheetPatient.programId = selectedProg;
+      this.currentSheetPatient.bodyParts = [...(this.currentSheetBodyParts || [])];
+      this.currentSheetPatient.affectedArea = affectedArea;
       clinicalSheet.programType = selectedProg;
       clinicalSheet.programId = selectedProg;
 
@@ -695,6 +751,8 @@ export class PatientSheetManager {
       const updatePayload = {
         id: this.currentSheetPatient.id,
         clinicalSheet,
+        bodyParts: [...(this.currentSheetBodyParts || [])],
+        affectedArea,
         programType: selectedProg,
         programId: selectedProg
       };
@@ -1235,8 +1293,11 @@ export class PatientSheetManager {
       : `${p.insuranceCompany || p.insuranceName || 'تأمين'} (${p.contractType === 'direct' ? 'تعاقد مباشر' : 'تعاقد غير مباشر'})`;
 
     // 2. Diagnosis
+    const printedArea = (Array.isArray(sheet.bodyParts) && sheet.bodyParts.length > 0)
+      ? sheet.bodyParts.join('، ')
+      : (sheet.affectedArea || 'غير محدد');
     document.getElementById('p-print-diagnosis').textContent = 
-      `${sheet.diagnosis || 'لم يحدد'} | العضو/المنطقة: ${sheet.affectedArea || 'غير محدد'}`;
+      `${sheet.diagnosis || 'لم يحدد'} | العضو/المنطقة: ${printedArea}`;
 
     // 3. Modalities
     const mods = [...(sheet.modalities || [])];

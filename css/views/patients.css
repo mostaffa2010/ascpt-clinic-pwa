@@ -1485,13 +1485,7 @@ body.view-is-patient-sheet .bottom-nav {
 }
 
 #btn-sheet-picker-body-parts {
-  font-size: 0.76rem;
-  padding: 2px 8px;
-  border-radius: 6px;
-}
-
-#sheet-affected-area {
-  cursor: pointer;
+  width: 100%;
 }
 
 /* Clinical Program Selection Segmented Radio */
