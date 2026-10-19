@@ -621,6 +621,22 @@ const appJsForSelectGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'ut
 assert(appJsForSelectGuard.includes('this.customSelectManager = new AppCustomSelectManager(this);'), 'app.js must instantiate AppCustomSelectManager');
 console.log('✓ 16z. App Custom Select & Multi-Picker Modularization: Verified dedicated module and delegation parity.');
 
+// 16aa. Strict Guardrail: App Dialogs, Modals & Toast Modularization Parity
+const appDialogsPath = path.join(rootDir, 'js/app-dialogs.js');
+assert(fs.existsSync(appDialogsPath), 'js/app-dialogs.js must exist');
+const appDialogsContent = fs.readFileSync(appDialogsPath, 'utf-8');
+assert(appDialogsContent.includes('class AppDialogsManager'), 'app-dialogs.js must export AppDialogsManager');
+assert(appDialogsContent.includes('bindCustomDialog('), 'app-dialogs.js must implement bindCustomDialog');
+assert(appDialogsContent.includes('showAlert('), 'app-dialogs.js must implement showAlert');
+assert(appDialogsContent.includes('showConfirm('), 'app-dialogs.js must implement showConfirm');
+assert(appDialogsContent.includes('showPrompt('), 'app-dialogs.js must implement showPrompt');
+assert(appDialogsContent.includes('openModal('), 'app-dialogs.js must implement openModal');
+assert(appDialogsContent.includes('closeModal('), 'app-dialogs.js must implement closeModal');
+assert(appDialogsContent.includes('showToast('), 'app-dialogs.js must implement showToast');
+const appJsForDialogsGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+assert(appJsForDialogsGuard.includes('this.dialogsManager = new AppDialogsManager(this);'), 'app.js must instantiate AppDialogsManager');
+console.log('✓ 16aa. App Dialogs, Modals & Toast Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -928,7 +944,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js', 'appointments-grid.js', 'app-calendar.js', 'app-custom-select.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js', 'appointments-grid.js', 'app-calendar.js', 'app-custom-select.js', 'app-dialogs.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
