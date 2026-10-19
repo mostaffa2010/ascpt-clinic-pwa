@@ -567,6 +567,7 @@ assert(apptsOpsContent.includes('openCopyModal('), 'appointments-operations.js m
 assert(apptsOpsContent.includes('handleConfirmCopyAppointment('), 'appointments-operations.js must implement handleConfirmCopyAppointment');
 const apptsJsForOpsGuard = fs.readFileSync(path.join(rootDir, 'js/appointments.js'), 'utf-8');
 assert(apptsJsForOpsGuard.includes('this.operationsManager = new AppointmentsOperationsManager(this);'), 'appointments.js must instantiate AppointmentsOperationsManager');
+assert(apptsJsForOpsGuard.includes('updatePeriodSegmentedDisplay(period) {'), 'appointments.js must pass period argument to updatePeriodSegmentedDisplay');
 console.log('✓ 16w. Appointments Operations & Modals Modularization: Verified dedicated module and delegation parity.');
 
 // 16x. Strict Guardrail: Appointments Grid & Action Sheet Modularization Parity

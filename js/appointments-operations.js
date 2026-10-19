@@ -176,18 +176,23 @@ export class AppointmentsOperationsManager {
     const pmBtn = document.getElementById('btn-period-pm');
     const amBtn = document.getElementById('btn-period-am');
     if (!pmBtn || !amBtn) return;
-    if (period === 'AM') {
-      amBtn.classList.add('active');
+    const activePeriod = period || document.getElementById('slot-input-period')?.value || 'PM';
+    if (activePeriod === 'AM') {
+      amBtn.classList.add('active', 'btn-slot-period-active');
+      amBtn.classList.remove('btn-slot-period-inactive');
       amBtn.style.background = 'var(--primary)';
       amBtn.style.color = '#ffffff';
-      pmBtn.classList.remove('active');
+      pmBtn.classList.remove('active', 'btn-slot-period-active');
+      pmBtn.classList.add('btn-slot-period-inactive');
       pmBtn.style.background = 'transparent';
       pmBtn.style.color = 'var(--text-muted)';
     } else {
-      pmBtn.classList.add('active');
+      pmBtn.classList.add('active', 'btn-slot-period-active');
+      pmBtn.classList.remove('btn-slot-period-inactive');
       pmBtn.style.background = 'var(--primary)';
       pmBtn.style.color = '#ffffff';
-      amBtn.classList.remove('active');
+      amBtn.classList.remove('active', 'btn-slot-period-active');
+      amBtn.classList.add('btn-slot-period-inactive');
       amBtn.style.background = 'transparent';
       amBtn.style.color = 'var(--text-muted)';
     }

@@ -1245,8 +1245,8 @@ export class AppointmentsManager {
     return this.operationsManager.updateSlotPreview();
   }
 
-  updatePeriodSegmentedDisplay() {
-    return this.operationsManager.updatePeriodSegmentedDisplay();
+  updatePeriodSegmentedDisplay(period) {
+    return this.operationsManager.updatePeriodSegmentedDisplay(period);
   }
 
   openEditSlotModal(slotKey, slotLabel) {
