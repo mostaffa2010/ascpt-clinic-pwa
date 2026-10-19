@@ -637,6 +637,35 @@ const appJsForDialogsGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'u
 assert(appJsForDialogsGuard.includes('this.dialogsManager = new AppDialogsManager(this);'), 'app.js must instantiate AppDialogsManager');
 console.log('✓ 16aa. App Dialogs, Modals & Toast Modularization: Verified dedicated module and delegation parity.');
 
+// 16ab. Strict Guardrail: App Profile & Security Modularization Parity
+const appProfilePath = path.join(rootDir, 'js/app-profile.js');
+assert(fs.existsSync(appProfilePath), 'js/app-profile.js must exist');
+const appProfileContent = fs.readFileSync(appProfilePath, 'utf-8');
+assert(appProfileContent.includes('class AppProfileManager'), 'app-profile.js must export AppProfileManager');
+assert(appProfileContent.includes('compressAndCropAvatar('), 'app-profile.js must implement compressAndCropAvatar');
+assert(appProfileContent.includes('saveUserAvatar('), 'app-profile.js must implement saveUserAvatar');
+assert(appProfileContent.includes('renderAvatarPhoto('), 'app-profile.js must implement renderAvatarPhoto');
+assert(appProfileContent.includes('renderProfileView('), 'app-profile.js must implement renderProfileView');
+assert(appProfileContent.includes('openChangePwdModal('), 'app-profile.js must implement openChangePwdModal');
+assert(appProfileContent.includes('bindProfileEvents('), 'app-profile.js must implement bindProfileEvents');
+const appJsForProfileGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+assert(appJsForProfileGuard.includes('this.profileManager = new AppProfileManager(this);'), 'app.js must instantiate AppProfileManager');
+console.log('✓ 16ab. App Profile & Security Modularization: Verified dedicated module and delegation parity.');
+
+// 16ac. Strict Guardrail: App Shell & Mobile Hardware Integration Modularization Parity
+const appShellPath = path.join(rootDir, 'js/app-shell.js');
+assert(fs.existsSync(appShellPath), 'js/app-shell.js must exist');
+const appShellContent = fs.readFileSync(appShellPath, 'utf-8');
+assert(appShellContent.includes('class AppShellManager'), 'app-shell.js must export AppShellManager');
+assert(appShellContent.includes('initShell('), 'app-shell.js must implement initShell');
+assert(appShellContent.includes('bindHardwareBackButton('), 'app-shell.js must implement bindHardwareBackButton');
+assert(appShellContent.includes('disablePullToRefresh('), 'app-shell.js must implement disablePullToRefresh');
+assert(appShellContent.includes('disableBrowserContextMenu('), 'app-shell.js must implement disableBrowserContextMenu');
+assert(appShellContent.includes('bindInputDigitNormalizer('), 'app-shell.js must implement bindInputDigitNormalizer');
+const appJsForShellGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+assert(appJsForShellGuard.includes('this.shellManager = new AppShellManager(this);'), 'app.js must instantiate AppShellManager');
+console.log('✓ 16ac. App Shell & Mobile Hardware Integration Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -944,7 +973,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js', 'appointments-grid.js', 'app-calendar.js', 'app-custom-select.js', 'app-dialogs.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js', 'appointments-grid.js', 'app-calendar.js', 'app-custom-select.js', 'app-dialogs.js', 'app-profile.js', 'app-shell.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',

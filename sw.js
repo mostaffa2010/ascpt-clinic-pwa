@@ -50,6 +50,8 @@ const APP_SHELL_ASSETS = [
   '/js/app-calendar.js',
   '/js/app-custom-select.js',
   '/js/app-dialogs.js',
+  '/js/app-profile.js',
+  '/js/app-shell.js',
   '/js/auth.js',
   '/js/db.js',
   '/js/db-backup.js',

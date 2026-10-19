@@ -90,6 +90,8 @@ import { ThemeManager } from './theme.js';
 import { AppCalendarManager } from './app-calendar.js';
 import { AppCustomSelectManager } from './app-custom-select.js';
 import { AppDialogsManager } from './app-dialogs.js';
+import { AppProfileManager } from './app-profile.js';
+import { AppShellManager } from './app-shell.js';
 
 class App {
   constructor() {
@@ -124,6 +126,10 @@ class App {
     this.calendarManager = new AppCalendarManager(this);
     this.customSelectManager = new AppCustomSelectManager(this);
     this.dialogsManager = new AppDialogsManager(this);
+    this.profileManager = new AppProfileManager(this);
+    window.profileManager = this.profileManager;
+    this.shellManager = new AppShellManager(this);
+    window.shellManager = this.shellManager;
   }
 
   async init() {
@@ -173,12 +179,9 @@ class App {
 
     // 3. ربط أحداث التنقل والحوارات وتأمين الواجهة
     this.bindNavigation();
-    this.bindHardwareBackButton();
-    this.disablePullToRefresh();
-    this.disableBrowserContextMenu();
+    this.shellManager.initShell();
     this.bindModalsAndAuth();
     this.bindCustomDialog();
-    this.bindInputDigitNormalizer();
 
     // 4. تهيئة المصادقة والوحدات بأمان تام (Fault-Tolerant)
     try { await this.claimsManager.init(); } catch (e) { console.warn('claimsManager init notice:', e); }
@@ -511,101 +514,35 @@ class App {
   }
 
   compressAndCropAvatar(file) {
-    return new Promise((resolve, reject) => {
-      if (!file || !file.type.startsWith('image/')) {
-        return reject(new Error('الملف المحدد ليس صورة صالحة'));
-      }
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('خطأ في قراءة ملف الصورة'));
-      reader.onload = () => {
-        const img = new Image();
-        img.onerror = () => reject(new Error('تعذر تحميل بيانات الصورة'));
-        img.onload = () => {
-          try {
-            const canvas = document.createElement('canvas');
-            const targetSize = 160;
-            canvas.width = targetSize;
-            canvas.height = targetSize;
-            const ctx = canvas.getContext('2d');
-            const minDim = Math.min(img.width, img.height);
-            const sx = (img.width - minDim) / 2;
-            const sy = (img.height - minDim) / 2;
-            ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, targetSize, targetSize);
-
-            let dataUrl = canvas.toDataURL('image/webp', 0.82);
-            if (!dataUrl.startsWith('data:image/webp')) {
-              dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-            }
-            resolve(dataUrl);
-          } catch (err) {
-            reject(err);
-          }
-        };
-        img.src = reader.result;
-      };
-      reader.readAsDataURL(file);
-    });
+    return this.profileManager.compressAndCropAvatar(file);
   }
 
   saveUserAvatar(base64) {
-    const user = auth.getCurrentUser() || window.__ASCPT_INITIAL_USER || {};
-    const userId = user.id || user.uid || 'current_user';
-    try {
-      localStorage.setItem(`ascpt_avatar_${userId}`, base64);
-      user.photoURL = base64;
-      user.avatar = base64;
-      const cached = localStorage.getItem('ascpt_cached_user');
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached);
-          parsed.photoURL = base64;
-          parsed.avatar = base64;
-          localStorage.setItem('ascpt_cached_user', JSON.stringify(parsed));
-        } catch (_) {}
-      }
-    } catch (e) {
-      console.warn('Avatar storage notice:', e);
-    }
-    this.renderAvatarPhoto(base64, user);
+    return this.profileManager.saveUserAvatar(base64);
   }
 
   renderAvatarPhoto(photoUrl, user) {
-    const u = user || auth.getCurrentUser() || window.__ASCPT_INITIAL_USER || {};
-    const userId = u.id || u.uid || 'current_user';
-    let avatarData = photoUrl;
-    if (!avatarData) {
-      try {
-        avatarData = localStorage.getItem(`ascpt_avatar_${userId}`) || u.photoURL || u.avatar;
-      } catch (_) {}
-    }
+    return this.profileManager.renderAvatarPhoto(photoUrl, user);
+  }
 
-    const heroAvatarEl = document.getElementById('view-profile-avatar-letter');
-    const navAvatarEl = document.getElementById('b-nav-avatar-letter');
-    const sidebarAvatarEl = document.querySelector('.sidebar-avatar-circle');
-    const displayName = u.name || 'مستخدم النظام';
-    const initialLetter = displayName.trim().charAt(0).toUpperCase() || 'م';
+  openUserProfileModal() {
+    return this.profileManager.openUserProfileModal();
+  }
 
-    if (avatarData) {
-      if (heroAvatarEl) {
-        heroAvatarEl.innerHTML = `<img src="${avatarData}" alt="الصورة الشخصية" class="profile-hero-avatar-img">`;
-      }
-      if (navAvatarEl) {
-        navAvatarEl.innerHTML = `<img src="${avatarData}" alt="حسابي" class="b-nav-avatar-img">`;
-      }
-      if (sidebarAvatarEl) {
-        sidebarAvatarEl.innerHTML = `<img src="${avatarData}" alt="المستخدم" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`;
-      }
-    } else {
-      if (heroAvatarEl) {
-        heroAvatarEl.textContent = initialLetter;
-      }
-      if (navAvatarEl) {
-        navAvatarEl.textContent = initialLetter;
-      }
-      if (sidebarAvatarEl) {
-        sidebarAvatarEl.innerHTML = '<i class="fa-solid fa-user-doctor"></i>';
-      }
-    }
+  renderProfileView() {
+    return this.profileManager.renderProfileView();
+  }
+
+  updateProfileNavAvatar(user) {
+    return this.profileManager.updateProfileNavAvatar(user);
+  }
+
+  updateViewPushStatus() {
+    return this.profileManager.updateViewPushStatus();
+  }
+
+  openChangePwdModal() {
+    return this.profileManager.openChangePwdModal();
   }
 
   applyClinicBranding() {
@@ -944,322 +881,8 @@ class App {
       }
     });
 
-    // Close Auth Modal buttons
-    // ================= User Profile Feature (v1.4.71) =================
-    const openUserProfileModal = () => {
-      const user = auth.getCurrentUser() || window.__ASCPT_INITIAL_USER;
-      if (!user) {
-        auth.showLoginModal();
-        return;
-      }
-      this.switchView('profile');
-    };
-    this.openUserProfileModal = openUserProfileModal;
-
-    // Clean #view-profile event wiring
-    const bindProfileViewEvents = () => {
-      document.getElementById('btn-profile-to-settings')?.addEventListener('click', () => {
-        this.switchView('settings');
-      });
-
-      document.getElementById('btn-settings-back')?.addEventListener('click', () => {
-        this.switchView('profile');
-      });
-
-      document.getElementById('btn-profile-to-clinic-settings')?.addEventListener('click', () => {
-        this.switchView('clinic-settings');
-      });
-
-      document.getElementById('btn-clinic-settings-back')?.addEventListener('click', () => {
-        this.switchView('profile');
-      });
-
-      const fileInput = document.getElementById('input-profile-avatar');
-      document.getElementById('btn-profile-avatar-upload')?.addEventListener('click', () => {
-        fileInput?.click();
-      });
-
-      fileInput?.addEventListener('change', async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        try {
-          const base64 = await this.compressAndCropAvatar(file);
-          this.saveUserAvatar(base64);
-          this.showToast('تم تحديث الصورة الشخصية بنجاح ✓');
-        } catch (err) {
-          console.error('Avatar upload failed:', err);
-          this.showToast('تعذر معالجة الصورة، يرجى المحاولة مرة أخرى.');
-        } finally {
-          e.target.value = '';
-        }
-      });
-
-      document.getElementById('btn-profile-to-accounts')?.addEventListener('click', () => {
-        this.switchView('finance');
-      });
-
-      document.getElementById('btn-view-toggle-push')?.addEventListener('click', () => {
-        this.notificationsManager?.openPrimerModal();
-      });
-
-      document.getElementById('btn-view-admin-panel')?.addEventListener('click', () => {
-        this.switchView('admin');
-      });
-
-      document.getElementById('btn-view-change-pwd')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        setTimeout(() => {
-          openChangePwdModal();
-        }, 50);
-      });
-
-      document.getElementById('btn-view-logout')?.addEventListener('click', async () => {
-        const confirmed = await this.showConfirm('هل ترغب في تسجيل الخروج من نظام المركز؟', 'تأكيد تسجيل الخروج');
-        if (confirmed) {
-          await auth.logout();
-          this.showToast('تم تسجيل الخروج بنجاح.');
-        }
-      });
-    };
-    bindProfileViewEvents();
-
-    const updateViewPushStatus = () => {
-      const badge = document.getElementById('view-push-status-badge');
-      if (!badge) return;
-      if (typeof Notification !== 'undefined') {
-        if (Notification.permission === 'granted') {
-          badge.textContent = 'مفعلة ✓';
-          badge.className = 'badge badge-success';
-        } else if (Notification.permission === 'denied') {
-          badge.textContent = 'محظورة';
-          badge.className = 'badge badge-danger';
-        } else {
-          badge.textContent = 'غير مفعلة';
-          badge.className = 'badge badge-secondary';
-        }
-      } else {
-        badge.textContent = 'غير مدعومة';
-        badge.className = 'badge badge-secondary';
-      }
-    };
-    this.updateViewPushStatus = updateViewPushStatus;
-
-    const renderProfileView = () => {
-      const user = auth.getCurrentUser() || window.__ASCPT_INITIAL_USER;
-      if (!user) return;
-
-      const nameEl = document.getElementById('view-profile-user-name');
-      const emailEl = document.getElementById('view-profile-user-email');
-      const roleEl = document.getElementById('view-profile-user-role');
-      const avatarEl = document.getElementById('view-profile-avatar-letter');
-      const btnAdmin = document.getElementById('btn-view-admin-panel');
-      const adminCard = document.getElementById('card-profile-admin');
-      const accountsCard = document.getElementById('card-profile-accounts');
-
-      const isDoc = (user.role === 'doctor');
-      const displayName = isDoc ? formatDoctorName(user.name) : (user.name || 'مستخدم النظام');
-      if (nameEl) nameEl.textContent = displayName;
-      if (emailEl) emailEl.textContent = user.email || '-';
-
-      if (avatarEl) {
-        avatarEl.textContent = cleanDoctorName(displayName).trim().charAt(0).toUpperCase() || 'م';
-      }
-
-      if (roleEl) {
-        const rMap = { admin: 'مدير المركز', doctor: 'طبيب معالج', receptionist: 'سكرتارية / استقبال' };
-        const label = (typeof RolesManager !== 'undefined' && RolesManager.getRoleLabel)
-          ? RolesManager.getRoleLabel(user.role)
-          : (rMap[user.role] || user.role || 'طبيب');
-        roleEl.textContent = label;
-        roleEl.className = `profile-hero-role role-${user.role || 'doctor'}`;
-      }
-
-      if (adminCard) {
-        adminCard.classList.toggle('d-none', user.role !== 'admin');
-      } else if (btnAdmin) {
-        btnAdmin.classList.toggle('d-none', user.role !== 'admin');
-      }
-
-      const clinicSettingsCard = document.getElementById('card-profile-clinic-settings');
-      if (clinicSettingsCard) {
-        clinicSettingsCard.classList.toggle('d-none', user.role !== 'admin');
-      }
-
-      if (accountsCard) {
-        const canAccessFinance = user && (user.role === 'admin' || user.role === 'receptionist');
-        accountsCard.classList.toggle('d-none', !canAccessFinance);
-      }
-
-      this.renderAvatarPhoto(null, user);
-      updateViewPushStatus();
-    };
-    this.renderProfileView = renderProfileView;
-
-    const updateProfileNavAvatar = (user) => {
-      const u = user || auth.getCurrentUser() || window.__ASCPT_INITIAL_USER;
-      this.renderAvatarPhoto(null, u);
-    };
-    this.updateProfileNavAvatar = updateProfileNavAvatar;
-    updateProfileNavAvatar();
-    this.renderAvatarPhoto();
-
-    document.getElementById('sidebar-user-profile-trigger')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      this.switchView('profile');
-    });
-
-    document.getElementById('btn-close-user-profile-modal')?.addEventListener('click', () => {
-      this.closeModal('modal-user-profile');
-    });
-    document.getElementById('btn-close-profile-footer')?.addEventListener('click', () => {
-      this.closeModal('modal-user-profile');
-    });
-
-    document.getElementById('btn-profile-admin-panel')?.addEventListener('click', () => {
-      this.closeModal('modal-user-profile', { skipHistory: true });
-      this.switchView('admin');
-    });
-
-    document.getElementById('btn-profile-logout')?.addEventListener('click', async () => {
-      this.closeModal('modal-user-profile', { skipHistory: true });
-      const confirmed = await this.showConfirm('هل ترغب في تسجيل الخروج من نظام المركز؟', 'تأكيد تسجيل الخروج');
-      if (confirmed) {
-        await auth.logout();
-        this.showToast('تم تسجيل الخروج بنجاح.');
-      }
-    });
-
-    document.getElementById('btn-profile-change-pwd')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      this.closeModal('modal-user-profile', { skipHistory: true });
-      setTimeout(() => {
-        openChangePwdModal();
-      }, 50);
-    });
-
-    // ================= Change Password Feature (v1.4.67) ================
-    const openChangePwdModal = () => {
-      const user = auth.getCurrentUser();
-      if (!user) {
-        this.showAlert('يرجى تسجيل الدخول أولاً لتتمكن من تغيير كلمة المرور.', 'تنبيه', 'warning');
-        return;
-      }
-      const form = document.getElementById('form-change-password');
-      if (form) form.reset();
-      const errBox = document.getElementById('change-pwd-error');
-      if (errBox) {
-        errBox.textContent = '';
-        errBox.classList.add('d-none');
-        errBox.style.removeProperty('display');
-      }
-      document.querySelectorAll('#modal-change-password .btn-toggle-pwd-visibility').forEach(btn => {
-        const targetId = btn.getAttribute('data-target');
-        const input = document.getElementById(targetId);
-        if (input) input.type = 'password';
-        const icon = btn.querySelector('i');
-        if (icon) icon.className = 'fa-solid fa-eye';
-      });
-
-      this.openModal('modal-change-password');
-      setTimeout(() => {
-        document.getElementById('change-pwd-current')?.focus();
-      }, 150);
-    };
-
-    document.querySelectorAll('.btn-open-change-password').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        openChangePwdModal();
-      });
-    });
-
-    document.getElementById('btn-close-change-pwd-modal')?.addEventListener('click', () => {
-      this.closeModal('modal-change-password');
-    });
-    document.getElementById('btn-cancel-change-pwd')?.addEventListener('click', () => {
-      this.closeModal('modal-change-password');
-    });
-
-    document.querySelectorAll('#modal-change-password .btn-toggle-pwd-visibility').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const targetId = btn.getAttribute('data-target');
-        const input = document.getElementById(targetId);
-        if (input) {
-          const isPass = (input.type === 'password');
-          input.type = isPass ? 'text' : 'password';
-          const icon = btn.querySelector('i');
-          if (icon) {
-            icon.className = isPass ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
-          }
-        }
-      });
-    });
-
-    const formChangePwd = document.getElementById('form-change-password');
-    if (formChangePwd) {
-      formChangePwd.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const currentPass = document.getElementById('change-pwd-current')?.value;
-        const newPass = document.getElementById('change-pwd-new')?.value;
-        const confirmPass = document.getElementById('change-pwd-confirm')?.value;
-        const errBox = document.getElementById('change-pwd-error');
-        const submitBtn = document.getElementById('btn-submit-change-pwd');
-        const submitText = document.getElementById('btn-submit-change-pwd-text');
-
-        const showErr = (msg) => {
-          if (errBox) {
-            errBox.textContent = msg;
-            errBox.classList.remove('d-none');
-            errBox.style.removeProperty('display');
-          }
-        };
-
-        if (errBox) {
-          errBox.textContent = '';
-          errBox.classList.add('d-none');
-          errBox.style.removeProperty('display');
-        }
-
-        if (!currentPass) {
-          showErr('يرجى إدخال كلمة المرور الحالية.');
-          document.getElementById('change-pwd-current')?.focus();
-          return;
-        }
-
-        if (!newPass || newPass.length < 6) {
-          showErr('كلمة المرور الجديدة يجب ألا تقل عن ٦ أحرف أو أرقام.');
-          document.getElementById('change-pwd-new')?.focus();
-          return;
-        }
-
-        if (newPass !== confirmPass) {
-          showErr('كلمة المرور الجديدة غير متطابقة مع خانة التأكيد.');
-          document.getElementById('change-pwd-confirm')?.focus();
-          return;
-        }
-
-        if (currentPass === newPass) {
-          showErr('كلمة المرور الجديدة مطابقة تماماً لكلمة المرور الحالية. يرجى اختيار كلمة مرور مختلفة.');
-          document.getElementById('change-pwd-new')?.focus();
-          return;
-        }
-
-        try {
-          if (submitBtn) submitBtn.disabled = true;
-          if (submitText) submitText.textContent = 'جاري التحديث...';
-
-          await auth.changePassword(currentPass, newPass);
-
-          this.closeModal('modal-change-password');
-          this.showToast('تم تغيير كلمة المرور بنجاح!', 'success');
-        } catch (err) {
-          showErr(err.message || 'تعذر تغيير كلمة المرور، يرجى التأكد من البيانات.');
-        } finally {
-          if (submitBtn) submitBtn.disabled = false;
-          if (submitText) submitText.textContent = 'تحديث كلمة المرور';
-        }
-      });
-    }
+    // ================= User Profile & Security Feature (v1.4.71) =================
+    this.profileManager.bindProfileEvents();
 
     document.getElementById('btn-close-auth-modal')?.addEventListener('click', () => auth.hideLoginModal());
     document.getElementById('btn-cancel-login')?.addEventListener('click', () => auth.hideLoginModal());
@@ -1468,127 +1091,21 @@ class App {
   }
 
 
-  // ================= Input Eastern Arabic Digits Normalizer =================
+  // ================= App Shell & Mobile Hardware Integration =================
   bindInputDigitNormalizer() {
-    // Delegated listener to convert Eastern Arabic (٠-٩) and Persian (۰-۹) digits to English (0-9)
-    // on phone, number, numeric inputs, and search fields to safeguard calculations and queries.
-    document.addEventListener('input', (e) => {
-      const target = e.target;
-      if (!target || target.tagName !== 'INPUT') return;
-      const type = (target.type || 'text').toLowerCase();
-      const isNumeric = type === 'tel' ||
-        type === 'number' ||
-        target.inputMode === 'numeric' ||
-        target.id === 'patient-search-input' ||
-        target.id === 'appt-picker-search-input' ||
-        target.id === 'picker-search-input' ||
-        target.id === 'p-phone';
-
-      if (isNumeric && /[٠-٩۰-۹]/.test(target.value)) {
-        const start = target.selectionStart;
-        const end = target.selectionEnd;
-        target.value = toEnglishDigits(target.value);
-        if (type !== 'number' && start !== null && end !== null) {
-          try {
-            target.setSelectionRange(start, end);
-          } catch (_) {}
-        }
-      }
-    });
+    return this.shellManager.bindInputDigitNormalizer();
   }
 
-  // ================= Disable Pull-To-Refresh on Mobile =================
   disableBrowserContextMenu() {
-    window.addEventListener('contextmenu', (e) => {
-      const tag = e.target.tagName;
-      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && !e.target.isContentEditable) {
-        e.preventDefault();
-      }
-    });
-
-    window.addEventListener('selectstart', (e) => {
-      const tag = e.target.tagName;
-      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && !e.target.isContentEditable) {
-        e.preventDefault();
-      }
-    });
+    return this.shellManager.disableBrowserContextMenu();
   }
 
   disablePullToRefresh() {
-    // منع سحب المتصفح عبر معايير CSS القياسية دون حظر لمسات iOS
-    document.documentElement.style.overscrollBehaviorY = 'none';
-    document.body.style.overscrollBehaviorY = 'none';
+    return this.shellManager.disablePullToRefresh();
   }
 
-  // ================= Hardware Back Button & Mobile Gestures =================
   bindHardwareBackButton() {
-    // ضبط الحالة المبدئية للشاشة الرئيسية
-    if (!history.state) {
-      history.replaceState({ view: 'dashboard', depth: 0 }, '');
-    }
-
-    window.addEventListener('popstate', async (event) => {
-      // 0. إذا كانت هناك عملية طباعة جارية، نتجاهل حدث popstate لمنع الخروج أو القفز للرئيسية
-      if (window.__isPrintingNow) {
-        return;
-      }
-
-      // 1. إذا كانت هناك أي نافذة منبثقة مفتوحة، نغلق النافذة العلوية الأخيرة فقط
-      const activeModals = Array.from(document.querySelectorAll('.modal-backdrop.active:not(#modal-auth)'));
-      if (activeModals.length > 0) {
-        const topModal = activeModals[activeModals.length - 1];
-        const subModals = [
-          'modal-batch-home-visits',
-          'modal-medical-statement',
-          'modal-renew-approval',
-          'modal-insurance-letter',
-          'modal-cash-receipt',
-          'modal-patient-sessions-history'
-        ];
-        if (subModals.includes(topModal.id) && this.patientsManager?.openedFromDocs && this.patientsManager?.activeDocsPatientId) {
-          const pid = this.patientsManager.activeDocsPatientId;
-          this.patientsManager.openedFromDocs = false;
-          this.closeModal(topModal.id, { isFromPopstate: true });
-          // Restore sentinel so subsequent back gesture continues to close docs modal safely
-          history.pushState({ isModal: true, modalId: 'modal-patient-docs', view: this.currentView }, '');
-          this.patientsManager.openPatientDocsModal(pid, { noSlide: true, alreadyInHistory: true });
-          return;
-        }
-        this.closeModal(topModal.id, { isFromPopstate: true });
-        return;
-      }
-
-      // 2. إذا كانت هناك شاشة سابقة في سجل التنقل
-      if (event.state && event.state.view) {
-        if (event.state.view !== this.currentView) {
-          this.switchView(event.state.view, true);
-        }
-      } else {
-        // 3. وصل إلى الشاشة الرئيسية (Dashboard) ويريد الخروج من التطبيق
-        if (this.currentView === 'dashboard') {
-          const wantExit = await this.showConfirm(
-            'هل ترغب في الخروج من تطبيق ' + (CLINIC_CONFIG.abbreviation || 'العيادة') + ' وإغلاقه؟',
-            'تأكيد الخروج'
-          );
-          if (wantExit) {
-            // الخروج الفعلي
-            history.back();
-          } else {
-            // البقاء داخل التطبيق واستعادة الحالة
-            history.pushState({ view: 'dashboard', depth: 0 }, '');
-          }
-        } else {
-          // الرجوع الطبيعي بين الشاشات دون قفز مفاجئ للرئيسية
-          if (this.currentView === 'patient-sheet') {
-            this.switchView('patients', true);
-          } else if (this.currentView === 'settings' || this.currentView === 'clinic-settings') {
-            this.switchView('profile', true);
-          } else {
-            this.switchView('dashboard', true);
-          }
-        }
-      }
-    });
+    return this.shellManager.bindHardwareBackButton();
   }
 
 
