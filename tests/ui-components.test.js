@@ -586,6 +586,23 @@ const apptsJsForGridGuard = fs.readFileSync(path.join(rootDir, 'js/appointments.
 assert(apptsJsForGridGuard.includes('this.gridManager = new AppointmentsGridManager(this);'), 'appointments.js must instantiate AppointmentsGridManager');
 console.log('✓ 16x. Appointments Grid & Action Sheet Modularization: Verified dedicated module and delegation parity.');
 
+// 16y. Strict Guardrail: App Calendar & Month Picker Modularization Parity
+const appCalPath = path.join(rootDir, 'js/app-calendar.js');
+assert(fs.existsSync(appCalPath), 'js/app-calendar.js must exist');
+const appCalContent = fs.readFileSync(appCalPath, 'utf-8');
+assert(appCalContent.includes('class AppCalendarManager'), 'app-calendar.js must export AppCalendarManager');
+assert(appCalContent.includes('openCalendarPicker('), 'app-calendar.js must implement openCalendarPicker');
+assert(appCalContent.includes('calendarNavigate('), 'app-calendar.js must implement calendarNavigate');
+assert(appCalContent.includes('calendarSelectDay('), 'app-calendar.js must implement calendarSelectDay');
+assert(appCalContent.includes('renderCalendar('), 'app-calendar.js must implement renderCalendar');
+assert(appCalContent.includes('openMonthPicker('), 'app-calendar.js must implement openMonthPicker');
+assert(appCalContent.includes('monthPickerNavigateYear('), 'app-calendar.js must implement monthPickerNavigateYear');
+assert(appCalContent.includes('monthPickerSelectMonth('), 'app-calendar.js must implement monthPickerSelectMonth');
+assert(appCalContent.includes('renderMonthPicker('), 'app-calendar.js must implement renderMonthPicker');
+const appJsForCalGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+assert(appJsForCalGuard.includes('this.calendarManager = new AppCalendarManager(this);'), 'app.js must instantiate AppCalendarManager');
+console.log('✓ 16y. App Calendar & Month Picker Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -893,7 +910,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js', 'appointments-grid.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js', 'appointments-grid.js', 'app-calendar.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',

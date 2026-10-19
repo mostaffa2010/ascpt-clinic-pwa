@@ -47,6 +47,7 @@ const APP_SHELL_ASSETS = [
   '/icons/favicon-32x32.png',
   '/assets/vendor/xlsx/xlsx.full.min.js',
   '/js/app.js',
+  '/js/app-calendar.js',
   '/js/auth.js',
   '/js/db.js',
   '/js/db-backup.js',
