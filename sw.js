@@ -48,6 +48,7 @@ const APP_SHELL_ASSETS = [
   '/assets/vendor/xlsx/xlsx.full.min.js',
   '/js/app.js',
   '/js/app-calendar.js',
+  '/js/app-custom-select.js',
   '/js/auth.js',
   '/js/db.js',
   '/js/db-backup.js',

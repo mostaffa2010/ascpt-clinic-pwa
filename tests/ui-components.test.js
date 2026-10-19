@@ -604,6 +604,23 @@ const appJsForCalGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8
 assert(appJsForCalGuard.includes('this.calendarManager = new AppCalendarManager(this);'), 'app.js must instantiate AppCalendarManager');
 console.log('✓ 16y. App Calendar & Month Picker Modularization: Verified dedicated module and delegation parity.');
 
+// 16z. Strict Guardrail: App Custom Select & Multi-Picker Modularization Parity
+const appSelectPath = path.join(rootDir, 'js/app-custom-select.js');
+assert(fs.existsSync(appSelectPath), 'js/app-custom-select.js must exist');
+const appSelectContent = fs.readFileSync(appSelectPath, 'utf-8');
+assert(appSelectContent.includes('class AppCustomSelectManager'), 'app-custom-select.js must export AppCustomSelectManager');
+assert(appSelectContent.includes('openCustomPicker('), 'app-custom-select.js must implement openCustomPicker');
+assert(appSelectContent.includes('selectCustomOption('), 'app-custom-select.js must implement selectCustomOption');
+assert(appSelectContent.includes('updateCustomSelectDisplay('), 'app-custom-select.js must implement updateCustomSelectDisplay');
+assert(appSelectContent.includes('openMultiPicker('), 'app-custom-select.js must implement openMultiPicker');
+assert(appSelectContent.includes('renderMultiPickerOptions('), 'app-custom-select.js must implement renderMultiPickerOptions');
+assert(appSelectContent.includes('confirmMultiPickerSelection('), 'app-custom-select.js must implement confirmMultiPickerSelection');
+assert(appSelectContent.includes('handleMultiPickerAddNew('), 'app-custom-select.js must implement handleMultiPickerAddNew');
+assert(appSelectContent.includes('handleMultiPickerDeleteOption('), 'app-custom-select.js must implement handleMultiPickerDeleteOption');
+const appJsForSelectGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+assert(appJsForSelectGuard.includes('this.customSelectManager = new AppCustomSelectManager(this);'), 'app.js must instantiate AppCustomSelectManager');
+console.log('✓ 16z. App Custom Select & Multi-Picker Modularization: Verified dedicated module and delegation parity.');
+
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
 const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
@@ -911,7 +928,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js', 'appointments-grid.js', 'app-calendar.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js', 'appointments-grid.js', 'app-calendar.js', 'app-custom-select.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
