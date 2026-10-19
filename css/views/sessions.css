@@ -1287,3 +1287,17 @@ button.btn-settle-hv {
 #modal-batch-home-visits .modal-body {
   overflow-y: auto;
 }
+
+/* --- Batch 3 Clean Sessions & Batch HV Styles --- */
+.batch-dates-header-label {
+  font-weight: var(--fw-bold);
+  font-size: 0.85rem;
+  margin: 0;
+}
+.batch-dates-hint {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+.batch-letter-ref-group {
+  margin-bottom: 4px;
+}

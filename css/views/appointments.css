@@ -1240,3 +1240,41 @@
 .whatsapp-icon-clean {
   color: var(--whatsapp);
 }
+
+/* --- Batch 3 Clean Appointments & Coverage Styles --- */
+.slot-picker-arrow {
+  font-size: 0.75rem;
+  opacity: 0.6;
+}
+.copy-appt-slot-label {
+  font-weight: var(--fw-bold);
+  font-size: 0.8rem;
+  margin-bottom: 5px;
+  display: block;
+}
+.coverage-active-title {
+  font-size: 0.82rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-main);
+}
+.coverage-active-badge-clean {
+  font-size: 0.72rem;
+}
+.coverage-active-list-clean {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.coverage-footer-clean {
+  padding: 10px 18px;
+  background: var(--bg-subtle);
+  display: flex;
+  justify-content: flex-end;
+}
+.btn-close-coverage-clean {
+  border-radius: var(--radius-sm);
+  font-weight: var(--fw-bold);
+  padding: 6px 14px;
+}

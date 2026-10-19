@@ -3357,10 +3357,10 @@
           <!-- Generated Dates List Container -->
           <div class="form-group mb-14">
             <div class="flex-between-mb6">
-              <label style="font-weight: 800; font-size: 0.85rem; margin: 0;">
+              <label class="batch-dates-header-label">
                 تواريخ الجلسات المعتمدة (<span id="batch-hv-dates-count">٠</span> جلسة)
               </label>
-              <small style="color: var(--text-muted); font-size: 0.75rem;">(اضغط ✕ لحذف أي تاريخ)</small>
+              <small class="batch-dates-hint">(اضغط ✕ لحذف أي تاريخ)</small>
             </div>
             <div id="batch-hv-dates-chips" class="modal-chips-row">
               <span class="modal-chips-placeholder">اضغط على "توليد قائمة التواريخ" أو أضف تواريخ يدوياً أدناه</span>
@@ -3388,7 +3388,7 @@
             </label>
           </div>
 
-          <div class="form-group form-group-modern" style="margin-bottom: 4px;">
+          <div class="form-group form-group-modern batch-letter-ref-group">
             <label for="batch-hv-letter-ref" class="modern-field-label">
               <i class="fa-solid fa-hashtag text-primary"></i> رقم مرجع الجواب أو ملاحظات (اختياري)
             </label>
@@ -3553,13 +3553,13 @@
           <div class="renew-approval-warning-card">
             <i class="fa-solid fa-triangle-exclamation flex-shrink-0 mt-2 renew-alert-icon"></i>
             <div class="renew-alert-box">
-              <b style="color: #c2410c; display: block; margin-bottom: 2px;">تنبيه هام لمنع الأخطاء:</b>
+              <b class="renew-alert-title">تنبيه هام لمنع الأخطاء:</b>
               بدء دورة جديدة سينهي العمل بالجواب السابق ويبدأ احتساب الجلسات القادمة من <b>الجلسة رقم ١</b>. لا تستخدم هذا الإجراء إلا إذا أحضر المريض خطاب موافقة جديد تماماً من التأمين.
             </div>
           </div>
           <div class="renew-confirm-checkbox-row">
-            <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; margin: 0; font-size: 0.85rem; font-weight: 800; color: var(--text-main);">
-              <input type="checkbox" id="renew-confirm-checkbox" style="width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer;">
+            <label class="renew-confirm-label">
+              <input type="checkbox" id="renew-confirm-checkbox" class="renew-confirm-input">
               <span>أؤكد إحضار المريض لجواب موافقة جديد وبدء دورة جديدة من الجلسة ١</span>
             </label>
           </div>
@@ -4051,12 +4051,12 @@
                   </select>
                   <button type="button" class="custom-select-btn slot-picker-btn" id="btn-select-slot-input-hour" data-open-picker="slot-input-hour" data-picker-title="اختر الساعة">
                     <span class="btn-text">3</span>
-                    <i class="fa-solid fa-chevron-down" style="font-size: 0.75rem; opacity: 0.6;"></i>
+                    <i class="fa-solid fa-chevron-down slot-picker-arrow"></i>
                   </button>
                 </div>
               </div>
 
-              <div style="font-size: 1.4rem; font-weight: 900; color: var(--primary); padding-bottom: 8px; text-align: center;">:</div>
+              <div class="slot-title-primary-clean">:</div>
 
               <!-- Minute Custom Dropdown Trigger -->
               <div>
@@ -4070,7 +4070,7 @@
                   </select>
                   <button type="button" class="custom-select-btn slot-picker-btn" id="btn-select-slot-input-minute" data-open-picker="slot-input-minute" data-picker-title="اختر الدقيقة">
                     <span class="btn-text">30</span>
-                    <i class="fa-solid fa-chevron-down" style="font-size: 0.75rem; opacity: 0.6;"></i>
+                    <i class="fa-solid fa-chevron-down slot-picker-arrow"></i>
                   </button>
                 </div>
               </div>
@@ -4340,7 +4340,7 @@
               </select>
             </div>
             <div>
-              <label style="font-weight: 700; font-size: 0.8rem; margin-bottom: 5px; display: block;">
+              <label class="copy-appt-slot-label">
                 <i class="fa-regular fa-clock text-primary"></i> الفترة / الساعة:
               </label>
               <select id="copy-appt-slot" class="form-control h-40 fw-700">
@@ -4428,7 +4428,7 @@
             <label class="polish-cat-label">
               <i class="fa-solid fa-tags text-primary"></i> نوع الأشعة / المستند:
             </label>
-            <span id="polish-selected-cat-badge" class="badge badge-cat-xray" style="font-size: 0.76rem; font-weight: 800;">أشعة عادية (X-Ray)</span>
+            <span id="polish-selected-cat-badge" class="badge badge-cat-xray polish-cat-badge-clean">أشعة عادية (X-Ray)</span>
           </div>
           <div class="polish-category-chips polish-cat-chips" id="polish-category-chips">
             <button type="button" class="btn-cat-chip active" data-cat="xray"><i class="fa-solid fa-bone"></i> عادية (X-Ray)</button>
@@ -4586,12 +4586,12 @@
             <span>تحليل دم ومختبر</span>
           </button>
           <button type="button" class="btn btn-outline btn-change-cat-choice metric-chip-card" data-cat="report">
-            <i class="fa-solid fa-file-medical" style="font-size: 1.2rem; color: #10b981;"></i>
+            <i class="fa-solid fa-file-medical img-cat-icon-report"></i>
             <span>تقرير طبي</span>
           </button>
         </div>
         <button type="button" class="btn btn-outline btn-change-cat-choice" data-cat="other" class="btn-change-cat-full">
-          <i class="fa-solid fa-file" style="color: #64748b;"></i>
+          <i class="fa-solid fa-file img-cat-icon-other"></i>
           <span>مستند / صورة أخرى</span>
         </button>
       </div>
@@ -5211,19 +5211,19 @@
 
         <div class="coverage-active-section">
           <div class="coverage-active-header-row">
-            <span style="font-size: 0.82rem; font-weight: 800; color: var(--text-main);">
+            <span class="coverage-active-title">
               <i class="fa-solid fa-clock-rotate-left text-primary"></i> أطباء التغطية المناوبون اليوم:
             </span>
-            <span class="badge badge-cash" id="coverage-active-badge" style="font-size: 0.72rem;">٠ أطباء</span>
+            <span class="badge badge-cash coverage-active-badge-clean" id="coverage-active-badge">٠ أطباء</span>
           </div>
-          <div id="coverage-active-list" style="display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto;">
+          <div id="coverage-active-list" class="coverage-active-list-clean">
             <!-- Rendered dynamically -->
           </div>
         </div>
       </div>
 
-      <div class="modal-footer" style="padding: 10px 18px; background: var(--bg-subtle); display: flex; justify-content: flex-end;">
-        <button type="button" class="btn btn-outline btn-sm" data-close-modal="modal-shift-coverage" style="border-radius: 8px; font-weight: 700; padding: 6px 14px;">إغلاق</button>
+      <div class="modal-footer coverage-footer-clean">
+        <button type="button" class="btn btn-outline btn-sm btn-close-coverage-clean" data-close-modal="modal-shift-coverage">إغلاق</button>
       </div>
     </div>
   </div>
@@ -5236,7 +5236,7 @@
         <button type="button" class="modal-close" data-close-modal="modal-patient-picker">&times;</button>
       </div>
       <div class="modal-body p-16">
-        <div style="position: relative;">
+        <div class="pos-relative">
           <input type="text" id="picker-search-input" class="form-control" placeholder="ابحث بالاسم، رقم الموبايل، أو جهة التأمين..." autofocus>
         </div>
         <div class="patient-picker-list" id="picker-patients-list">
@@ -5269,7 +5269,7 @@
           <div class="form-group">
             <label id="opt-input-label">اسم الزر الجديد *</label>
             <input type="text" id="opt-new-name" class="form-control" required placeholder="اكتب الاسم...">
-            <small style="font-size: 0.78rem; color: var(--text-muted); margin-top: 4px;">
+            <small class="field-hint-sm">
               سيظهر هذا الزر بشكل دائم في شيتات العلاج الطبيعي لجميع أطباء المركز.
             </small>
           </div>
@@ -5295,7 +5295,7 @@
         <div class="modal-body">
           <div class="form-group mb-12">
             <label class="fw-700">نوع التعاقد *</label>
-            <div style="display: flex; gap: 10px; margin-top: 6px;">
+            <div class="ins-type-radio-row">
               <label class="radio-pill-label flex-1">
                 <input type="radio" name="new-ins-contract-type" id="new-ins-type-direct" value="direct" checked >
                 <span class="pill-btn"><i class="fa-solid fa-file-contract"></i> مباشر</span>
@@ -5309,7 +5309,7 @@
           <div class="form-group">
             <label class="fw-700">اسم شركة التأمين *</label>
             <input type="text" id="ins-new-name" class="form-control" required placeholder="مثال: بوبا، ميتلايف، عناية...">
-            <small style="font-size: 0.78rem; color: var(--text-muted); margin-top: 5px; display: block;">
+            <small class="field-hint-sm-block">
               ستظهر هذه الشركة كزر دائم لاختيارها في الجلسات والمرضى.
             </small>
           </div>
@@ -5330,7 +5330,7 @@
           <div class="icon-box-36-primary">
             <i class="fa-solid fa-id-card"></i>
           </div>
-          <div style="min-width: 0;">
+          <div class="min-w-0">
             <h3 class="modal-title-h3 text-ellipsis">
               بطاقة تردد: <span id="card-modal-patient-name" class="text-primary">اسم المريض</span>
             </h3>
@@ -5521,7 +5521,7 @@
         </div>
 
         <!-- Quick Jump Buttons -->
-        <div style="display: flex; justify-content: center; gap: 6px; margin-top: 10px;">
+        <div class="cal-quick-btns-row">
           <button type="button" class="btn btn-outline btn-sm cal-quick-btn" data-cal-quick="today">اليوم</button>
           <button type="button" class="btn btn-outline btn-sm cal-quick-btn" data-cal-quick="yesterday">أمس</button>
           <button type="button" class="btn btn-outline btn-sm cal-quick-btn" data-cal-quick="firstOfMonth">أول الشهر</button>
@@ -5529,7 +5529,7 @@
       </div>
 
       <!-- Calendar Body Grid -->
-      <div class="custom-calendar-body" style="padding: 12px 14px;">
+      <div class="custom-calendar-body custom-calendar-body-clean">
         <!-- Weekday Labels -->
         <div class="cal-weekdays-grid">
           <span>سبت</span><span>أحد</span><span>إثنين</span><span>ثلاثاء</span><span>أربعاء</span><span>خميس</span><span>جمعة</span>
@@ -5679,14 +5679,14 @@
         </div>
       </div>
 
-      <div class="modal-footer" style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding: 10px 16px; flex-wrap: wrap; gap: 8px;">
-        <button type="button" class="btn btn-outline btn-sm" data-close-modal="modal-multi-picker" style="padding: 6px 14px; font-weight: 700;">إلغاء</button>
-        <div style="display: flex; gap: 8px; align-items: center;">
-          <button type="button" class="btn btn-outline btn-sm" id="btn-multi-picker-add-new" style="padding: 6px 14px; font-weight: 800; font-size: 0.85rem; border-radius: 8px; color: var(--primary); border-color: var(--primary);">
-            <i class="fa-solid fa-plus" style="margin-left: 4px;"></i> إضافة خيار
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline btn-sm btn-multi-picker-cancel" data-close-modal="modal-multi-picker">إلغاء</button>
+        <div class="multi-picker-actions-row">
+          <button type="button" class="btn btn-outline btn-sm" id="btn-multi-picker-add-new">
+            <i class="fa-solid fa-plus"></i> إضافة خيار
           </button>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-multi-picker-confirm" style="display: inline-flex; padding: 6px 18px; font-weight: 800; font-size: 0.9rem;">
-            <i class="fa-solid fa-check" style="margin-left: 6px;"></i> <span id="multi-picker-confirm-text">تأكيد الاختيار</span>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-multi-picker-confirm">
+            <i class="fa-solid fa-check"></i> <span id="multi-picker-confirm-text">تأكيد الاختيار</span>
           </button>
         </div>
       </div>
