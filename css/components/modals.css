@@ -2650,3 +2650,86 @@
   gap: 10px;
 }
 
+
+/* --- Clean Modular Styles for Modals (Batch 2 Migration) --- */
+#modal-multi-picker {
+  z-index: 360;
+}
+#modal-multi-picker .modal-content {
+  max-width: 460px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+}
+#modal-multi-picker .modal-header {
+  flex-shrink: 0;
+}
+#modal-multi-picker .modal-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  flex: 1;
+}
+#modal-multi-picker .custom-picker-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.modal-content-360 {
+  max-width: 360px;
+}
+.modal-content-400 {
+  max-width: 400px;
+}
+.modal-content-420 {
+  max-width: 420px;
+}
+.modal-content-500 {
+  max-width: 500px;
+}
+#modal-custom-calendar .modal-content {
+  max-width: 360px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  padding: 0;
+}
+.cal-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.cal-title-box {
+  text-align: center;
+}
+#cal-month-year {
+  font-size: 1.15rem;
+  font-weight: var(--fw-bold);
+  color: var(--primary);
+  margin: 0;
+}
+#cal-selected-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: var(--fw-medium);
+}
+#modal-custom-month-picker .modal-content {
+  max-width: 360px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  padding: 0;
+}
+.month-picker-footer-clean {
+  padding: 10px 14px;
+  background-color: var(--bg-subtle);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#modal-custom-dialog {
+  z-index: 99999;
+}
+.modal-footer-space-between {
+  justify-content: space-between;
+}
+.pos-relative {
+  position: relative;
+}

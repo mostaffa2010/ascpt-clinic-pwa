@@ -1638,3 +1638,104 @@
     align-items: center;
   }
 }
+
+
+/* ----------------------------------------------------------------------------
+   Modal: Change Doctor Shift & Seniority Rates (Clean Modular View CSS)
+   ---------------------------------------------------------------------------- */
+#modal-change-doctor-shift .modal-body {
+  padding: 16px 20px;
+}
+
+.shift-modal-field-block {
+  margin-bottom: 14px;
+}
+
+.shift-modal-label {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: var(--fw-bold);
+  margin-bottom: 6px;
+}
+
+.shift-modal-doctor-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.shift-modal-doctor-prefix-badge {
+  position: absolute;
+  right: 12px;
+  font-weight: var(--fw-bold);
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+
+#shift-modal-doctor-name-input {
+  padding-right: 36px;
+  font-weight: var(--fw-bold);
+  font-size: 0.95rem;
+  height: 40px;
+}
+
+.shift-modal-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.shift-modal-shifts-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shift-modal-shift-radio {
+  transform: scale(1.2);
+}
+
+.shift-modal-shift-title {
+  font-weight: var(--fw-bold);
+  font-size: 0.92rem;
+  color: var(--text-main);
+}
+
+.shift-modal-shift-desc {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.shift-modal-seniority-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.shift-modal-seniority-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.shift-modal-tier-btn {
+  padding: 8px 10px;
+}
+
+.shift-modal-dynamic-rates-wrap {
+  margin-top: 8px;
+}
+
+.shift-modal-footer {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.shift-modal-save-btn {
+  font-weight: var(--fw-bold);
+  padding: 0 16px;
+  height: 36px;
+}

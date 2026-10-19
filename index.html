@@ -2178,8 +2178,8 @@
 
       <!-- ================= View: Weekly Appointments Schedule ================= -->
       <section id="view-appointments" class="view-section">
-        <div class="appt-page-title-wrap" style="margin-bottom: 20px;">
-          <h2 style="font-size: 1.35rem; font-weight: 800;"><i class="fa-solid fa-calendar-week text-primary"></i> جدول المواعيد الأسبوعي</h2>
+        <div class="appt-page-title-wrap">
+          <h2><i class="fa-solid fa-calendar-week text-primary"></i> جدول المواعيد الأسبوعي</h2>
           
         </div>
         <div class="card" id="card-main-appointments-schedule">
@@ -2228,7 +2228,7 @@
             <!-- Date Navigator & Weekday Strip -->
             <div class="appt-date-navigator-bar">
               <div class="appt-date-nav-controls">
-                <div class="appt-stats-summary" id="appt-day-stats-pill" style="font-size: 0.86rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 6px; padding: 2px 4px;"></div>
+                <div class="appt-stats-summary" id="appt-day-stats-pill"></div>
                 <div class="d-none">
                   <button type="button" class="btn btn-outline btn-sm appt-nav-arrow" id="btn-appt-prev-day" title="اليوم السابق">
                     <i class="fa-solid fa-chevron-right"></i>
@@ -2253,21 +2253,21 @@
             <div id="appointments-grid">
               <div class="skeleton-appointments sk-slot-group">
                 <div class="skeleton-card sk-card-padded">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                  <div class="sk-header-row">
                     <div class="skeleton-shimmer skeleton-line sk-w-110px sk-h-18"></div>
                     <div class="skeleton-shimmer skeleton-badge sk-badge-70"></div>
                   </div>
-                  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                  <div class="sk-slots-row">
                     <div class="skeleton-shimmer sk-slot-banner"></div>
                     <div class="skeleton-shimmer sk-slot-banner"></div>
                   </div>
                 </div>
                 <div class="skeleton-card sk-card-padded">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                  <div class="sk-header-row">
                     <div class="skeleton-shimmer skeleton-line sk-w-130px sk-h-18"></div>
                     <div class="skeleton-shimmer skeleton-badge sk-badge-70"></div>
                   </div>
-                  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                  <div class="sk-slots-row">
                     <div class="skeleton-shimmer sk-slot-banner"></div>
                     <div class="skeleton-shimmer sk-slot-banner"></div>
                   </div>
@@ -3260,7 +3260,7 @@
     <div class="modal-content" class="modal-content-540 modal-content-flex-col">
       <div class="modal-header modal-header-subtle">
         <h3 id="modal-batch-title-text" class="modal-title-h3 modal-header-icon-row">
-          <i class="fa-solid fa-house-chimney-medical" style="color: #059669;"></i>
+          <i class="fa-solid fa-house-chimney-medical batch-hv-icon-medical"></i>
           <span>تسجيل جواب زيارات منزلية</span>
         </h3>
         <button type="button" class="modal-close" data-close-modal="modal-batch-home-visits">&times;</button>
@@ -3284,13 +3284,13 @@
             <div class="grid-2col-gap8">
               <label class="segmented-option segmented-option-flex">
                 <input type="radio" name="batch-session-type" value="home_visit" checked class="d-none">
-                <div class="segmented-btn" id="btn-type-home-visit" style="padding: 10px 8px; text-align: center; font-weight: 800; font-size: 0.85rem; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1.5px solid #059669; background: rgba(5, 150, 105, 0.12); color: #059669; transition: all 0.2s ease;">
+                <div class="segmented-btn" id="btn-type-home-visit" class="segmented-btn batch-hv-type-btn">
                   <i class="fa-solid fa-house-chimney-medical"></i> <span>زيارات منزلية</span>
                 </div>
               </label>
-              <label class="segmented-option" style="margin: 0; cursor: pointer;">
+              <label class="segmented-option batch-segmented-label">
                 <input type="radio" name="batch-session-type" value="clinic_batch" class="d-none">
-                <div class="segmented-btn" id="btn-type-clinic-batch" style="padding: 10px 8px; text-align: center; font-weight: 800; font-size: 0.85rem; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1.5px solid var(--border-color); background: var(--bg-surface); color: var(--text-muted); transition: all 0.2s ease;">
+                <div class="segmented-btn" id="btn-type-clinic-batch" class="segmented-btn batch-clinic-type-btn">
                   <i class="fa-solid fa-hospital-user"></i> <span>جلسات مجمعة (بالمركز)</span>
                 </div>
               </label>
@@ -3308,7 +3308,7 @@
                 <span class="select-btn-val">
                   <span class="btn-text">-- اضغط لاختيار الطبيب المعالج --</span>
                 </span>
-                <i class="fa-solid fa-chevron-down custom-select-arrow" style="color: var(--text-muted);"></i>
+                <i class="fa-solid fa-chevron-down custom-select-arrow"></i>
               </button>
             </div>
           </div>
@@ -3343,13 +3343,13 @@
             <div class="form-group mb-10">
               <label class="modal-label-semi">نمط أيام الحضور الأسبوعي:</label>
               <div class="grid-2col-gap8" id="batch-hv-patterns-group">
-                <button type="button" class="btn btn-outline btn-sm btn-batch-pattern active" data-pattern="sat_mon_wed" id="btn-batch-pattern-sat" style="padding: 8px; font-size: 0.8rem; font-weight: 800; border-radius: 8px; justify-content: center; background: var(--primary); color: #ffffff; border: 1.5px solid var(--primary); box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35); cursor: pointer;">السبت • الإثنين • الأربعاء</button>
-                <button type="button" class="btn btn-outline btn-sm btn-batch-pattern" data-pattern="sun_tue_thu" id="btn-batch-pattern-sun" style="padding: 8px; font-size: 0.8rem; font-weight: 800; border-radius: 8px; justify-content: center; background: transparent; color: var(--text-main); border: 1.5px solid var(--border-color); cursor: pointer;">الأحد • الثلاثاء • الخميس</button>
-                <button type="button" class="btn btn-outline btn-sm btn-batch-pattern" data-pattern="both" id="btn-batch-pattern-both" style="grid-column: span 2; padding: 8px; font-size: 0.8rem; font-weight: 800; border-radius: 8px; justify-content: center; background: transparent; color: var(--text-main); border: 1.5px solid var(--border-color); cursor: pointer;">كلا النمطين معاً (السبت إلى الخميس)</button>
+                <button type="button" class="btn btn-outline btn-sm btn-batch-pattern active" data-pattern="sat_mon_wed" id="btn-batch-pattern-sat">السبت • الإثنين • الأربعاء</button>
+                <button type="button" class="btn btn-outline btn-sm btn-batch-pattern" data-pattern="sun_tue_thu" id="btn-batch-pattern-sun">الأحد • الثلاثاء • الخميس</button>
+                <button type="button" class="btn btn-outline btn-sm btn-batch-pattern btn-batch-pattern-grid-span" data-pattern="both" id="btn-batch-pattern-both">كلا النمطين معاً (السبت إلى الخميس)</button>
               </div>
             </div>
 
-            <button type="button" class="btn btn-primary btn-sm" id="btn-generate-batch-hv-dates" style="width: 100%; height: 40px; font-weight: 800; font-size: 0.88rem; justify-content: center; gap: 8px; border-radius: 10px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-generate-batch-hv-dates" class="btn btn-primary btn-sm btn-generate-batch-dates-clean">
               <i class="fa-solid fa-calculator"></i> توليد قائمة التواريخ (استبعاد الجمعة)
             </button>
           </div>
@@ -3499,10 +3499,10 @@
             <span id="renew-current-cycle-status-text">جاري احتساب حالة الدورة الحالية...</span>
           </div>
           <div id="renew-rollback-container" class="renew-rollback-container" style="display: none;">
-            <span style="font-size: 0.8rem; font-weight: 700; color: #ea580c;">
+            <span class="renew-badge-warning">
               <i class="fa-solid fa-circle-exclamation"></i> تم تجديد دورة هذا المريض سابقاً.
             </span>
-            <button type="button" class="btn btn-sm btn-outline" id="btn-renew-rollback-link" style="font-size: 0.78rem; font-weight: 800; color: #ea580c; border-color: #ea580c;">
+            <button type="button" class="btn btn-sm btn-outline btn-renew-rollback-clean" id="btn-renew-rollback-link">
               <i class="fa-solid fa-arrow-rotate-left"></i> التراجع عن آخر تجديد
             </button>
           </div>
@@ -3551,8 +3551,8 @@
             <input type="text" id="renew-approval-no" class="form-control h-40" placeholder="رقم الموافقة إن وجد...">
           </div>
           <div class="renew-approval-warning-card">
-            <i class="fa-solid fa-triangle-exclamation flex-shrink-0 mt-2" style="color: #ea580c; font-size: 1.1rem;"></i>
-            <div style="font-size: 0.82rem; line-height: 1.5;">
+            <i class="fa-solid fa-triangle-exclamation flex-shrink-0 mt-2 renew-alert-icon"></i>
+            <div class="renew-alert-box">
               <b style="color: #c2410c; display: block; margin-bottom: 2px;">تنبيه هام لمنع الأخطاء:</b>
               بدء دورة جديدة سينهي العمل بالجواب السابق ويبدأ احتساب الجلسات القادمة من <b>الجلسة رقم ١</b>. لا تستخدم هذا الإجراء إلا إذا أحضر المريض خطاب موافقة جديد تماماً من التأمين.
             </div>
@@ -3724,15 +3724,15 @@
               <i class="fa-solid fa-wallet text-primary"></i> طريقة استلام المبلغ <span class="required-star">*</span>
             </label>
             <div class="insurance-contract-segmented ins-contract-segmented">
-              <label class="segmented-option" style="flex: 1; margin: 0; cursor: pointer;">
+              <label class="segmented-option settle-segmented-label">
                 <input type="radio" name="settle-pay-method" value="bank" checked class="d-none">
                 <div class="segmented-btn segmented-btn-pill">
                   <i class="fa-solid fa-building-columns"></i> <span>تحويل بنكي / شيك</span>
                 </div>
               </label>
-              <label class="segmented-option" style="flex: 1; margin: 0; cursor: pointer;">
+              <label class="segmented-option settle-segmented-label">
                 <input type="radio" name="settle-pay-method" value="cash" class="d-none">
-                <div class="segmented-btn" style="padding: 8px 12px; text-align: center; font-weight: 700; font-size: 0.86rem; border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                <div class="segmented-btn settle-segmented-btn-clean">
                   <i class="fa-solid fa-money-bill-wave"></i> <span>نقداً بالدرج</span>
                 </div>
               </label>
@@ -4120,7 +4120,7 @@
   <div class="modal-backdrop" id="modal-appt-actions">
     <div class="modal-content modal-content-bottom-sheet modal-md">
       <div class="modal-header modal-header-appt-sheet">
-        <div style="display: flex; align-items: center; gap: 8px;">
+        <div class="appt-actions-header-row">
           <i class="fa-solid fa-calendar-check text-primary"></i>
           <h3 class="modal-title-h3" id="appt-sheet-header-title">تفاصيل وإجراءات الموعد</h3>
         </div>
@@ -4171,7 +4171,7 @@
               <i class="fa-solid fa-phone text-success"></i> <span>اتصال</span>
             </a>
             <a id="btn-appt-sheet-whatsapp" href="#" target="_blank" class="btn btn-outline btn-appt-sheet-action btn-appt-link">
-              <i class="fa-brands fa-whatsapp" style="color: var(--whatsapp);"></i> <span>واتساب</span>
+              <i class="fa-brands fa-whatsapp whatsapp-icon-clean"></i> <span>واتساب</span>
             </a>
           </div>
 
@@ -4379,7 +4379,7 @@
           </div>
           <div class="form-group mb-12">
             <label for="ins-letter-diagnosis">التشخيص (قابل للتعديل قبل الطباعة) *</label>
-            <textarea id="ins-letter-diagnosis" class="form-control" rows="3" dir="auto" required placeholder="اكتب التشخيص هنا (يدعم عدة أسطر)..." style="unicode-bidi: plaintext; text-align: start; font-family: inherit; resize: vertical;"></textarea>
+            <textarea id="ins-letter-diagnosis" class="form-control ins-letter-textarea-clean" rows="3" dir="auto" required placeholder="اكتب التشخيص هنا (يدعم عدة أسطر)..."></textarea>
           </div>
           <div class="form-group mb-12">
             <label for="ins-letter-sessions">عدد الجلسات المطلوبة *</label>
@@ -4387,7 +4387,7 @@
           </div>
           <div class="form-group">
             <label for="ins-letter-notes">ملاحظات إضافية (اختياري)</label>
-            <textarea id="ins-letter-notes" class="form-control" rows="2" dir="auto" placeholder="أي ملاحظات أو توصيات خاصة لشركة التأمين..." style="unicode-bidi: plaintext; text-align: start; font-family: inherit; resize: vertical;"></textarea>
+            <textarea id="ins-letter-notes" class="form-control ins-letter-textarea-clean" rows="2" dir="auto" placeholder="أي ملاحظات أو توصيات خاصة لشركة التأمين..."></textarea>
           </div>
         </div>
         <div class="modal-footer">
@@ -4566,23 +4566,23 @@
         <p class="modal-note-xs m-b-12">اختر التصنيف الطبي الصحيح لهذه الصورة لتحديث البادج وطريقة العرض فوراً:</p>
         <div class="change-cat-grid grid-2col-gap8">
           <button type="button" class="btn btn-outline btn-change-cat-choice metric-chip-card" data-cat="xray">
-            <i class="fa-solid fa-bone" style="font-size: 1.2rem; color: #475569;"></i>
+            <i class="fa-solid fa-bone img-cat-icon-bone"></i>
             <span>أشعة عادية (X-Ray)</span>
           </button>
           <button type="button" class="btn btn-outline btn-change-cat-choice metric-chip-card" data-cat="mri">
-            <i class="fa-solid fa-magnet" style="font-size: 1.2rem; color: #0284c7;"></i>
+            <i class="fa-solid fa-magnet img-cat-icon-magnet"></i>
             <span>رنين مغناطيسي (MRI)</span>
           </button>
           <button type="button" class="btn btn-outline btn-change-cat-choice metric-chip-card" data-cat="ct">
-            <i class="fa-solid fa-circle-notch" style="font-size: 1.2rem; color: #9333ea;"></i>
+            <i class="fa-solid fa-circle-notch img-cat-icon-ct"></i>
             <span>أشعة مقطعية (CT)</span>
           </button>
           <button type="button" class="btn btn-outline btn-change-cat-choice metric-chip-card" data-cat="sonar">
-            <i class="fa-solid fa-wave-square" style="font-size: 1.2rem; color: #0ea5e9;"></i>
+            <i class="fa-solid fa-wave-square img-cat-icon-us"></i>
             <span>سونار / دوبلر</span>
           </button>
           <button type="button" class="btn btn-outline btn-change-cat-choice metric-chip-card" data-cat="lab">
-            <i class="fa-solid fa-vial" style="font-size: 1.2rem; color: #e11d48;"></i>
+            <i class="fa-solid fa-vial img-cat-icon-lab"></i>
             <span>تحليل دم ومختبر</span>
           </button>
           <button type="button" class="btn btn-outline btn-change-cat-choice metric-chip-card" data-cat="report">
@@ -4730,7 +4730,7 @@
 
   <!-- Modal: User Profile (v1.4.80) -->
   <div class="modal-backdrop" id="modal-user-profile" class="z-232">
-    <div class="modal-content modal-content-r16" style="max-width: 400px;">
+    <div class="modal-content modal-content-400 modal-content-r16">
       <!-- Header -->
       <div class="modal-header modal-header-gradient">
         <div class="flex-align-10">
@@ -4801,7 +4801,7 @@
               </span>
               <span id="profile-theme-label">الوضع الليلي (داكن)</span>
             </span>
-            <i class="fa-solid fa-chevron-left" style="color: var(--text-muted); font-size: 0.8rem;"></i>
+            <i class="fa-solid fa-chevron-left chevron-left-muted"></i>
           </button>
 
           <!-- 3. Change Password -->
@@ -4812,7 +4812,7 @@
               </span>
               <span>تغيير كلمة المرور</span>
             </span>
-            <i class="fa-solid fa-chevron-left" style="color: var(--text-muted); font-size: 0.8rem;"></i>
+            <i class="fa-solid fa-chevron-left chevron-left-muted"></i>
           </button>
 
           <!-- 4. Logout / Switch User -->
@@ -4964,9 +4964,9 @@
           <!-- Error Alert -->
           <div id="change-pwd-error" class="change-pwd-error" style="display: none;"></div>
 
-          <div style="display: flex; gap: 8px; justify-content: flex-end;">
-            <button type="button" class="btn btn-outline btn-sm" id="btn-cancel-change-pwd" style="border-radius: 8px; padding: 8px 16px; font-weight: 700;">إلغاء</button>
-            <button type="submit" id="btn-submit-change-pwd" class="btn btn-primary btn-sm" style="border-radius: 8px; padding: 8px 18px; font-weight: 800; display: inline-flex; align-items: center; gap: 6px;">
+          <div class="profile-footer-clean">
+            <button type="button" class="btn btn-outline btn-sm btn-cancel-pwd-clean" id="btn-cancel-change-pwd">إلغاء</button>
+            <button type="submit" id="btn-submit-change-pwd" class="btn btn-primary btn-sm btn-submit-pwd-clean">
               <i class="fa-solid fa-floppy-disk"></i>
               <span id="btn-submit-change-pwd-text">تحديث كلمة المرور</span>
             </button>
@@ -4983,61 +4983,61 @@
         <h3 class="modal-header-icon-row"><i class="fa-solid fa-user-doctor text-primary"></i> تعديل شفت وأسعار جلسات الطبيب</h3>
         <button type="button" class="modal-close" data-close-modal="modal-change-doctor-shift">&times;</button>
       </div>
-      <div class="modal-body" style="padding: 16px 20px;">
-        <div style="margin-bottom: 14px;">
-          <label for="shift-modal-doctor-name-input" style="display: block; font-size: 0.86rem; font-weight: 800; margin-bottom: 6px;">اسم الطبيب المعالج:</label>
-          <div style="position: relative; display: flex; align-items: center;">
-            <span style="position: absolute; right: 12px; font-weight: 800; color: var(--text-muted); font-size: 0.95rem; pointer-events: none;">د.</span>
-            <input type="text" id="shift-modal-doctor-name-input" class="form-control" style="padding-right: 36px; font-weight: 800; font-size: 0.95rem; height: 40px;" placeholder="اكتب اسم الطبيب (مثال: مصطفى محمود)">
+      <div class="modal-body">
+        <div class="shift-modal-field-block">
+          <label for="shift-modal-doctor-name-input" class="shift-modal-label">اسم الطبيب المعالج:</label>
+          <div class="shift-modal-doctor-input-wrap">
+            <span class="shift-modal-doctor-prefix-badge">د.</span>
+            <input type="text" id="shift-modal-doctor-name-input" class="form-control" placeholder="اكتب اسم الطبيب (مثال: مصطفى محمود)">
           </div>
           <div id="shift-modal-doctor-name" style="display: none;"></div>
-          <small style="display: block; margin-top: 4px; font-size: 0.76rem; color: var(--text-muted);">سيقوم النظام بإضافة لقب (د.) تلقائياً عند العرض في كافة شاشات البرنامج.</small>
+          <small class="shift-modal-hint">سيقوم النظام بإضافة لقب (د.) تلقائياً عند العرض في كافة شاشات البرنامج.</small>
         </div>
         <input type="hidden" id="shift-modal-target-uid">
-        <label style="display: block; font-size: 0.86rem; font-weight: 800; margin-bottom: 8px;">اختر جدول الشفت الأسبوعي:</label>
-        <div style="display: flex; flex-direction: column; gap: 8px;">
+        <label class="shift-modal-label">اختر جدول الشفت الأسبوعي:</label>
+        <div class="shift-modal-shifts-stack">
           <label class="card-selectable-item">
-            <input type="radio" name="doctor-shift-choice" value="sat_mon_wed" style="transform: scale(1.2);">
+            <input type="radio" name="doctor-shift-choice" value="sat_mon_wed" class="shift-modal-shift-radio">
             <div>
-              <div style="font-weight: 800; font-size: 0.92rem; color: var(--text-main);">السبت / الاثنين / الأربعاء</div>
-              <div style="font-size: 0.76rem; color: var(--text-muted);">شفت الأيام الزوجية التبادلية</div>
+              <div class="shift-modal-shift-title">السبت / الاثنين / الأربعاء</div>
+              <div class="shift-modal-shift-desc">شفت الأيام الزوجية التبادلية</div>
             </div>
           </label>
           <label class="card-selectable-item">
-            <input type="radio" name="doctor-shift-choice" value="sun_tue_thu" style="transform: scale(1.2);">
+            <input type="radio" name="doctor-shift-choice" value="sun_tue_thu" class="shift-modal-shift-radio">
             <div>
-              <div style="font-weight: 800; font-size: 0.92rem; color: var(--text-main);">الأحد / الثلاثاء / الخميس</div>
-              <div style="font-size: 0.76rem; color: var(--text-muted);">شفت الأيام الفردية التبادلية</div>
+              <div class="shift-modal-shift-title">الأحد / الثلاثاء / الخميس</div>
+              <div class="shift-modal-shift-desc">شفت الأيام الفردية التبادلية</div>
             </div>
           </label>
           <label class="card-selectable-item">
-            <input type="radio" name="doctor-shift-choice" value="all" style="transform: scale(1.2);">
+            <input type="radio" name="doctor-shift-choice" value="all" class="shift-modal-shift-radio">
             <div>
-              <div style="font-weight: 800; font-size: 0.92rem; color: var(--text-main);">طوال أيام الأسبوع</div>
-              <div style="font-size: 0.76rem; color: var(--text-muted);">طبيب متفرغ كامل الأيام</div>
+              <div class="shift-modal-shift-title">طوال أيام الأسبوع</div>
+              <div class="shift-modal-shift-desc">طبيب متفرغ كامل الأيام</div>
             </div>
           </label>
         </div>
 
         <!-- Seniority Tier & Rates (v2.0.5) -->
-        <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-color);">
-          <label style="display: block; font-size: 0.86rem; font-weight: 800; margin-bottom: 8px;">مستوى الطبيب الوظيفي (تحديد سريع للأسعار):</label>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;">
+        <div class="shift-modal-seniority-section">
+          <label class="shift-modal-label">مستوى الطبيب الوظيفي (تحديد سريع للأسعار):</label>
+          <div class="shift-modal-seniority-grid">
             <label class="program-pill-opt">
               <input type="radio" name="shift-modal-seniority" value="junior" checked>
-              <span class="program-pill-btn" id="btn-shift-tier-junior" style="padding: 8px 10px;">
+              <span class="program-pill-btn shift-modal-tier-btn" id="btn-shift-tier-junior">
                 <i class="fa-solid fa-user-graduate"></i> طبيب ممارس (Junior)
               </span>
             </label>
             <label class="program-pill-opt">
               <input type="radio" name="shift-modal-seniority" value="senior">
-              <span class="program-pill-btn" id="btn-shift-tier-senior" style="padding: 8px 10px;">
+              <span class="program-pill-btn shift-modal-tier-btn" id="btn-shift-tier-senior">
                 <i class="fa-solid fa-user-tie"></i> أخصائي أول (Senior)
               </span>
             </label>
           </div>
 
-          <div id="shift-modal-dynamic-rates-container" class="admin-dynamic-rates-grid" style="margin-top: 8px;">
+          <div id="shift-modal-dynamic-rates-container" class="admin-dynamic-rates-grid shift-modal-dynamic-rates-wrap">
             <div class="admin-rate-field-group">
               <label class="label-sub-bold">تأهيل عام / عظام (ج.م):</label>
               <input type="text" id="shift-modal-regular-rate" data-program-id="regular" class="form-control btn-h38-700 shift-modal-prog-rate-input" placeholder="٠" inputmode="decimal">
@@ -5065,9 +5065,9 @@
           <input type="hidden" id="shift-modal-special-rate" value="80">
         </div>
       </div>
-      <div class="modal-footer" style="justify-content: flex-end; gap: 8px;">
+      <div class="modal-footer shift-modal-footer">
         <button type="button" class="btn btn-outline btn-sm" data-close-modal="modal-change-doctor-shift">إلغاء</button>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-save-doctor-shift" style="font-weight: 800; padding: 0 16px; height: 36px;">
+        <button type="button" class="btn btn-primary btn-sm shift-modal-save-btn" id="btn-save-doctor-shift">
           <i class="fa-solid fa-check"></i> حفظ الإعدادات
         </button>
       </div>
@@ -5161,10 +5161,10 @@
 
   <!-- Modal: Shift Coverage Override (v1.4.80) -->
   <div class="modal-backdrop z-230" id="modal-shift-coverage">
-    <div class="modal-content" style="max-width: 440px; border-radius: 14px; overflow: hidden; padding: 0; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);">
+    <div class="modal-content">
       <div class="modal-header modal-header-gradient">
         <div class="flex-align-10">
-          <div style="width: 36px; height: 36px; border-radius: 8px; background: rgba(255, 255, 255, 0.2); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0;">
+          <div class="shift-coverage-icon-box">
             <i class="fa-solid fa-user-clock"></i>
           </div>
           <div>
@@ -5175,7 +5175,7 @@
         <button type="button" class="modal-close btn-modal-close-white" data-close-modal="modal-shift-coverage">&times;</button>
       </div>
 
-      <div class="modal-body" style="padding: 18px 20px;">
+      <div class="modal-body">
         <form id="form-shift-coverage" novalidate>
           <div class="form-group mb-14">
             <label class="label-block-bold">
@@ -5183,7 +5183,7 @@
             </label>
             <div class="custom-select-wrapper">
               <select id="coverage-doc-select" class="form-control d-none" required></select>
-              <button type="button" class="custom-select-btn" id="btn-select-coverage-doc-select" data-open-picker="coverage-doc-select" data-picker-title="اختر الطبيب للتغطية" style="width: 100%;">
+              <button type="button" class="custom-select-btn" id="btn-select-coverage-doc-select" data-open-picker="coverage-doc-select" data-picker-title="اختر الطبيب للتغطية" class="custom-select-btn shift-coverage-select-btn">
                 <span class="btn-text">-- اضغط لاختيار الطبيب --</span>
                 <i class="fa-solid fa-chevron-down"></i>
               </button>
@@ -5194,23 +5194,23 @@
             <label for="coverage-date-input" class="label-block-bold">
               <i class="fa-solid fa-calendar-day text-primary"></i> تاريخ يوم التغطية *
             </label>
-            <input type="text" id="coverage-date-input" readonly class="form-control date-picker-clickable" required data-open-calendar="coverage-date-input" style="width: 100%; border-radius: 8px; padding: 9px 12px; font-size: 0.9rem; border: 1.5px solid var(--border-color); background: var(--bg-surface);">
+            <input type="text" id="coverage-date-input" readonly class="form-control date-picker-clickable coverage-date-input-clean" required data-open-calendar="coverage-date-input">
           </div>
 
           <div class="form-group mb-16">
             <label for="coverage-notes-input" class="label-block-bold">
               <i class="fa-solid fa-comment-dots text-primary"></i> ملاحظات أو سبب التغطية (اختياري)
             </label>
-            <input type="text" id="coverage-notes-input" class="form-control" placeholder="مثال: تغطية بديلة، دوام إضافي..." style="width: 100%; border-radius: 8px; padding: 9px 12px; font-size: 0.88rem; border: 1.5px solid var(--border-color);">
+            <input type="text" id="coverage-notes-input" class="form-control coverage-notes-input-clean" placeholder="مثال: تغطية بديلة، دوام إضافي...">
           </div>
 
-          <button type="submit" class="btn btn-primary" id="btn-save-shift-coverage" style="width: 100%; padding: 10px; border-radius: 8px; font-weight: 800; font-size: 0.9rem; display: flex; align-items: center; justify-content: center; gap: 8px;">
+          <button type="submit" class="btn btn-primary btn-save-shift-coverage-clean" id="btn-save-shift-coverage">
             <i class="fa-solid fa-check"></i> <span>تفعيل التغطية لهذا اليوم</span>
           </button>
         </form>
 
-        <div style="margin-top: 18px; border-top: 1px dashed var(--border-color); padding-top: 14px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+        <div class="coverage-active-section">
+          <div class="coverage-active-header-row">
             <span style="font-size: 0.82rem; font-weight: 800; color: var(--text-main);">
               <i class="fa-solid fa-clock-rotate-left text-primary"></i> أطباء التغطية المناوبون اليوم:
             </span>
@@ -5230,7 +5230,7 @@
 
 <!-- Modal: Searchable Patient Picker -->
   <div class="modal-backdrop" id="modal-patient-picker">
-    <div class="modal-content" style="max-width: 500px;">
+    <div class="modal-content modal-content-500">
       <div class="modal-header">
         <h3><i class="fa-solid fa-users"></i> اختيار المريض</h3>
         <button type="button" class="modal-close" data-close-modal="modal-patient-picker">&times;</button>
@@ -5243,7 +5243,7 @@
           <!-- Items rendered dynamically -->
         </div>
       </div>
-      <div class="modal-footer" style="justify-content: space-between;">
+      <div class="modal-footer modal-footer-space-between">
         <button type="button" class="btn btn-primary btn-sm" id="btn-picker-add-new-patient">
           <i class="fa-solid fa-user-plus"></i> تسجيل مريض جديد +
         </button>
@@ -5258,7 +5258,7 @@
        ========================================================================== -->
   <!-- Modal: Add New Clinical Option (Admin Only) -->
   <div class="modal-backdrop z-225" id="modal-add-clinical-option">
-    <div class="modal-content" style="max-width: 420px;">
+    <div class="modal-content modal-content-420">
       <div class="modal-header">
         <h3 id="modal-opt-title"><i class="fa-solid fa-circle-plus"></i> إضافة زر جديد</h3>
         <button type="button" class="modal-close" data-close-modal="modal-add-clinical-option">&times;</button>
@@ -5284,7 +5284,7 @@
 
     <!-- Modal: Add New Insurance Company (Admin Only) -->
   <div class="modal-backdrop z-230" id="modal-add-insurance-company">
-    <div class="modal-content" style="max-width: 400px;">
+    <div class="modal-content modal-content-400">
       <div class="modal-header">
         <h3 id="modal-ins-title"><i class="fa-solid fa-shield-halved"></i> إضافة شركة تأمين جديدة</h3>
         <button type="button" class="modal-close" data-close-modal="modal-add-insurance-company">&times;</button>
@@ -5417,7 +5417,7 @@
             <i class="fa-solid fa-calendar-days text-primary"></i>
             <span>سجل جلسات: <strong id="modal-p-sess-patient-name" class="text-main">-</strong></span>
           </h3>
-          <p style="margin: 4px 0 0 0; font-size: 0.8rem; color: var(--text-muted); font-weight: 700;">
+          <p class="patient-sess-modal-sub">
             إجمالي الجلسات السابقة: <span class="badge badge-cash" id="modal-p-sess-total-badge">٠ جلسة</span>
           </p>
         </div>
@@ -5504,16 +5504,16 @@
        ========================================================================== -->
   <!-- Modal: Custom Medical Calendar (النتيجة والتقويم بهوية المركز) -->
   <div class="modal-backdrop z-350" id="modal-custom-calendar">
-    <div class="modal-content" style="max-width: 360px; border-radius: var(--radius-lg); overflow: hidden; padding: 0;">
+    <div class="modal-content">
       <!-- Header -->
       <div class="custom-calendar-header">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div class="cal-header-row">
           <button type="button" class="cal-nav-btn" id="cal-btn-prev" title="الشهر السابق">
             <i class="fa-solid fa-chevron-right"></i>
           </button>
-          <div style="text-align: center;">
-            <h3 id="cal-month-year" style="font-size: 1.15rem; font-weight: 800; color: var(--primary); margin: 0;">سبتمبر 2026</h3>
-            <span id="cal-selected-sub" style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">الأربعاء، 2 سبتمبر</span>
+          <div class="cal-title-box">
+            <h3 id="cal-month-year">سبتمبر 2026</h3>
+            <span id="cal-selected-sub">الأربعاء، 2 سبتمبر</span>
           </div>
           <button type="button" class="cal-nav-btn" id="cal-btn-next" title="الشهر التالي">
             <i class="fa-solid fa-chevron-left"></i>
@@ -5553,7 +5553,7 @@
 
   <!-- Modal: Custom Month Picker (النتيجة الشهرية بهوية التطبيق) -->
   <div class="modal-backdrop z-350" id="modal-custom-month-picker">
-    <div class="modal-content" style="max-width: 360px; border-radius: 10px; overflow: hidden; padding: 0;">
+    <div class="modal-content">
       <!-- Header -->
       <div class="custom-calendar-header">
         <div class="d-flex justify-between align-center">
@@ -5584,7 +5584,7 @@
       </div>
 
       <!-- Footer Actions -->
-      <div class="modal-footer" style="padding: 10px 14px; background-color: var(--bg-subtle); display: flex; justify-content: space-between; align-items: center;">
+      <div class="modal-footer month-picker-footer-clean">
         <button type="button" class="btn btn-outline btn-sm" data-close-modal="modal-custom-month-picker">إلغاء</button>
         <button type="button" class="btn btn-primary btn-sm" id="month-picker-confirm-btn">
           <i class="fa-solid fa-check"></i> اختيار هذا الشهر
@@ -5631,7 +5631,7 @@
   </div>
 
   <!-- Modal: Custom Application Dialog (Alert / Confirm) -->
-  <div class="modal-backdrop" id="modal-custom-dialog" style="z-index: 99999;">
+  <div class="modal-backdrop" id="modal-custom-dialog">
     <div class="custom-dialog-box">
       <div class="custom-dialog-icon" id="dialog-icon">
         <i class="fa-solid fa-circle-info"></i>
@@ -5665,16 +5665,16 @@
   </div>
 
   <!-- Modal: Custom Multi-Select & Option Management Picker -->
-  <div class="modal-backdrop" id="modal-multi-picker" style="z-index: 360;">
-    <div class="modal-content" style="max-width: 460px; max-height: 85vh; display: flex; flex-direction: column;">
-      <div class="modal-header" style="flex-shrink: 0;">
+  <div class="modal-backdrop" id="modal-multi-picker">
+    <div class="modal-content">
+      <div class="modal-header">
         <h3 id="multi-picker-title"><i class="fa-solid fa-list-check text-primary"></i> اختر من القائمة</h3>
         <button type="button" class="modal-close" data-close-modal="modal-multi-picker">&times;</button>
       </div>
       
-      <div class="modal-body" style="padding: 14px 16px; overflow-y: auto; flex: 1;">
+      <div class="modal-body">
         <!-- Options Container -->
-        <div id="multi-picker-options-list" class="custom-picker-options-list" style="display: flex; flex-direction: column; gap: 6px;">
+        <div id="multi-picker-options-list" class="custom-picker-options-list">
           <!-- Populated dynamically -->
         </div>
       </div>

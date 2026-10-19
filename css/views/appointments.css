@@ -1135,3 +1135,108 @@
     text-overflow: ellipsis;
   }
 }
+
+
+/* ----------------------------------------------------------------------------
+   Appointments View Headers & Shift Coverage Modal (Clean Specificity)
+   ---------------------------------------------------------------------------- */
+.appt-page-title-wrap {
+  margin-bottom: 20px;
+}
+
+.appt-page-title-wrap h2 {
+  font-size: 1.35rem;
+  font-weight: var(--fw-bold);
+}
+
+.appt-stats-summary {
+  font-size: 0.86rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+}
+
+#modal-shift-coverage .modal-content {
+  max-width: 440px;
+  border-radius: 14px;
+  overflow: hidden;
+  padding: 0;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+}
+
+#modal-shift-coverage .modal-body {
+  padding: 18px 20px;
+}
+
+.shift-coverage-icon-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.shift-coverage-select-btn {
+  width: 100%;
+}
+
+/* --- Clean Modular Styles for Appointments Operations & Shift Coverage --- */
+.coverage-date-input-clean {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  font-size: 0.9rem;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+}
+.coverage-notes-input-clean {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  font-size: 0.88rem;
+  border: 1.5px solid var(--border-color);
+}
+.btn-save-shift-coverage-clean {
+  width: 100%;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  font-weight: var(--fw-bold);
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.coverage-active-section {
+  margin-top: 18px;
+  border-top: 1px dashed var(--border-color);
+  padding-top: 14px;
+}
+.coverage-active-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.slot-title-primary-clean {
+  font-size: 1.4rem;
+  font-weight: 900;
+  color: var(--primary);
+  padding-bottom: 8px;
+  text-align: center;
+}
+.appt-actions-header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.whatsapp-icon-clean {
+  color: var(--whatsapp);
+}

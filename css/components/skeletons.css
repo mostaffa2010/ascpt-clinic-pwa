@@ -420,3 +420,18 @@
 }
 
 
+
+
+/* Skeletons Layout Helpers */
+.sk-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.sk-slots-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}

@@ -1196,3 +1196,94 @@ button.btn-settle-hv {
 .home-visit-group-card {
   border-right: 4px solid #059669;
 }
+
+/* --- Clean Modular Styles for Batch Home Visits Modal --- */
+.batch-hv-icon-medical {
+  color: var(--success);
+}
+.batch-hv-type-btn {
+  padding: 10px 8px;
+  text-align: center;
+  font-weight: var(--fw-bold);
+  font-size: 0.85rem;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1.5px solid var(--success);
+  background: rgba(5, 150, 105, 0.12);
+  color: var(--success);
+  transition: all 0.2s ease;
+}
+.batch-clinic-type-btn {
+  padding: 10px 8px;
+  text-align: center;
+  font-weight: var(--fw-bold);
+  font-size: 0.85rem;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  transition: all 0.2s ease;
+}
+.batch-segmented-label {
+  margin: 0;
+  cursor: pointer;
+}
+.btn-batch-pattern-clean {
+  padding: 8px;
+  font-size: 0.8rem;
+  font-weight: var(--fw-bold);
+  border-radius: var(--radius-sm);
+  justify-content: center;
+  cursor: pointer;
+}
+.btn-batch-pattern-clean.active {
+  background: var(--primary);
+  color: #ffffff;
+  border: 1.5px solid var(--primary);
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
+}
+.btn-batch-pattern-clean:not(.active) {
+  background: transparent;
+  color: var(--text-main);
+  border: 1.5px solid var(--border-color);
+}
+.btn-batch-pattern-grid-span {
+  grid-column: span 2;
+}
+.btn-generate-batch-dates-clean {
+  width: 100%;
+  height: 40px;
+  font-weight: var(--fw-bold);
+  font-size: 0.88rem;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-md);
+}
+
+.btn-batch-pattern {
+  padding: 8px;
+  font-size: 0.8rem;
+  font-weight: var(--fw-bold);
+  border-radius: var(--radius-sm);
+  justify-content: center;
+  cursor: pointer;
+  background: transparent;
+  color: var(--text-main);
+  border: 1.5px solid var(--border-color);
+}
+.btn-batch-pattern.active {
+  background: var(--primary);
+  color: #ffffff;
+  border: 1.5px solid var(--primary);
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
+}
+#modal-batch-home-visits .modal-body {
+  overflow-y: auto;
+}

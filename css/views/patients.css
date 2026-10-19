@@ -2192,3 +2192,61 @@ body.view-is-patient-sheet .bottom-nav {
   border-color: rgba(56, 189, 248, 0.25);
   color: #38bdf8;
 }
+
+/* --- Clean Modular Styles for Renew Approval & Patient Modals --- */
+.renew-badge-warning {
+  font-size: 0.8rem;
+  font-weight: var(--fw-bold);
+  color: #ea580c;
+}
+.btn-renew-rollback-clean {
+  font-size: 0.78rem;
+  font-weight: var(--fw-bold);
+  color: #ea580c;
+  border-color: #ea580c;
+}
+.renew-alert-icon {
+  color: #ea580c;
+  font-size: 1.1rem;
+}
+.renew-alert-box {
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.renew-alert-title {
+  color: #c2410c;
+  display: block;
+  margin-bottom: 2px;
+}
+.ins-letter-textarea-clean {
+  unicode-bidi: plaintext;
+  text-align: start;
+  font-family: inherit;
+  resize: vertical;
+}
+.img-cat-icon-bone {
+  font-size: 1.2rem;
+  color: #475569;
+}
+.img-cat-icon-magnet {
+  font-size: 1.2rem;
+  color: #0284c7;
+}
+.img-cat-icon-ct {
+  font-size: 1.2rem;
+  color: #9333ea;
+}
+.img-cat-icon-us {
+  font-size: 1.2rem;
+  color: #0ea5e9;
+}
+.img-cat-icon-lab {
+  font-size: 1.2rem;
+  color: #e11d48;
+}
+.patient-sess-modal-sub {
+  margin: 4px 0 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-weight: var(--fw-bold);
+}
