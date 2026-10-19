@@ -984,3 +984,19 @@
   display: flex;
   gap: 6px;
 }
+
+/* Clean Preview Styles for Attendance Card Modal */
+.card-treatments-selected-text {
+  font-weight: var(--fw-bold);
+  color: var(--primary);
+  font-size: 0.88rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card-plan-preview-bullet {
+  color: var(--primary);
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}

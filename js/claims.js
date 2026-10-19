@@ -868,11 +868,7 @@ export class ClaimsManager {
       if (this.activeCardTreatments.length === 0) {
         previewEl.innerHTML = `<span class="card-treatments-empty-hint">-- اضغط لاختيار وتحديد وسائل كارت التردد --</span>`;
       } else {
-        previewEl.innerHTML = this.activeCardTreatments.map(t => `
-          <span class="badge badge-primary card-treatment-preview-chip">
-            <i class="fa-solid fa-bolt"></i> ${escapeHTML(t)}
-          </span>
-        `).join('');
+        previewEl.innerHTML = `<span class="card-treatments-selected-text"><i class="fa-solid fa-circle-check"></i> تم تحديد ${toArabicDigits(this.activeCardTreatments.length)} وسائل (اضغط لتعديل الاختيارات)</span>`;
       }
     }
 
@@ -971,15 +967,21 @@ export class ClaimsManager {
   }
 
   updateCardLivePreview() {
-    const selected = Array.from(document.querySelectorAll('#card-treatment-chips-container .sheet-chip.selected'))
-      .map(b => b.getAttribute('data-val'));
+    const selected = (this.activeCardTreatments && this.activeCardTreatments.length > 0)
+      ? this.activeCardTreatments
+      : Array.from(document.querySelectorAll('#card-treatment-chips-container .sheet-chip.selected')).map(b => b.getAttribute('data-val'));
 
     const previewList = document.getElementById('card-plan-preview-list');
     if (previewList) {
       if (selected.length === 0) {
-        previewList.innerHTML = '<span class="card-plan-empty-hint">اضغط على الأزرار أعلاه لتحديد الخطة العلاجية...</span>';
+        previewList.innerHTML = '<span class="card-plan-empty-hint">اضغط على الزر أعلاه لتحديد الخطة العلاجية...</span>';
       } else {
-        previewList.innerHTML = selected.map(t => `<div class="card-plan-preview-item">- ${escapeHTML(t)}</div>`).join('');
+        previewList.innerHTML = selected.map(t => `
+          <div class="card-plan-preview-item">
+            <i class="fa-solid fa-check text-primary card-plan-preview-bullet"></i>
+            <span>${escapeHTML(t)}</span>
+          </div>
+        `).join('');
       }
     }
   }
