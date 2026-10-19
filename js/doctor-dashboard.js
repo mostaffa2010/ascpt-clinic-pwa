@@ -150,12 +150,12 @@ export class DoctorDashboardManager {
     const todayStr = getLocalDateStr();
 
     // Filter today's sessions strictly for this doctor
-    const todayDocSessions = (updatedSessions || []).filter(s => this._isDocMatch(s, docUid, docName));
+    const todayDocSessions = (updatedSessions || []).filter(s => (toISODate(s.date) || s.date) === todayStr && this._isDocMatch(s, docUid, docName));
     this.todayDocSessions = todayDocSessions;
 
     // Synchronize today's sessions into docSessions in-memory without refetching historical data
     if (Array.isArray(this.docSessions)) {
-      const nonToday = this.docSessions.filter(s => s.date !== todayStr);
+      const nonToday = this.docSessions.filter(s => (toISODate(s.date) || s.date) !== todayStr);
       this.docSessions = [...nonToday, ...todayDocSessions];
     }
 
@@ -174,7 +174,20 @@ export class DoctorDashboardManager {
 
   renderTodayKPIs() {
     const todayStr = getLocalDateStr();
-    const todaySessions = (this.todayDocSessions || []).filter((s) => s.date === todayStr && !s.isHomeVisit && s.visitType !== 'home' && s.status !== 'cancelled');
+    let sourceSessions = this.todayDocSessions;
+    if ((!sourceSessions || sourceSessions.length === 0) && Array.isArray(this.monthDocSessions) && this.monthDocSessions.length > 0) {
+      sourceSessions = this.monthDocSessions.filter((s) => (toISODate(s.date) || s.date) === todayStr);
+      if (sourceSessions.length > 0) {
+        this.todayDocSessions = sourceSessions;
+      }
+    } else if ((!sourceSessions || sourceSessions.length === 0) && Array.isArray(this.docSessions) && this.docSessions.length > 0) {
+      sourceSessions = this.docSessions.filter((s) => (toISODate(s.date) || s.date) === todayStr);
+      if (sourceSessions.length > 0) {
+        this.todayDocSessions = sourceSessions;
+      }
+    }
+
+    const todaySessions = (sourceSessions || []).filter((s) => (toISODate(s.date) || s.date) === todayStr && !s.isHomeVisit && s.visitType !== 'home' && s.status !== 'cancelled');
     const todayCredited = todaySessions.reduce((acc, s) => {
       if (s.entryType === 'examination') return acc + 1;
       return acc + (s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1);
@@ -196,7 +209,11 @@ export class DoctorDashboardManager {
     if (!mobileContainer) return;
 
     const todayStr = getLocalDateStr();
-    const displayList = (sessionsList || this.todayDocSessions || []).filter((s) => s.date === todayStr && !s.isHomeVisit && s.visitType !== 'home');
+    let sourceList = sessionsList || this.todayDocSessions;
+    if ((!sourceList || sourceList.length === 0) && Array.isArray(this.monthDocSessions)) {
+      sourceList = this.monthDocSessions.filter(s => (toISODate(s.date) || s.date) === todayStr);
+    }
+    const displayList = (sourceList || []).filter((s) => (toISODate(s.date) || s.date) === todayStr && !s.isHomeVisit && s.visitType !== 'home');
 
     if (displayList.length === 0) {
       mobileContainer.innerHTML = `
@@ -568,6 +585,20 @@ export class DoctorDashboardManager {
     }
 
     this.docSessions = mergedSessions;
+
+    // Reconcile today operational sessions from month sessions:
+    const todayFromMonth = monthDocSessions.filter(s => (toISODate(s.date) || s.date) === todayStr && !s.isHomeVisit && s.visitType !== 'home');
+    if ((!this.todayDocSessions || this.todayDocSessions.length === 0) && todayFromMonth.length > 0) {
+      this.todayDocSessions = todayFromMonth;
+    } else if (Array.isArray(this.todayDocSessions)) {
+      const todayIds = new Set(this.todayDocSessions.map(s => s.id));
+      todayFromMonth.forEach(s => {
+        if (!todayIds.has(s.id)) {
+          this.todayDocSessions.push(s);
+          todayIds.add(s.id);
+        }
+      });
+    }
 
     this.docPatients = (allPatients || []).filter(p => isDoctorMatch(p, docUid, docName));
 

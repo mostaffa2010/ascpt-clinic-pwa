@@ -872,12 +872,12 @@ class FirestoreDatabaseService {
     return this.sessionsManager.getHomeVisits(forceRefresh);
   }
 
-  invalidateDoctorSessionsCache(docUid, monthStr) {
-    return this.sessionsManager.invalidateDoctorSessionsCache(docUid, monthStr);
+  invalidateDoctorSessionsCache(...args) {
+    return this.sessionsManager.invalidateDoctorSessionsCache(...args);
   }
 
-  updateCachedDoctorSessions(docUid, monthStr, updatedSessions) {
-    return this.sessionsManager.updateCachedDoctorSessions(docUid, monthStr, updatedSessions);
+  updateCachedDoctorSessions(...args) {
+    return this.sessionsManager.updateCachedDoctorSessions(...args);
   }
 
   async _handleSessionsSyncPulse(data) {
@@ -888,24 +888,24 @@ class FirestoreDatabaseService {
     return this.sessionsManager.subscribeToSessionsSync(callback);
   }
 
-  async _applySessionDelta(action, targetId, currentVersion, notify = true) {
-    return this.sessionsManager._applySessionDelta(action, targetId, currentVersion, notify);
+  async _applySessionDelta(action, ...args) {
+    return this.sessionsManager._applySessionDelta(action, ...args);
   }
 
   _dispatchSessionsChange(payload) {
     return this.sessionsManager._dispatchSessionsChange(payload);
   }
 
-  subscribeToDoctorSessionsSync(docUid, callback) {
-    return this.sessionsManager.subscribeToDoctorSessionsSync(docUid, callback);
+  subscribeToDoctorSessionsSync(...args) {
+    return this.sessionsManager.subscribeToDoctorSessionsSync(...args);
   }
 
   async getSessionById(sessionId) {
     return this.sessionsManager.getSessionById(sessionId);
   }
 
-  subscribeToTodaySessions(callback) {
-    return this.sessionsManager.subscribeToTodaySessions(callback);
+  subscribeToTodaySessions(...args) {
+    return this.sessionsManager.subscribeToTodaySessions(...args);
   }
 
   _filterAndSortSessions(sessions, filterDate) {
@@ -936,8 +936,8 @@ class FirestoreDatabaseService {
     return this.sessionsManager.saveBatchSessions(patientId, dates, sessionMeta, currentUser);
   }
 
-  async _removeSessionFromCaches(sessionId) {
-    return this.sessionsManager._removeSessionFromCaches(sessionId);
+  async _removeSessionFromCaches(...args) {
+    return this.sessionsManager._removeSessionFromCaches(...args);
   }
 
   async deleteSession(sessionId, currentUser = null) {
