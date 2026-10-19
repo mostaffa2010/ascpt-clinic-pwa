@@ -28,6 +28,7 @@ export const CLINIC_CONFIG = {
  abbreviation: 'ASCPT',
  tagline: 'نظام إدارة مراكز وعيادات العلاج الطبيعي',
  version: '1.1.10',
+ buildTime: '2026-10-19T21:15:00.000Z',
  director: {
   name: 'د. حسني أحمد الجويلي',
   title: 'إستشاري العلاج الطبيعي والتقويم الحركي للعمود الفقري'

@@ -179,7 +179,8 @@ self.addEventListener('fetch', (event) => {
     url.includes('firestore.googleapis.com') ||
     url.includes('identitytoolkit.googleapis.com') ||
     url.includes('securetoken.googleapis.com') ||
-    url.includes('/api/')
+    url.includes('/api/') ||
+    url.includes('/version.json')
   ) {
     return;
   }

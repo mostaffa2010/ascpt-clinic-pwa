@@ -261,6 +261,27 @@
     </div>
   </div>
 
+  <!-- Interactive PWA Update Notification Banner (v2.11.0) -->
+  <div id="pwa-update-banner" class="pwa-update-banner no-print" aria-live="polite" aria-hidden="true">
+    <div class="pwa-update-card">
+      <div class="pwa-update-icon-box">
+        <i class="fa-solid fa-cloud-arrow-down"></i>
+      </div>
+      <div class="pwa-update-content">
+        <div class="pwa-update-title" id="pwa-update-title">تحديث جديد متوفر للمركز</div>
+        <div class="pwa-update-desc" id="pwa-update-desc">تم إطلاق تحسينات جديدة للنظام. اضغط للتحديث فوراً.</div>
+      </div>
+      <div class="pwa-update-actions">
+        <button type="button" class="btn-pwa-update-now" id="btn-pwa-update-now">
+          <i class="fa-solid fa-arrows-rotate"></i> <span>تحديث الآن</span>
+        </button>
+        <button type="button" class="btn-pwa-update-dismiss" id="btn-pwa-update-dismiss" title="إغلاق والتحديث لاحقاً" aria-label="إغلاق والتحديث لاحقاً">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==========================================================================
        ZONE 3: APPLICATION SHELL & PERSISTENT NAVIGATION (DESKTOP SIDEBAR)
        Coupled Modules: js/app.js | js/roles.js | css/views/shell.css
@@ -6068,6 +6089,12 @@
           if (worker.state === 'installed' && navigator.serviceWorker.controller) {
             // New worker is ready and waiting; instruct it to skipWaiting and take over immediately
             worker.postMessage({ type: 'SKIP_WAITING' });
+            if (window.PWAManager && typeof window.PWAManager.showUpdateBanner === 'function') {
+              window.PWAManager.showUpdateBanner();
+            } else {
+              const banner = document.getElementById('pwa-update-banner');
+              if (banner) banner.classList.add('active');
+            }
           }
         });
       }
@@ -6077,6 +6104,12 @@
           // If a worker is already waiting, prompt it to activate
           if (reg.waiting) {
             reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            if (window.PWAManager && typeof window.PWAManager.showUpdateBanner === 'function') {
+              window.PWAManager.showUpdateBanner();
+            } else {
+              const banner = document.getElementById('pwa-update-banner');
+              if (banner) banner.classList.add('active');
+            }
           }
           // If a worker is installing, listen for its installation completion
           if (reg.installing) {

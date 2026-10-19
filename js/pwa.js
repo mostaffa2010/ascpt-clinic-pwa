@@ -3,6 +3,7 @@
 // ========================================================
 
 import { triggerHaptic } from './utils.js';
+import { CLINIC_CONFIG } from './clinic-config.js';
 import { peekOfflineQueue, getOfflineQueueCount, readReplayResult } from './offline-queue.js';
 
 export class PWAManager {
@@ -11,6 +12,7 @@ export class PWAManager {
     this.initInstallPrompt();
     this.initPullToReload();
     this.initOfflineDiagnostics();
+    this.initUpdateChecker();
   }
 
   // On-device diagnostics: tap the version label 5 times quickly to see
@@ -319,4 +321,129 @@ export class PWAManager {
     const cleanUrl = window.location.href.split('#')[0].split('?')[0];
     window.location.replace(`${cleanUrl}?view=${encodeURIComponent(activeView)}${patientParam}&reload=${Date.now()}`);
   }
+
+  static initUpdateChecker() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+    const btnNow = document.getElementById('btn-pwa-update-now');
+    const btnDismiss = document.getElementById('btn-pwa-update-dismiss');
+    const banner = document.getElementById('pwa-update-banner');
+
+    if (btnNow) {
+      btnNow.addEventListener('click', (e) => {
+        e.preventDefault();
+        this.applyUpdate();
+      });
+    }
+
+    if (btnDismiss) {
+      btnDismiss.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (banner) {
+          banner.classList.remove('active');
+          try { sessionStorage.setItem('ascpt_update_dismissed', String(Date.now())); } catch (_) {}
+        }
+      });
+    }
+
+    setTimeout(() => {
+      this.checkAppUpdate(false);
+    }, 3500);
+
+    setInterval(() => {
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        this.checkAppUpdate(false);
+      }
+    }, 15 * 60 * 1000);
+  }
+
+  static async checkAppUpdate(isManual = false) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      if (isManual && window.app && typeof window.app.showToast === 'function') {
+        window.app.showToast('أنت غير متصل بالإنترنت حالياً للتحقق من التحديثات', 'warning');
+      }
+      return;
+    }
+
+    try {
+      const res = await fetch(`./version.json?_t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        const localVersion = CLINIC_CONFIG?.version || '1.1.10';
+        const localBuild = CLINIC_CONFIG?.buildTime || '';
+        const remoteVersion = data.version;
+        const remoteBuild = data.buildTime || '';
+
+        const isNewer = (remoteVersion && remoteVersion !== localVersion) ||
+                        (remoteBuild && localBuild && remoteBuild !== localBuild);
+
+        if (isNewer) {
+          this.showUpdateBanner(data);
+          if (isManual && window.app && typeof window.app.showToast === 'function') {
+            window.app.showToast(`تم العثور على تحديث جديد للنظام: v${remoteVersion || ''}`, 'info');
+          }
+        } else if (isManual && window.app && typeof window.app.showToast === 'function') {
+          window.app.showToast(`أنت تعمل على أحدث إصدار بالفعل (v${localVersion})`, 'success');
+        }
+      }
+    } catch (_) {
+      if (isManual && window.app && typeof window.app.showToast === 'function') {
+        window.app.showToast('تعذر فحص التحديثات حالياً، يرجى المحاولة لاحقاً', 'info');
+      }
+    }
+  }
+
+  static showUpdateBanner(data = null) {
+    if (typeof document === 'undefined') return;
+    const banner = document.getElementById('pwa-update-banner');
+    if (!banner) return;
+
+    try {
+      const dismissed = sessionStorage.getItem('ascpt_update_dismissed');
+      if (dismissed && Date.now() - Number(dismissed) < 15 * 60 * 1000 && !data?.force) {
+        return;
+      }
+    } catch (_) {}
+
+    const titleEl = document.getElementById('pwa-update-title');
+    const descEl = document.getElementById('pwa-update-desc');
+
+    if (titleEl && data?.version) {
+      titleEl.textContent = `تحديث جديد متوفر للنظام (v${data.version})`;
+    }
+    if (descEl && data?.notes) {
+      descEl.textContent = data.notes;
+    }
+
+    banner.classList.add('active');
+    triggerHaptic('success');
+  }
+
+  static async applyUpdate() {
+    const btn = document.getElementById('btn-pwa-update-now');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>جاري التحديث...</span>';
+    }
+
+    try {
+      if (window.db && typeof window.db.invalidateDoctorSessionsCache === 'function') {
+        window.db.invalidateDoctorSessionsCache();
+      }
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg?.waiting) {
+          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+        await reg?.update().catch(() => {});
+      }
+    } catch (_) {}
+
+    await this.forceReload();
+  }
 }
+
+if (typeof window !== 'undefined') {
+  window.PWAManager = PWAManager;
+}
+
