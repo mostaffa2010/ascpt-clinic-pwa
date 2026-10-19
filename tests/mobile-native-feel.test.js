@@ -23,6 +23,9 @@ const appJsContent = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
 const patientsJsContent = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');
 const patientImagesPath = path.join(rootDir, 'js/patient-images.js');
 const patientImagesContent = fs.existsSync(patientImagesPath) ? fs.readFileSync(patientImagesPath, 'utf-8') : '';
+const appDialogsPath = path.join(rootDir, 'js/app-dialogs.js');
+const appDialogsContent = fs.existsSync(appDialogsPath) ? fs.readFileSync(appDialogsPath, 'utf-8') : '';
+const combinedAppJsContent = appJsContent + appDialogsContent;
 
 // ========================================================
 // Scenario 1: iOS Safari Auto-Zoom Prevention & Modern Form Appearance
@@ -63,9 +66,9 @@ console.log('Scenario 2: Safe area insets (env(safe-area-inset-bottom / top))');
 // ========================================================
 console.log('Scenario 3: Modal background scroll containment (body.modal-open)');
 {
-  assert.ok(appJsContent.includes("document.body.classList.add('modal-open');"), 'openModal must add modal-open class to document.body');
-  assert.ok(appJsContent.includes("document.body.classList.remove('modal-open');"), 'closeModal must remove modal-open class from document.body');
-  assert.ok(appJsContent.includes("if (!this._openModalStack || this._openModalStack.length === 0)"), 'closeModal must verify modal stack is empty before unlocking scroll');
+  assert.ok(combinedAppJsContent.includes("document.body.classList.add('modal-open');"), 'openModal must add modal-open class to document.body');
+  assert.ok(combinedAppJsContent.includes("document.body.classList.remove('modal-open');"), 'closeModal must remove modal-open class from document.body');
+  assert.ok(combinedAppJsContent.includes("if (!this._openModalStack || this._openModalStack.length === 0)"), 'closeModal must verify modal stack is empty before unlocking scroll');
   assert.ok(baseCssContent.includes('body.modal-open'), 'base.css must define body.modal-open styles');
   assert.ok(baseCssContent.includes('overflow: hidden !important;'), 'body.modal-open must lock overflow');
   assert.ok(baseCssContent.includes('touch-action: none;'), 'body.modal-open must prevent touch scroll chaining');
@@ -102,7 +105,7 @@ console.log('Scenario 6: Android back navigation integration for Lightbox');
   assert.ok(htmlContent.includes('id="modal-image-lightbox" class="modal-backdrop medical-lightbox-overlay'), 'modal-image-lightbox must have modal-backdrop class');
   assert.ok(patientsJsContent.includes("this.app.openModal('modal-image-lightbox'") || patientImagesContent.includes("this.app.openModal('modal-image-lightbox'"), 'openLightbox must call app.openModal');
   assert.ok(patientsJsContent.includes("this.app.closeModal('modal-image-lightbox'") || patientImagesContent.includes("this.app.closeModal('modal-image-lightbox'"), 'closeLightbox must call app.closeModal');
-  assert.ok(appJsContent.includes("modalId === 'modal-image-lightbox'"), 'closeModal in app.js must handle modal-image-lightbox display');
+  assert.ok(combinedAppJsContent.includes("modalId === 'modal-image-lightbox'"), 'closeModal in app.js must handle modal-image-lightbox display');
   console.log('✓ Scenario 6 passed: Lightbox integrates seamlessly with Android gesture and browser history.');
 }
 

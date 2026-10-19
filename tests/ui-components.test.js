@@ -567,6 +567,7 @@ assert(apptsOpsContent.includes('openCopyModal('), 'appointments-operations.js m
 assert(apptsOpsContent.includes('handleConfirmCopyAppointment('), 'appointments-operations.js must implement handleConfirmCopyAppointment');
 const apptsJsForOpsGuard = fs.readFileSync(path.join(rootDir, 'js/appointments.js'), 'utf-8');
 assert(apptsJsForOpsGuard.includes('this.operationsManager = new AppointmentsOperationsManager(this);'), 'appointments.js must instantiate AppointmentsOperationsManager');
+assert(apptsJsForOpsGuard.includes('updatePeriodSegmentedDisplay(period) {'), 'appointments.js must pass period argument to updatePeriodSegmentedDisplay');
 console.log('✓ 16w. Appointments Operations & Modals Modularization: Verified dedicated module and delegation parity.');
 
 // 16x. Strict Guardrail: Appointments Grid & Action Sheet Modularization Parity
@@ -585,6 +586,85 @@ assert(apptsGridContent.includes('handleGridClick('), 'appointments-grid.js must
 const apptsJsForGridGuard = fs.readFileSync(path.join(rootDir, 'js/appointments.js'), 'utf-8');
 assert(apptsJsForGridGuard.includes('this.gridManager = new AppointmentsGridManager(this);'), 'appointments.js must instantiate AppointmentsGridManager');
 console.log('✓ 16x. Appointments Grid & Action Sheet Modularization: Verified dedicated module and delegation parity.');
+
+// 16y. Strict Guardrail: App Calendar & Month Picker Modularization Parity
+const appCalPath = path.join(rootDir, 'js/app-calendar.js');
+assert(fs.existsSync(appCalPath), 'js/app-calendar.js must exist');
+const appCalContent = fs.readFileSync(appCalPath, 'utf-8');
+assert(appCalContent.includes('class AppCalendarManager'), 'app-calendar.js must export AppCalendarManager');
+assert(appCalContent.includes('openCalendarPicker('), 'app-calendar.js must implement openCalendarPicker');
+assert(appCalContent.includes('calendarNavigate('), 'app-calendar.js must implement calendarNavigate');
+assert(appCalContent.includes('calendarSelectDay('), 'app-calendar.js must implement calendarSelectDay');
+assert(appCalContent.includes('renderCalendar('), 'app-calendar.js must implement renderCalendar');
+assert(appCalContent.includes('openMonthPicker('), 'app-calendar.js must implement openMonthPicker');
+assert(appCalContent.includes('monthPickerNavigateYear('), 'app-calendar.js must implement monthPickerNavigateYear');
+assert(appCalContent.includes('monthPickerSelectMonth('), 'app-calendar.js must implement monthPickerSelectMonth');
+assert(appCalContent.includes('renderMonthPicker('), 'app-calendar.js must implement renderMonthPicker');
+const appJsForCalGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+assert(appJsForCalGuard.includes('this.calendarManager = new AppCalendarManager(this);'), 'app.js must instantiate AppCalendarManager');
+console.log('✓ 16y. App Calendar & Month Picker Modularization: Verified dedicated module and delegation parity.');
+
+// 16z. Strict Guardrail: App Custom Select & Multi-Picker Modularization Parity
+const appSelectPath = path.join(rootDir, 'js/app-custom-select.js');
+assert(fs.existsSync(appSelectPath), 'js/app-custom-select.js must exist');
+const appSelectContent = fs.readFileSync(appSelectPath, 'utf-8');
+assert(appSelectContent.includes('class AppCustomSelectManager'), 'app-custom-select.js must export AppCustomSelectManager');
+assert(appSelectContent.includes('openCustomPicker('), 'app-custom-select.js must implement openCustomPicker');
+assert(appSelectContent.includes('selectCustomOption('), 'app-custom-select.js must implement selectCustomOption');
+assert(appSelectContent.includes('updateCustomSelectDisplay('), 'app-custom-select.js must implement updateCustomSelectDisplay');
+assert(appSelectContent.includes('openMultiPicker('), 'app-custom-select.js must implement openMultiPicker');
+assert(appSelectContent.includes('renderMultiPickerOptions('), 'app-custom-select.js must implement renderMultiPickerOptions');
+assert(appSelectContent.includes('confirmMultiPickerSelection('), 'app-custom-select.js must implement confirmMultiPickerSelection');
+assert(appSelectContent.includes('handleMultiPickerAddNew('), 'app-custom-select.js must implement handleMultiPickerAddNew');
+assert(appSelectContent.includes('handleMultiPickerDeleteOption('), 'app-custom-select.js must implement handleMultiPickerDeleteOption');
+const appJsForSelectGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+assert(appJsForSelectGuard.includes('this.customSelectManager = new AppCustomSelectManager(this);'), 'app.js must instantiate AppCustomSelectManager');
+console.log('✓ 16z. App Custom Select & Multi-Picker Modularization: Verified dedicated module and delegation parity.');
+
+// 16aa. Strict Guardrail: App Dialogs, Modals & Toast Modularization Parity
+const appDialogsPath = path.join(rootDir, 'js/app-dialogs.js');
+assert(fs.existsSync(appDialogsPath), 'js/app-dialogs.js must exist');
+const appDialogsContent = fs.readFileSync(appDialogsPath, 'utf-8');
+assert(appDialogsContent.includes('class AppDialogsManager'), 'app-dialogs.js must export AppDialogsManager');
+assert(appDialogsContent.includes('bindCustomDialog('), 'app-dialogs.js must implement bindCustomDialog');
+assert(appDialogsContent.includes('showAlert('), 'app-dialogs.js must implement showAlert');
+assert(appDialogsContent.includes('showConfirm('), 'app-dialogs.js must implement showConfirm');
+assert(appDialogsContent.includes('showPrompt('), 'app-dialogs.js must implement showPrompt');
+assert(appDialogsContent.includes('openModal('), 'app-dialogs.js must implement openModal');
+assert(appDialogsContent.includes('closeModal('), 'app-dialogs.js must implement closeModal');
+assert(appDialogsContent.includes('showToast('), 'app-dialogs.js must implement showToast');
+const appJsForDialogsGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+assert(appJsForDialogsGuard.includes('this.dialogsManager = new AppDialogsManager(this);'), 'app.js must instantiate AppDialogsManager');
+console.log('✓ 16aa. App Dialogs, Modals & Toast Modularization: Verified dedicated module and delegation parity.');
+
+// 16ab. Strict Guardrail: App Profile & Security Modularization Parity
+const appProfilePath = path.join(rootDir, 'js/app-profile.js');
+assert(fs.existsSync(appProfilePath), 'js/app-profile.js must exist');
+const appProfileContent = fs.readFileSync(appProfilePath, 'utf-8');
+assert(appProfileContent.includes('class AppProfileManager'), 'app-profile.js must export AppProfileManager');
+assert(appProfileContent.includes('compressAndCropAvatar('), 'app-profile.js must implement compressAndCropAvatar');
+assert(appProfileContent.includes('saveUserAvatar('), 'app-profile.js must implement saveUserAvatar');
+assert(appProfileContent.includes('renderAvatarPhoto('), 'app-profile.js must implement renderAvatarPhoto');
+assert(appProfileContent.includes('renderProfileView('), 'app-profile.js must implement renderProfileView');
+assert(appProfileContent.includes('openChangePwdModal('), 'app-profile.js must implement openChangePwdModal');
+assert(appProfileContent.includes('bindProfileEvents('), 'app-profile.js must implement bindProfileEvents');
+const appJsForProfileGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+assert(appJsForProfileGuard.includes('this.profileManager = new AppProfileManager(this);'), 'app.js must instantiate AppProfileManager');
+console.log('✓ 16ab. App Profile & Security Modularization: Verified dedicated module and delegation parity.');
+
+// 16ac. Strict Guardrail: App Shell & Mobile Hardware Integration Modularization Parity
+const appShellPath = path.join(rootDir, 'js/app-shell.js');
+assert(fs.existsSync(appShellPath), 'js/app-shell.js must exist');
+const appShellContent = fs.readFileSync(appShellPath, 'utf-8');
+assert(appShellContent.includes('class AppShellManager'), 'app-shell.js must export AppShellManager');
+assert(appShellContent.includes('initShell('), 'app-shell.js must implement initShell');
+assert(appShellContent.includes('bindHardwareBackButton('), 'app-shell.js must implement bindHardwareBackButton');
+assert(appShellContent.includes('disablePullToRefresh('), 'app-shell.js must implement disablePullToRefresh');
+assert(appShellContent.includes('disableBrowserContextMenu('), 'app-shell.js must implement disableBrowserContextMenu');
+assert(appShellContent.includes('bindInputDigitNormalizer('), 'app-shell.js must implement bindInputDigitNormalizer');
+const appJsForShellGuard = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+assert(appJsForShellGuard.includes('this.shellManager = new AppShellManager(this);'), 'app.js must instantiate AppShellManager');
+console.log('✓ 16ac. App Shell & Mobile Hardware Integration Modularization: Verified dedicated module and delegation parity.');
 
 // 17. Strict Guardrail: Zero Unresolved ES Module Imports & Named Exports Integrity
 const jsDir = path.join(rootDir, 'js');
@@ -893,7 +973,7 @@ console.log('✓ 29. Reset to Dashboard on Logout/Login: Verified resetToDashboa
 
 // 30. Strict Guardrail: Zero Undeclared Utility Calls Across All Modules
 const jsDirAll = path.join(rootDir, 'js');
-const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js', 'appointments-grid.js']));
+const allJsModules = Array.from(new Set([...fs.readdirSync(jsDirAll).filter(f => f.endsWith('.js')), 'db-backup.js', 'db-options.js', 'db-claims.js', 'db-audit.js', 'db-appointments.js', 'therapeutic-programs.js', 'db-expenses.js', 'db-users.js', 'db-patients.js', 'db-sessions.js', 'patient-images.js', 'patient-documents.js', 'patient-sheet.js', 'patient-forms.js', 'finance-analytics.js', 'finance-monthly.js', 'finance-daily.js', 'finance-settlements.js', 'appointments-waiting.js', 'appointments-doctor.js', 'appointments-operations.js', 'appointments-grid.js', 'app-calendar.js', 'app-custom-select.js', 'app-dialogs.js', 'app-profile.js', 'app-shell.js']));
 const knownGlobals = new Set([
   'window', 'document', 'console', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout',
   'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',

@@ -87,6 +87,11 @@ import { RolesManager } from './roles.js';
 import { NotificationsManager } from './notifications.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
 import { ThemeManager } from './theme.js';
+import { AppCalendarManager } from './app-calendar.js';
+import { AppCustomSelectManager } from './app-custom-select.js';
+import { AppDialogsManager } from './app-dialogs.js';
+import { AppProfileManager } from './app-profile.js';
+import { AppShellManager } from './app-shell.js';
 
 class App {
   constructor() {
@@ -118,6 +123,13 @@ class App {
     window.auditManager = this.auditManager;
     window.claimsManager = this.claimsManager;
     window.doctorDashboardManager = this.doctorDashboardManager;
+    this.calendarManager = new AppCalendarManager(this);
+    this.customSelectManager = new AppCustomSelectManager(this);
+    this.dialogsManager = new AppDialogsManager(this);
+    this.profileManager = new AppProfileManager(this);
+    window.profileManager = this.profileManager;
+    this.shellManager = new AppShellManager(this);
+    window.shellManager = this.shellManager;
   }
 
   async init() {
@@ -167,12 +179,9 @@ class App {
 
     // 3. ربط أحداث التنقل والحوارات وتأمين الواجهة
     this.bindNavigation();
-    this.bindHardwareBackButton();
-    this.disablePullToRefresh();
-    this.disableBrowserContextMenu();
+    this.shellManager.initShell();
     this.bindModalsAndAuth();
     this.bindCustomDialog();
-    this.bindInputDigitNormalizer();
 
     // 4. تهيئة المصادقة والوحدات بأمان تام (Fault-Tolerant)
     try { await this.claimsManager.init(); } catch (e) { console.warn('claimsManager init notice:', e); }
@@ -345,6 +354,38 @@ class App {
     console.log('ASCPT Clinic Management System fully initialized.');
   }
 
+  get calendarTargetInputId() { return this.calendarManager?.calendarTargetInputId || null; }
+  set calendarTargetInputId(v) { if (this.calendarManager) this.calendarManager.calendarTargetInputId = v; }
+  get calendarViewingYear() { return this.calendarManager?.calendarViewingYear || new Date().getFullYear(); }
+  set calendarViewingYear(v) { if (this.calendarManager) this.calendarManager.calendarViewingYear = v; }
+  get calendarViewingMonth() { return this.calendarManager?.calendarViewingMonth || new Date().getMonth(); }
+  set calendarViewingMonth(v) { if (this.calendarManager) this.calendarManager.calendarViewingMonth = v; }
+  get calendarSelectedDate() { return this.calendarManager?.calendarSelectedDate || null; }
+  set calendarSelectedDate(v) { if (this.calendarManager) this.calendarManager.calendarSelectedDate = v; }
+
+  get monthPickerTargetInputId() { return this.calendarManager?.monthPickerTargetInputId || null; }
+  set monthPickerTargetInputId(v) { if (this.calendarManager) this.calendarManager.monthPickerTargetInputId = v; }
+  get monthPickerViewingYear() { return this.calendarManager?.monthPickerViewingYear || new Date().getFullYear(); }
+  set monthPickerViewingYear(v) { if (this.calendarManager) this.calendarManager.monthPickerViewingYear = v; }
+  get monthPickerSelectedMonth() { return this.calendarManager?.monthPickerSelectedMonth || new Date().getMonth(); }
+  set monthPickerSelectedMonth(v) { if (this.calendarManager) this.calendarManager.monthPickerSelectedMonth = v; }
+  get monthPickerSelectedYear() { return this.calendarManager?.monthPickerSelectedYear || new Date().getFullYear(); }
+  set monthPickerSelectedYear(v) { if (this.calendarManager) this.calendarManager.monthPickerSelectedYear = v; }
+
+  get activeMultiPicker() { return this.customSelectManager?.activeMultiPicker || null; }
+  set activeMultiPicker(v) { if (this.customSelectManager) this.customSelectManager.activeMultiPicker = v; }
+
+  get _openModalStack() { return this.dialogsManager?.openModalStack || (this._fallbackModalStack || []); }
+  set _openModalStack(v) {
+    if (this.dialogsManager) this.dialogsManager.openModalStack = Array.isArray(v) ? v : [];
+    else this._fallbackModalStack = Array.isArray(v) ? v : [];
+  }
+  get dialogResolve() { return this.dialogsManager?.dialogResolve || this._dialogResolve; }
+  set dialogResolve(v) {
+    if (this.dialogsManager) this.dialogsManager.dialogResolve = v;
+    this._dialogResolve = v;
+  }
+
   resetToDashboard() {
     this.currentView = 'dashboard';
     try {
@@ -473,101 +514,35 @@ class App {
   }
 
   compressAndCropAvatar(file) {
-    return new Promise((resolve, reject) => {
-      if (!file || !file.type.startsWith('image/')) {
-        return reject(new Error('الملف المحدد ليس صورة صالحة'));
-      }
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('خطأ في قراءة ملف الصورة'));
-      reader.onload = () => {
-        const img = new Image();
-        img.onerror = () => reject(new Error('تعذر تحميل بيانات الصورة'));
-        img.onload = () => {
-          try {
-            const canvas = document.createElement('canvas');
-            const targetSize = 160;
-            canvas.width = targetSize;
-            canvas.height = targetSize;
-            const ctx = canvas.getContext('2d');
-            const minDim = Math.min(img.width, img.height);
-            const sx = (img.width - minDim) / 2;
-            const sy = (img.height - minDim) / 2;
-            ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, targetSize, targetSize);
-
-            let dataUrl = canvas.toDataURL('image/webp', 0.82);
-            if (!dataUrl.startsWith('data:image/webp')) {
-              dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-            }
-            resolve(dataUrl);
-          } catch (err) {
-            reject(err);
-          }
-        };
-        img.src = reader.result;
-      };
-      reader.readAsDataURL(file);
-    });
+    return this.profileManager.compressAndCropAvatar(file);
   }
 
   saveUserAvatar(base64) {
-    const user = auth.getCurrentUser() || window.__ASCPT_INITIAL_USER || {};
-    const userId = user.id || user.uid || 'current_user';
-    try {
-      localStorage.setItem(`ascpt_avatar_${userId}`, base64);
-      user.photoURL = base64;
-      user.avatar = base64;
-      const cached = localStorage.getItem('ascpt_cached_user');
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached);
-          parsed.photoURL = base64;
-          parsed.avatar = base64;
-          localStorage.setItem('ascpt_cached_user', JSON.stringify(parsed));
-        } catch (_) {}
-      }
-    } catch (e) {
-      console.warn('Avatar storage notice:', e);
-    }
-    this.renderAvatarPhoto(base64, user);
+    return this.profileManager.saveUserAvatar(base64);
   }
 
   renderAvatarPhoto(photoUrl, user) {
-    const u = user || auth.getCurrentUser() || window.__ASCPT_INITIAL_USER || {};
-    const userId = u.id || u.uid || 'current_user';
-    let avatarData = photoUrl;
-    if (!avatarData) {
-      try {
-        avatarData = localStorage.getItem(`ascpt_avatar_${userId}`) || u.photoURL || u.avatar;
-      } catch (_) {}
-    }
+    return this.profileManager.renderAvatarPhoto(photoUrl, user);
+  }
 
-    const heroAvatarEl = document.getElementById('view-profile-avatar-letter');
-    const navAvatarEl = document.getElementById('b-nav-avatar-letter');
-    const sidebarAvatarEl = document.querySelector('.sidebar-avatar-circle');
-    const displayName = u.name || 'مستخدم النظام';
-    const initialLetter = displayName.trim().charAt(0).toUpperCase() || 'م';
+  openUserProfileModal() {
+    return this.profileManager.openUserProfileModal();
+  }
 
-    if (avatarData) {
-      if (heroAvatarEl) {
-        heroAvatarEl.innerHTML = `<img src="${avatarData}" alt="الصورة الشخصية" class="profile-hero-avatar-img">`;
-      }
-      if (navAvatarEl) {
-        navAvatarEl.innerHTML = `<img src="${avatarData}" alt="حسابي" class="b-nav-avatar-img">`;
-      }
-      if (sidebarAvatarEl) {
-        sidebarAvatarEl.innerHTML = `<img src="${avatarData}" alt="المستخدم" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`;
-      }
-    } else {
-      if (heroAvatarEl) {
-        heroAvatarEl.textContent = initialLetter;
-      }
-      if (navAvatarEl) {
-        navAvatarEl.textContent = initialLetter;
-      }
-      if (sidebarAvatarEl) {
-        sidebarAvatarEl.innerHTML = '<i class="fa-solid fa-user-doctor"></i>';
-      }
-    }
+  renderProfileView() {
+    return this.profileManager.renderProfileView();
+  }
+
+  updateProfileNavAvatar(user) {
+    return this.profileManager.updateProfileNavAvatar(user);
+  }
+
+  updateViewPushStatus() {
+    return this.profileManager.updateViewPushStatus();
+  }
+
+  openChangePwdModal() {
+    return this.profileManager.openChangePwdModal();
   }
 
   applyClinicBranding() {
@@ -906,322 +881,8 @@ class App {
       }
     });
 
-    // Close Auth Modal buttons
-    // ================= User Profile Feature (v1.4.71) =================
-    const openUserProfileModal = () => {
-      const user = auth.getCurrentUser() || window.__ASCPT_INITIAL_USER;
-      if (!user) {
-        auth.showLoginModal();
-        return;
-      }
-      this.switchView('profile');
-    };
-    this.openUserProfileModal = openUserProfileModal;
-
-    // Clean #view-profile event wiring
-    const bindProfileViewEvents = () => {
-      document.getElementById('btn-profile-to-settings')?.addEventListener('click', () => {
-        this.switchView('settings');
-      });
-
-      document.getElementById('btn-settings-back')?.addEventListener('click', () => {
-        this.switchView('profile');
-      });
-
-      document.getElementById('btn-profile-to-clinic-settings')?.addEventListener('click', () => {
-        this.switchView('clinic-settings');
-      });
-
-      document.getElementById('btn-clinic-settings-back')?.addEventListener('click', () => {
-        this.switchView('profile');
-      });
-
-      const fileInput = document.getElementById('input-profile-avatar');
-      document.getElementById('btn-profile-avatar-upload')?.addEventListener('click', () => {
-        fileInput?.click();
-      });
-
-      fileInput?.addEventListener('change', async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        try {
-          const base64 = await this.compressAndCropAvatar(file);
-          this.saveUserAvatar(base64);
-          this.showToast('تم تحديث الصورة الشخصية بنجاح ✓');
-        } catch (err) {
-          console.error('Avatar upload failed:', err);
-          this.showToast('تعذر معالجة الصورة، يرجى المحاولة مرة أخرى.');
-        } finally {
-          e.target.value = '';
-        }
-      });
-
-      document.getElementById('btn-profile-to-accounts')?.addEventListener('click', () => {
-        this.switchView('finance');
-      });
-
-      document.getElementById('btn-view-toggle-push')?.addEventListener('click', () => {
-        this.notificationsManager?.openPrimerModal();
-      });
-
-      document.getElementById('btn-view-admin-panel')?.addEventListener('click', () => {
-        this.switchView('admin');
-      });
-
-      document.getElementById('btn-view-change-pwd')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        setTimeout(() => {
-          openChangePwdModal();
-        }, 50);
-      });
-
-      document.getElementById('btn-view-logout')?.addEventListener('click', async () => {
-        const confirmed = await this.showConfirm('هل ترغب في تسجيل الخروج من نظام المركز؟', 'تأكيد تسجيل الخروج');
-        if (confirmed) {
-          await auth.logout();
-          this.showToast('تم تسجيل الخروج بنجاح.');
-        }
-      });
-    };
-    bindProfileViewEvents();
-
-    const updateViewPushStatus = () => {
-      const badge = document.getElementById('view-push-status-badge');
-      if (!badge) return;
-      if (typeof Notification !== 'undefined') {
-        if (Notification.permission === 'granted') {
-          badge.textContent = 'مفعلة ✓';
-          badge.className = 'badge badge-success';
-        } else if (Notification.permission === 'denied') {
-          badge.textContent = 'محظورة';
-          badge.className = 'badge badge-danger';
-        } else {
-          badge.textContent = 'غير مفعلة';
-          badge.className = 'badge badge-secondary';
-        }
-      } else {
-        badge.textContent = 'غير مدعومة';
-        badge.className = 'badge badge-secondary';
-      }
-    };
-    this.updateViewPushStatus = updateViewPushStatus;
-
-    const renderProfileView = () => {
-      const user = auth.getCurrentUser() || window.__ASCPT_INITIAL_USER;
-      if (!user) return;
-
-      const nameEl = document.getElementById('view-profile-user-name');
-      const emailEl = document.getElementById('view-profile-user-email');
-      const roleEl = document.getElementById('view-profile-user-role');
-      const avatarEl = document.getElementById('view-profile-avatar-letter');
-      const btnAdmin = document.getElementById('btn-view-admin-panel');
-      const adminCard = document.getElementById('card-profile-admin');
-      const accountsCard = document.getElementById('card-profile-accounts');
-
-      const isDoc = (user.role === 'doctor');
-      const displayName = isDoc ? formatDoctorName(user.name) : (user.name || 'مستخدم النظام');
-      if (nameEl) nameEl.textContent = displayName;
-      if (emailEl) emailEl.textContent = user.email || '-';
-
-      if (avatarEl) {
-        avatarEl.textContent = cleanDoctorName(displayName).trim().charAt(0).toUpperCase() || 'م';
-      }
-
-      if (roleEl) {
-        const rMap = { admin: 'مدير المركز', doctor: 'طبيب معالج', receptionist: 'سكرتارية / استقبال' };
-        const label = (typeof RolesManager !== 'undefined' && RolesManager.getRoleLabel)
-          ? RolesManager.getRoleLabel(user.role)
-          : (rMap[user.role] || user.role || 'طبيب');
-        roleEl.textContent = label;
-        roleEl.className = `profile-hero-role role-${user.role || 'doctor'}`;
-      }
-
-      if (adminCard) {
-        adminCard.classList.toggle('d-none', user.role !== 'admin');
-      } else if (btnAdmin) {
-        btnAdmin.classList.toggle('d-none', user.role !== 'admin');
-      }
-
-      const clinicSettingsCard = document.getElementById('card-profile-clinic-settings');
-      if (clinicSettingsCard) {
-        clinicSettingsCard.classList.toggle('d-none', user.role !== 'admin');
-      }
-
-      if (accountsCard) {
-        const canAccessFinance = user && (user.role === 'admin' || user.role === 'receptionist');
-        accountsCard.classList.toggle('d-none', !canAccessFinance);
-      }
-
-      this.renderAvatarPhoto(null, user);
-      updateViewPushStatus();
-    };
-    this.renderProfileView = renderProfileView;
-
-    const updateProfileNavAvatar = (user) => {
-      const u = user || auth.getCurrentUser() || window.__ASCPT_INITIAL_USER;
-      this.renderAvatarPhoto(null, u);
-    };
-    this.updateProfileNavAvatar = updateProfileNavAvatar;
-    updateProfileNavAvatar();
-    this.renderAvatarPhoto();
-
-    document.getElementById('sidebar-user-profile-trigger')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      this.switchView('profile');
-    });
-
-    document.getElementById('btn-close-user-profile-modal')?.addEventListener('click', () => {
-      this.closeModal('modal-user-profile');
-    });
-    document.getElementById('btn-close-profile-footer')?.addEventListener('click', () => {
-      this.closeModal('modal-user-profile');
-    });
-
-    document.getElementById('btn-profile-admin-panel')?.addEventListener('click', () => {
-      this.closeModal('modal-user-profile', { skipHistory: true });
-      this.switchView('admin');
-    });
-
-    document.getElementById('btn-profile-logout')?.addEventListener('click', async () => {
-      this.closeModal('modal-user-profile', { skipHistory: true });
-      const confirmed = await this.showConfirm('هل ترغب في تسجيل الخروج من نظام المركز؟', 'تأكيد تسجيل الخروج');
-      if (confirmed) {
-        await auth.logout();
-        this.showToast('تم تسجيل الخروج بنجاح.');
-      }
-    });
-
-    document.getElementById('btn-profile-change-pwd')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      this.closeModal('modal-user-profile', { skipHistory: true });
-      setTimeout(() => {
-        openChangePwdModal();
-      }, 50);
-    });
-
-    // ================= Change Password Feature (v1.4.67) ================
-    const openChangePwdModal = () => {
-      const user = auth.getCurrentUser();
-      if (!user) {
-        this.showAlert('يرجى تسجيل الدخول أولاً لتتمكن من تغيير كلمة المرور.', 'تنبيه', 'warning');
-        return;
-      }
-      const form = document.getElementById('form-change-password');
-      if (form) form.reset();
-      const errBox = document.getElementById('change-pwd-error');
-      if (errBox) {
-        errBox.textContent = '';
-        errBox.classList.add('d-none');
-        errBox.style.removeProperty('display');
-      }
-      document.querySelectorAll('#modal-change-password .btn-toggle-pwd-visibility').forEach(btn => {
-        const targetId = btn.getAttribute('data-target');
-        const input = document.getElementById(targetId);
-        if (input) input.type = 'password';
-        const icon = btn.querySelector('i');
-        if (icon) icon.className = 'fa-solid fa-eye';
-      });
-
-      this.openModal('modal-change-password');
-      setTimeout(() => {
-        document.getElementById('change-pwd-current')?.focus();
-      }, 150);
-    };
-
-    document.querySelectorAll('.btn-open-change-password').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        openChangePwdModal();
-      });
-    });
-
-    document.getElementById('btn-close-change-pwd-modal')?.addEventListener('click', () => {
-      this.closeModal('modal-change-password');
-    });
-    document.getElementById('btn-cancel-change-pwd')?.addEventListener('click', () => {
-      this.closeModal('modal-change-password');
-    });
-
-    document.querySelectorAll('#modal-change-password .btn-toggle-pwd-visibility').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const targetId = btn.getAttribute('data-target');
-        const input = document.getElementById(targetId);
-        if (input) {
-          const isPass = (input.type === 'password');
-          input.type = isPass ? 'text' : 'password';
-          const icon = btn.querySelector('i');
-          if (icon) {
-            icon.className = isPass ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
-          }
-        }
-      });
-    });
-
-    const formChangePwd = document.getElementById('form-change-password');
-    if (formChangePwd) {
-      formChangePwd.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const currentPass = document.getElementById('change-pwd-current')?.value;
-        const newPass = document.getElementById('change-pwd-new')?.value;
-        const confirmPass = document.getElementById('change-pwd-confirm')?.value;
-        const errBox = document.getElementById('change-pwd-error');
-        const submitBtn = document.getElementById('btn-submit-change-pwd');
-        const submitText = document.getElementById('btn-submit-change-pwd-text');
-
-        const showErr = (msg) => {
-          if (errBox) {
-            errBox.textContent = msg;
-            errBox.classList.remove('d-none');
-            errBox.style.removeProperty('display');
-          }
-        };
-
-        if (errBox) {
-          errBox.textContent = '';
-          errBox.classList.add('d-none');
-          errBox.style.removeProperty('display');
-        }
-
-        if (!currentPass) {
-          showErr('يرجى إدخال كلمة المرور الحالية.');
-          document.getElementById('change-pwd-current')?.focus();
-          return;
-        }
-
-        if (!newPass || newPass.length < 6) {
-          showErr('كلمة المرور الجديدة يجب ألا تقل عن ٦ أحرف أو أرقام.');
-          document.getElementById('change-pwd-new')?.focus();
-          return;
-        }
-
-        if (newPass !== confirmPass) {
-          showErr('كلمة المرور الجديدة غير متطابقة مع خانة التأكيد.');
-          document.getElementById('change-pwd-confirm')?.focus();
-          return;
-        }
-
-        if (currentPass === newPass) {
-          showErr('كلمة المرور الجديدة مطابقة تماماً لكلمة المرور الحالية. يرجى اختيار كلمة مرور مختلفة.');
-          document.getElementById('change-pwd-new')?.focus();
-          return;
-        }
-
-        try {
-          if (submitBtn) submitBtn.disabled = true;
-          if (submitText) submitText.textContent = 'جاري التحديث...';
-
-          await auth.changePassword(currentPass, newPass);
-
-          this.closeModal('modal-change-password');
-          this.showToast('تم تغيير كلمة المرور بنجاح!', 'success');
-        } catch (err) {
-          showErr(err.message || 'تعذر تغيير كلمة المرور، يرجى التأكد من البيانات.');
-        } finally {
-          if (submitBtn) submitBtn.disabled = false;
-          if (submitText) submitText.textContent = 'تحديث كلمة المرور';
-        }
-      });
-    }
+    // ================= User Profile & Security Feature (v1.4.71) =================
+    this.profileManager.bindProfileEvents();
 
     document.getElementById('btn-close-auth-modal')?.addEventListener('click', () => auth.hideLoginModal());
     document.getElementById('btn-cancel-login')?.addEventListener('click', () => auth.hideLoginModal());
@@ -1426,435 +1087,79 @@ class App {
   }
 
   bindCustomDialog() {
-    const btnConfirm = document.getElementById('dialog-btn-confirm');
-    const btnCancel = document.getElementById('dialog-btn-cancel');
-
-    if (btnConfirm) {
-      btnConfirm.addEventListener('click', () => {
-        const inputEl = document.getElementById('dialog-input');
-        const isPrompt = inputEl && !inputEl.classList.contains('d-none') && inputEl.style.display !== 'none';
-        const val = isPrompt ? inputEl.value.trim() : true;
-        if (inputEl) {
-          inputEl.classList.add('d-none');
-          inputEl.style.removeProperty('display');
-        }
-        const res = this.dialogResolve;
-        this.dialogResolve = null;
-        this.closeModal('modal-custom-dialog');
-        if (res) res(val);
-      });
-    }
-
-    if (btnCancel) {
-      btnCancel.addEventListener('click', () => {
-        const inputEl = document.getElementById('dialog-input');
-        const isPrompt = inputEl && !inputEl.classList.contains('d-none') && inputEl.style.display !== 'none';
-        if (inputEl) {
-          inputEl.classList.add('d-none');
-          inputEl.style.removeProperty('display');
-        }
-        const res = this.dialogResolve;
-        this.dialogResolve = null;
-        this.closeModal('modal-custom-dialog');
-        if (res) res(isPrompt ? null : false);
-      });
-    }
-
-    const dialogInput = document.getElementById('dialog-input');
-    if (dialogInput) {
-      dialogInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          btnConfirm?.click();
-        }
-      });
-    }
+    return this.dialogsManager.bindCustomDialog();
   }
 
 
-  // ================= Input Eastern Arabic Digits Normalizer =================
+  // ================= App Shell & Mobile Hardware Integration =================
   bindInputDigitNormalizer() {
-    // Delegated listener to convert Eastern Arabic (٠-٩) and Persian (۰-۹) digits to English (0-9)
-    // on phone, number, numeric inputs, and search fields to safeguard calculations and queries.
-    document.addEventListener('input', (e) => {
-      const target = e.target;
-      if (!target || target.tagName !== 'INPUT') return;
-      const type = (target.type || 'text').toLowerCase();
-      const isNumeric = type === 'tel' ||
-        type === 'number' ||
-        target.inputMode === 'numeric' ||
-        target.id === 'patient-search-input' ||
-        target.id === 'appt-picker-search-input' ||
-        target.id === 'picker-search-input' ||
-        target.id === 'p-phone';
-
-      if (isNumeric && /[٠-٩۰-۹]/.test(target.value)) {
-        const start = target.selectionStart;
-        const end = target.selectionEnd;
-        target.value = toEnglishDigits(target.value);
-        if (type !== 'number' && start !== null && end !== null) {
-          try {
-            target.setSelectionRange(start, end);
-          } catch (_) {}
-        }
-      }
-    });
+    return this.shellManager.bindInputDigitNormalizer();
   }
 
-  // ================= Disable Pull-To-Refresh on Mobile =================
   disableBrowserContextMenu() {
-    window.addEventListener('contextmenu', (e) => {
-      const tag = e.target.tagName;
-      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && !e.target.isContentEditable) {
-        e.preventDefault();
-      }
-    });
-
-    window.addEventListener('selectstart', (e) => {
-      const tag = e.target.tagName;
-      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && !e.target.isContentEditable) {
-        e.preventDefault();
-      }
-    });
+    return this.shellManager.disableBrowserContextMenu();
   }
 
   disablePullToRefresh() {
-    // منع سحب المتصفح عبر معايير CSS القياسية دون حظر لمسات iOS
-    document.documentElement.style.overscrollBehaviorY = 'none';
-    document.body.style.overscrollBehaviorY = 'none';
+    return this.shellManager.disablePullToRefresh();
   }
 
-  // ================= Hardware Back Button & Mobile Gestures =================
   bindHardwareBackButton() {
-    // ضبط الحالة المبدئية للشاشة الرئيسية
-    if (!history.state) {
-      history.replaceState({ view: 'dashboard', depth: 0 }, '');
-    }
-
-    window.addEventListener('popstate', async (event) => {
-      // 0. إذا كانت هناك عملية طباعة جارية، نتجاهل حدث popstate لمنع الخروج أو القفز للرئيسية
-      if (window.__isPrintingNow) {
-        return;
-      }
-
-      // 1. إذا كانت هناك أي نافذة منبثقة مفتوحة، نغلق النافذة العلوية الأخيرة فقط
-      const activeModals = Array.from(document.querySelectorAll('.modal-backdrop.active:not(#modal-auth)'));
-      if (activeModals.length > 0) {
-        const topModal = activeModals[activeModals.length - 1];
-        const subModals = [
-          'modal-batch-home-visits',
-          'modal-medical-statement',
-          'modal-renew-approval',
-          'modal-insurance-letter',
-          'modal-cash-receipt',
-          'modal-patient-sessions-history'
-        ];
-        if (subModals.includes(topModal.id) && this.patientsManager?.openedFromDocs && this.patientsManager?.activeDocsPatientId) {
-          const pid = this.patientsManager.activeDocsPatientId;
-          this.patientsManager.openedFromDocs = false;
-          this.closeModal(topModal.id, { isFromPopstate: true });
-          // Restore sentinel so subsequent back gesture continues to close docs modal safely
-          history.pushState({ isModal: true, modalId: 'modal-patient-docs', view: this.currentView }, '');
-          this.patientsManager.openPatientDocsModal(pid, { noSlide: true, alreadyInHistory: true });
-          return;
-        }
-        this.closeModal(topModal.id, { isFromPopstate: true });
-        return;
-      }
-
-      // 2. إذا كانت هناك شاشة سابقة في سجل التنقل
-      if (event.state && event.state.view) {
-        if (event.state.view !== this.currentView) {
-          this.switchView(event.state.view, true);
-        }
-      } else {
-        // 3. وصل إلى الشاشة الرئيسية (Dashboard) ويريد الخروج من التطبيق
-        if (this.currentView === 'dashboard') {
-          const wantExit = await this.showConfirm(
-            'هل ترغب في الخروج من تطبيق ' + (CLINIC_CONFIG.abbreviation || 'العيادة') + ' وإغلاقه؟',
-            'تأكيد الخروج'
-          );
-          if (wantExit) {
-            // الخروج الفعلي
-            history.back();
-          } else {
-            // البقاء داخل التطبيق واستعادة الحالة
-            history.pushState({ view: 'dashboard', depth: 0 }, '');
-          }
-        } else {
-          // الرجوع الطبيعي بين الشاشات دون قفز مفاجئ للرئيسية
-          if (this.currentView === 'patient-sheet') {
-            this.switchView('patients', true);
-          } else if (this.currentView === 'settings' || this.currentView === 'clinic-settings') {
-            this.switchView('profile', true);
-          } else {
-            this.switchView('dashboard', true);
-          }
-        }
-      }
-    });
+    return this.shellManager.bindHardwareBackButton();
   }
 
 
 
 
 
-  // ================= Custom Medical Calendar Picker =================
+  // ================= Custom Medical Calendar & Month Pickers (Delegated to js/app-calendar.js) =================
   openCalendarPicker(targetInputId) {
-    this.calendarTargetInputId = targetInputId;
-    const input = document.getElementById(targetInputId);
-    let initDate = new Date();
-
-    if (input && (input.value || input.dataset?.isoDate)) {
-      const raw = toISODate(input.dataset?.isoDate || input.value);
-      const parts = raw.split('-');
-      if (parts.length === 3) {
-        initDate = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
-      }
-    }
-
-    this.calendarViewingYear = initDate.getFullYear();
-    this.calendarViewingMonth = initDate.getMonth();
-    this.calendarSelectedDate = toISODate(input?.dataset?.isoDate || input?.value) || getLocalDateStr(initDate);
-
-    this.renderCalendar();
-    this.openModal('modal-custom-calendar');
+    return this.calendarManager.openCalendarPicker(targetInputId);
   }
 
   calendarNavigate(direction) {
-    this.calendarViewingMonth += direction;
-    if (this.calendarViewingMonth < 0) {
-      this.calendarViewingMonth = 11;
-      this.calendarViewingYear--;
-    } else if (this.calendarViewingMonth > 11) {
-      this.calendarViewingMonth = 0;
-      this.calendarViewingYear++;
-    }
-    this.renderCalendar();
+    return this.calendarManager.calendarNavigate(direction);
   }
 
   calendarSelectDay(y, m, d) {
-    const mm = String(m + 1).padStart(2, '0');
-    const dd = String(d).padStart(2, '0');
-    this.calendarSelectedDate = `${y}-${mm}-${dd}`;
-    this.renderCalendar();
+    return this.calendarManager.calendarSelectDay(y, m, d);
   }
 
   calendarSelectQuick(type) {
-    const today = new Date();
-    if (type === 'today') {
-      this.calendarSelectedDate = getLocalDateStr(today);
-    } else if (type === 'yesterday') {
-      const yest = new Date();
-      yest.setDate(yest.getDate() - 1);
-      this.calendarSelectedDate = getLocalDateStr(yest);
-    } else if (type === 'firstOfMonth') {
-      const mm = String(this.calendarViewingMonth + 1).padStart(2, '0');
-      this.calendarSelectedDate = `${this.calendarViewingYear}-${mm}-01`;
-    }
-    this.calendarConfirmSelection();
+    return this.calendarManager.calendarSelectQuick(type);
   }
 
   calendarConfirmSelection() {
-    if (this.calendarTargetInputId && this.calendarSelectedDate) {
-      const input = document.getElementById(this.calendarTargetInputId);
-      if (input) {
-        input.value = toArabicDate(this.calendarSelectedDate);
-        input.dataset.isoDate = this.calendarSelectedDate;
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-    }
-    this.closeModal('modal-custom-calendar');
+    return this.calendarManager.calendarConfirmSelection();
   }
 
   renderCalendar() {
-    const monthNames = [
-      'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
-      'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
-    ];
-
-    const y = this.calendarViewingYear;
-    const m = this.calendarViewingMonth;
-
-    // Header Title
-    const monthYearEl = document.getElementById('cal-month-year');
-    if (monthYearEl) {
-      monthYearEl.textContent = `${monthNames[m]} ${toArabicDigits(y)}`;
-    }
-
-    // Selected Subtitle
-    const subEl = document.getElementById('cal-selected-sub');
-    if (subEl && this.calendarSelectedDate) {
-      const [sy, sm, sd] = this.calendarSelectedDate.split('-').map(Number);
-      const selObj = new Date(sy, sm - 1, sd);
-      subEl.textContent = toArabicDigits(selObj.toLocaleDateString('ar-EG-u-nu-latn', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric'
-      }));
-    }
-
-    const container = document.getElementById('cal-days-container');
-    if (!container) return;
-
-    const firstDay = new Date(y, m, 1);
-    const lastDate = new Date(y, m + 1, 0).getDate();
-    const prevMonthLastDate = new Date(y, m, 0).getDate();
-
-    // السبت = 0, الأحد = 1, ... الجمعة = 6
-    const startDayIndex = (firstDay.getDay() + 1) % 7;
-
-    const todayStr = getLocalDateStr();
-    let cellsHtml = '';
-
-    // أيام الشهر السابق للحشو
-    for (let i = startDayIndex - 1; i >= 0; i--) {
-      const pDate = prevMonthLastDate - i;
-      cellsHtml += `<div class="cal-day-cell other-month">${toArabicDigits(pDate)}</div>`;
-    }
-
-    // أيام الشهر الحالي
-    for (let d = 1; d <= lastDate; d++) {
-      const mm = String(m + 1).padStart(2, '0');
-      const dd = String(d).padStart(2, '0');
-      const dateStr = `${y}-${mm}-${dd}`;
-
-      const isSelected = dateStr === this.calendarSelectedDate;
-      const isToday = dateStr === todayStr;
-
-      let cls = 'cal-day-cell';
-      if (isSelected) cls += ' selected';
-      if (isToday) cls += ' today';
-
-      cellsHtml += `
-        <button type="button" class="${cls}" data-cal-y="${y}" data-cal-m="${m}" data-cal-d="${d}">
-          ${toArabicDigits(d)}
-        </button>
-      `;
-    }
-
-    // إكمال الشبكة حتى 35 أو 42 خلية
-    const totalCells = startDayIndex + lastDate;
-    const remaining = (7 - (totalCells % 7)) % 7;
-    for (let n = 1; n <= remaining; n++) {
-      cellsHtml += `<div class="cal-day-cell other-month">${toArabicDigits(n)}</div>`;
-    }
-
-    container.innerHTML = cellsHtml;
+    return this.calendarManager.renderCalendar();
   }
 
-  // ================= Custom Month Picker =================
   openMonthPicker(targetInputId) {
-    this.monthPickerTargetInputId = targetInputId;
-    const input = document.getElementById(targetInputId);
-    let initDate = new Date();
-
-    if (input && input.value) {
-      const raw = toISODate(input.dataset?.isoDate || input.value);
-      const parts = raw.split('-');
-      if (parts.length >= 2) {
-        initDate = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, 1);
-      }
-    }
-
-    this.monthPickerViewingYear = initDate.getFullYear();
-    this.monthPickerSelectedMonth = initDate.getMonth();
-    this.monthPickerSelectedYear = initDate.getFullYear();
-
-    this.renderMonthPicker();
-    this.openModal('modal-custom-month-picker');
+    return this.calendarManager.openMonthPicker(targetInputId);
   }
 
   monthPickerNavigateYear(direction) {
-    this.monthPickerViewingYear += direction;
-    this.renderMonthPicker();
+    return this.calendarManager.monthPickerNavigateYear(direction);
   }
 
   monthPickerSelectMonth(m) {
-    this.monthPickerSelectedMonth = m;
-    this.monthPickerSelectedYear = this.monthPickerViewingYear;
-    this.renderMonthPicker();
+    return this.calendarManager.monthPickerSelectMonth(m);
   }
 
   monthPickerSelectQuick(type) {
-    const now = new Date();
-    if (type === 'current') {
-      this.monthPickerSelectedYear = now.getFullYear();
-      this.monthPickerSelectedMonth = now.getMonth();
-    } else if (type === 'last') {
-      now.setMonth(now.getMonth() - 1);
-      this.monthPickerSelectedYear = now.getFullYear();
-      this.monthPickerSelectedMonth = now.getMonth();
-    }
-    this.monthPickerViewingYear = this.monthPickerSelectedYear;
-    this.monthPickerConfirm();
+    return this.calendarManager.monthPickerSelectQuick(type);
   }
 
   monthPickerConfirm() {
-    if (this.monthPickerTargetInputId) {
-      const mm = String(this.monthPickerSelectedMonth + 1).padStart(2, '0');
-      const val = `${this.monthPickerSelectedYear}-${mm}`;
-      const input = document.getElementById(this.monthPickerTargetInputId);
-      if (input) {
-        input.value = toArabicDate(val);
-        input.dataset.isoDate = val;
-        const span = input.querySelector('span');
-        if (span) {
-          const monthNames = [
-            'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
-            'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
-          ];
-          span.textContent = `${monthNames[this.monthPickerSelectedMonth]} ${toArabicDigits(this.monthPickerSelectedYear)}`;
-        }
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-    }
-    this.closeModal('modal-custom-month-picker');
+    return this.calendarManager.monthPickerConfirm();
   }
 
   renderMonthPicker() {
-    const monthNames = [
-      'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
-      'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
-    ];
-
-    const yearEl = document.getElementById('month-picker-year');
-    if (yearEl) yearEl.textContent = toArabicDigits(this.monthPickerViewingYear);
-
-    const subEl = document.getElementById('month-picker-sub');
-    if (subEl) {
-      subEl.textContent = `${monthNames[this.monthPickerSelectedMonth]} ${toArabicDigits(this.monthPickerSelectedYear)}`;
-    }
-
-    const container = document.getElementById('month-picker-months-container');
-    if (!container) return;
-
-    const now = new Date();
-    const curY = now.getFullYear();
-    const curM = now.getMonth();
-
-    container.innerHTML = monthNames.map((name, idx) => {
-      const isSelected = (idx === this.monthPickerSelectedMonth && this.monthPickerViewingYear === this.monthPickerSelectedYear);
-      const isCurrent = (idx === curM && this.monthPickerViewingYear === curY);
-
-      let cls = 'cal-month-cell';
-      if (isSelected) cls += ' selected';
-      if (isCurrent) cls += ' current-month';
-
-      const numStr = toArabicDigits(String(idx + 1).padStart(2, '0'));
-      return `
-        <button type="button" class="${cls}" data-month-index="${idx}">
-          <div style="font-size: 0.95rem;">${name}</div>
-          <div style="font-size: 0.72rem; opacity: 0.75;">(${numStr})</div>
-        </button>
-      `;
-    }).join('');
+    return this.calendarManager.renderMonthPicker();
   }
-
-
-
-
 
   // ================= Backup Reminder (local, no server/cost involved) =================
   // Purely informational: reads/writes a timestamp in this browser's
@@ -1979,286 +1284,45 @@ class App {
     if (this.patientsManager) this.patientsManager.openAddModal();
   }
 
-  // ================= Custom Picker Management =================
+  // ================= Custom Picker & Multi-Select (Delegated to js/app-custom-select.js) =================
   openCustomPicker(selectId, modalTitle = 'اختر من القائمة') {
-    const select = document.getElementById(selectId);
-    if (!select) return;
-
-    const titleEl = document.getElementById('custom-picker-title');
-    if (titleEl) {
-      const isFilter = (modalTitle || '').includes('تصفية');
-      const iconClass = isFilter ? 'fa-solid fa-filter' : 'fa-solid fa-list-check';
-      titleEl.innerHTML = `<i class="${iconClass}" style="color: var(--primary);"></i> <span>${escapeHTML(modalTitle)}</span>`;
-    }
-
-    const container = document.getElementById('custom-picker-list');
-    if (!container) return;
-
-    const options = Array.from(select.options).filter(opt => opt.value !== '');
-    const currentVal = select.value;
-
-    container.innerHTML = options.map((opt) => {
-      const isSelected = opt.value === currentVal;
-      const contractType = opt.getAttribute('data-contract') || '';
-      let badgeHtml = '';
-      if (contractType === 'direct') {
-        badgeHtml = `<span class="badge" style="font-size: 0.72rem; padding: 2px 8px; font-weight: 800; background: rgba(56, 189, 248, 0.15); color: var(--primary); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px; white-space: nowrap;">تعاقد مباشر</span>`;
-      } else if (contractType === 'indirect') {
-        badgeHtml = `<span class="badge" style="font-size: 0.72rem; padding: 2px 8px; font-weight: 800; background: rgba(251, 191, 36, 0.15); color: var(--warning); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 6px; white-space: nowrap;">تعاقد غير مباشر</span>`;
-      }
-
-      // Clean company display name by removing the parenthetical contract tag if present
-      const cleanLabel = opt.text.replace(/\s*\((تعاقد مباشر|تعاقد غير مباشر)\)\s*/g, '').trim();
-
-      return `
-        <div class="custom-picker-row ${isSelected ? 'active-choice' : ''}" data-select-id="${selectId}" data-select-value="${escapeHTML(opt.value)}" style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-          <span style="font-weight: 700; color: var(--text-main);">${escapeHTML(cleanLabel)}</span>
-          <div style="display: flex; align-items: center; gap: 8px;">
-            ${badgeHtml}
-            ${isSelected ? '<i class="fa-solid fa-check check-icon" style="color: var(--primary);"></i>' : ''}
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    this.openModal('modal-custom-picker');
+    return this.customSelectManager.openCustomPicker(selectId, modalTitle);
   }
 
   selectCustomOption(selectId, value) {
-    const select = document.getElementById(selectId);
-    if (!select) return;
-
-    select.value = value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    this.updateCustomSelectDisplay(selectId);
-    this.closeModal('modal-custom-picker');
+    return this.customSelectManager.selectCustomOption(selectId, value);
   }
 
   updateCustomSelectDisplay(selectId) {
-    const select = document.getElementById(selectId);
-    const btn = document.getElementById(`btn-select-${selectId}`);
-    if (!select || !btn) return;
-
-    const textSpan = btn.querySelector('.btn-text');
-    if (textSpan) {
-      const selectedOpt = select.options[select.selectedIndex];
-      if (!selectedOpt || !selectedOpt.value) {
-        if (selectId === 'session-doctor-select' || selectId === 'appt-doctor-select' || selectId === 'batch-hv-doctor' || selectId === 'walkin-doctor-select') {
-          textSpan.textContent = '-- اضغط لاختيار الطبيب المعالج --';
-        } else if (selectId === 'walkin-slot-select') {
-          textSpan.textContent = '-- اختر الفترة --';
-        } else {
-          textSpan.textContent = selectedOpt ? selectedOpt.text : '-- اختر --';
-        }
-      } else {
-        textSpan.textContent = selectedOpt.text;
-      }
-    }
+    return this.customSelectManager.updateCustomSelectDisplay(selectId);
   }
 
-  // ================= Universal Multi-Select & Option Management Custom Picker =================
-  openMultiPicker({ category, title, currentSelected = [], onConfirm, isSingleSelect = false, contractType = null }) {
-    this.activeMultiPicker = {
-      category,
-      title,
-      selected: isSingleSelect ? (currentSelected ? [currentSelected] : []) : [...currentSelected],
-      onConfirm,
-      isSingleSelect,
-      contractType
-    };
-
-    const titleEl = document.getElementById('multi-picker-title');
-    if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-list-check text-primary"></i> ${title}`;
-
-    const confirmBtn = document.getElementById('btn-multi-picker-confirm');
-    if (confirmBtn) {
-      confirmBtn.classList.toggle('d-none', isSingleSelect);
-      confirmBtn.style.removeProperty('display');
-    }
-
-    this.renderMultiPickerOptions();
-    this.openModal('modal-multi-picker');
+  openMultiPicker(options) {
+    return this.customSelectManager.openMultiPicker(options);
   }
 
   renderMultiPickerOptions() {
-    if (!this.activeMultiPicker) return;
-    const { category, selected, isSingleSelect, contractType } = this.activeMultiPicker;
-    const container = document.getElementById('multi-picker-options-list');
-    if (!container) return;
-
-    let options = [];
-    if (category === 'insurance_company') {
-      if (contractType) {
-        options = db.getInsuranceCompanies(contractType).map(c => ({ name: c, contract: contractType }));
-      } else {
-        const direct = db.getInsuranceCompanies('direct').map(c => ({ name: c, contract: 'direct' }));
-        const indirect = db.getInsuranceCompanies('indirect').map(c => ({ name: c, contract: 'indirect' }));
-        options = [...direct, ...indirect];
-      }
-    } else if (category === 'card_treatments') {
-      const modalities = (typeof db !== 'undefined' && db.getClinicalOptions) ? db.getClinicalOptions('modality') : [];
-      const defaultTreatments = ['pulsed Ultrasound', 'Heat application', 'Interferential current', 'Therapeutic ex', 'Laser Therapy', 'Cryotherapy'];
-      options = (modalities && modalities.length > 0) ? modalities : defaultTreatments;
-    } else {
-      options = db.getClinicalOptions(category);
-    }
-
-    const filtered = options;
-
-    if (filtered.length === 0) {
-      container.innerHTML = `
-        <div style="text-align: center; color: var(--text-muted); padding: 24px; font-size: 0.88rem;">
-          <i class="fa-solid fa-folder-open" style="font-size: 1.5rem; display: block; margin-bottom: 8px; color: var(--text-muted);"></i>
-          لا توجد خيارات مضافة حالياً. اضغط على "إضافة خيار" بالأسفل لإضافة أول عنصر.
-        </div>
-      `;
-      this.updateMultiPickerConfirmBtn();
-      return;
-    }
-
-    container.innerHTML = filtered.map(opt => {
-      const name = typeof opt === 'object' ? opt.name : opt;
-      const cType = typeof opt === 'object' ? opt.contract : '';
-      const isSelected = selected.includes(name);
-
-      let badgeHtml = '';
-      if (cType === 'direct') {
-        badgeHtml = `<span class="badge" style="font-size: 0.72rem; padding: 2px 8px; font-weight: 800; background: rgba(56, 189, 248, 0.15); color: var(--primary); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px;">تعاقد مباشر</span>`;
-      } else if (cType === 'indirect') {
-        badgeHtml = `<span class="badge" style="font-size: 0.72rem; padding: 2px 8px; font-weight: 800; background: rgba(251, 191, 36, 0.15); color: var(--warning); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 6px;">تعاقد غير مباشر</span>`;
-      }
-
-      const iconClass = isSingleSelect
-        ? (isSelected ? 'fa-solid fa-circle-dot' : 'fa-regular fa-circle')
-        : (isSelected ? 'fa-solid fa-square-check' : 'fa-regular fa-square');
-
-      return `
-        <div class="multi-picker-row ${isSelected ? 'selected active-choice' : ''}" data-val="${escapeHTML(name)}" data-contract="${escapeHTML(cType)}" style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 8px; border: 1.5px solid ${isSelected ? 'var(--primary)' : 'var(--border-color)'}; background: ${isSelected ? 'var(--primary-light)' : 'var(--bg-surface)'}; cursor: pointer; transition: all 0.15s ease;">
-          <div style="display: flex; align-items: center; gap: 10px; flex: 1;">
-            <i class="${iconClass}" style="color: ${isSelected ? 'var(--primary)' : 'var(--text-muted)'}; font-size: 1.15rem; flex-shrink: 0;"></i>
-            <span style="font-weight: 700; font-size: 0.9rem; color: var(--text-main);">${escapeHTML(name)}</span>
-          </div>
-          <div style="display: flex; align-items: center; gap: 8px;">
-            ${badgeHtml}
-            <button type="button" class="btn-delete-option-direct" data-action="delete-multi-option" data-val="${escapeHTML(name)}" data-contract="${escapeHTML(cType)}" style="background: none; border: none; color: #ef4444; padding: 4px 6px; cursor: pointer; font-size: 0.9rem; border-radius: 4px;" title="حذف من النظام">
-              <i class="fa-solid fa-trash-can"></i>
-            </button>
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    this.updateMultiPickerConfirmBtn();
+    return this.customSelectManager.renderMultiPickerOptions();
   }
 
   updateMultiPickerConfirmBtn() {
-    if (!this.activeMultiPicker || this.activeMultiPicker.isSingleSelect) return;
-    const count = this.activeMultiPicker.selected.length;
-    const txt = document.getElementById('multi-picker-confirm-text');
-    if (txt) {
-      txt.textContent = `تأكيد الاختيار (${toArabicDigits(count)})`;
-    }
+    return this.customSelectManager.updateMultiPickerConfirmBtn();
   }
 
   toggleMultiPickerOption(val, contractType = '') {
-    if (!this.activeMultiPicker) return;
-    const { isSingleSelect, selected, onConfirm } = this.activeMultiPicker;
-
-    if (isSingleSelect) {
-      this.activeMultiPicker.selected = [val];
-      if (typeof onConfirm === 'function') {
-        onConfirm(val, contractType);
-      }
-      this.closeModal('modal-multi-picker');
-      return;
-    }
-
-    const idx = selected.indexOf(val);
-    if (idx >= 0) {
-      selected.splice(idx, 1);
-    } else {
-      selected.push(val);
-    }
-
-    this.renderMultiPickerOptions();
+    return this.customSelectManager.toggleMultiPickerOption(val, contractType);
   }
 
   confirmMultiPickerSelection() {
-    if (!this.activeMultiPicker) return;
-    const { selected, onConfirm } = this.activeMultiPicker;
-    if (typeof onConfirm === 'function') {
-      onConfirm(selected);
-    }
-    this.closeModal('modal-multi-picker');
+    return this.customSelectManager.confirmMultiPickerSelection();
   }
 
-  async handleMultiPickerAddNew() {
-    if (!this.activeMultiPicker) return;
-    const { category, contractType } = this.activeMultiPicker;
-
-    const titles = {
-      modality: 'إضافة وسيلة فيزيائية جديدة',
-      procedure: 'إضافة إجراء علاجي يدوي جديد',
-      exercise: 'إضافة تمرين علاجي جديد',
-      body_parts: 'إضافة عضو أو منطقة علاجية جديدة',
-      card_treatments: 'إضافة وسيلة جديدة لكارت التردد',
-      insurance_company: 'إضافة شركة تأمين جديدة'
-    };
-    const title = titles[category] || 'إضافة خيار جديد';
-
-    const val = await this.showPrompt(
-      'اكتب اسم العنصر الجديد لإضافته بشكل دائم للنظام:',
-      title,
-      'اكتب الاسم هنا...'
-    );
-
-    if (val && val.trim()) {
-      const cleanVal = val.trim();
-      if (category === 'insurance_company') {
-        const cType = contractType || 'direct';
-        await db.addInsuranceCompany(cType, cleanVal);
-        this.activeMultiPicker.selected = [cleanVal];
-        if (typeof this.activeMultiPicker.onConfirm === 'function') {
-          this.activeMultiPicker.onConfirm(cleanVal, cType);
-        }
-        this.showToast(`تمت إضافة شركة التأمين: ${cleanVal}`);
-        this.closeModal('modal-multi-picker');
-        return;
-      } else if (category === 'card_treatments') {
-        await db.addClinicalOption('modality', cleanVal);
-      } else {
-        await db.addClinicalOption(category, cleanVal);
-      }
-
-      if (!this.activeMultiPicker.selected.includes(cleanVal)) {
-        this.activeMultiPicker.selected.push(cleanVal);
-      }
-      this.showToast(`تمت إضافة: ${cleanVal}`);
-      this.renderMultiPickerOptions();
-    }
+  handleMultiPickerAddNew() {
+    return this.customSelectManager.handleMultiPickerAddNew();
   }
 
-  async handleMultiPickerDeleteOption(val, optContract) {
-    if (!this.activeMultiPicker) return;
-    const { category, contractType } = this.activeMultiPicker;
-
-    const confirmed = await this.showConfirm(`هل أنت متأكد من حذف "${val}" نهائياً من النظام؟`, 'حذف عنصر');
-    if (!confirmed) return;
-
-    if (category === 'insurance_company') {
-      const cType = optContract || contractType || 'direct';
-      await db.deleteInsuranceCompany(cType, val);
-      this.activeMultiPicker.selected = this.activeMultiPicker.selected.filter(x => x !== val);
-    } else if (category === 'card_treatments') {
-      await db.deleteClinicalOption('modality', val);
-      this.activeMultiPicker.selected = this.activeMultiPicker.selected.filter(x => x !== val);
-    } else {
-      await db.deleteClinicalOption(category, val);
-      this.activeMultiPicker.selected = this.activeMultiPicker.selected.filter(x => x !== val);
-    }
-
-    this.showToast(`تم حذف: ${val}`);
-    this.renderMultiPickerOptions();
+  handleMultiPickerDeleteOption(val, optContract) {
+    return this.customSelectManager.handleMultiPickerDeleteOption(val, optContract);
   }
 
   openPatientClinicalSheet(patientId, patientName = null) {
@@ -2266,228 +1330,27 @@ class App {
   }
 
   showAlert(message, title = 'تنبيه المركز', type = 'info') {
-    return new Promise((resolve) => {
-      this.dialogResolve = resolve;
-      const inputEl = document.getElementById('dialog-input');
-      if (inputEl) {
-        inputEl.classList.add('d-none');
-        inputEl.style.removeProperty('display');
-      }
-      const titleEl = document.getElementById('dialog-title');
-      const msgEl = document.getElementById('dialog-message');
-      const iconEl = document.getElementById('dialog-icon');
-      const btnCancel = document.getElementById('dialog-btn-cancel');
-      const btnConfirm = document.getElementById('dialog-btn-confirm');
-
-      if (titleEl) titleEl.textContent = title;
-      if (msgEl) msgEl.textContent = message;
-      if (btnCancel) {
-        btnCancel.classList.add('d-none');
-        btnCancel.style.removeProperty('display');
-      }
-      if (btnConfirm) {
-        btnConfirm.textContent = 'حسناً';
-        btnConfirm.className = 'btn btn-primary';
-      }
-
-      if (iconEl) {
-        iconEl.className = `custom-dialog-icon ${type}`;
-        if (type === 'warning') iconEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
-        else if (type === 'danger') iconEl.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i>';
-        else if (type === 'success') iconEl.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
-        else iconEl.innerHTML = '<i class="fa-solid fa-circle-info"></i>';
-      }
-
-      this.openModal('modal-custom-dialog');
-    });
+    return this.dialogsManager.showAlert(message, title, type);
   }
 
   showConfirm(message, title = 'تأكيد الإجراء', confirmText = 'تأكيد', cancelText = 'إلغاء', confirmClass = 'btn btn-danger', iconType = 'warning') {
-    return new Promise((resolve) => {
-      this.dialogResolve = resolve;
-      const inputEl = document.getElementById('dialog-input');
-      if (inputEl) {
-        inputEl.classList.add('d-none');
-        inputEl.style.removeProperty('display');
-      }
-      const titleEl = document.getElementById('dialog-title');
-      const msgEl = document.getElementById('dialog-message');
-      const iconEl = document.getElementById('dialog-icon');
-      const btnCancel = document.getElementById('dialog-btn-cancel');
-      const btnConfirm = document.getElementById('dialog-btn-confirm');
-
-      if (titleEl) titleEl.textContent = title;
-      if (msgEl) msgEl.textContent = message;
-      if (btnCancel) {
-        btnCancel.textContent = cancelText;
-        btnCancel.classList.remove('d-none');
-        btnCancel.style.removeProperty('display');
-      }
-      if (btnConfirm) {
-        btnConfirm.textContent = confirmText;
-        btnConfirm.className = confirmClass;
-      }
-
-      if (iconEl) {
-        iconEl.className = "custom-dialog-icon " + (iconType || "warning");
-        iconEl.innerHTML = iconType === 'warning'
-          ? '<i class="fa-solid fa-triangle-exclamation"></i>'
-          : (iconType === 'danger' ? '<i class="fa-solid fa-circle-exclamation"></i>' : '<i class="fa-solid fa-circle-info"></i>');
-      }
-
-      this.openModal('modal-custom-dialog');
-    });
+    return this.dialogsManager.showConfirm(message, title, confirmText, cancelText, confirmClass, iconType);
   }
 
   showPrompt(message, title = 'إدخال بيانات', placeholder = '', isPassword = false) {
-    return new Promise((resolve) => {
-      this.dialogResolve = resolve;
-      const titleEl = document.getElementById('dialog-title');
-      const msgEl = document.getElementById('dialog-message');
-      const iconEl = document.getElementById('dialog-icon');
-      const inputEl = document.getElementById('dialog-input');
-      const btnCancel = document.getElementById('dialog-btn-cancel');
-      const btnConfirm = document.getElementById('dialog-btn-confirm');
-
-      if (titleEl) titleEl.textContent = title;
-      if (msgEl) msgEl.textContent = message;
-      if (btnCancel) {
-        btnCancel.classList.remove('d-none');
-        btnCancel.style.removeProperty('display');
-        btnCancel.textContent = 'إلغاء';
-      }
-      if (btnConfirm) {
-        btnConfirm.textContent = 'تأكيد';
-        btnConfirm.className = 'btn btn-primary';
-      }
-
-      if (inputEl) {
-        inputEl.classList.remove('d-none');
-        inputEl.style.removeProperty('display');
-        inputEl.value = '';
-        inputEl.placeholder = placeholder;
-        inputEl.style.webkitTextSecurity = isPassword ? 'disc' : 'none';
-      }
-
-      if (iconEl) {
-        iconEl.className = 'custom-dialog-icon info';
-        iconEl.innerHTML = isPassword ? '<i class="fa-solid fa-key"></i>' : '<i class="fa-solid fa-pen-to-square"></i>';
-      }
-
-      this.openModal('modal-custom-dialog');
-      setTimeout(() => {
-        if (inputEl) inputEl.focus();
-      }, 150);
-    });
+    return this.dialogsManager.showPrompt(message, title, placeholder, isPassword);
   }
 
   openModal(modalId, options = {}) {
-    const modal = document.getElementById(modalId);
-    if (modal) {
-      // NOTE: toasts are intentionally left visible (z-index sits above modals);
-      // hiding them here used to swallow save confirmations shown just before a modal.
-      if (options.noSlide) {
-        modal.classList.add('modal-no-slide');
-      } else {
-        modal.classList.remove('modal-no-slide');
-      }
-      modal.classList.add('active');
-
-      if (!this._openModalStack) this._openModalStack = [];
-      if (!this._openModalStack.includes(modalId)) {
-        this._openModalStack.push(modalId);
-      }
-      document.body.classList.add('modal-open');
-
-      // Automatic sub-modal stacking guardrail: ensure nested modals always sit above their parents
-      if (this._openModalStack.length > 1 && modalId !== 'modal-custom-dialog') {
-        const stackDepth = this._openModalStack.indexOf(modalId);
-        const dynamicZ = 1000 + (stackDepth * 100);
-        try {
-          const currentZ = parseInt(window.getComputedStyle(modal).zIndex, 10) || 1000;
-          if (currentZ < dynamicZ) {
-            modal.style.zIndex = dynamicZ;
-          }
-        } catch (_) {
-          modal.style.zIndex = dynamicZ;
-        }
-      }
-
-      // Maintain exactly one active modal sentinel in browser history
-      // so the Android hardware back gesture closes the modal instead of exiting the PWA
-      if (modalId !== 'modal-auth' && !options.alreadyInHistory) {
-        if (!history.state || !history.state.isModal) {
-          history.pushState({ isModal: true, modalId: modalId, view: this.currentView }, '');
-        }
-      }
-    }
+    return this.dialogsManager.openModal(modalId, options);
   }
 
   closeModal(modalId, options = {}) {
-    const modal = document.getElementById(modalId);
-    if (modal) {
-      modal.classList.remove('active');
-      modal.classList.remove('modal-no-slide');
-      modal.style.removeProperty('z-index');
-      if (modalId === 'modal-image-lightbox') {
-        modal.style.display = 'none';
-        modal.classList.add('d-none');
-      }
-    }
-    if (modalId === 'modal-custom-dialog' && this.dialogResolve) {
-      const res = this.dialogResolve;
-      this.dialogResolve = null;
-      res(false);
-    }
-
-    if (this._openModalStack) {
-      this._openModalStack = this._openModalStack.filter(id => id !== modalId);
-    }
-    if (!this._openModalStack || this._openModalStack.length === 0) {
-      document.body.classList.remove('modal-open');
-    }
-
-    // When the last open modal closes via on-screen action (not popstate or skipHistory),
-    // cleanly consume the history sentinel so history stack never accumulates dead entries
-    if (!options.isFromPopstate && !options.skipHistory && !options.keepHistory && (!this._openModalStack || this._openModalStack.length === 0)) {
-      if (history.state && history.state.isModal) {
-        history.back();
-      }
-    }
+    return this.dialogsManager.closeModal(modalId, options);
   }
 
   showToast(message, type = 'success') {
-    const toast = document.getElementById('toast-notification');
-    const msgEl = document.getElementById('toast-message');
-    const iconEl = document.getElementById('toast-icon');
-    if (toast && msgEl) {
-      toast.style.removeProperty('display');
-      triggerHaptic(type === 'error' ? 'warning' : 'success');
-      msgEl.textContent = message;
-      toast.className = 'toast-capsule';
-      if (type === 'error' || message.includes('خطأ') || message.includes('فشل') || message.includes('غير مسموح')) {
-        toast.classList.add('is-error');
-        if (iconEl) iconEl.className = 'fa-solid fa-circle-xmark';
-      } else if (type === 'warning' || message.includes('تنبيه') || message.includes('يرجى') || message.includes('برجاء')) {
-        toast.classList.add('is-warning');
-        if (iconEl) iconEl.className = 'fa-solid fa-triangle-exclamation';
-      } else {
-        toast.classList.add('is-success');
-        if (iconEl) iconEl.className = 'fa-solid fa-circle-check';
-      }
-
-      if (this._toastTimer) clearTimeout(this._toastTimer);
-      // Offline-saves stay visible longer so a later connectivity toast can't hide them.
-      const stickyOffline = typeof message === 'string' && message.includes('سيُرسل تلقائيا');
-      // Record last toast for on-device diagnostics (tap version x5).
-      try { localStorage.setItem('ascpt_last_toast', JSON.stringify({ msg: message, at: new Date().toISOString() })); } catch (_) {}
-      // Force reflow for smooth re-trigger
-      void toast.offsetWidth;
-      toast.classList.add('show');
-      this._toastTimer = setTimeout(() => {
-        toast.classList.remove('show');
-      }, stickyOffline ? 30000 : 3200);
-    }
+    return this.dialogsManager.showToast(message, type);
   }
 
   async populateDoctorDropdowns() {

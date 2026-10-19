@@ -1456,7 +1456,8 @@ async function runTests() {
   assert.ok(sessDbSrc.includes('this.getSessionById(sessionId)') || dbSrc.includes('this.getSessionById(sessionId)'), 'must safely resolve session metadata before deletion if not cached');
 
   const appSrc = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
-  assert.ok(appSrc.includes('dynamicZ = 1000 + (stackDepth * 100)'), 'app.js must dynamically elevate z-index for nested sub-modals');
+  const appDialogsSrc = fs.existsSync(path.join(rootDir, 'js/app-dialogs.js')) ? fs.readFileSync(path.join(rootDir, 'js/app-dialogs.js'), 'utf-8') : '';
+  assert.ok(appSrc.includes('dynamicZ = 1000 + (stackDepth * 100)') || appDialogsSrc.includes('dynamicZ = 1000 + (stackDepth * 100)'), 'app.js must dynamically elevate z-index for nested sub-modals');
   
   const modalsCss = fs.readFileSync(path.join(rootDir, 'css/components/modals.css'), 'utf-8');
   assert.ok(modalsCss.includes('#modal-manage-expense-categories') && modalsCss.includes('z-index: 2000 !important;'), 'modals.css must elevate #modal-manage-expense-categories z-index to 2000');
