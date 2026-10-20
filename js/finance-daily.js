@@ -327,14 +327,14 @@ export class FinanceDailyManager {
                   </div>
                 </div>
                 <span class="badge badge-primary doc-stack-badge-pill">
-                  ${patientCount} مريض
+                  ${toArabicDigits(patientCount)} مريض
                 </span>
               </div>
               <div class="hsc-divider"></div>
               <div class="doc-stack-stats-grid">
                 <div class="doc-stack-stat-box">
                   <div class="doc-stack-stat-label">الجلسات المحتسبة</div>
-                  <div class="doc-stack-stat-val">${creditedSessions} جلسة</div>
+                  <div class="doc-stack-stat-val">${toArabicDigits(creditedSessions)} جلسة</div>
                 </div>
                 <div class="doc-stack-stat-box">
                   <div class="doc-stack-stat-label">نوع الجلسات</div>

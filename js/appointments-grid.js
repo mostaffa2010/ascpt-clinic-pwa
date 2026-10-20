@@ -218,7 +218,7 @@ export class AppointmentsGridManager {
                           <span style="width: 8px; height: 8px; border-radius: 50%; background: ${docColor.color}; display: inline-block; margin-left: 5px;"></span>
                           ${escapeHTML(formattedDoc)}:
                         </div>
-                        <div class="appt-doc-chips-list" style="display: flex; flex-wrap: wrap; gap: 6px;">
+                        <div class="appt-doc-chips-list">
                           ${cellAppts.map((a) => {
                             let statusBadge = '';
                             if (a.effectiveStatus === 'attended') {

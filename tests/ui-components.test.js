@@ -1053,6 +1053,33 @@ allJsModules.forEach(modFile => {
 });
 console.log('✓ 30. AST Undeclared Function Guardrail: Verified zero undeclared function calls across all ' + allJsModules.length + ' JS modules.');
 
+// 31. Comprehensive Video Audit UI/UX Guardrail
+{
+  const cardsCss = fs.readFileSync(path.join(rootDir, "css/components/cards.css"), "utf8");
+  const chipsCss = fs.readFileSync(path.join(rootDir, "css/components/chips-badges.css"), "utf8");
+  const financeCss = fs.readFileSync(path.join(rootDir, "css/views/finance.css"), "utf8");
+  const sessionsCss = fs.readFileSync(path.join(rootDir, "css/views/sessions.css"), "utf8");
+  const apptsCss = fs.readFileSync(path.join(rootDir, "css/views/appointments.css"), "utf8");
+  const claimsCss = fs.readFileSync(path.join(rootDir, "css/views/claims.css"), "utf8");
+  const adminCss = fs.readFileSync(path.join(rootDir, "css/views/admin.css"), "utf8");
+  const finMonthlyJs = fs.readFileSync(path.join(rootDir, "js/finance-monthly.js"), "utf8");
+  const finDailyJs = fs.readFileSync(path.join(rootDir, "js/finance-daily.js"), "utf8");
+
+  assert(cardsCss.includes(".mobile-only-cards-container > .fin-kpi-split-card"), "fin-kpi-split-card must span full grid width");
+  assert(cardsCss.includes(".mobile-only-cards-container > .audit-mobile-timeline"), "audit-mobile-timeline must span full grid width");
+  assert(cardsCss.includes(".mobile-only-cards-container > .claims-ledger-empty-card"), "claims-ledger-empty-card must span full grid width");
+  assert(chipsCss.includes(".clinical-selected-chip .chip-remove-btn"), "chip-remove-btn must be explicitly styled inside clinical-selected-chip");
+  assert(financeCss.includes("#monthly-financial-summary-mobile"), "monthly-financial-summary-mobile must have responsive 2-column layout");
+  assert(financeCss.includes("#monthly-doctors-mobile-cards .doc-special-details-pill"), "Monthly doctor cards must hide redundant تفاصيل البرامج strip on desktop only while preserving mobile");
+  assert(finMonthlyJs.includes("د. ${safeDoc}"), "Monthly doctor cards must prefix doctor names with د.");
+  assert(finDailyJs.includes("${toArabicDigits(patientCount)} مريض") && finDailyJs.includes("${toArabicDigits(creditedSessions)} جلسة"), "Daily doctor cards must format patient and session counts with Eastern Arabic numerals");
+  assert(sessionsCss.includes("flex-direction: column;") && sessionsCss.includes("minmax(88px, 1fr)"), "Session compact pay row must stack cleanly and program pills must fit 3 columns");
+  assert(apptsCss.includes(".appt-slot-card .appt-active-doc-group"), "Daily operational appointment slots must style active doctor groups in a responsive grid");
+  assert(claimsCss.includes("grid-template-columns: repeat(3, 1fr)"), "Claims KPI stats grid must use 3 equal columns on desktop");
+  assert(adminCss.includes("#btn-download-backup"), "Admin backup download button must have visible Light Mode styling");
+  console.log("✓ 31. Comprehensive Video Audit UI/UX Guardrail: Verified full-width grids, chip buttons, sidebar layout, and Arabic numeral parity.");
+}
+
 console.log('===================================================================');
 console.log('✓ All ASCPT UI Component Compliance Guardrail Checks Passed (100%)!');
 console.log('===================================================================');

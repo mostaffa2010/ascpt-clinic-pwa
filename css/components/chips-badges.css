@@ -564,6 +564,44 @@
   border-color: rgba(56, 189, 248, 0.3);
 }
 
+@media screen and (min-width: 768px) {
+  .clinical-selected-chip .chip-remove-btn {
+    background: rgba(2, 132, 199, 0.14);
+    color: var(--primary);
+    border: none;
+    outline: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    font-weight: 800;
+    line-height: 1;
+    padding: 0;
+    margin-right: 4px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+  }
+
+  .clinical-selected-chip .chip-remove-btn:hover {
+    background: var(--danger);
+    color: #ffffff;
+    transform: scale(1.08);
+  }
+
+  [data-theme="dark"] .clinical-selected-chip .chip-remove-btn {
+    background: rgba(56, 189, 248, 0.22);
+    color: #38bdf8;
+  }
+
+  [data-theme="dark"] .clinical-selected-chip .chip-remove-btn:hover {
+    background: var(--danger);
+    color: #ffffff;
+  }
+}
+
 /* Patient Card Treated Area Badge (Optimized for Light & Dark Mode) */
 .patient-area-badge {
   display: inline-flex;

@@ -430,7 +430,7 @@ export class FinanceMonthlyManager {
                     <i class="fa-solid fa-user-doctor"></i>
                   </div>
                   <div>
-                    <div class="doc-stack-doc-name">${safeDoc}</div>
+                    <div class="doc-stack-doc-name">د. ${safeDoc}</div>
                     <div class="doc-stack-doc-sub">إحصائية وراتب الشهر</div>
                   </div>
                 </div>

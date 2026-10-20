@@ -1853,6 +1853,32 @@ body.view-is-patient-sheet .bottom-nav {
   font-size: 1.1rem;
 }
 
+@media screen and (min-width: 768px) {
+  #form-patient-sheet {
+    padding-bottom: 92px;
+  }
+
+  .sheet-bottom-bar-fixed {
+    background: rgba(255, 255, 255, 0.96);
+    border-top: 1.5px solid rgba(2, 132, 199, 0.22);
+  }
+
+  .sheet-bottom-bar-fixed .btn-back-square,
+  #btn-back-to-patients-bottom,
+  #btn-print-sheet-bottom {
+    background: var(--bg-subtle);
+    border: 1.5px solid var(--border-color);
+    color: var(--text-main);
+  }
+}
+
+@media screen and (min-width: 992px) {
+  .sheet-bottom-bar-fixed {
+    right: var(--sidebar-width);
+    padding: 12px 24px;
+  }
+}
+
 .sheet-bottom-bar-fixed .btn-save-sheet-hero,
 #btn-save-sheet {
   flex: 1;

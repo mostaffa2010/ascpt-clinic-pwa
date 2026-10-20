@@ -1688,6 +1688,37 @@
   border: 1.5px solid var(--border-color);
 }
 
+@media screen and (min-width: 768px) {
+  .fin-kpi-split-card,
+  .mobile-only-cards-container .hero-styled-card.fin-kpi-split-card {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+    padding: 14px 16px;
+    width: 100%;
+    grid-column: 1 / -1;
+  }
+
+  #monthly-doctors-mobile-cards .doc-special-details-pill {
+    display: none;
+  }
+
+  #monthly-financial-summary-mobile {
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  #monthly-financial-summary-mobile .fin-summary-mob-grid {
+    gap: 12px;
+    margin-bottom: 0;
+    height: 100%;
+  }
+
+  #monthly-financial-summary-mobile .fin-summary-cockpit-card {
+    height: 100%;
+  }
+}
+
 .fin-cockpit-row {
   display: flex;
   justify-content: space-between;

@@ -451,6 +451,40 @@
   gap: 6px;
 }
 
+.appt-doc-chips-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media screen and (min-width: 768px) {
+  .appt-slot-card .appt-chips-wrap {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+    width: 100%;
+    align-items: start;
+  }
+
+  .appt-slot-card .appt-active-doc-group {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+
+  .appt-slot-card .appt-doc-chips-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .appt-slot-card .appt-chips-wrap .appt-chip {
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
 .appt-slot-card .appt-chips-wrap .appt-chip {
   margin-bottom: 0;
   border-radius: 14px;

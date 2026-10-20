@@ -495,6 +495,38 @@
   margin-top: 2px;
 }
 
+@media screen and (min-width: 768px) {
+  .selected-patient-details {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+    line-height: 1.4;
+  }
+
+  .program-type-segmented {
+    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  }
+
+  .session-compact-pay-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .scp-method-col,
+  .scp-amount-col {
+    width: 100%;
+    min-width: 0;
+    flex: none;
+  }
+
+  .session-amount-help-text {
+    font-size: 0.73rem;
+    margin-top: -2px;
+    line-height: 1.4;
+    white-space: normal;
+  }
+}
+
 .session-notes-input {
   height: 38px;
   font-size: 0.84rem;

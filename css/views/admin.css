@@ -453,6 +453,25 @@
   padding-right: 2px;
 }
 
+@media screen and (min-width: 768px) {
+  #audit-log-mobile-cards {
+    display: block;
+    width: 100%;
+  }
+
+  .audit-mobile-timeline {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 12px;
+    width: 100%;
+  }
+
+  .audit-mobile-timeline .btn-load-more-audit,
+  .audit-mobile-timeline .audit-all-loaded-notice {
+    grid-column: 1 / -1;
+  }
+}
+
 .audit-mobile-item {
   background: var(--bg-surface);
   border: 1.5px solid var(--border-color);
@@ -733,6 +752,50 @@
   font-weight: var(--fw-extrabold);
   color: var(--text-main);
   margin-top: 2px;
+}
+
+@media screen and (min-width: 768px) {
+  #btn-download-backup {
+    background: rgba(2, 132, 199, 0.08);
+    border: 1.5px solid rgba(2, 132, 199, 0.35);
+    color: var(--primary);
+  }
+
+  #btn-download-backup:hover {
+    background: rgba(2, 132, 199, 0.15);
+    border-color: var(--primary);
+  }
+
+  .admin-programs-grid {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    width: 100%;
+  }
+
+  .admin-prog-prices-box {
+    gap: 10px;
+    text-align: center;
+  }
+
+  .admin-prog-price-item {
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    border-left: 1px dashed var(--border-color);
+  }
+
+  .admin-prog-price-item:last-child {
+    border-left: none;
+  }
+
+  .admin-prog-price-label {
+    white-space: nowrap;
+  }
+
+  .admin-prog-price-val {
+    font-size: 0.85rem;
+    margin-top: 3px;
+    line-height: 1.3;
+  }
 }
 
 .admin-prog-actions-row {

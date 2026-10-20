@@ -326,6 +326,12 @@
   width: 100%;
 }
 
+@media screen and (min-width: 768px) {
+  #claim-kpi-stats-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
 #claim-total-patients-count {
   color: var(--primary);
 }

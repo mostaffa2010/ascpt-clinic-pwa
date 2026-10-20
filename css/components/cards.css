@@ -465,11 +465,22 @@
 
 .mobile-only-cards-container,
 .universal-cards-grid {
-  display: grid !important;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important;
-  gap: 14px !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media screen and (max-width: 767.98px) {
+  .mobile-only-cards-container,
+  .universal-cards-grid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important;
+    gap: 14px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
 }
 
 @media screen and (max-width: 767.98px) {
@@ -625,6 +636,19 @@
 .universal-cards-grid .empty-state-card,
 .universal-cards-grid .mobile-pagination-bar {
   grid-column: 1 / -1;
+}
+
+@media screen and (min-width: 768px) {
+  .mobile-only-cards-container > .fin-kpi-split-card,
+  .mobile-only-cards-container > .audit-mobile-timeline,
+  .mobile-only-cards-container > .claims-ledger-empty-card,
+  .mobile-only-cards-container > .expenses-mobile-empty-card,
+  .mobile-only-cards-container > .fin-doc-deck-empty,
+  .mobile-only-cards-container > .hero-styled-card:only-child {
+    grid-column: 1 / -1;
+    width: 100%;
+    box-sizing: border-box;
+  }
 }
 
 /* 1. Top Section */

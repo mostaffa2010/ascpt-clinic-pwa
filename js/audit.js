@@ -764,7 +764,7 @@ export class AuditAndAdminManager {
                     </button>
                   </div>
                   <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 5px; border-top: 1px dashed var(--border-color); padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    الأجر: <strong style="color: var(--text-main);">${typeof u.regularSessionRate === 'number' && u.regularSessionRate > 0 ? `${u.regularSessionRate} ج.م (مخصص)` : `تلقائي (${u.seniorityLevel === 'senior' ? 'أخصائي' : 'ممارس'})`}</strong>${(u.canExamine || u.isDirector || (typeof u.examinationRate === 'number' && u.examinationRate > 0)) ? ` • <strong style="color: var(--primary);">كشف طبي</strong>` : ''}
+                    الأجر: <strong style="color: var(--text-main);">${typeof u.regularSessionRate === 'number' && u.regularSessionRate > 0 ? `${formatArabicNumber(u.regularSessionRate)} ج.م (مخصص)` : `تلقائي (${u.seniorityLevel === 'senior' ? 'أخصائي' : 'ممارس'})`}</strong>${(u.canExamine || u.isDirector || (typeof u.examinationRate === 'number' && u.examinationRate > 0)) ? ` • <strong style="color: var(--primary);">كشف طبي</strong>` : ''}
                   </div>
                 </div>
               ` : (u.role === 'admin' ? `
