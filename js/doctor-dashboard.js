@@ -20,6 +20,8 @@ export class DoctorDashboardManager {
     this._subscribedDate = null;
     this.unsubscribeSessionsSync = null;
     this._syncSubscribedMonth = null;
+    this.unsubscribePatientsSync = null;
+    this.unsubscribeProgramsSync = null;
 
     // Realtime Operational Layer State
     this.todayDocSessions = [];
@@ -52,6 +54,14 @@ export class DoctorDashboardManager {
       try { this.unsubscribeSessionsSync(); } catch (_) {}
       this.unsubscribeSessionsSync = null;
       this._syncSubscribedMonth = null;
+    }
+    if (typeof this.unsubscribePatientsSync === 'function') {
+      try { this.unsubscribePatientsSync(); } catch (_) {}
+      this.unsubscribePatientsSync = null;
+    }
+    if (typeof this.unsubscribeProgramsSync === 'function') {
+      try { this.unsubscribeProgramsSync(); } catch (_) {}
+      this.unsubscribeProgramsSync = null;
     }
   }
 
@@ -298,6 +308,35 @@ export class DoctorDashboardManager {
   }
 
   // ================= 1.أ. Realtime Version-Doc Sync Subscription =================
+  initPatientsSyncSubscription() {
+    if (!db.subscribeToPatients || typeof this.unsubscribePatientsSync === 'function') return;
+    this.unsubscribePatientsSync = db.subscribeToPatients((patientsList) => {
+      this.handlePatientsSyncChange(patientsList);
+    });
+  }
+
+  handlePatientsSyncChange(patientsList) {
+    const user = auth.getCurrentUser();
+    if (!user || user.role !== 'doctor') return;
+    const docUid = user.uid || user.id;
+    const docName = user.name;
+    const todayStr = getLocalDateStr();
+    const currentMonth = this._analyticsMonth || todayStr.substring(0, 7);
+
+    this._allPatients = Array.isArray(patientsList) ? patientsList : (this._allPatients || []);
+    this.docPatients = (this._allPatients || []).filter(p => isDoctorMatch(p, docUid, docName));
+    this.renderAnalyticsUI(currentMonth);
+  }
+
+  initProgramsSyncSubscription() {
+    if (!db.subscribeToClinicalPrograms || typeof this.unsubscribeProgramsSync === 'function') return;
+    this.unsubscribeProgramsSync = db.subscribeToClinicalPrograms(() => {
+      const todayStr = getLocalDateStr();
+      const currentMonth = this._analyticsMonth || todayStr.substring(0, 7);
+      this.renderAnalyticsUI(currentMonth);
+    });
+  }
+
   initSessionsSyncSubscription(docUid, docName, currentMonth) {
     if (!db.subscribeToDoctorSessionsSync) return;
     if (this._syncSubscribedMonth === currentMonth && typeof this.unsubscribeSessionsSync === 'function') {
@@ -362,6 +401,8 @@ export class DoctorDashboardManager {
         if (typeof db.invalidateDoctorSessionsCache === 'function') {
           db.invalidateDoctorSessionsCache(docUid, docName, currentMonth);
         }
+        this.renderTodayKPIs();
+        this.renderAnalyticsUI(currentMonth);
       }
       return;
     }
@@ -705,9 +746,21 @@ export class DoctorDashboardManager {
     const programStats = new Map();
 
     monthSessions.forEach((s) => {
-      if (s.entryType === 'examination' && isExaminingDoc) return;
       if (s.isHomeVisit || s.visitType === 'home') return;
       if (s.isPreSettled || (s.date && s.date < '2026-09-01')) return;
+
+      if (s.entryType === 'examination') {
+        if (isExaminingDoc) {
+          const examRate = (docInfo && typeof docInfo.examinationRate === 'number')
+            ? docInfo.examinationRate
+            : (docInfo?.rates && typeof docInfo.rates.examinationRate === 'number' ? docInfo.rates.examinationRate : 0);
+          const current = programStats.get('examination') || { count: 0, dues: 0 };
+          current.count += 1;
+          current.dues += examRate;
+          programStats.set('examination', current);
+        }
+        return;
+      }
 
       const p = patientLookup.get(s.patientId) || patientLookup.get((s.patientName || '').trim());
       const programId = db.resolveSessionProgram(s, p);
@@ -738,6 +791,16 @@ export class DoctorDashboardManager {
 
     if (programsContainer) {
       const activePrograms = Array.from(programStats.entries()).map(([programId, stats]) => {
+        if (programId === 'examination') {
+          return `
+            <div class="doc-prog-chip chip-other">
+              <span class="doc-prog-icon"><i class="fa-solid fa-stethoscope"></i></span>
+              <span class="doc-prog-name">كشف سريري:</span>
+              <strong class="doc-prog-count">${toArabicDigits(stats.count)} كشف</strong>
+              ${stats.dues > 0 ? `<span class="doc-prog-dues">(${formatCurrencyArabic(stats.dues)})</span>` : ''}
+            </div>
+          `;
+        }
         const program = db.getClinicalProgramById(programId);
         const label = program?.name || program?.shortName || programId;
         const icon = program?.icon || 'fa-solid fa-notes-medical';
@@ -762,6 +825,12 @@ export class DoctorDashboardManager {
 
     if (formulaHintEl) {
       const activeRates = Array.from(programStats.keys()).map((programId) => {
+        if (programId === 'examination') {
+          const examRate = (docInfo && typeof docInfo.examinationRate === 'number')
+            ? docInfo.examinationRate
+            : (docInfo?.rates && typeof docInfo.rates.examinationRate === 'number' ? docInfo.rates.examinationRate : 0);
+          return examRate > 0 ? `كشف سريري: ${formatCurrencyArabic(examRate)}` : '';
+        }
         const program = db.getClinicalProgramById(programId);
         const rate = db.resolveDoctorRate(docInfo, programId);
         if (!program || rate <= 0) return '';
@@ -808,9 +877,11 @@ export class DoctorDashboardManager {
       const currentMonth = todayStr.substring(0, 7);
       const docUid = user.uid || user.id;
 
-      // 1. Initialize Realtime Operational Layer
+      // 1. Initialize Realtime Operational Layer & Centralized Sync Bus Subscriptions
       this.initRealtimeSubscription(todayStr);
       this.initSessionsSyncSubscription(docUid, docName, currentMonth);
+      this.initPatientsSyncSubscription();
+      this.initProgramsSyncSubscription();
 
       if (this.app?.appointmentsManager) {
         this.app.appointmentsManager.renderForDoctor(docUid).catch((e) => console.warn('appointments schedule notice:', e));
