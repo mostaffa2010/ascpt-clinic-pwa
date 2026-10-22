@@ -164,6 +164,39 @@ class AsyncIdbCache {
     this._fallbackRemove(key);
   }
 
+  async removeByPrefix(prefix) {
+    if (!prefix || typeof prefix !== 'string') return;
+    try {
+      const db = await this._getDb();
+      if (db) {
+        await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(this.storeName, 'readwrite');
+            const store = tx.objectStore(this.storeName);
+            if (typeof store.getAllKeys === 'function') {
+              const req = store.getAllKeys();
+              req.onsuccess = () => {
+                const keys = req.result || [];
+                keys.forEach(k => {
+                  if (typeof k === 'string' && k.startsWith(prefix)) {
+                    store.delete(k);
+                  }
+                });
+                resolve();
+              };
+              req.onerror = () => resolve();
+            } else {
+              resolve();
+            }
+          } catch (_) {
+            resolve();
+          }
+        });
+      }
+    } catch (_) {}
+    this._fallbackRemoveByPrefix(prefix);
+  }
+
   _fallbackGet(key) {
     try {
       const s = sessionStorage.getItem(key);
@@ -186,6 +219,21 @@ class AsyncIdbCache {
   _fallbackRemove(key) {
     try { sessionStorage.removeItem(key); } catch (_) {}
     try { localStorage.removeItem(key); } catch (_) {}
+  }
+
+  _fallbackRemoveByPrefix(prefix) {
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith(prefix)) sessionStorage.removeItem(k);
+      }
+    } catch (_) {}
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(prefix)) localStorage.removeItem(k);
+      }
+    } catch (_) {}
   }
 }
 
