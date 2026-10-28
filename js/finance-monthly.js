@@ -20,6 +20,16 @@ import {
 // Insurance Settlements Aggregation, and Expenses Distribution
 // =========================================================================
 
+export function extractExpenseBaseCategory(expense) {
+  if (!expense || typeof expense !== 'object') return 'مصروفات عامة';
+  const explicitCat = typeof expense.category === 'string' ? expense.category.trim() : '';
+  const rawTitle = typeof expense.title === 'string' ? expense.title.trim() : '';
+  const source = explicitCat || rawTitle;
+  if (!source) return 'مصروفات عامة';
+  const base = source.replace(/\s*\(.*\)\s*$/, '').replace(/\s+/g, ' ').trim();
+  return base || source;
+}
+
 export class FinanceMonthlyManager {
   constructor(financeManager) {
     this.financeManager = financeManager;
@@ -40,6 +50,12 @@ export class FinanceMonthlyManager {
     const docMob = document.getElementById('monthly-doctors-mobile-cards');
     const summaryTbody = document.getElementById('monthly-financial-summary-tbody');
     const profitDisplay = document.getElementById('monthly-net-profit-display');
+    const mExpCard = document.getElementById('card-monthly-expenses');
+
+    if (mExpCard) {
+      mExpCard.style.display = 'none';
+      mExpCard.classList.add('d-none');
+    }
 
     if (profitDisplay) {
       profitDisplay.innerHTML = '<span class="skeleton-shimmer skeleton-line skeleton-profit-shimmer"></span>';
@@ -149,18 +165,18 @@ export class FinanceMonthlyManager {
       const insPatients = insPatientIds.size;
 
       const programCounts = new Map();
-          docSessions.forEach(s => {
-            if (s.entryType === 'examination' && isExaminingDoc) return;
-            const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
-            const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-            const programId = db.resolveSessionProgram(s, patient);
-            programCounts.set(programId, (programCounts.get(programId) || 0) + count);
-          });
-          const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
-            const program = db.getClinicalProgramById(programId);
-            const label = program?.name || program?.shortName || programId;
-            return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
-          }).join(' • ');
+      docSessions.forEach(s => {
+        if (s.entryType === 'examination' && isExaminingDoc) return;
+        const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
+        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+        const programId = db.resolveSessionProgram(s, patient);
+        programCounts.set(programId, (programCounts.get(programId) || 0) + count);
+      });
+      const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
+        const program = db.getClinicalProgramById(programId);
+        const label = program?.name || program?.shortName || programId;
+        return `${escapeHTML(label)}: ${toArabicDigits(count)}`;
+      }).join(' • ');
 
       let totalSalary = 0;
       docSessions.forEach(s => {
@@ -540,14 +556,14 @@ export class FinanceMonthlyManager {
       `;
     }
 
-    // Render Monthly Expenses Breakdown by Category (v1.4.48)
+    // Render Monthly Expenses Breakdown by Category (consolidated by base category ignoring notes)
     const mExpCatTbody = document.getElementById('monthly-expenses-categories-tbody');
     const mExpCatMob = document.getElementById('monthly-expenses-categories-mobile');
     const mExpCatBadge = document.getElementById('monthly-expense-categories-count-badge');
 
     const expCategories = {};
     allExpenses.forEach(e => {
-      const cat = (e.title || 'مصروفات عامة').trim();
+      const cat = extractExpenseBaseCategory(e);
       if (!expCategories[cat]) {
         expCategories[cat] = { name: cat, count: 0, total: 0 };
       }
@@ -559,7 +575,7 @@ export class FinanceMonthlyManager {
       const docsWithSal = doctorStats.filter(d => d.totalSalary > 0).length || doctors.length;
       expCategories['إجمالي راتب الاطباء'] = {
         name: 'إجمالي راتب الاطباء',
-        count: docsWithSal,
+        count: (expCategories['إجمالي راتب الاطباء']?.count || 0) + docsWithSal,
         total: (expCategories['إجمالي راتب الاطباء']?.total || 0) + totalAllDoctorsSalaries
       };
     }
@@ -735,96 +751,11 @@ export class FinanceMonthlyManager {
       }
     }
 
-    const canDelFinance = RolesManager.canDeleteFinance(auth.getCurrentUser());
-
-    // Monthly Expenses Mobile Cards (Compact List)
+    // Hide redundant individual monthly expenses list card; keep only category distribution card (#card-monthly-expenses-categories)
     const mExpCard = document.getElementById('card-monthly-expenses');
     if (mExpCard) {
-      mExpCard.style.display = 'block';
-    }
-    const totalMExp = allExpenses.reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
-    const mExpBadge = document.getElementById('monthly-expenses-count-badge');
-    if (mExpBadge) {
-      mExpBadge.textContent = allExpenses.length > 0
-        ? `${toArabicDigits(allExpenses.length)} مصروفات • ${formatCurrencyArabic(totalMExp)}`
-        : '٠ مصروفات';
-    }
-
-    const mExpMob = document.getElementById('monthly-expenses-mobile-cards');
-    if (mExpMob) {
-      if (allExpenses.length === 0) {
-        mExpMob.innerHTML = `
-          <div class="expenses-compact-list expenses-compact-empty">
-            <i class="fa-solid fa-receipt expenses-empty-icon"></i>
-            لا توجد مصروفات مسجلة لهذا الشهر.
-          </div>
-        `;
-      } else {
-        const hasMoreMExp = allExpenses.length > 5;
-        mExpMob.innerHTML = `
-          <div class="expenses-compact-list">
-            <div class="expenses-header-summary">
-              <span><i class="fa-solid fa-receipt"></i> ${toArabicDigits(allExpenses.length)} مصروفات مسجلة</span>
-              <span class="expenses-total-amount">إجمالي: ${formatCurrencyArabic(totalMExp)}</span>
-            </div>
-            <div class="expenses-scroll-wrapper">
-              ${allExpenses.map((e, idx) => `
-                <div class="expense-row-item ${idx >= 5 ? 'expense-item-collapsed d-none' : ''}">
-                  <div class="expense-row-right">
-                    <div class="expense-avatar-icon">
-                      <i class="fa-solid fa-receipt"></i>
-                    </div>
-                    <div class="expense-text-meta">
-                      <div class="expense-title-text">${escapeHTML(e.title)}</div>
-                      <div class="expense-sub-text">
-                        <span><i class="fa-regular fa-calendar"></i> ${escapeHTML(toArabicDate(e.date || ''))}</span>
-                        <span>•</span>
-                        <span><i class="fa-regular fa-user"></i> ${escapeHTML(e.recordedBy || 'المسؤول')}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="expense-row-left">
-                    <div class="expense-amount-badge">
-                      -${formatArabicNumber(parseFloat(e.amount) || 0)} <small>ج.م</small>
-                    </div>
-                    ${canDelFinance ? `
-                      <button type="button" class="btn-delete-expense-compact btn-delete-expense" data-expense-id="${e.id}" title="حذف المصروف">
-                        <i class="fa-solid fa-trash"></i>
-                      </button>
-                    ` : ''}
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-            ${hasMoreMExp ? `
-              <button type="button" class="btn-toggle-monthly-expenses-more" data-expanded="false">
-                <span>عرض باقي المصروفات (${toArabicDigits(allExpenses.length - 5)}+)</span>
-                <i class="fa-solid fa-chevron-down"></i>
-              </button>
-            ` : ''}
-          </div>
-        `;
-
-        if (hasMoreMExp) {
-          mExpMob.querySelector('.btn-toggle-monthly-expenses-more')?.addEventListener('click', (ev) => {
-            const btn = ev.currentTarget;
-            const isExp = btn.getAttribute('data-expanded') === 'true';
-            const hiddenRows = mExpMob.querySelectorAll('.expense-item-collapsed');
-            if (isExp) {
-              hiddenRows.forEach(r => r.classList.add('d-none'));
-              btn.setAttribute('data-expanded', 'false');
-              btn.innerHTML = `<span>عرض باقي المصروفات (${toArabicDigits(allExpenses.length - 5)}+)</span> <i class="fa-solid fa-chevron-down"></i>`;
-            } else {
-              hiddenRows.forEach(r => r.classList.remove('d-none'));
-              btn.setAttribute('data-expanded', 'true');
-              btn.innerHTML = `<span>عرض أقل</span> <i class="fa-solid fa-chevron-up"></i>`;
-            }
-          });
-        }
-      }
+      mExpCard.style.display = 'none';
+      mExpCard.classList.add('d-none');
     }
   }
-
-
-
 }
