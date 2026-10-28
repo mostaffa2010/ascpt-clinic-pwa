@@ -1336,6 +1336,49 @@ assert.ok(financeJsContent.includes('مجموع رواتب الاطباء'), 'fi
 assert.ok(financeJsContent.includes('إجمالي راتب الاطباء'), 'finance.js must inject "إجمالي راتب الاطباء" as monthly expense');
 assert.ok(indexHtmlContent.includes('عدد جلسات النقدي'), 'Monthly insurance table must include "عدد جلسات النقدي" header');
 assert.ok(indexHtmlContent.includes('عدد جلسات التأمين'), 'Monthly insurance table must include "عدد جلسات التأمين" header');
+assert.ok(indexHtmlContent.includes('class="card no-print fin-card-mb d-none" id="card-monthly-expenses"'), 'Duplicate monthly expenses list card (#card-monthly-expenses) must be hidden with d-none');
+assert.ok(financeMonthlyFile.includes('extractExpenseBaseCategory'), 'finance-monthly.js must consolidate expenses using extractExpenseBaseCategory');
+
+// Test 7: Monthly Expense Category Consolidation (ignoring differing notes)
+function testExtractExpenseBaseCategory(expense) {
+  if (!expense || typeof expense !== 'object') return 'مصروفات عامة';
+  const explicitCat = typeof expense.category === 'string' ? expense.category.trim() : '';
+  const rawTitle = typeof expense.title === 'string' ? expense.title.trim() : '';
+  const source = explicitCat || rawTitle;
+  if (!source) return 'مصروفات عامة';
+  const base = source.replace(/\s*\(.*\)\s*$/, '').replace(/\s+/g, ' ').trim();
+  return base || source;
+}
+
+const sampleMonthlyRawExpenses = [
+  { title: 'كهرباء', category: 'كهرباء', amount: 1066 },
+  { title: 'كهرباء', category: 'كهرباء', amount: 1088 },
+  { title: 'كهرباء', category: 'كهرباء', amount: 250 },
+  { title: 'كهرباء (جيل وكحول +بسطه)', amount: 330 },
+  { title: 'كهرباء (نضافه)', category: 'كهرباء', notes: 'نضافه', amount: 280 },
+  { title: 'كهرباء (سكر)', amount: 30 },
+  { title: 'اخرى (صيانه مكنه)', category: 'اخرى', notes: 'صيانه مكنه', amount: 700 },
+  { title: 'اخرى (فاتوره الهاتف+نضافه+البوسطه)', amount: 405 },
+  { title: 'اخرى (نضافه)', amount: 200 },
+  { title: 'اخرى (فاتوره مياه)', amount: 180 },
+  { title: 'اخرى (بطارية)', amount: 45 },
+  { title: 'قهوة وسكر (قهوة فقط)', amount: 260 },
+  { title: 'قهوة وسكر', amount: 240 }
+];
+const groupedTestCats = {};
+sampleMonthlyRawExpenses.forEach(e => {
+  const cat = testExtractExpenseBaseCategory(e);
+  if (!groupedTestCats[cat]) groupedTestCats[cat] = { name: cat, count: 0, total: 0 };
+  groupedTestCats[cat].count++;
+  groupedTestCats[cat].total += e.amount;
+});
+assert.equal(Object.keys(groupedTestCats).length, 3, '13 expenses across 3 categories with differing notes must consolidate into 3 categories');
+assert.equal(groupedTestCats['كهرباء'].count, 6, 'Electricity category must sum all 6 movements regardless of notes');
+assert.equal(groupedTestCats['كهرباء'].total, 3044, 'Electricity category must sum total to 3044');
+assert.equal(groupedTestCats['اخرى'].count, 5, 'Other category must sum all 5 movements regardless of notes');
+assert.equal(groupedTestCats['اخرى'].total, 1530, 'Other category must sum total to 1530');
+assert.equal(groupedTestCats['قهوة وسكر'].count, 2, 'Coffee & sugar category must sum both movements');
+assert.equal(groupedTestCats['قهوة وسكر'].total, 500, 'Coffee & sugar category must sum total to 500');
 
 console.log('✓ All 6 Monthly Report Integrity assertions passed successfully!');
 
