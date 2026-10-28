@@ -182,6 +182,7 @@ export class DbOptionsManager {
         const storedClinical = localStorage.getItem('ascpt_cached_clinical_options');
         const storedIns = localStorage.getItem('ascpt_cached_insurance_companies');
         const storedPrograms = localStorage.getItem('ascpt_cached_clinical_programs');
+        const storedProgramsVer = localStorage.getItem('ascpt_programs_cached_version') || localStorage.getItem('ascpt_programs_cached_sig');
         if (storedClinical && !this.clinicalOptionsCache) {
           this.clinicalOptionsCache = JSON.parse(storedClinical);
         }
@@ -191,7 +192,7 @@ export class DbOptionsManager {
         if (storedPrograms && !this.clinicalProgramsCache) {
           this.clinicalProgramsCache = JSON.parse(storedPrograms);
         }
-        if (storedClinical && storedIns && storedPrograms) {
+        if (storedClinical && storedIns && storedPrograms && storedProgramsVer && this.db?._programsCloudVerified) {
           this._optionsLoaded = true;
           return;
         }
@@ -304,6 +305,7 @@ export class DbOptionsManager {
             items = items.filter(p => p.id !== 'quadriplegia' && p.code !== 'quadriplegia');
             anyProgramsFetched = true;
             this.clinicalProgramsCache = items;
+            if (this.db) this.db._programsCloudVerified = true;
             try {
               localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(items));
             } catch (_) {}
@@ -360,10 +362,12 @@ export class DbOptionsManager {
         const snap = await getDoc(doc(firestoreDb, 'clinical_options', 'programs'));
         if (snap.exists()) {
           const pData = snap.data();
-          const items = Array.isArray(pData?.items) ? pData.items : (Array.isArray(pData?.programs) ? pData.programs : null);
+          let items = Array.isArray(pData?.items) ? pData.items : (Array.isArray(pData?.programs) ? pData.programs : null);
           if (items && items.length > 0) {
+            items = items.filter(p => p && p.id !== 'quadriplegia' && p.code !== 'quadriplegia');
             anyProgramsFetched = true;
             this.clinicalProgramsCache = items;
+            if (this.db) this.db._programsCloudVerified = true;
           }
         }
       } catch (_) {}
@@ -425,6 +429,9 @@ export class DbOptionsManager {
         }
         if (anyProgramsFetched) {
           localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(this.clinicalProgramsCache));
+          if (typeof this.db?._dispatchProgramsChange === 'function') {
+            this.db._dispatchProgramsChange(this.db.getClinicalPrograms(true));
+          }
         }
       } catch (_) {}
       this._optionsLoaded = true;

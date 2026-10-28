@@ -334,6 +334,9 @@ export class DoctorDashboardManager {
       const todayStr = getLocalDateStr();
       const currentMonth = this._analyticsMonth || todayStr.substring(0, 7);
       this.renderAnalyticsUI(currentMonth);
+      if (this.currentFilter === 'month' || this.currentFilter === 'lifetime') {
+        this.renderTable();
+      }
     });
   }
 
@@ -645,6 +648,23 @@ export class DoctorDashboardManager {
 
     this.docPatients = (allPatients || []).filter(p => isDoctorMatch(p, docUid, docName));
 
+    // Retroactive & Real-Time Guard: If clinical programs have not been verified from cloud yet
+    // or any session/patient references a custom program ID not yet in local cache, fetch latest programs before rendering earnings!
+    if (typeof db.fetchClinicalProgramsFromCloud === 'function') {
+      const hasUnresolvedProgram = mergedSessions.some(s => {
+        const pid = s.programId || s.programType || s.sessionPricingType;
+        return pid && pid !== 'regular' && pid !== 'special' && !db.getClinicalProgramById(pid);
+      }) || this.docPatients.some(p => {
+        const pid = p.programId || p.programType || p.clinicalSheet?.programId || p.clinicalSheet?.programType;
+        return pid && pid !== 'regular' && pid !== 'special' && !db.getClinicalProgramById(pid);
+      });
+      if (forceRefresh || !db._programsCloudVerified || hasUnresolvedProgram) {
+        try {
+          await db.fetchClinicalProgramsFromCloud();
+        } catch (_) {}
+      }
+    }
+
     this._analyticsLoaded = true;
     this._analyticsMonth = month;
 
@@ -802,7 +822,8 @@ export class DoctorDashboardManager {
           `;
         }
         const program = db.getClinicalProgramById(programId);
-        const label = program?.name || program?.shortName || programId;
+        const fallbackLabel = (typeof programId === 'string' && programId.startsWith('prog_')) ? 'برنامج علاجي مخصص' : programId;
+        const label = program?.name || program?.shortName || fallbackLabel;
         const icon = program?.icon || 'fa-solid fa-notes-medical';
         return `
           <div class="doc-prog-chip chip-other">
@@ -1268,7 +1289,8 @@ export class DoctorDashboardManager {
         } else if (typeof s.bodyParts === 'string' && s.bodyParts.trim()) {
           s.bodyParts.split(/[,،]/).forEach(p => { if (p.trim()) item.bodyParts.add(p.trim()); });
         }
-        if (s.programType && s.programType !== 'regular') item.programType = s.programType;
+        const sessionProgId = s.programId || s.programType || s.sessionPricingType;
+        if (sessionProgId && sessionProgId !== 'regular') item.programType = sessionProgId;
         if (getCleanSessionNotes(s.notes)) item.notes = getCleanSessionNotes(s.notes);
       });
 

@@ -103,6 +103,19 @@ class AuthService {
             const freshProfile = freshSnap.data();
             if (freshProfile && freshProfile.active !== true) {
               this.logout();
+            } else if (freshProfile && this.currentUser && this.currentUser.uid === firebaseUser.uid) {
+              this.currentUser = {
+                ...this.currentUser,
+                seniorityLevel: freshProfile.seniorityLevel || this.currentUser.seniorityLevel || 'junior',
+                regularSessionRate: typeof freshProfile.regularSessionRate === 'number' ? freshProfile.regularSessionRate : 0,
+                scoliosisRate: typeof freshProfile.scoliosisRate === 'number' ? freshProfile.scoliosisRate : 0,
+                hemiplegiaRate: typeof freshProfile.hemiplegiaRate === 'number' ? freshProfile.hemiplegiaRate : 0,
+                quadriplegiaRate: typeof freshProfile.quadriplegiaRate === 'number' ? freshProfile.quadriplegiaRate : (typeof freshProfile.pediatricRate === 'number' ? freshProfile.pediatricRate : 0),
+                pediatricRate: typeof freshProfile.quadriplegiaRate === 'number' ? freshProfile.quadriplegiaRate : (typeof freshProfile.pediatricRate === 'number' ? freshProfile.pediatricRate : 0),
+                specialSessionRate: typeof freshProfile.specialSessionRate === 'number' ? freshProfile.specialSessionRate : 0,
+                customProgramRates: (freshProfile.customProgramRates && typeof freshProfile.customProgramRates === 'object') ? freshProfile.customProgramRates : {}
+              };
+              this.setCachedUser(this.currentUser);
             }
           }
         }).catch(() => {});
@@ -141,6 +154,7 @@ class AuthService {
       quadriplegiaRate: typeof profile.quadriplegiaRate === 'number' ? profile.quadriplegiaRate : (typeof profile.pediatricRate === 'number' ? profile.pediatricRate : 0),
       pediatricRate: typeof profile.quadriplegiaRate === 'number' ? profile.quadriplegiaRate : (typeof profile.pediatricRate === 'number' ? profile.pediatricRate : 0),
       specialSessionRate: typeof profile.specialSessionRate === 'number' ? profile.specialSessionRate : 0,
+      customProgramRates: (profile.customProgramRates && typeof profile.customProgramRates === 'object') ? profile.customProgramRates : {},
       canExamine: Boolean(profile.canExamine || profile.isDirector || (profile.rates && parseFloat(profile.rates.examinationRate) > 0) || (typeof profile.examinationRate === 'number' && profile.examinationRate > 0)),
       examinationRate: typeof profile.examinationRate === 'number' ? profile.examinationRate : (typeof profile?.rates?.examinationRate === 'number' ? profile.rates.examinationRate : 0),
       isDirector: Boolean(profile.isDirector),
