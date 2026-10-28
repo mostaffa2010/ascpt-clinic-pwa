@@ -253,7 +253,8 @@ class FirestoreDatabaseService {
       if (storedClinical) this.clinicalOptionsCache = JSON.parse(storedClinical);
       if (storedIns) this.insuranceCompaniesCache = JSON.parse(storedIns);
       if (storedPrograms) this.clinicalProgramsCache = JSON.parse(storedPrograms);
-      if (storedClinical && storedIns) this._optionsLoaded = true;
+      const storedProgramsVer = localStorage.getItem('ascpt_programs_cached_version') || localStorage.getItem('ascpt_programs_cached_sig');
+      if (storedClinical && storedIns && storedPrograms && storedProgramsVer) this._optionsLoaded = true;
     } catch (_) {}
 
     // High-performance Zero-Cost in-memory data store (prevents redundant Firestore billing)
@@ -296,6 +297,8 @@ class FirestoreDatabaseService {
     this._lastSeenInsuranceClaimsVersion = null;
     this._suppressNextOwnInsuranceClaimsVersionEvent = false;
     this._lastSeenInsuranceSettlementsVersion = null;
+    this._optionsLoaded = false;
+    this._programsCloudVerified = false;
     this._suppressNextOwnInsuranceSettlementsVersionEvent = false;
     this._insuranceSettlementsPulseInitialized = false;
     this._expensesListeners = new Set();
@@ -318,6 +321,8 @@ class FirestoreDatabaseService {
     this._settingsPulseInitialized = false;
     this._optionsPulseInitialized = false;
     this._lastSeenProgramsVersion = null;
+    this._lastSeenProgramPulseSig = null;
+    this._programsCloudVerified = false;
     this._lastSeenSettingsVersion = null;
     this._lastSeenOptionsVersion = null;
     this._suppressNextOwnProgramsVersionEvent = false;
@@ -687,9 +692,7 @@ class FirestoreDatabaseService {
       if (localVersion === currentVersion && this.clinicSettingsCache) {
         return;
       }
-    }
-
-    if (typeof this._lastSeenSettingsVersion === 'number' && currentVersion <= this._lastSeenSettingsVersion) {
+    } else if (typeof this._lastSeenSettingsVersion === 'number' && currentVersion <= this._lastSeenSettingsVersion) {
       return;
     }
 
@@ -784,9 +787,7 @@ class FirestoreDatabaseService {
       if (localVersion === currentVersion) {
         return;
       }
-    }
-
-    if (typeof this._lastSeenOptionsVersion === 'number' && currentVersion <= this._lastSeenOptionsVersion) {
+    } else if (typeof this._lastSeenOptionsVersion === 'number' && currentVersion <= this._lastSeenOptionsVersion) {
       return;
     }
 
@@ -1382,6 +1383,10 @@ class FirestoreDatabaseService {
 
   // ================= 8. Clinical Programs & Dynamic Pricing =================
   // Delegated to DbProgramsManager in js/therapeutic-programs.js
+  async fetchClinicalProgramsFromCloud(knownVersion = null) {
+    return this.programsManager.fetchClinicalProgramsFromCloud(knownVersion);
+  }
+
   getClinicalPrograms(includeInactive = false) {
     return this.programsManager.getClinicalPrograms(includeInactive);
   }

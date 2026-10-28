@@ -262,64 +262,91 @@ service cloud.firestore {
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['patientsVersion']) ||
           (
-            resource.data.patientsVersion is number &&
-            request.resource.data.patientsVersion == resource.data.patientsVersion + 1
+            (!('patientsVersion' in resource.data) && request.resource.data.patientsVersion == 1) ||
+            (
+              resource.data.patientsVersion is number &&
+              request.resource.data.patientsVersion == resource.data.patientsVersion + 1
+            )
           )
         ) &&
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['appointmentsVersion']) ||
           (
-            resource.data.appointmentsVersion is number &&
-            request.resource.data.appointmentsVersion == resource.data.appointmentsVersion + 1
+            (!('appointmentsVersion' in resource.data) && request.resource.data.appointmentsVersion == 1) ||
+            (
+              resource.data.appointmentsVersion is number &&
+              request.resource.data.appointmentsVersion == resource.data.appointmentsVersion + 1
+            )
           )
         ) &&
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['expensesVersion']) ||
           (
-            resource.data.expensesVersion is number &&
-            request.resource.data.expensesVersion == resource.data.expensesVersion + 1
+            (!('expensesVersion' in resource.data) && request.resource.data.expensesVersion == 1) ||
+            (
+              resource.data.expensesVersion is number &&
+              request.resource.data.expensesVersion == resource.data.expensesVersion + 1
+            )
           )
         ) &&
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['sessionsVersion']) ||
           (
-            resource.data.sessionsVersion is number &&
-            request.resource.data.sessionsVersion == resource.data.sessionsVersion + 1
+            (!('sessionsVersion' in resource.data) && request.resource.data.sessionsVersion == 1) ||
+            (
+              resource.data.sessionsVersion is number &&
+              request.resource.data.sessionsVersion == resource.data.sessionsVersion + 1
+            )
           )
         ) &&
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['programsVersion']) ||
           (
-            resource.data.programsVersion is number &&
-            request.resource.data.programsVersion == resource.data.programsVersion + 1
+            (!('programsVersion' in resource.data) && request.resource.data.programsVersion == 1) ||
+            (
+              resource.data.programsVersion is number &&
+              request.resource.data.programsVersion == resource.data.programsVersion + 1
+            )
           )
         ) &&
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['settingsVersion']) ||
           (
-            resource.data.settingsVersion is number &&
-            request.resource.data.settingsVersion == resource.data.settingsVersion + 1
+            (!('settingsVersion' in resource.data) && request.resource.data.settingsVersion == 1) ||
+            (
+              resource.data.settingsVersion is number &&
+              request.resource.data.settingsVersion == resource.data.settingsVersion + 1
+            )
           )
         ) &&
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['optionsVersion']) ||
           (
-            resource.data.optionsVersion is number &&
-            request.resource.data.optionsVersion == resource.data.optionsVersion + 1
+            (!('optionsVersion' in resource.data) && request.resource.data.optionsVersion == 1) ||
+            (
+              resource.data.optionsVersion is number &&
+              request.resource.data.optionsVersion == resource.data.optionsVersion + 1
+            )
           )
         ) &&
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['insuranceClaimsVersion']) ||
           (
-            resource.data.insuranceClaimsVersion is number &&
-            request.resource.data.insuranceClaimsVersion == resource.data.insuranceClaimsVersion + 1
+            (!('insuranceClaimsVersion' in resource.data) && request.resource.data.insuranceClaimsVersion == 1) ||
+            (
+              resource.data.insuranceClaimsVersion is number &&
+              request.resource.data.insuranceClaimsVersion == resource.data.insuranceClaimsVersion + 1
+            )
           )
         ) &&
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['insuranceSettlementsVersion']) ||
           (
-            resource.data.insuranceSettlementsVersion is number &&
-            request.resource.data.insuranceSettlementsVersion == resource.data.insuranceSettlementsVersion + 1
+            (!('insuranceSettlementsVersion' in resource.data) && request.resource.data.insuranceSettlementsVersion == 1) ||
+            (
+              resource.data.insuranceSettlementsVersion is number &&
+              request.resource.data.insuranceSettlementsVersion == resource.data.insuranceSettlementsVersion + 1
+            )
           )
         );
 

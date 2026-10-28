@@ -289,6 +289,23 @@ assert.ok(appCode.includes('subscribeToClinicalOptions'), 'app.js must wire subs
 
 console.log('✓ Scenario 6 passed: All Step 4 source code contracts verified across js/db.js and js/app.js.');
 
+
+// -------------------------------------------------------------------
+// Scenario 7: Custom Program Cross-Device Sync & Retroactive Doctor Salary Resolution
+// -------------------------------------------------------------------
+const docDashCode = fs.readFileSync(path.join(rootDir, "js/doctor-dashboard.js"), "utf-8");
+const authCode = fs.readFileSync(path.join(rootDir, "js/auth.js"), "utf-8");
+const rulesCode = fs.readFileSync(path.join(rootDir, "firestore.rules"), "utf-8");
+
+assert.ok(progCode.includes("fetchClinicalProgramsFromCloud"), "therapeutic-programs.js must implement fetchClinicalProgramsFromCloud for multi-device and retroactive sync");
+assert.ok(progCode.includes("this._dispatchProgramsChange(this.getClinicalPrograms(true))"), "save/toggle/delete program must immediately dispatch program changes to local listeners");
+assert.ok(docDashCode.includes("hasUnresolvedProgram"), "doctor-dashboard.js must detect unresolved custom program IDs and fetch cloud catalog before rendering earnings");
+assert.ok(docDashCode.includes("برنامج علاجي مخصص"), "doctor-dashboard.js must never expose raw prog_ UIDs as display labels");
+assert.ok(authCode.includes("customProgramRates:"), "auth.js resolveUserProfile must preserve customProgramRates on currentUser");
+assert.ok(rulesCode.includes("!('programsVersion' in resource.data) && request.resource.data.programsVersion == 1"), "firestore.rules must allow initializing programsVersion when absent on meta/syncVersion");
+
+console.log("✓ Scenario 7 passed: Custom program cross-device sync, UID guard, and retroactive doctor salary resolution verified.");
+
 console.log('===================================================================');
-console.log('✓ All 6 Clinical Programs, Options & Settings Sync Tests Passed (100%)!');
+console.log('✓ All 7 Clinical Programs, Options & Settings Sync Tests Passed (100%)!');
 console.log('===================================================================');

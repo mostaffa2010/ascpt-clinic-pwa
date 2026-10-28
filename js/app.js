@@ -215,6 +215,17 @@ class App {
                 this.sessionsManager?.renderSessionProgramsList();
                 this.patientsManager?.renderAllProgramsLists();
                 this.auditManager?.loadClinicalPrograms?.();
+                this.auditManager?.renderNewUserProgramRates?.();
+                const curU = auth.getCurrentUser();
+                if (curU?.role === 'doctor') {
+                  const curM = getLocalDateStr().substring(0, 7);
+                  this.doctorDashboardManager?.renderAnalyticsUI?.(this.doctorDashboardManager?._analyticsMonth || curM);
+                } else if (this.currentView === 'dashboard' || this.currentView === 'finance') {
+                  this.financeManager?.loadDailyReport?.();
+                  if (curU?.role === 'admin' && this.currentView === 'dashboard') {
+                    this.financeManager?.loadAdminDashboardAnalytics?.();
+                  }
+                }
               });
             }
             if (typeof db.subscribeToClinicalOptions === 'function' && !this._optionsSubscribed) {

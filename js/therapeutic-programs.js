@@ -12,7 +12,7 @@ import {
 
 import { firestoreDb } from './firebase-init.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS } from './clinic-config.js';
-import { isDoctorExamining } from './utils.js';
+import { isDoctorExamining, normalizeArabic } from './utils.js';
 import { idbCache } from './db.js';
 
 export class DbProgramsManager {
@@ -57,11 +57,25 @@ export class DbProgramsManager {
     this.db._programsPulseInitialized = val;
   }
 
+  get _programsCloudVerified() {
+    return Boolean(this.db._programsCloudVerified);
+  }
+  set _programsCloudVerified(val) {
+    this.db._programsCloudVerified = Boolean(val);
+  }
+
   get _lastSeenProgramsVersion() {
     return this.db._lastSeenProgramsVersion;
   }
   set _lastSeenProgramsVersion(val) {
     this.db._lastSeenProgramsVersion = val;
+  }
+
+  get _lastSeenProgramPulseSig() {
+    return this.db._lastSeenProgramPulseSig || null;
+  }
+  set _lastSeenProgramPulseSig(val) {
+    this.db._lastSeenProgramPulseSig = val;
   }
 
   get _suppressNextOwnProgramsVersionEvent() {
@@ -83,17 +97,87 @@ export class DbProgramsManager {
     }
   }
 
+  async fetchClinicalProgramsFromCloud(knownVersion = null) {
+    if (!this.isCloud) return this.getClinicalPrograms(true);
+    const runFetch = async () => {
+      try {
+        const snap = await getDoc(doc(firestoreDb, 'clinical_options', 'programs'));
+        if (snap.exists()) {
+          const pData = snap.data();
+          let items = Array.isArray(pData?.items) ? pData.items : (Array.isArray(pData?.programs) ? pData.programs : null);
+          if (items && items.length > 0) {
+            items = items.filter(p => p && p.id !== 'quadriplegia' && p.code !== 'quadriplegia');
+            this.clinicalProgramsCache = items;
+            this._programsCloudVerified = true;
+            try {
+              localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(items));
+              await idbCache.set('ascpt_cached_clinical_programs', items);
+              if (typeof knownVersion === 'number' && knownVersion > 0) {
+                await idbCache.set('ascpt_programs_cached_version', knownVersion);
+                localStorage.setItem('ascpt_programs_cached_version', String(knownVersion));
+              }
+            } catch (_) {}
+            this._dispatchProgramsChange(this.getClinicalPrograms(true));
+            return items;
+          }
+        }
+        this._programsCloudVerified = true;
+      } catch (docErr) {
+        console.warn('SyncBus programs fetch single doc notice:', docErr);
+      }
+      return this.getClinicalPrograms(true);
+    };
+
+    if (typeof this.db?._runInflight === 'function') {
+      return this.db._runInflight('fetchClinicalProgramsFromCloud', runFetch);
+    }
+    return runFetch();
+  }
+
+  async _bumpProgramsSyncVersion(programId, action, nowIso) {
+    const syncRef = doc(firestoreDb, 'meta', 'syncVersion');
+    const pulseSig = `${programId || ''}_${action || ''}_${nowIso}`;
+    this._lastSeenProgramPulseSig = pulseSig;
+    try {
+      localStorage.setItem('ascpt_programs_cached_sig', pulseSig);
+    } catch (_) {}
+
+    try {
+      await setDoc(syncRef, {
+        programsVersion: increment(1),
+        lastChangedProgramId: programId,
+        lastChangedProgramAction: action,
+        lastSyncTimestamp: nowIso
+      }, { merge: true });
+    } catch (_) {
+      // Fallback if meta/syncVersion in live DB did not yet have programsVersion initialized as a number
+      await setDoc(syncRef, {
+        lastChangedProgramId: programId,
+        lastChangedProgramAction: action,
+        lastSyncTimestamp: nowIso
+      }, { merge: true });
+    }
+  }
+
   async _handleProgramsSyncPulse(data) {
     const currentVersion = (data && typeof data.programsVersion === 'number') ? data.programsVersion : 0;
-    if (!currentVersion) return;
+    const pulseSig = data?.lastChangedProgramId
+      ? `${data.lastChangedProgramId}_${data.lastChangedProgramAction || ''}_${data.lastSyncTimestamp || ''}`
+      : '';
 
     // 1. Skip writer's own echo
     if (this._suppressNextOwnProgramsVersionEvent) {
       this._suppressNextOwnProgramsVersionEvent = false;
-      this._lastSeenProgramsVersion = currentVersion;
+      if (currentVersion > 0) this._lastSeenProgramsVersion = currentVersion;
+      if (pulseSig) this._lastSeenProgramPulseSig = pulseSig;
       try {
-        await idbCache.set('ascpt_programs_cached_version', currentVersion);
-        localStorage.setItem('ascpt_programs_cached_version', String(currentVersion));
+        if (currentVersion > 0) {
+          await idbCache.set('ascpt_programs_cached_version', currentVersion);
+          localStorage.setItem('ascpt_programs_cached_version', String(currentVersion));
+        }
+        if (pulseSig) {
+          localStorage.setItem('ascpt_programs_cached_sig', pulseSig);
+        }
       } catch (_) {}
       return;
     }
@@ -101,6 +185,7 @@ export class DbProgramsManager {
     if (!this._programsPulseInitialized) {
       this._programsPulseInitialized = true;
       let localVersion = null;
+      let localSig = null;
       try {
         localVersion = await idbCache.get('ascpt_programs_cached_version');
       } catch (_) {}
@@ -110,42 +195,49 @@ export class DbProgramsManager {
           if (stored) localVersion = Number(stored);
         } catch (_) {}
       }
+      try {
+        localSig = localStorage.getItem('ascpt_programs_cached_sig');
+      } catch (_) {}
 
       this._lastSeenProgramsVersion = currentVersion;
+      if (pulseSig) this._lastSeenProgramPulseSig = pulseSig;
 
-      // If version matches and cache exists in memory, 0 cloud reads!
-      if (localVersion === currentVersion && Array.isArray(this.clinicalProgramsCache) && this.clinicalProgramsCache.length > 0) {
+      const sigMatches = !pulseSig || (localSig && localSig === pulseSig);
+
+      // If version matches (> 0) and cache exists in memory and was cloud-verified, 0 cloud reads!
+      if (
+        currentVersion > 0 &&
+        localVersion === currentVersion &&
+        sigMatches &&
+        Array.isArray(this.clinicalProgramsCache) &&
+        this.clinicalProgramsCache.length > 0 &&
+        this._programsCloudVerified
+      ) {
         return;
       }
-    }
 
-    if (typeof this._lastSeenProgramsVersion === 'number' && currentVersion <= this._lastSeenProgramsVersion) {
+      if (pulseSig) {
+        try { localStorage.setItem('ascpt_programs_cached_sig', pulseSig); } catch (_) {}
+      }
+      await this.fetchClinicalProgramsFromCloud(currentVersion);
       return;
     }
 
-    this._lastSeenProgramsVersion = currentVersion;
+    const versionIncreased = currentVersion > 0 && (typeof this._lastSeenProgramsVersion !== 'number' || currentVersion > this._lastSeenProgramsVersion);
+    const sigChanged = Boolean(pulseSig && pulseSig !== this._lastSeenProgramPulseSig);
+
+    if (!versionIncreased && !sigChanged) {
+      return;
+    }
+
+    if (currentVersion > 0) this._lastSeenProgramsVersion = currentVersion;
+    if (pulseSig) {
+      this._lastSeenProgramPulseSig = pulseSig;
+      try { localStorage.setItem('ascpt_programs_cached_sig', pulseSig); } catch (_) {}
+    }
 
     // Targeted single doc read: doc(firestoreDb, 'clinical_options', 'programs')
-    try {
-      const snap = await getDoc(doc(firestoreDb, 'clinical_options', 'programs'));
-      if (snap.exists()) {
-        const pData = snap.data();
-        let items = Array.isArray(pData?.items) ? pData.items : (Array.isArray(pData?.programs) ? pData.programs : null);
-        if (items && items.length > 0) {
-          items = items.filter(p => p.id !== 'quadriplegia' && p.code !== 'quadriplegia');
-          this.clinicalProgramsCache = items;
-          try {
-            localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(items));
-            await idbCache.set('ascpt_cached_clinical_programs', items);
-            await idbCache.set('ascpt_programs_cached_version', currentVersion);
-            localStorage.setItem('ascpt_programs_cached_version', String(currentVersion));
-          } catch (_) {}
-          this._dispatchProgramsChange(items);
-        }
-      }
-    } catch (docErr) {
-      console.warn('SyncBus programs fetch single doc notice:', docErr);
-    }
+    await this.fetchClinicalProgramsFromCloud(currentVersion);
   }
 
   subscribeToClinicalPrograms(callback) {
@@ -255,10 +347,26 @@ export class DbProgramsManager {
   getClinicalProgramById(idOrCode) {
     if (!idOrCode || typeof idOrCode !== 'string') return null;
     const clean = idOrCode.trim().toLowerCase();
+    const normClean = typeof normalizeArabic === 'function' ? normalizeArabic(clean) : clean;
     const programs = this.getClinicalPrograms(true);
 
     // 1. Exact id or code match
     let match = programs.find(p => (p.id && p.id.toLowerCase() === clean) || (p.code && p.code.toLowerCase() === clean));
+    if (match) return match;
+
+    // 1.b. Exact or normalized name / shortName match in active/stored catalog
+    // (Prioritizes real custom programs in the clinic catalog — such as a custom 'شلل نصفي' or 'تأهيل ما بعد الجراحة' — over legacy static fallbacks)
+    match = programs.find(p => {
+      const pName = (p.name || '').trim().toLowerCase();
+      const pShort = (p.shortName || '').trim().toLowerCase();
+      if (pName === clean || pShort === clean) return true;
+      if (normClean) {
+        const nName = typeof normalizeArabic === 'function' ? normalizeArabic(pName) : pName;
+        const nShort = typeof normalizeArabic === 'function' ? normalizeArabic(pShort) : pShort;
+        if ((nName && nName === normClean) || (nShort && nShort === normClean)) return true;
+      }
+      return false;
+    });
     if (match) return match;
 
     // 2. Known legacy aliases & normalizations
@@ -278,7 +386,7 @@ export class DbProgramsManager {
       };
     }
     if (clean === 'اعوجاج' || clean === 'جنف' || clean.includes('scoliosis') || clean.includes('اعوجاج')) {
-      return programs.find(p => p.id === 'scoliosis' || p.code === 'scoliosis') || {
+      return programs.find(p => p.id === 'scoliosis' || p.code === 'scoliosis' || (p.name && (p.name.includes('اعوجاج') || p.name.toLowerCase().includes('scoliosis')))) || {
         id: 'scoliosis',
         code: 'scoliosis',
         name: 'برنامج اعوجاج العمود الفقري (Scoliosis)',
@@ -289,7 +397,7 @@ export class DbProgramsManager {
       };
     }
     if (clean === 'شلل نصفي' || clean === 'تأهيل عصبي' || clean.includes('hemiplegia') || clean.includes('شلل نصفي') || clean.includes('جلطة')) {
-      return programs.find(p => p.id === 'hemiplegia' || p.code === 'hemiplegia') || {
+      return programs.find(p => p.id === 'hemiplegia' || p.code === 'hemiplegia' || (p.name && (p.name.includes('شلل نصفي') || p.name.toLowerCase().includes('hemiplegia')))) || {
         id: 'hemiplegia',
         code: 'hemiplegia',
         name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)',
@@ -304,7 +412,15 @@ export class DbProgramsManager {
     }
 
     // 3. Match by name or shortName substring
-    return programs.find(p => (p.name && p.name.toLowerCase().includes(clean)) || (p.shortName && p.shortName.toLowerCase().includes(clean))) || null;
+    match = programs.find(p => (p.name && p.name.toLowerCase().includes(clean)) || (p.shortName && p.shortName.toLowerCase().includes(clean))) || null;
+    if (match) return match;
+
+    // 4. Self-healing background fetch if an unknown custom program ID (e.g. 'prog_...') is encountered before cloud sync completed
+    if (clean.startsWith('prog_') && this.isCloud && !this._programsCloudVerified) {
+      this.fetchClinicalProgramsFromCloud().catch(() => {});
+    }
+
+    return null;
   }
 
   /**
@@ -319,6 +435,14 @@ export class DbProgramsManager {
     if (!docObj) docObj = {};
     const rawCode = (programIdOrCode || 'regular').trim();
     const cleanCode = rawCode.toLowerCase();
+    const toPosNum = (v) => {
+      if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : 0;
+      if (typeof v === 'string' && v.trim() !== '') {
+        const parsed = parseFloat(v);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+      }
+      return 0;
+    };
 
     // 1. Resolve clinical program from catalog first to get canonical ID
     const prog = this.getClinicalProgramById(cleanCode) || this.getClinicalProgramById(rawCode);
@@ -326,12 +450,12 @@ export class DbProgramsManager {
 
     // 2. First Priority: Check explicit custom rates on doctor profile (customProgramRates)
     if (docObj.customProgramRates && typeof docObj.customProgramRates === 'object') {
-      if (typeof docObj.customProgramRates[canonicalId] === 'number' && docObj.customProgramRates[canonicalId] > 0) {
-        return docObj.customProgramRates[canonicalId];
-      }
-      if (typeof docObj.customProgramRates[cleanCode] === 'number' && docObj.customProgramRates[cleanCode] > 0) {
-        return docObj.customProgramRates[cleanCode];
-      }
+      const cRate1 = toPosNum(docObj.customProgramRates[canonicalId]);
+      if (cRate1 > 0) return cRate1;
+      const cRate2 = toPosNum(docObj.customProgramRates[cleanCode]);
+      if (cRate2 > 0) return cRate2;
+      const cRate3 = toPosNum(docObj.customProgramRates[rawCode]);
+      if (cRate3 > 0) return cRate3;
     }
 
     // 3. Check explicit built-in rate fields on docObj
@@ -377,27 +501,18 @@ export class DbProgramsManager {
     // 4. Default Fallback: Fetch program from clinical catalog and resolve by doctor seniorityLevel
     if (prog) {
       const isSenior = (docObj.seniorityLevel === 'senior' || docObj.seniority === 'senior');
+      const sRate = toPosNum(prog.seniorDoctorRate) || toPosNum(prog.doctorRateSenior);
+      const jRate = toPosNum(prog.juniorDoctorRate) || toPosNum(prog.doctorRateJunior);
+      const dRate = toPosNum(prog.defaultDoctorRate) || toPosNum(prog.doctorRate);
       if (isSenior) {
-        if (typeof prog.seniorDoctorRate === 'number' && prog.seniorDoctorRate > 0) {
-          return prog.seniorDoctorRate;
-        }
-        if (typeof prog.defaultDoctorRate === 'number' && prog.defaultDoctorRate > 0) {
-          return prog.defaultDoctorRate;
-        }
-        if (typeof prog.juniorDoctorRate === 'number' && prog.juniorDoctorRate > 0) {
-          return prog.juniorDoctorRate;
-        }
+        if (sRate > 0) return sRate;
+        if (dRate > 0) return dRate;
+        if (jRate > 0) return jRate;
       } else {
         // Default to Junior / Practitioner
-        if (typeof prog.juniorDoctorRate === 'number' && prog.juniorDoctorRate > 0) {
-          return prog.juniorDoctorRate;
-        }
-        if (typeof prog.defaultDoctorRate === 'number' && prog.defaultDoctorRate > 0) {
-          return prog.defaultDoctorRate;
-        }
-        if (typeof prog.seniorDoctorRate === 'number' && prog.seniorDoctorRate > 0) {
-          return prog.seniorDoctorRate;
-        }
+        if (jRate > 0) return jRate;
+        if (dRate > 0) return dRate;
+        if (sRate > 0) return sRate;
       }
     }
 
@@ -449,10 +564,18 @@ export class DbProgramsManager {
     // from the patient record for backward compatibility. This path is only used
     // when the session itself has no stored program identifier.
     if (patient) {
-      const patientProg = (patient.clinicalProgram || patient.programType || patient.clinicalSheet?.programType || '').toLowerCase().trim();
+      const patientProg = (
+        patient.programId ||
+        patient.clinicalProgram ||
+        patient.programType ||
+        patient.clinicalSheet?.programId ||
+        patient.clinicalSheet?.programType ||
+        ''
+      ).toLowerCase().trim();
       if (patientProg) {
         const match = this.getClinicalProgramById(patientProg);
         if (match) return match.id;
+        return patientProg;
       }
 
       const diag = (((patient?.clinicalSheet?.diagnosis || "") + " " + (patient?.affectedArea || "") + " " + (session?.notes || ""))).toLowerCase();
@@ -504,6 +627,12 @@ export class DbProgramsManager {
       throw new Error('اسم البرنامج العلاجي مطلوب.');
     }
 
+    if (this.isCloud && !this._programsCloudVerified) {
+      try {
+        await this.fetchClinicalProgramsFromCloud();
+      } catch (_) {}
+    }
+
     const currentPrograms = this.getClinicalPrograms(true);
     let id = (programData.id || programData.code || '').trim().toLowerCase();
 
@@ -515,23 +644,19 @@ export class DbProgramsManager {
     const existingIndex = currentPrograms.findIndex(p => p.id === id || p.code === id);
     const existing = existingIndex >= 0 ? currentPrograms[existingIndex] : null;
 
-    const juniorDoctorRate = Math.max(
-      0,
-      parseFloat(
-        programData.juniorDoctorRate !== undefined
-          ? programData.juniorDoctorRate
-          : (programData.defaultDoctorRate !== undefined ? programData.defaultDoctorRate : (existing?.juniorDoctorRate ?? existing?.defaultDoctorRate ?? 0))
-      ) || 0
-    );
+    const rawJunior = parseFloat(
+      programData.juniorDoctorRate !== undefined
+        ? programData.juniorDoctorRate
+        : (programData.defaultDoctorRate !== undefined ? programData.defaultDoctorRate : (existing?.juniorDoctorRate ?? existing?.defaultDoctorRate ?? 0))
+    ) || 0;
+    const rawSenior = parseFloat(
+      programData.seniorDoctorRate !== undefined
+        ? programData.seniorDoctorRate
+        : (programData.defaultDoctorRate !== undefined ? programData.defaultDoctorRate : (existing?.seniorDoctorRate ?? existing?.defaultDoctorRate ?? 0))
+    ) || 0;
 
-    const seniorDoctorRate = Math.max(
-      0,
-      parseFloat(
-        programData.seniorDoctorRate !== undefined
-          ? programData.seniorDoctorRate
-          : (programData.defaultDoctorRate !== undefined ? programData.defaultDoctorRate : (existing?.seniorDoctorRate ?? existing?.defaultDoctorRate ?? 0))
-      ) || 0
-    );
+    const juniorDoctorRate = Math.max(0, rawJunior > 0 ? rawJunior : rawSenior);
+    const seniorDoctorRate = Math.max(0, rawSenior > 0 ? rawSenior : rawJunior);
 
     const updatedProgram = {
       id,
@@ -541,7 +666,7 @@ export class DbProgramsManager {
       defaultPatientPrice: Math.max(0, parseFloat(programData.defaultPatientPrice) || 0),
       juniorDoctorRate,
       seniorDoctorRate,
-      defaultDoctorRate: juniorDoctorRate,
+      defaultDoctorRate: juniorDoctorRate || seniorDoctorRate,
       icon: (programData.icon || existing?.icon || 'fa-solid fa-notes-medical').trim(),
       active: (id === 'regular') ? true : (programData.active !== undefined ? Boolean(programData.active) : (existing?.active !== false)),
       isBuiltIn: id === 'regular',
@@ -557,22 +682,22 @@ export class DbProgramsManager {
     }
 
     this.clinicalProgramsCache = newPrograms;
+    this._programsCloudVerified = true;
     try {
       localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(newPrograms));
+      await idbCache.set('ascpt_cached_clinical_programs', newPrograms);
     } catch (_) {}
 
+    this._dispatchProgramsChange(this.getClinicalPrograms(true));
+
     try {
+      const nowIso = new Date().toISOString();
       await setDoc(doc(firestoreDb, 'clinical_options', 'programs'), {
         items: newPrograms,
-        updatedAt: new Date().toISOString()
+        updatedAt: nowIso
       }, { merge: true });
       this._suppressNextOwnProgramsVersionEvent = true;
-      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-        programsVersion: increment(1),
-        lastChangedProgramId: id,
-        lastChangedProgramAction: existingIndex >= 0 ? 'updated' : 'created',
-        lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true });
+      await this._bumpProgramsSyncVersion(id, existingIndex >= 0 ? 'updated' : 'created', nowIso);
     } catch (err) {
       console.warn('Firestore saveClinicalProgram error:', err.message);
     }
@@ -585,6 +710,12 @@ export class DbProgramsManager {
     const cleanId = (programId || '').trim().toLowerCase();
     if (cleanId === 'regular') {
       throw new Error('لا يمكن تعطيل البرنامج العام الأساسي.');
+    }
+
+    if (this.isCloud && !this._programsCloudVerified) {
+      try {
+        await this.fetchClinicalProgramsFromCloud();
+      } catch (_) {}
     }
 
     const currentPrograms = this.getClinicalPrograms(true);
@@ -600,22 +731,22 @@ export class DbProgramsManager {
     };
 
     this.clinicalProgramsCache = newPrograms;
+    this._programsCloudVerified = true;
     try {
       localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(newPrograms));
+      await idbCache.set('ascpt_cached_clinical_programs', newPrograms);
     } catch (_) {}
 
+    this._dispatchProgramsChange(this.getClinicalPrograms(true));
+
     try {
+      const nowIso = new Date().toISOString();
       await setDoc(doc(firestoreDb, 'clinical_options', 'programs'), {
         items: newPrograms,
-        updatedAt: new Date().toISOString()
+        updatedAt: nowIso
       }, { merge: true });
       this._suppressNextOwnProgramsVersionEvent = true;
-      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-        programsVersion: increment(1),
-        lastChangedProgramId: cleanId,
-        lastChangedProgramAction: active ? 'activated' : 'deactivated',
-        lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true });
+      await this._bumpProgramsSyncVersion(cleanId, active ? 'activated' : 'deactivated', nowIso);
     } catch (err) {
       console.warn('Firestore toggleClinicalProgramStatus error:', err.message);
     }
@@ -630,6 +761,12 @@ export class DbProgramsManager {
       throw new Error('لا يمكن حذف البرنامج العام الأساسي للمركز.');
     }
 
+    if (this.isCloud && !this._programsCloudVerified) {
+      try {
+        await this.fetchClinicalProgramsFromCloud();
+      } catch (_) {}
+    }
+
     const currentPrograms = this.getClinicalPrograms(true);
     const targetProgram = currentPrograms.find(p => p.id === cleanId || p.code === cleanId);
     if (!targetProgram) {
@@ -638,28 +775,28 @@ export class DbProgramsManager {
 
     // Archive instead of physically removing the catalog record.
     // Historical sessions keep resolving their stored program ID to the last-known metadata.
+    const nowIso = new Date().toISOString();
     const newPrograms = currentPrograms.map(p => (
       p.id === cleanId || p.code === cleanId
-        ? { ...p, active: false, deletedAt: new Date().toISOString() }
+        ? { ...p, active: false, deletedAt: nowIso }
         : p
     ));
     this.clinicalProgramsCache = newPrograms;
+    this._programsCloudVerified = true;
     try {
       localStorage.setItem('ascpt_cached_clinical_programs', JSON.stringify(newPrograms));
+      await idbCache.set('ascpt_cached_clinical_programs', newPrograms);
     } catch (_) {}
+
+    this._dispatchProgramsChange(this.getClinicalPrograms(true));
 
     try {
       await setDoc(doc(firestoreDb, 'clinical_options', 'programs'), {
         items: newPrograms,
-        updatedAt: new Date().toISOString()
+        updatedAt: nowIso
       }, { merge: true });
       this._suppressNextOwnProgramsVersionEvent = true;
-      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-        programsVersion: increment(1),
-        lastChangedProgramId: cleanId,
-        lastChangedProgramAction: 'deleted',
-        lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true });
+      await this._bumpProgramsSyncVersion(cleanId, 'deleted', nowIso);
     } catch (err) {
       console.warn('Firestore deleteClinicalProgram error:', err.message);
     }

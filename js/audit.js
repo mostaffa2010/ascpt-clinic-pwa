@@ -1204,7 +1204,7 @@ export class AuditAndAdminManager {
 
     const shortName = inpShortName?.value?.trim() || name;
     const patPrice = Math.max(0, parseFloat(toEnglishDigits(inpPatPrice?.value || '0')) || 0);
-    const juniorRate = Math.max(0, parseFloat(toEnglishDigits(inpJuniorRate?.value || inpDocRate?.value || '0')) || 0);
+    const juniorRate = Math.max(0, parseFloat(toEnglishDigits(inpJuniorRate?.value || inpSeniorRate?.value || inpDocRate?.value || '0')) || 0);
     const seniorRate = Math.max(0, parseFloat(toEnglishDigits(inpSeniorRate?.value || inpJuniorRate?.value || inpDocRate?.value || '0')) || 0);
     const icon = selIcon?.value || 'fa-solid fa-notes-medical';
     const progId = inpId?.value?.trim() || '';
@@ -1240,11 +1240,15 @@ export class AuditAndAdminManager {
       this.app.closeModal('modal-admin-program');
       this.app.showToast(`تم حفظ البرنامج العلاجي (${saved.shortName}) بنجاح`);
       await this.loadClinicalPrograms();
+      this.renderNewUserProgramRates();
       if (this.app?.sessionsManager?.renderSessionProgramsList) {
         this.app.sessionsManager.renderSessionProgramsList();
       }
       if (this.app?.patientsManager?.renderAllProgramsLists) {
         this.app.patientsManager.renderAllProgramsLists();
+      }
+      if (this.app?.financeManager) {
+        this.app.financeManager.invalidateCache?.();
       }
     } catch (err) {
       console.error('Save program error:', err);

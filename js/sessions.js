@@ -974,7 +974,11 @@ export class SessionsManager {
 
     if (programs.length === 0) return;
 
-    const currentChecked = selectedCode || container.querySelector('input[name="session-program-type"]:checked')?.value || 'regular';
+    const patientPreferredProg = this.selectedPatient
+      ? (this.selectedPatient.programId || this.selectedPatient.programType || this.selectedPatient.clinicalSheet?.programId || this.selectedPatient.clinicalSheet?.programType || '')
+      : '';
+    const domChecked = container.querySelector('input[name="session-program-type"]:checked')?.value || '';
+    const currentChecked = selectedCode || (domChecked && domChecked !== 'regular' ? domChecked : (patientPreferredProg || domChecked || 'regular'));
 
     container.innerHTML = programs.map(p => {
       const isChecked = (p.id === currentChecked || p.code === currentChecked);
@@ -1099,7 +1103,11 @@ export class SessionsManager {
         if (chkSpecial) {
           chkSpecial.checked = Boolean(lastSession.isSpecial || lastSession.sessionPricingType === 'special');
         }
-        const prog = lastSession.programId || lastSession.sessionPricingType || lastSession.programType || patient.programId || patient.programType || 'regular';
+        const patActiveProg = patient.programId || patient.programType || patient.clinicalSheet?.programId || patient.clinicalSheet?.programType || '';
+        const lastSessProg = lastSession.programId || lastSession.sessionPricingType || lastSession.programType || '';
+        const prog = (patActiveProg && patActiveProg !== 'regular' && (!lastSessProg || lastSessProg === 'regular'))
+          ? patActiveProg
+          : (lastSession.programId || lastSession.sessionPricingType || lastSession.programType || patient.programId || patient.programType || 'regular');
         this.setSessionProgramType(prog);
 
         // 4. Amount Paid: restore last session's amount paid
@@ -1139,7 +1147,7 @@ export class SessionsManager {
             amountInput.value = '';
             amountInput.placeholder = '٠';
           } else {
-            const pProg = patient.programType || patient.clinicalSheet?.programType || 'regular';
+            const pProg = patient.programId || patient.programType || patient.clinicalSheet?.programId || patient.clinicalSheet?.programType || 'regular';
             const progObj = (typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(pProg) : null;
             if (progObj && typeof progObj.defaultPatientPrice === 'number' && progObj.defaultPatientPrice > 0) {
               amountInput.value = toArabicDigits(progObj.defaultPatientPrice);
