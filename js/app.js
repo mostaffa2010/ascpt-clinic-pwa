@@ -638,6 +638,15 @@ class App {
     };
     document.getElementById('btn-logout-mobile')?.addEventListener('click', handleLogout);
 
+    // Hero Welcome Card Sync Now Buttons (Admin/Receptionist & Doctor Dashboards)
+    document.querySelectorAll('[data-action="hero-sync-now"]').forEach(btn => {
+      if (btn.dataset.syncBound === '1') return;
+      btn.dataset.syncBound = '1';
+      btn.addEventListener('click', () => {
+        this.syncAllNow();
+      });
+    });
+
     // معالجة اللمس على الأجهزة المحمولة لمنع بقاء تأثير الفوكس (Sticky Touch Focus)
     document.addEventListener('touchend', (e) => {
       const el = e.target.closest('button, .profile-setting-item, .b-nav-item, .btn');
@@ -1433,6 +1442,64 @@ class App {
 
     // 2. High-performance Lazy Loading: Refresh ONLY the active view
     await this.refreshCurrentView();
+  }
+
+  async syncAllNow() {
+    if (this._isManualSyncInProgress) return;
+    this._isManualSyncInProgress = true;
+
+    const syncButtons = document.querySelectorAll('[data-action="hero-sync-now"]');
+    syncButtons.forEach(btn => {
+      btn.classList.add('is-syncing');
+      btn.disabled = true;
+      const lbl = btn.querySelector('.hero-sync-label');
+      if (lbl) lbl.textContent = 'جاري المزامنة...';
+    });
+
+    try {
+      const syncResult = await db.syncAllDataNow();
+
+      this.applyClinicBranding();
+      this.patientsManager?.renderAllInsuranceChips?.();
+      this.sessionsManager?.renderAllInsuranceChips?.();
+      this.claimsManager?.populateCompaniesDropdown?.();
+      this.sessionsManager?.renderSessionProgramsList?.();
+      this.patientsManager?.renderAllProgramsLists?.();
+      if (this.financeManager && typeof this.financeManager.populateExpenseCategoriesDropdown === 'function') {
+        this.financeManager.populateExpenseCategoriesDropdown();
+      }
+
+      await this.refreshAll();
+
+      // Ensure background views (patients list, today sessions, daily finance, claims) also reflect freshly synced caches
+      const user = auth.getCurrentUser();
+      if (user?.role === 'doctor') {
+        await this.doctorDashboardManager?.render?.();
+      } else {
+        await this.financeManager?.loadDailyReport?.();
+        if (user?.role === 'admin' && typeof this.financeManager?.loadAdminDashboardAnalytics === 'function') {
+          await this.financeManager.loadAdminDashboardAnalytics(true);
+        }
+        await this.appointmentsManager?.renderReceptionWaitingList?.();
+      }
+
+      if (syncResult && syncResult.replayedCount > 0) {
+        this.showToast(`تمت المزامنة الشاملة بنجاح ورفع ${toArabicDigits(syncResult.replayedCount)} حركة محفوظة للسيرفر`, 'success');
+      } else {
+        this.showToast('تمت مزامنة جميع بيانات المركز بنجاح', 'success');
+      }
+    } catch (err) {
+      console.warn('Manual sync error:', err);
+      this.showToast('تعذر إكمال المزامنة اللحظية — تأكد من الاتصال بالإنترنت', 'warning');
+    } finally {
+      this._isManualSyncInProgress = false;
+      syncButtons.forEach(btn => {
+        btn.classList.remove('is-syncing');
+        btn.disabled = false;
+        const lbl = btn.querySelector('.hero-sync-label');
+        if (lbl) lbl.textContent = 'مزامنة';
+      });
+    }
   }
 
   async refreshCurrentView() {

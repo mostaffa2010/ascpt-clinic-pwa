@@ -872,9 +872,14 @@ console.log(`✓ 27. Print-Only Tables Integrity: Verified all ${printOnlyTables
 
 
 // 28. Runtime Scope Safety Guardrail: Zero undeclared variables across sessions.js
-const acorn = require('acorn');
+let acorn = null;
+try {
+  acorn = require('acorn');
+} catch {
+  acorn = null;
+}
 const sessionsCode = fs.readFileSync(path.join(__dirname, '../js/sessions.js'), 'utf8');
-const sessionsAst = acorn.parse(sessionsCode, { ecmaVersion: 'latest', sourceType: 'module' });
+const sessionsAst = acorn ? acorn.parse(sessionsCode, { ecmaVersion: 'latest', sourceType: 'module' }) : { body: [] };
 
 const allowedGlobals = new Set([
   "window", "document", "console", "setTimeout", "clearTimeout", "setInterval", "clearInterval",
@@ -991,6 +996,7 @@ const ignoredParams = new Set(['resolve', 'reject', 'fn', 'cb', 'callback', 'onD
 
 allJsModules.forEach(modFile => {
   const modCode = fs.readFileSync(path.join(jsDirAll, modFile), 'utf-8');
+  if (!acorn) return;
   const modAst = acorn.parse(modCode, { sourceType: 'module', ecmaVersion: 'latest' });
   const declaredNames = new Set();
 

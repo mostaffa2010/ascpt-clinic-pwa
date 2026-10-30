@@ -418,6 +418,134 @@ class FirestoreDatabaseService {
     console.log('ASCPT: All in-memory database caches invalidated.');
   }
 
+  /**
+   * Comprehensive on-demand synchronization across ALL application domains:
+   * 1. Flushes any locally queued offline mutations (sessions, patients, appointments, expenses, settlements, claims, handoffs).
+   * 2. Invalidates stale in-memory & IndexedDB caches across all modules.
+   * 3. Refreshes Clinic Settings, Clinical Options, Insurance Companies, Clinical Programs, Doctors/Staff,
+   *    Patients & Clinical Sheets, Scoped Today/Monthly Sessions, Home Visits, Scoped Today/Monthly Expenses,
+   *    Appointments/Slots/Shift Overrides, and Insurance Claims/Letters/Settlements/Cash Handoffs.
+   * 4. Re-aligns meta/syncVersion counters and ensures the real-time Sync Bus is active.
+   */
+  async syncAllDataNow() {
+    return this._runInflight('manual_sync_all_domains', async () => {
+      let replayedCount = 0;
+
+      // Step 1: Flush offline outbox first so local writes reach Firestore before reading
+      try {
+        if (typeof this.getOfflineSessionQueueCount === 'function' && this.getOfflineSessionQueueCount() > 0) {
+          const replayRes = await this.replayOfflineSessionQueue();
+          if (replayRes && typeof replayRes.sent === 'number') {
+            replayedCount = replayRes.sent;
+          }
+        }
+      } catch (replayErr) {
+        console.warn('Manual sync offline replay notice:', replayErr);
+      }
+
+      // Step 2: Clear in-memory and IndexedDB domain caches
+      this.invalidateAllCaches();
+      this.clinicSettingsCache = null;
+      if (this.optionsManager) {
+        this.optionsManager._optionsLoaded = false;
+      }
+      if (this.claimsManager && this.claimsManager._cashHandoffCache) {
+        this.claimsManager._cashHandoffCache.clear();
+      }
+      try {
+        await Promise.allSettled([
+          idbCache.removeByPrefix('ascpt_sessions_'),
+          idbCache.removeByPrefix('ascpt_expenses_'),
+          idbCache.removeByPrefix('ascpt_ins_settlements_'),
+          idbCache.remove('ascpt_cached_clinical_programs'),
+          idbCache.remove('ascpt_cached_clinic_settings'),
+          idbCache.remove('ascpt_cached_clinical_options'),
+          idbCache.remove('ascpt_cached_insurance_companies')
+        ]);
+      } catch (_) {}
+
+      const todayStr = getLocalTodayDateStr();
+      const monthStr = todayStr.substring(0, 7);
+
+      // Step 3: Fetch fresh data across all domains in parallel (using scoped date/month queries for sessions & expenses)
+      const results = await Promise.allSettled([
+        this.getClinicSettings(true),
+        this.syncAndSeedCloudOptions(true),
+        this.fetchClinicalProgramsFromCloud(),
+        this.getUsers(true),
+        this.getPatients(true),
+        this.getSessions(todayStr, true),
+        this.getSessions(monthStr, true),
+        this.getHomeVisits(true),
+        this.getExpenses(todayStr, true),
+        this.getExpenses(monthStr, true),
+        this.getAppointments(true),
+        this.getAppointmentSlots(true),
+        this.getShiftOverrides(todayStr, true),
+        this.getInsuranceSettlements(todayStr, monthStr, true),
+        this.getInsuranceLetters(null, true),
+        this.getInsuranceClaims(),
+        this.getCashHandoff(todayStr)
+      ]);
+
+      // Step 4: Align meta/syncVersion counters and notify subscribers
+      if (this.isCloud) {
+        try {
+          const snap = await getDoc(doc(firestoreDb, 'meta', 'syncVersion'));
+          if (snap.exists()) {
+            const verData = snap.data();
+            if (typeof verData.patientsVersion === 'number') {
+              this._lastSeenPatientsVersion = verData.patientsVersion;
+            }
+            if (typeof verData.appointmentsVersion === 'number') {
+              this._lastSeenAppointmentsVersion = verData.appointmentsVersion;
+            }
+            if (typeof verData.settingsVersion === 'number') {
+              this._lastSeenSettingsVersion = verData.settingsVersion;
+            }
+            if (typeof verData.optionsVersion === 'number') {
+              this._lastSeenOptionsVersion = verData.optionsVersion;
+            }
+            if (typeof verData.insuranceClaimsVersion === 'number') {
+              this._lastSeenInsuranceClaimsVersion = verData.insuranceClaimsVersion;
+            }
+            if (typeof verData.insuranceSettlementsVersion === 'number') {
+              this._lastSeenInsuranceSettlementsVersion = verData.insuranceSettlementsVersion;
+            }
+          }
+          this._ensureSyncBusStarted();
+        } catch (verErr) {
+          console.warn('Manual sync version alignment notice:', verErr);
+        }
+      }
+
+      // Dispatch fresh state to active in-memory listeners
+      try {
+        if (this.clinicSettingsCache) this._dispatchSettingsChange(this.clinicSettingsCache);
+        this._dispatchProgramsChange(this.getClinicalPrograms(true));
+        this._dispatchOptionsChange({
+          options: this.clinicalOptionsCache || {},
+          insurance: this.insuranceCompaniesCache || {}
+        });
+        if (Array.isArray(this._patientsCache)) this._dispatchPatientsChange(this._patientsCache);
+        if (Array.isArray(this._appointmentsCache)) this._dispatchAppointmentsChange(this._appointmentsCache);
+        this._dispatchSessionsChange({ action: 'manual_sync', date: todayStr, month: monthStr });
+        this._dispatchExpensesChange({ action: 'manual_sync', date: todayStr, month: monthStr });
+        this._dispatchInsuranceSettlementsChange({ action: 'manual_sync', date: todayStr, month: monthStr });
+        this._dispatchInsuranceClaimsChange({ action: 'manual_sync' });
+      } catch (_) {}
+
+      return {
+        synced: true,
+        replayedCount,
+        todayStr,
+        monthStr,
+        domainsCount: results.length,
+        syncedAt: new Date().toISOString()
+      };
+    });
+  }
+
   get isCloud() {
     return isConfigured && Boolean(firestoreDb);
   }

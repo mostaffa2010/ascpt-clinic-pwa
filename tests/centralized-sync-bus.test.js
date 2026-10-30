@@ -337,6 +337,30 @@ assert.equal(onSnapshotMatches.length, 1, 'js/db.js must contain exactly 1 onSna
 
 console.log('✓ Scenario 7 passed: All Centralized Sync Bus source code contracts and single onSnapshot verified.');
 
+
+// -------------------------------------------------------------------
+// Scenario 8: Hero Welcome Card Sync Now Button & All-Domain syncAllDataNow()
+// -------------------------------------------------------------------
+const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf-8');
+const cardsCss = fs.readFileSync(path.join(rootDir, 'css/components/cards.css'), 'utf-8');
+const appCode = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
+
+assert.ok(indexHtml.includes('id="btn-hero-sync-admin"'), 'index.html must include #btn-hero-sync-admin in admin/reception hero card');
+assert.ok(indexHtml.includes('id="btn-hero-sync-doctor"'), 'index.html must include #btn-hero-sync-doctor in doctor hero card');
+assert.ok(indexHtml.includes('data-action="hero-sync-now"'), 'Hero sync buttons must have data-action="hero-sync-now"');
+assert.ok(cardsCss.includes('.hero-sync-btn {'), 'cards.css must define .hero-sync-btn');
+assert.ok(cardsCss.includes('[data-theme="dark"] .hero-sync-btn {'), 'cards.css must define dark mode styles for .hero-sync-btn');
+assert.ok(dbCode.includes('async syncAllDataNow()'), 'db.js must implement syncAllDataNow()');
+assert.ok(dbCode.includes('this.replayOfflineSessionQueue()'), 'syncAllDataNow must flush offline queue first');
+assert.ok(dbCode.includes('this.getPatients(true)'), 'syncAllDataNow must refresh patients');
+assert.ok(dbCode.includes('this.getSessions(todayStr, true)'), 'syncAllDataNow must refresh today sessions');
+assert.ok(dbCode.includes('this.getExpenses(todayStr, true)'), 'syncAllDataNow must refresh today expenses');
+assert.ok(dbCode.includes('this.getInsuranceSettlements(todayStr, monthStr, true)'), 'syncAllDataNow must refresh insurance settlements');
+assert.ok(appCode.includes('async syncAllNow()'), 'app.js must implement syncAllNow()');
+assert.ok(appCode.includes('db.syncAllDataNow()'), 'app.syncAllNow() must invoke db.syncAllDataNow()');
+
+console.log('✓ Scenario 8 passed: Hero Welcome Card Sync button & comprehensive all-domain syncAllDataNow() verified.');
+
 console.log('===================================================================');
-console.log('✓ All 7 Centralized Sync Bus Architecture Test Scenarios Passed (100%)!');
+console.log('✓ All 8 Centralized Sync Bus Architecture Test Scenarios Passed (100%)!');
 console.log('===================================================================');

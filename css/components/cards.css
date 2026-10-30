@@ -606,6 +606,74 @@
   padding-top: 10px;
 }
 
+.hero-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: var(--fw-bold, 700);
+  line-height: 1.2;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.hero-sync-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.22);
+}
+
+.hero-sync-btn:active {
+  transform: scale(0.95);
+}
+
+.hero-sync-btn:disabled,
+.hero-sync-btn.is-syncing {
+  opacity: 0.85;
+  cursor: wait;
+}
+
+.hero-sync-btn .hero-sync-icon {
+  font-size: 0.76rem;
+  color: #bae6fd;
+  transition: transform 0.3s ease;
+}
+
+.hero-sync-btn.is-syncing .hero-sync-icon {
+  animation: heroSyncSpin 0.8s linear infinite;
+}
+
+@keyframes heroSyncSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+[data-theme="dark"] .hero-sync-btn {
+  background: rgba(15, 23, 42, 0.58);
+  border-color: rgba(56, 189, 248, 0.38);
+  color: #e0f2fe;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="dark"] .hero-sync-btn:hover {
+  background: rgba(30, 41, 59, 0.78);
+  border-color: rgba(56, 189, 248, 0.58);
+}
+
+[data-theme="dark"] .hero-sync-btn .hero-sync-icon {
+  color: #38bdf8;
+}
+
 /* 5. Refined Dark Mode Overrides for New Components */
 [data-theme="dark"] .hero-dashboard-banner {
   background: linear-gradient(135deg, #090d16 0%, #0369a1 100%);
