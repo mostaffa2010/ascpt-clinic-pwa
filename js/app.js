@@ -157,6 +157,37 @@ class App {
     }
 
     // 2. ضبط عرض التاريخ والترحيب الذكي الديناميكي
+    this._lastActiveDateStr = getLocalDateStr();
+    if (typeof document !== 'undefined' && !window.__ascpt_day_rollover_bound) {
+      window.__ascpt_day_rollover_bound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        const nowDateStr = getLocalDateStr();
+        if (this._lastActiveDateStr && this._lastActiveDateStr !== nowDateStr) {
+          this._lastActiveDateStr = nowDateStr;
+          const nowObj = new Date();
+          const fmtDate = toArabicDigits(nowObj.toLocaleDateString('ar-EG', {
+            weekday: 'long',
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+          }));
+          const dEl = document.getElementById('dashboard-date-display');
+          if (dEl) dEl.textContent = fmtDate;
+          const docDEl = document.getElementById('doc-dashboard-date-display');
+          if (docDEl) docDEl.textContent = fmtDate;
+          if (this.appointmentsManager) {
+            this.appointmentsManager.selectedDate = nowDateStr;
+          }
+          if (this.sessionsManager && !this.sessionsManager.editingSessionId && typeof this.sessionsManager.syncSessionDateToToday === 'function') {
+            this.sessionsManager.syncSessionDateToToday();
+          }
+          this.refreshCurrentView().catch(() => {});
+        } else if (auth.getCurrentUser()?.role === 'doctor' && this.currentView === 'dashboard') {
+          this.doctorDashboardManager?.initRealtimeSubscription?.(nowDateStr);
+        }
+      });
+    }
     const today = new Date();
     const formattedDate = toArabicDigits(today.toLocaleDateString('ar-EG', {
       weekday: 'long',
@@ -1543,6 +1574,9 @@ class App {
 
   // ================= Open Session Form Pre-filled for Finished Patient (v2.10.27) =================
   async openSessionForAppointment({ apptId, patientId, patientName, docUid: _docUid, docName }) {
+    if (this.sessionsManager && typeof this.sessionsManager.syncSessionDateToToday === 'function') {
+      this.sessionsManager.syncSessionDateToToday();
+    }
     this.switchView('sessions');
     if (patientId && this.sessionsManager) {
       await this.sessionsManager.selectPatient(patientId);

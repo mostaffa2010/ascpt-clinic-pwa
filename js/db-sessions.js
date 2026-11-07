@@ -484,6 +484,13 @@ export class DbSessionsManager {
     const isCurrentMonth = Boolean(monthStr && monthStr === todayStr.substring(0, 7));
     const cacheKey = `doc_${docUid || docName}_${monthStr || 'all'}`;
     if (!this._sessionsByDoctorCache) this._sessionsByDoctorCache = new Map();
+    if (forceRefresh) {
+      this._sessionsByDoctorCache.delete(cacheKey);
+      try {
+        await idbCache.remove('ascpt_doc_sessions_' + cacheKey);
+      } catch (_) {}
+    }
+
     const cached = this._sessionsByDoctorCache.get(cacheKey);
     if (!forceRefresh && cached && (now - cached.time < this.MONTH_CACHE_TTL)) {
       if (isCurrentMonth && this._sessionsByDateCache.has(todayStr)) {
@@ -497,7 +504,7 @@ export class DbSessionsManager {
     }
 
     // Zero-Cost Check: If parent month is already cached in memory, filter locally in 0 reads!
-    if (monthStr && this._sessionsByDateCache && this._sessionsByDateCache.has(monthStr)) {
+    if (!forceRefresh && monthStr && this._sessionsByDateCache && this._sessionsByDateCache.has(monthStr)) {
       const monthCached = this._sessionsByDateCache.get(monthStr);
       if (monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
         let baseData = monthCached.data || [];
@@ -664,10 +671,11 @@ export class DbSessionsManager {
         list = list.filter(s => isDoctorMatch(s, docUid, docName));
 
         const sorted = this._filterAndSortSessions(list, null);
-        this._sessionsByDoctorCache.set(cacheKey, { data: sorted, time: Date.now() });
+        this._sessionsByDoctorCache.set(cacheKey, { data: sorted, time: Date.now(), day: todayStr });
         sorted.forEach(s => this._sessionDocCache.set(s.id, s));
         try {
           await idbCache.set('ascpt_doc_sessions_' + cacheKey, sorted);
+          await idbCache.set('ascpt_doc_sessions_day_' + cacheKey, todayStr);
         } catch (_) {}
         return [...sorted];
       } catch (err) {
@@ -947,17 +955,21 @@ export class DbSessionsManager {
     const curMonth = monthStr || getLocalDateStr().substring(0, 7);
     if (docUid) {
       try { idbCache.remove("ascpt_doc_sessions_doc_" + docUid + "_" + curMonth); } catch (_) {}
+      try { idbCache.remove("ascpt_doc_sessions_day_doc_" + docUid + "_" + curMonth); } catch (_) {}
       try { idbCache.remove("ascpt_doc_sessions_doc_" + docUid + "_all"); } catch (_) {}
     }
     if (docName) {
       const cleanName = cleanDoctorName(docName);
       try { idbCache.remove("ascpt_doc_sessions_doc_" + docName + "_" + curMonth); } catch (_) {}
+      try { idbCache.remove("ascpt_doc_sessions_day_doc_" + docName + "_" + curMonth); } catch (_) {}
       try { idbCache.remove("ascpt_doc_sessions_doc_" + cleanName + "_" + curMonth); } catch (_) {}
+      try { idbCache.remove("ascpt_doc_sessions_day_doc_" + cleanName + "_" + curMonth); } catch (_) {}
       try { idbCache.remove("ascpt_doc_sessions_doc_" + docName + "_all"); } catch (_) {}
       try { idbCache.remove("ascpt_doc_sessions_doc_" + cleanName + "_all"); } catch (_) {}
     }
     if (!docUid && !docName) {
       try { idbCache.removeByPrefix("ascpt_doc_sessions_"); } catch (_) {}
+      try { idbCache.removeByPrefix("ascpt_doc_sessions_day_"); } catch (_) {}
     }
   }
 
@@ -1006,9 +1018,15 @@ export class DbSessionsManager {
 
       this._lastSeenSessionsVersion = currentVersion;
 
-      // Retroactive Invalidation Guard:
-      // If localVersion is missing or differs from cloud version, trigger refresh
-      if (localVersion === null || localVersion !== currentVersion) {
+      if (localVersion === currentVersion) {
+        return;
+      }
+      // If localVersion is a valid number and only 1..10 versions behind, fall through to delta / recentChangedSessions
+      // instead of blowing away the entire month cache! Only do a full retroactive_refresh if localVersion is missing
+      // or the gap cannot be covered by delta sync.
+      if (typeof localVersion === 'number' && currentVersion > localVersion && (currentVersion - localVersion) <= 10) {
+        this._lastSeenSessionsVersion = localVersion;
+      } else {
         try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
         this.invalidateDoctorSessionsCache();
         if (this._sessionsByPatientCache) this._sessionsByPatientCache.clear();
@@ -1019,7 +1037,10 @@ export class DbSessionsManager {
         try {
           await Promise.allSettled([
             idbCache.remove('ascpt_sessions_date_' + curToday),
-            idbCache.remove('ascpt_sessions_month_' + curMonth)
+            idbCache.remove('ascpt_sessions_month_' + curMonth),
+            idbCache.removeByPrefix('ascpt_sessions_date_'),
+            idbCache.removeByPrefix('ascpt_sessions_month_'),
+            idbCache.removeByPrefix('ascpt_doc_sessions_')
           ]);
         } catch (_) {}
         this._dispatchSessionsChange({
@@ -1028,12 +1049,17 @@ export class DbSessionsManager {
         });
         return;
       }
-      return;
     }
 
     if (this._lastSeenSessionsVersion === currentVersion) {
       return;
     }
+
+    const prevVersion = this._lastSeenSessionsVersion;
+    const isSequential = (typeof prevVersion === 'number' && currentVersion === prevVersion + 1);
+    const versionJump = (typeof prevVersion === 'number' && currentVersion > prevVersion)
+      ? (currentVersion - prevVersion)
+      : 0;
 
     this._lastSeenSessionsVersion = currentVersion;
     try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
@@ -1048,29 +1074,72 @@ export class DbSessionsManager {
     const doctorUids = Array.isArray(data?.lastChangedSessionDoctorUids) ? data.lastChangedSessionDoctorUids : [];
     const doctorNames = Array.isArray(data?.lastChangedSessionDoctorNames) ? data.lastChangedSessionDoctorNames : [];
 
-    if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
+    // 1. Exact sequential single-session delta (+1 version)
+    if (isSequential && targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
       await this._applySessionDelta(action, targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion, null, true, sPatientId, sPatientName);
-    } else {
-      // Gap / batch / unknown: Invalidate in-memory caches to allow on-demand fresh queries
-      if (this._sessionsByDateCache) this._sessionsByDateCache.clear();
-      if (this._sessionsByDoctorCache) this._sessionsByDoctorCache.clear();
-      if (this._sessionsByPatientCache) this._sessionsByPatientCache.clear();
-      this._sessionsCache = null;
-      this._dispatchSessionsChange({
-        action: action || 'reload',
-        version: currentVersion,
-        date: sDate,
-        month: sMonth,
-        doctorUid: sDocUid,
-        doctorName: sDocName,
-        doctorUids,
-        doctorNames,
-        patientId: sPatientId,
-        patientName: sPatientName,
-        isHomeVisit,
-        homeVisitOnly: Boolean(data?.lastChangedSessionHomeVisitOnly)
-      });
+      return;
     }
+
+    // 2. Small multi-session gap (2..10 changes while tab was backgrounded) covered by recentChangedSessions
+    const recentList = Array.isArray(data?.recentChangedSessions) ? data.recentChangedSessions : [];
+    if (versionJump > 1 && versionJump <= 10 && recentList.length >= versionJump && (action === 'created' || action === 'updated' || action === 'deleted')) {
+      const slice = recentList.slice(-versionJump);
+      const allValid = slice.every(item => item && item.id && (item.action === 'created' || item.action === 'updated' || item.action === 'deleted'));
+      if (allValid) {
+        const dedupedById = new Map();
+        slice.forEach(item => dedupedById.set(item.id, item));
+        for (const item of dedupedById.values()) {
+          await this._applySessionDelta(
+            item.action,
+            item.id,
+            item.date || null,
+            item.month || null,
+            item.doctorUid || null,
+            item.doctorName || null,
+            Boolean(item.isHomeVisit),
+            currentVersion,
+            null,
+            true,
+            item.patientId || null,
+            item.patientName || null
+          );
+        }
+        return;
+      }
+    }
+
+    // 3. Gap (>1 missed versions without complete recentChangedSessions) / batch / reload:
+    // Purge BOTH in-memory and IndexedDB session caches so no intermediate day/session is ever lost
+    this.invalidateDoctorSessionsCache();
+    if (this._sessionsByDateCache) this._sessionsByDateCache.clear();
+    if (this._sessionsByDoctorCache) this._sessionsByDoctorCache.clear();
+    if (this._sessionsByPatientCache) this._sessionsByPatientCache.clear();
+    this._sessionsCache = null;
+    try {
+      await Promise.allSettled([
+        idbCache.removeByPrefix('ascpt_sessions_date_'),
+        idbCache.removeByPrefix('ascpt_sessions_month_'),
+        idbCache.removeByPrefix('ascpt_doc_sessions_'),
+        idbCache.removeByPrefix('ascpt_doc_sessions_day_')
+      ]);
+    } catch (_) {}
+    const effectiveAction = (versionJump > 1 && (action === 'created' || action === 'updated' || action === 'deleted' || !action))
+      ? 'retroactive_refresh'
+      : (action || 'reload');
+    this._dispatchSessionsChange({
+      action: effectiveAction,
+      version: currentVersion,
+      date: sDate,
+      month: sMonth,
+      doctorUid: sDocUid,
+      doctorName: sDocName,
+      doctorUids,
+      doctorNames,
+      patientId: sPatientId,
+      patientName: sPatientName,
+      isHomeVisit,
+      homeVisitOnly: Boolean(data?.lastChangedSessionHomeVisitOnly)
+    });
   }
 
   subscribeToSessionsSync(callback) {
@@ -1492,10 +1561,11 @@ export class DbSessionsManager {
       // 2. Delegate to unified zero-waste sessions delta listener
       listenerEntry.unsubscribe = this.subscribeToSessionsSync(async (change) => {
         const affectsTargetDate = !change.date || change.date === targetDate;
-        const isEvictionOrReload = change.action === 'deleted' || change.action === 'retroactive_refresh' || change.action === 'reload' || change.action === 'batch_saved' || change.action === 'batch_deleted';
+        const isForceReload = change.action === 'retroactive_refresh' || change.action === 'reload' || change.action === 'batch_saved' || change.action === 'batch_deleted';
+        const isEvictionOrReload = change.action === 'deleted' || isForceReload;
         if (affectsTargetDate || isEvictionOrReload) {
           try {
-            const updated = await this.getSessions(targetDate);
+            const updated = await this.getSessions(targetDate, isForceReload);
             listenerEntry.lastData = updated;
             listenerEntry.callbacks.forEach(cb => {
               try {
@@ -1660,101 +1730,107 @@ export class DbSessionsManager {
         const docId = op.docId || op.sessionId || null;
         const userParam = { name: op.userName || '' };
         try {
+          let opResult = null;
           switch (op.kind) {
             case 'session-save': {
               const input = buildReplayInput(op);
-              await this.saveSession(input, userParam);
+              opResult = await this.saveSession(input, userParam);
               break;
             }
             case 'session-delete': {
               if (!docId) throw new Error('missing docId');
-              await this.deleteSession(docId);
+              opResult = await this.deleteSession(docId);
               break;
             }
             case 'session-settle': {
               const ids = (op.input && op.input.ids) || [];
               if (!Array.isArray(ids) || ids.length === 0) throw new Error('missing ids');
-              await this.settleBatchSessions(ids, userParam);
+              opResult = await this.settleBatchSessions(ids, userParam);
               break;
             }
             case 'patient-save': {
               const input = buildReplayInput(op);
-              await (this.db?.savePatient ? this.db.savePatient(input, userParam) : this.db.patientsManager.savePatient(input, userParam));
+              opResult = await (this.db?.savePatient ? this.db.savePatient(input, userParam) : this.db.patientsManager.savePatient(input, userParam));
               break;
             }
             case 'patient-delete': {
               if (!docId) throw new Error('missing docId');
-              await (this.db?.deletePatient ? this.db.deletePatient(docId) : this.db.patientsManager.deletePatient(docId));
+              opResult = await (this.db?.deletePatient ? this.db.deletePatient(docId) : this.db.patientsManager.deletePatient(docId));
               break;
             }
             case 'appointment-create': {
               const input = buildReplayInput(op);
-              await (this.db?.addAppointment ? this.db.addAppointment(input) : this.db.appointmentsManager.addAppointment(input));
+              opResult = await (this.db?.addAppointment ? this.db.addAppointment(input) : this.db.appointmentsManager.addAppointment(input));
               break;
             }
             case 'appointment-update': {
               if (!docId) throw new Error('missing docId');
-              await (this.db?.updateAppointment ? this.db.updateAppointment(docId, { ...(op.input || {}) }) : this.db.appointmentsManager.updateAppointment(docId, { ...(op.input || {}) }));
+              opResult = await (this.db?.updateAppointment ? this.db.updateAppointment(docId, { ...(op.input || {}) }) : this.db.appointmentsManager.updateAppointment(docId, { ...(op.input || {}) }));
               break;
             }
             case 'appointment-status': {
               if (!docId) throw new Error('missing docId');
-              await (this.db?.updateAppointmentStatus ? this.db.updateAppointmentStatus(docId, op.input?.status, (op.input && op.input.meta) || {}) : this.db.appointmentsManager.updateAppointmentStatus(docId, op.input?.status, (op.input && op.input.meta) || {}));
+              opResult = await (this.db?.updateAppointmentStatus ? this.db.updateAppointmentStatus(docId, op.input?.status, (op.input && op.input.meta) || {}) : this.db.appointmentsManager.updateAppointmentStatus(docId, op.input?.status, (op.input && op.input.meta) || {}));
               break;
             }
             case 'appointment-delete': {
               if (!docId) throw new Error('missing docId');
-              await (this.db?.deleteAppointment ? this.db.deleteAppointment(docId) : this.db.appointmentsManager.deleteAppointment(docId));
+              opResult = await (this.db?.deleteAppointment ? this.db.deleteAppointment(docId) : this.db.appointmentsManager.deleteAppointment(docId));
               break;
             }
             case 'expense-save': {
               const input = buildReplayInput(op);
-              await (this.db?.saveExpense ? this.db.saveExpense(input, userParam) : this.db.expensesManager.saveExpense(input, userParam));
+              opResult = await (this.db?.saveExpense ? this.db.saveExpense(input, userParam) : this.db.expensesManager.saveExpense(input, userParam));
               break;
             }
             case 'expense-delete': {
               if (!docId) throw new Error('missing docId');
-              await (this.db?.deleteExpense ? this.db.deleteExpense(docId) : this.db.expensesManager.deleteExpense(docId));
+              opResult = await (this.db?.deleteExpense ? this.db.deleteExpense(docId) : this.db.expensesManager.deleteExpense(docId));
               break;
             }
             case 'settlement-save': {
               const input = buildReplayInput(op);
-              await (this.db?.saveInsuranceSettlement ? this.db.saveInsuranceSettlement(input, userParam) : this.db.claimsManager.saveInsuranceSettlement(input, userParam));
+              opResult = await (this.db?.saveInsuranceSettlement ? this.db.saveInsuranceSettlement(input, userParam) : this.db.claimsManager.saveInsuranceSettlement(input, userParam));
               break;
             }
             case 'settlement-delete': {
               if (!docId) throw new Error('missing docId');
-              await (this.db?.deleteInsuranceSettlement ? this.db.deleteInsuranceSettlement(docId) : this.db.claimsManager.deleteInsuranceSettlement(docId));
+              opResult = await (this.db?.deleteInsuranceSettlement ? this.db.deleteInsuranceSettlement(docId) : this.db.claimsManager.deleteInsuranceSettlement(docId));
               break;
             }
             case 'handoff-save': {
               const input = { ...(op.input || {}) };
               delete input.id;
-              await (this.db?.saveCashHandoff ? this.db.saveCashHandoff(input, userParam) : this.db.sessionsManager.saveCashHandoff(input, userParam));
+              opResult = await (this.db?.saveCashHandoff ? this.db.saveCashHandoff(input, userParam) : this.db.sessionsManager.saveCashHandoff(input, userParam));
               break;
             }
             case 'claim-save': {
               const input = buildReplayInput(op);
-              await (this.db?.saveInsuranceClaim ? this.db.saveInsuranceClaim(input, userParam) : this.db.claimsManager.saveInsuranceClaim(input, userParam));
+              opResult = await (this.db?.saveInsuranceClaim ? this.db.saveInsuranceClaim(input, userParam) : this.db.claimsManager.saveInsuranceClaim(input, userParam));
               break;
             }
             case 'claim-update': {
               if (!docId) throw new Error('missing docId');
-              await this.updateInsuranceClaim(docId, { ...(op.input || {}) });
+              opResult = await this.updateInsuranceClaim(docId, { ...(op.input || {}) });
               break;
             }
             case 'claim-delete': {
               if (!docId) throw new Error('missing docId');
-              await this.deleteInsuranceClaim(docId);
+              opResult = await this.deleteInsuranceClaim(docId);
               break;
             }
             case 'letter-add': {
               const input = buildReplayInput(op);
-              await this.addInsuranceLetter(input);
+              opResult = await this.addInsuranceLetter(input);
               break;
             }
             default:
               throw new Error('unknown kind: ' + op.kind);
+          }
+          // Critical guard: if the inner save stalled/re-queued offline without throwing,
+          // do NOT remove op.qId from the queue! Stop replay and retry on next cycle.
+          if (opResult && (opResult._queuedOffline || (Array.isArray(opResult) && opResult.some(r => r && r._queuedOffline)))) {
+            break;
           }
           removeOfflineOp(null, op.qId);
           sent++;
@@ -1798,7 +1874,7 @@ export class DbSessionsManager {
     const dataToSave = cleanFirestoreData(rawDataToSave);
 
     try {
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'sessions', sessionId), dataToSave, { merge: true }), 800);
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'sessions', sessionId), dataToSave, { merge: true }), 1200, 4500);
 
       const sDate = dataToSave.date || '';
       const sMonth = sDate && sDate.length >= 7 ? sDate.substring(0, 7) : '';

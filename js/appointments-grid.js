@@ -450,6 +450,9 @@ export class AppointmentsGridManager {
       console.warn('Update attended status notice:', e);
     }
 
+    if (this.app?.sessionsManager?.syncSessionDateToToday) {
+      this.app.sessionsManager.syncSessionDateToToday();
+    }
     this.app.switchView('sessions');
 
     if (this.app?.sessionsManager?.selectPatient) {

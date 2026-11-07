@@ -19,6 +19,8 @@ export class SessionsManager {
   constructor(app) {
     this.app = app;
     this.currentSessionDate = getLocalDateStr();
+    this._sessionDateInitializedOnDay = this.currentSessionDate;
+    this._dateBeforeEdit = null;
     this.sessions = [];
     this._hasLoadedOnce = false;
     this.selectedPatientId = null;
@@ -1837,6 +1839,18 @@ export class SessionsManager {
   }
 
 
+  syncSessionDateToToday() {
+    this.currentSessionDate = this.todayDateStr;
+    this._sessionDateInitializedOnDay = this.currentSessionDate;
+    const dateInput = document.getElementById('session-date');
+    if (dateInput) {
+      dateInput.value = toArabicDate(this.currentSessionDate);
+      dateInput.dataset.isoDate = this.currentSessionDate;
+    }
+    this.syncQuickDateButtons(this.currentSessionDate);
+    this.updateDateLabel();
+  }
+
   setDateQuick(type) {
     if (type === 'today') {
       this.currentSessionDate = this.todayDateStr;
@@ -1944,6 +1958,9 @@ export class SessionsManager {
     }
 
     // 2. Set state
+    if (!this.editingSessionId) {
+      this._dateBeforeEdit = this.currentSessionDate || this.todayDateStr;
+    }
     this.editingSessionId = s.id;
     this.expandSessionForm();
     this.currentSessionDate = toISODate(s.date) || this.todayDateStr;
@@ -2002,8 +2019,18 @@ export class SessionsManager {
   }
 
   resetSessionForm() {
+    const wasEditing = Boolean(this.editingSessionId);
     this.editingSessionId = null;
     this.selectedPatient = null;
+    const nowToday = this.todayDateStr;
+    if (this._sessionDateInitializedOnDay && this._sessionDateInitializedOnDay !== nowToday) {
+      this._sessionDateInitializedOnDay = nowToday;
+      this.currentSessionDate = nowToday;
+      this._dateBeforeEdit = null;
+    } else if (wasEditing) {
+      this.currentSessionDate = this._dateBeforeEdit || nowToday;
+      this._dateBeforeEdit = null;
+    }
     document.getElementById('form-log-session').reset();
     const docSelect = document.getElementById('session-doctor-select');
     if (docSelect) {
@@ -2012,6 +2039,8 @@ export class SessionsManager {
     }
     const dateInput = document.getElementById('session-date');
     if (dateInput) { dateInput.value = toArabicDate(this.currentSessionDate); dateInput.dataset.isoDate = this.currentSessionDate; }
+    this.syncQuickDateButtons(this.currentSessionDate);
+    this.updateDateLabel();
     this.renderBodyPartsChips([]);
     const chkSpecial = document.getElementById('session-is-special');
     if (chkSpecial) chkSpecial.checked = false;

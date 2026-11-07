@@ -1243,6 +1243,9 @@ export class PatientsManager {
       this.app.showAlert('تسجيل الجلسات متاح لموظفي الاستقبال والإدارة فقط.', 'صلاحية الاستقبال', 'warning');
       return;
     }
+    if (this.app.sessionsManager && typeof this.app.sessionsManager.syncSessionDateToToday === 'function') {
+      this.app.sessionsManager.syncSessionDateToToday();
+    }
     this.app.switchView('sessions');
     setTimeout(() => {
       if (this.app.sessionsManager) {

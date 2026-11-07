@@ -88,7 +88,10 @@ export class AppointmentsDoctorManager {
   }
 
   buildDoctorStackedScheduleHTML(doctorUid) {
-    const targetDate = this.selectedDate || getLocalDateStr();
+    const targetDate = getLocalDateStr();
+    if (this.appointmentsManager) {
+      this.appointmentsManager.selectedDate = targetDate;
+    }
     const docObj = (this.doctors || []).find(d => d.uid === doctorUid);
     const doctorShift = docObj?.shift || 'sat_mon_wed';
     const shiftOverrides = this.shiftOverrides || [];

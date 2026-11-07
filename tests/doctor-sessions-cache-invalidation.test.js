@@ -51,3 +51,26 @@ assert.ok(
 );
 
 console.log('✓ IndexedDB cache invalidation & Doctor KPI Sync API contract passed.');
+
+// Regression Guardrails: Doctor Missing Full-Day Sessions Fixes
+assert.ok(
+  dbCode.includes("const isSequential = (typeof prevVersion === 'number' && currentVersion === prevVersion + 1);"),
+  "_handleSessionsSyncPulse must check isSequential to detect multi-session version gaps"
+);
+assert.ok(
+  dbCode.includes("if (!forceRefresh && monthStr && this._sessionsByDateCache && this._sessionsByDateCache.has(monthStr))"),
+  "getSessionsForDoctor must honor !forceRefresh before reading parent month memory cache"
+);
+assert.ok(
+  dbCode.includes("typeof localVersion === 'number' && currentVersion > localVersion && (currentVersion - localVersion) <= 10"),
+  "_handleSessionsSyncPulse must use delta sync instead of full retroactive_refresh when startup version jump is <= 10"
+);
+assert.ok(
+  dbCode.includes("if (opResult && (opResult._queuedOffline"),
+  "replayOfflineSessionQueue must never remove an operation from the offline queue if the inner save returned _queuedOffline: true"
+);
+assert.ok(
+  docDashSrc.includes("this._pendingRender = true;"),
+  "DoctorDashboardManager.render must queue concurrent render requests instead of dropping them silently"
+);
+console.log("✓ Doctor Missing Full-Day Sessions regression guardrails passed.");

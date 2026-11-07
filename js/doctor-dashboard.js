@@ -878,7 +878,13 @@ export class DoctorDashboardManager {
 
   // ================= 3. Main View Render Orchestration =================
   async render(forceRefresh = false) {
-    if (this._isRendering) return;
+    if (this._isRendering) {
+      if (forceRefresh) {
+        this._pendingRender = true;
+        this._pendingForceRefresh = true;
+      }
+      return;
+    }
     this._isRendering = true;
     try {
       const user = auth.getCurrentUser();
@@ -933,6 +939,12 @@ export class DoctorDashboardManager {
     } finally {
       this._isRendering = false;
       this._hasLoadedOnce = true;
+      if (this._pendingRender) {
+        const nextForce = Boolean(this._pendingForceRefresh);
+        this._pendingRender = false;
+        this._pendingForceRefresh = false;
+        this.render(nextForce).catch(() => {});
+      }
     }
   }
 
