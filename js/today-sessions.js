@@ -6,7 +6,8 @@
 import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
-import { escapeHTML, toArabicDigits, toISODate, formatDoctorName, formatArabicNumber, getCleanSessionNotes } from './utils.js';
+import { escapeHTML, toArabicDigits, toISODate,
+  toArabicDate, formatDoctorName, formatArabicNumber, getCleanSessionNotes } from './utils.js';
 import { withOfflineStallGuard, isStallError } from './offline-queue.js';
 
 export class TodaySessionsManager {
@@ -107,7 +108,20 @@ export class TodaySessionsManager {
   }
 
   async loadTodaySessions() {
-    this.currentSessionDate = toISODate(this.currentSessionDate) || this.todayDateStr;
+    const nowToday = this.todayDateStr;
+    if (this.sessionsManager && this.sessionsManager._sessionDateInitializedOnDay && this.sessionsManager._sessionDateInitializedOnDay !== nowToday && !this.sessionsManager.editingSessionId) {
+      this.sessionsManager._sessionDateInitializedOnDay = nowToday;
+      this.currentSessionDate = nowToday;
+      const dateInput = document.getElementById('session-date');
+      if (dateInput) {
+        dateInput.value = toArabicDate(nowToday);
+        dateInput.dataset.isoDate = nowToday;
+      }
+      this.syncQuickDateButtons(nowToday);
+      this.updateDateLabel();
+    } else {
+      this.currentSessionDate = toISODate(this.currentSessionDate) || nowToday;
+    }
     if (!this._hasLoadedOnce && (!this.sessions || this.sessions.length === 0)) {
       this.renderSkeleton();
     }
