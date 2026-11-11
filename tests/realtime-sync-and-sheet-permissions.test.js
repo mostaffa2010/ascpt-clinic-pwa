@@ -161,6 +161,50 @@ const appSource = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
   console.log('✓ Test 5 passed: Multi-domain IndexedDB cache coherence and live dashboard updates verified.');
 }
 
+
+// Test 6: Service Worker HTTP Cache Bypass, Home Visits Batch Sync & Appointment Attended Sync
+{
+  const swSource = fs.readFileSync(path.join(rootDir, "sw.js"), "utf8");
+  const dbSessionsSource = fs.readFileSync(path.join(rootDir, "js/db-sessions.js"), "utf8");
+  const sessionsSource = fs.readFileSync(path.join(rootDir, "js/sessions.js"), "utf8");
+  const todaySessionsSource = fs.readFileSync(path.join(rootDir, "js/today-sessions.js"), "utf8");
+  const homeVisitsSource = fs.readFileSync(path.join(rootDir, "js/home-visits.js"), "utf8");
+  const appointmentsWaitingSource = fs.readFileSync(path.join(rootDir, "js/appointments-waiting.js"), "utf8");
+  const appointmentsGridSource = fs.readFileSync(path.join(rootDir, "js/appointments-grid.js"), "utf8");
+  const financeSettlementsSource = fs.readFileSync(path.join(rootDir, "js/finance-settlements.js"), "utf8");
+
+  assert.ok(
+    swSource.includes("fetch(request, { cache: 'no-cache' })"),
+    "sw.js must pass cache: no-cache to fetchWithTimeout so desktop browsers never serve stale JS sub-modules from HTTP disk cache"
+  );
+  assert.ok(
+    dbSessionsSource.includes("lastChangedSessionAction: \"batch_settled\"") &&
+    dbSessionsSource.includes("idbCache.remove('ascpt_cached_home_visits')"),
+    "js/db-sessions.js must bump sessionsVersion on settleBatchSessions and clear ascpt_cached_home_visits on batch/gap pulses"
+  );
+  assert.ok(
+    sessionsSource.includes("const targetPatientIdForAppt = this.selectedPatientId;") &&
+    sessionsSource.includes("[sessionDateVal]: 'attended'"),
+    "js/sessions.js must capture targetPatientIdForAppt before resetSessionForm and set dailyStatuses[sessionDateVal] = attended"
+  );
+  assert.ok(
+    appointmentsSource.includes("db.subscribeToSessionsSync") &&
+    appointmentsWaitingSource.includes("this.appointmentsManager.sessions = await db.getSessions(today);"),
+    "js/appointments.js and js/appointments-waiting.js must sync today sessions so waiting list updates to attended in real time"
+  );
+  assert.ok(
+    appointmentsGridSource.includes("a.effectiveStatus === 'completed_clinically'"),
+    "js/appointments-grid.js must recognize completed_clinically status"
+  );
+  assert.ok(
+    todaySessionsSource.includes("syncQuickDateButtons(dateStr)") &&
+    !homeVisitsSource.includes("db.getPatientById(") &&
+    !financeSettlementsSource.includes("auditManager?.logAction("),
+    "Modularized sub-managers must not call undefined methods"
+  );
+  console.log("✓ Test 6 passed: Service Worker no-cache revalidation, Home Visits batch sync, and Waiting List attended sync verified.");
+}
+
 console.log('===================================================================');
 console.log('✓ All Real-Time Sync & Sheet Permissions Regression Tests Passed (100%)!');
 console.log('===================================================================');

@@ -655,6 +655,14 @@ export class AppointmentsManager {
       this._apptSubscribed = true;
       this._unsubscribeAppointments = db.subscribeToAppointments(async (list) => {
         this.appointments = list || [];
+        try {
+          if (typeof db.getAppointmentSlots === 'function') {
+            this.slots = await db.getAppointmentSlots();
+          }
+          if (typeof db.getShiftOverrides === 'function') {
+            this.shiftOverrides = await db.getShiftOverrides(this.selectedDate || getLocalDateStr());
+          }
+        } catch (_) {}
         const currentView = this.app?.currentView;
         const currentUser = auth.getCurrentUser();
         if (currentView && currentView !== 'appointments' && currentView !== 'my-appointments' && currentView !== 'dashboard') {
@@ -668,6 +676,35 @@ export class AppointmentsManager {
         } else {
           await this.render();
           await this.renderReceptionWaitingList();
+        }
+      });
+    }
+    if (db.subscribeToSessionsSync && !this._apptSessionsSubscribed) {
+      this._apptSessionsSubscribed = true;
+      this._unsubscribeApptSessions = db.subscribeToSessionsSync(async (change) => {
+        if (!change) return;
+        const today = getLocalDateStr();
+        const targetDate = this.selectedDate || today;
+        if (!change.date || change.date === today || change.date === targetDate || change.action === 'retroactive_refresh' || change.action === 'reload' || change.action === 'batch_deleted') {
+          try {
+            if (typeof db.getSessions === 'function') {
+              this.sessions = await db.getSessions(targetDate);
+            }
+          } catch (_) {}
+          const currentView = this.app?.currentView;
+          const currentUser = auth.getCurrentUser();
+          if (currentView && currentView !== 'appointments' && currentView !== 'my-appointments' && currentView !== 'dashboard') {
+            return;
+          }
+          if (currentUser && currentUser.role === 'doctor') {
+            const docUid = currentUser.uid || currentUser.id;
+            if (docUid) await this.renderForDoctor(docUid);
+          } else if (currentView === 'dashboard') {
+            await this.renderReceptionWaitingList();
+          } else {
+            await this.render();
+            await this.renderReceptionWaitingList();
+          }
         }
       });
     }

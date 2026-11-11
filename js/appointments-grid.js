@@ -223,7 +223,7 @@ export class AppointmentsGridManager {
                             let statusBadge = '';
                             if (a.effectiveStatus === 'attended') {
                               statusBadge = `<span class="badge badge-appt-attended" style="font-size: 0.68rem; padding: 1px 6px; border-radius: 4px;"><i class="fa-solid fa-check-double"></i> حضر وسجل جلسة</span>`;
-                            } else if (a.effectiveStatus === 'completed') {
+                            } else if (a.effectiveStatus === 'completed' || a.effectiveStatus === 'completed_clinically') {
                               statusBadge = `<span class="badge badge-appt-completed" style="font-size: 0.68rem; padding: 1px 6px; border-radius: 4px;"><i class="fa-solid fa-check"></i> تم إنهاء الجلسة</span>`;
                             } else if (a.effectiveStatus === 'cancelled') {
                               statusBadge = `<span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.35); font-size: 0.68rem; padding: 1px 6px; border-radius: 4px;"><i class="fa-solid fa-user-slash"></i> معتذر اليوم</span>`;
@@ -348,7 +348,7 @@ export class AppointmentsGridManager {
       } else if (hasSessionToday) {
         statusBadgeEl.className = 'badge badge-appt-attended';
         statusBadgeEl.innerHTML = '<i class="fa-solid fa-check-double"></i> حضر وأجرى الجلسة اليوم';
-      } else if (a.status === 'completed') {
+      } else if (a.effectiveStatus === 'completed' || a.effectiveStatus === 'completed_clinically' || a.status === 'completed') {
         statusBadgeEl.className = 'badge badge-appt-completed';
         statusBadgeEl.innerHTML = '<i class="fa-solid fa-check"></i> مكتمل';
       } else if (a.status === 'no-show') {
@@ -442,10 +442,18 @@ export class AppointmentsGridManager {
     this.app.closeModal('modal-appt-actions');
 
     try {
-      await db.updateAppointmentStatus(appt.id, 'attended', {
-        attendedAt: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
-      });
-      appt.status = 'attended';
+      const targetDate = this.selectedDate || getLocalDateStr();
+      const isRecurring = Array.isArray(appt.daysOfWeek) && appt.daysOfWeek.length > 0;
+      const dailyStatuses = { ...(appt.dailyStatuses || {}), [targetDate]: 'attended' };
+      const updates = {
+        dailyStatuses,
+        attendedAt: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
+        statusUpdatedAt: new Date().toISOString()
+      };
+      if (!isRecurring) updates.status = 'attended';
+      await db.updateAppointment(appt.id, updates);
+      appt.dailyStatuses = dailyStatuses;
+      if (!isRecurring) appt.status = 'attended';
     } catch (e) {
       console.warn('Update attended status notice:', e);
     }

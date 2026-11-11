@@ -87,6 +87,10 @@ export class DbSessionsManager {
     return this.db.getPatients(forceRefresh);
   }
 
+  get _patientsCache() {
+    return this.db._patientsCache;
+  }
+
   get _sessionsCache() {
     return this.db._sessionsCache;
   }
@@ -1032,15 +1036,19 @@ export class DbSessionsManager {
         if (this._sessionsByPatientCache) this._sessionsByPatientCache.clear();
         if (this._sessionsByDateCache) this._sessionsByDateCache.clear();
         this._sessionsCache = null;
+        this._homeVisitsCache = null;
+        this._homeVisitsLastFetch = 0;
         const curToday = getLocalDateStr();
         const curMonth = curToday.substring(0, 7);
         try {
           await Promise.allSettled([
             idbCache.remove('ascpt_sessions_date_' + curToday),
             idbCache.remove('ascpt_sessions_month_' + curMonth),
+            idbCache.remove('ascpt_cached_home_visits'),
             idbCache.removeByPrefix('ascpt_sessions_date_'),
             idbCache.removeByPrefix('ascpt_sessions_month_'),
-            idbCache.removeByPrefix('ascpt_doc_sessions_')
+            idbCache.removeByPrefix('ascpt_doc_sessions_'),
+            idbCache.removeByPrefix('ascpt_patient_sessions_')
           ]);
         } catch (_) {}
         this._dispatchSessionsChange({
@@ -1115,12 +1123,16 @@ export class DbSessionsManager {
     if (this._sessionsByDoctorCache) this._sessionsByDoctorCache.clear();
     if (this._sessionsByPatientCache) this._sessionsByPatientCache.clear();
     this._sessionsCache = null;
+    this._homeVisitsCache = null;
+    this._homeVisitsLastFetch = 0;
     try {
       await Promise.allSettled([
+        idbCache.remove('ascpt_cached_home_visits'),
         idbCache.removeByPrefix('ascpt_sessions_date_'),
         idbCache.removeByPrefix('ascpt_sessions_month_'),
         idbCache.removeByPrefix('ascpt_doc_sessions_'),
-        idbCache.removeByPrefix('ascpt_doc_sessions_day_')
+        idbCache.removeByPrefix('ascpt_doc_sessions_day_'),
+        idbCache.removeByPrefix('ascpt_patient_sessions_')
       ]);
     } catch (_) {}
     const effectiveAction = (versionJump > 1 && (action === 'created' || action === 'updated' || action === 'deleted' || !action))
@@ -1801,7 +1813,7 @@ export class DbSessionsManager {
             case 'handoff-save': {
               const input = { ...(op.input || {}) };
               delete input.id;
-              opResult = await (this.db?.saveCashHandoff ? this.db.saveCashHandoff(input, userParam) : this.db.sessionsManager.saveCashHandoff(input, userParam));
+              opResult = await (this.db?.saveCashHandoff ? this.db.saveCashHandoff(input, userParam) : this.db.claimsManager.saveCashHandoff(input, userParam));
               break;
             }
             case 'claim-save': {
@@ -1811,17 +1823,17 @@ export class DbSessionsManager {
             }
             case 'claim-update': {
               if (!docId) throw new Error('missing docId');
-              opResult = await this.updateInsuranceClaim(docId, { ...(op.input || {}) });
+              opResult = await (this.db?.updateInsuranceClaim ? this.db.updateInsuranceClaim(docId, { ...(op.input || {}) }) : this.db.claimsManager.updateInsuranceClaim(docId, { ...(op.input || {}) }));
               break;
             }
             case 'claim-delete': {
               if (!docId) throw new Error('missing docId');
-              opResult = await this.deleteInsuranceClaim(docId);
+              opResult = await (this.db?.deleteInsuranceClaim ? this.db.deleteInsuranceClaim(docId) : this.db.claimsManager.deleteInsuranceClaim(docId));
               break;
             }
             case 'letter-add': {
               const input = buildReplayInput(op);
-              opResult = await this.addInsuranceLetter(input);
+              opResult = await (this.db?.addInsuranceLetter ? this.db.addInsuranceLetter(input) : this.db.claimsManager.addInsuranceLetter(input));
               break;
             }
             default:
@@ -2031,7 +2043,7 @@ export class DbSessionsManager {
     });
 
     try {
-      await withOfflineStallGuard(batch.commit(), 800);
+      await withOfflineStallGuard(batch.commit(), 4500);
       this._sessionsLastFetch = Date.now();
       this.invalidateDoctorSessionsCache();
       try {
@@ -2170,7 +2182,7 @@ export class DbSessionsManager {
       let cachedDoc = this._sessionDocCache.get(sessionId);
       if (!cachedDoc) {
         try {
-          cachedDoc = await withOfflineStallGuard(this.getSessionById(sessionId), 800);
+          cachedDoc = await withOfflineStallGuard(this.getSessionById(sessionId), 2500);
         } catch (_) {}
       }
       let isHomeVisit = false;
@@ -2186,7 +2198,7 @@ export class DbSessionsManager {
         isHomeVisit = Boolean(cachedDoc.isHomeVisit || cachedDoc.visitType === 'home');
       }
 
-      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'sessions', sessionId)), 800);
+      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'sessions', sessionId)), 4500);
       this.invalidateDoctorSessionsCache(sDocUid, sDocName, sMonth);
 
       try {
@@ -2256,7 +2268,7 @@ export class DbSessionsManager {
         batch.delete(doc(firestoreDb, 'sessions', id));
         this._sessionDocCache.delete(id);
       });
-      await withOfflineStallGuard(batch.commit(), 800);
+      await withOfflineStallGuard(batch.commit(), 4500);
 
       this.invalidateDoctorSessionsCache();
       try {
@@ -2264,8 +2276,9 @@ export class DbSessionsManager {
         await withOfflineStallGuard(setDoc(doc(firestoreDb, "meta", "syncVersion"), {
           sessionsVersion: increment(1),
           lastChangedSessionAction: "batch_deleted",
+          lastChangedSessionIsHomeVisit: true,
           lastChangedSessionTimestamp: Date.now()
-        }, { merge: true }), 3000);
+        }, { merge: true }), 4500);
       } catch (verErr) {
         console.warn("Failed to increment sessionsVersion on batch delete:", verErr);
       }
@@ -2363,6 +2376,7 @@ export class DbSessionsManager {
       if (Array.isArray(entry.data)) {
         entry.data.forEach(s => {
           if (idSet.has(s.id)) {
+            s.isPreSettled = true;
             s.isSettled = true;
             s.settledAt = nowIso;
             s.settledBy = settledBy;
@@ -2396,11 +2410,27 @@ export class DbSessionsManager {
           this._sessionDocCache.set(id, { ...cached, isPreSettled: true, settledAt: nowIso, settledBy });
         }
       });
-      await withOfflineStallGuard(batch.commit(), 800);
+      await withOfflineStallGuard(batch.commit(), 4500);
 
-      // Update in-memory caches
+      // Update in-memory caches and broadcast sessionsVersion pulse so all devices update settled state
       this._markSessionsSettledInCaches(sessionIds, { nowIso, settledBy });
       this._sessionsByPatientCache.clear();
+      this.invalidateDoctorSessionsCache();
+      try {
+        this._suppressNextOwnSessionsVersionEvent = true;
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, "meta", "syncVersion"), {
+          sessionsVersion: increment(1),
+          lastChangedSessionAction: "batch_settled",
+          lastChangedSessionIsHomeVisit: true,
+          lastChangedSessionTimestamp: Date.now()
+        }, { merge: true }), 4500);
+        if (typeof this._lastSeenSessionsVersion === "number") {
+          this._lastSeenSessionsVersion++;
+          try { idbCache.set("ascpt_sessions_cached_version", this._lastSeenSessionsVersion); } catch (_) {}
+        }
+      } catch (verErr) {
+        console.warn("Failed to increment sessionsVersion on settleBatchSessions:", verErr);
+      }
       return true;
     } catch (err) {
       // Offline safety net: queue the settle, mark locally, replay on reconnect.

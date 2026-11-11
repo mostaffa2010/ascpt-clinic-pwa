@@ -97,6 +97,14 @@ export class TodaySessionsManager {
     this.sessionsManager.activeSessionsTab = val;
   }
 
+  syncQuickDateButtons(dateStr) {
+    return this.sessionsManager?.syncQuickDateButtons?.(dateStr);
+  }
+
+  updateDateLabel() {
+    return this.sessionsManager?.updateDateLabel?.();
+  }
+
   clearClinicSearch() {
     this.clinicSessionsSearchQuery = "";
     const input = document.getElementById("search-clinic-sessions");

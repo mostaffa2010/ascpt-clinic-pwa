@@ -281,11 +281,11 @@ export class FinanceSettlementsManager {
       const handoffQueued = Boolean(handoffRes && handoffRes._queuedOffline);
 
       try {
-        await withOfflineStallGuard(this.app.auditManager?.logAction(
+        await withOfflineStallGuard(db.logAudit(
           'تسليم نقدية الدرج',
           'تم تسليم عهدة نقدية الدرج ليوم ' + this.currentDate + ' بمبلغ ' + currentNetCash + ' ج.م',
           currentUser
-        ), 800);
+        ), 2500);
       } catch (_) {}
 
       this.app.showToast(handoffQueued ? 'تم الحفظ محليا — سيُرسل تلقائيا عند عودة الإنترنت' : 'تم تسجيل وتأكيد تسليم النقدية بنجاح!', 'success');

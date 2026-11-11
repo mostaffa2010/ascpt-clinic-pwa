@@ -628,6 +628,10 @@ class FirestoreDatabaseService {
     return this.patientsManager.getPatient(id);
   }
 
+  async getPatientById(id) {
+    return this.patientsManager.getPatient(id);
+  }
+
   _harvestOptionsFromPatients(patientsList) {
     return this.patientsManager._harvestOptionsFromPatients(patientsList);
   }

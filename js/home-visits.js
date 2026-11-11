@@ -481,7 +481,7 @@ export class HomeVisitsManager {
 
       if (targetPatientId) {
         try {
-          const patientObj = (this.app?.patientsManager?.patients || []).find(x => x.id === targetPatientId) || await db.getPatientById(targetPatientId);
+          const patientObj = (this.app?.patientsManager?.patients || []).find(x => x.id === targetPatientId) || await db.getPatient(targetPatientId);
           if (patientObj) {
             const allRemaining = (await db.getSessionsForPatient(targetPatientId, false, patientObj?.name || pName)).filter(s => !sessionIds.includes(s.id));
             if (sanitizePatientCycles(patientObj, allRemaining)) {

@@ -793,7 +793,8 @@ export class DbPatientsManager {
               try {
                 const qList = peekOfflineQueue(null) || [];
                 const matchOp = qList.find(op => op && op.kind === 'patient-save' && op.docId === patientId);
-                if (matchOp && matchOp.id) removeOfflineOp(null, matchOp.id);
+                const qId = matchOp && (matchOp.qId || matchOp.id);
+                if (qId) removeOfflineOp(null, qId);
               } catch (_) {}
               try {
                 this._suppressNextOwnPatientsVersionEvent = true;

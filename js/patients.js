@@ -203,7 +203,7 @@ export class PatientsManager {
     if (!change) return;
     const { action, sessionId, session, patientId, patientName } = change;
 
-    if (action === 'retroactive_refresh' || action === 'reload') {
+    if (action === 'retroactive_refresh' || action === 'reload' || action === 'batch_saved' || action === 'batch_deleted' || action === 'batch_settled') {
       if (this.currentSheetPatient) {
         this.refreshCurrentPatientSessions();
       }

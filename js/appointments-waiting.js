@@ -47,6 +47,10 @@ export class AppointmentsWaitingManager {
       const today = getLocalDateStr();
       if (!this.appointments || this.appointments.length === 0) {
         await this.loadAll();
+      } else if (this.appointmentsManager && typeof db.getSessions === 'function') {
+        try {
+          this.appointmentsManager.sessions = await db.getSessions(today);
+        } catch (_) {}
       }
 
       const allTodayAppts = this.getAppointmentsForDate(today).filter(a => a.effectiveStatus !== 'cancelled');

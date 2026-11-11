@@ -67,7 +67,7 @@ export class SessionsManager {
       }
       this._unsubscribeSyncBus = db.subscribeToSessionsSync((change) => {
         if (!change) return;
-        if (change.isHomeVisit) {
+        if (change.isHomeVisit || change.action === 'batch_saved' || change.action === 'batch_deleted' || change.action === 'batch_settled' || change.action === 'retroactive_refresh' || change.action === 'reload') {
           this.updateHomeVisitsBadge().catch(() => {});
           if (this.activeSessionsTab === 'home_visits') {
             this.renderHomeVisitsList().catch(() => {});
@@ -1445,88 +1445,86 @@ export class SessionsManager {
     const saveRes = await db.saveSession(sessionData, currentUser);
     this.newlyAddedSessionId = (saveRes && saveRes.id) ? saveRes.id : (sessionData.id || this.editingSessionId);
 
-    // Keep the patient picker ordered by the most recent completed interaction.
-    // Only a newly recorded session/examination changes this timestamp; editing a
-    // historical record must not unexpectedly reorder the picker.
-    // Best-effort patient touch-ups run WITHOUT blocking the save feedback
-    // (fire-and-forget with stall guard offline; results merged back on success).
-    if (patient && !isEdit) {
-      const interactionAt = new Date().toISOString();
-      withOfflineStallGuard(db.savePatient({ ...patient, lastInteractionAt: interactionAt }, currentUser), 800).then(
-        () => { patient.lastInteractionAt = interactionAt; },
-        (e) => { if (!isStallError(e)) console.warn('Update patient interaction timestamp notice:', e); }
-      );
-    }
-
-    // Dynamic Treating / Examining Doctor Synchronization:
-    if (patient && doctor) {
-      const isExamMode = (this.entryMode === 'examination');
+    // Single unified patient touch-up (interaction timestamp + active treating/examining doctor + bodyParts)
+    // Prevents 3 concurrent savePatient writes from racing or overwriting each other!
+    if (patient) {
       const updatePayload = { ...patient };
       let needsPatientSave = false;
 
-      if (isExamMode) {
-        if (patient.examiningDoctor !== formattedDoctor) {
-          updatePayload.examiningDoctor = formattedDoctor;
-          updatePayload.examiningDoctorUid = doctorUid || '';
-          needsPatientSave = true;
+      if (!isEdit) {
+        updatePayload.lastInteractionAt = new Date().toISOString();
+        needsPatientSave = true;
+      }
+
+      if (doctor) {
+        const isExamMode = (this.entryMode === 'examination');
+        if (isExamMode) {
+          if (patient.examiningDoctor !== formattedDoctor) {
+            updatePayload.examiningDoctor = formattedDoctor;
+            updatePayload.examiningDoctorUid = doctorUid || '';
+            needsPatientSave = true;
+          }
+          if (!patient.doctor || patient.doctor === '' || patient.doctor === 'طبيب المركز') {
+            updatePayload.doctor = formattedDoctor;
+            updatePayload.doctorUid = doctorUid || '';
+            needsPatientSave = true;
+          }
+        } else {
+          if (patient.doctor !== formattedDoctor || patient.lastTreatingDoctor !== formattedDoctor) {
+            updatePayload.doctor = formattedDoctor;
+            updatePayload.doctorUid = doctorUid || '';
+            updatePayload.lastTreatingDoctor = formattedDoctor;
+            updatePayload.lastTreatingDoctorUid = doctorUid || '';
+            needsPatientSave = true;
+          }
         }
-        if (!patient.doctor || patient.doctor === '' || patient.doctor === 'طبيب المركز') {
-          updatePayload.doctor = formattedDoctor;
-          updatePayload.doctorUid = doctorUid || '';
-          needsPatientSave = true;
-        }
-      } else {
-        // Therapy Session: update active treating doctor to the latest doctor who performed this session
-        if (patient.doctor !== formattedDoctor || patient.lastTreatingDoctor !== formattedDoctor) {
-          updatePayload.doctor = formattedDoctor;
-          updatePayload.doctorUid = doctorUid || '';
-          updatePayload.lastTreatingDoctor = formattedDoctor;
-          updatePayload.lastTreatingDoctorUid = doctorUid || '';
+      }
+
+      if (selectedParts.length > 0) {
+        const pCurrentParts = Array.isArray(patient.bodyParts) ? patient.bodyParts : [];
+        if (pCurrentParts.length === 0) {
+          updatePayload.bodyParts = selectedParts;
+          updatePayload.affectedArea = selectedParts.join('، ');
           needsPatientSave = true;
         }
       }
 
       if (needsPatientSave) {
-        withOfflineStallGuard(db.savePatient(updatePayload, currentUser), 800).then(
-          () => { Object.assign(patient, updatePayload); },
-          (e) => { if (!isStallError(e)) console.warn('Sync doctor to patient notice:', e); }
-        );
+        Object.assign(patient, updatePayload);
+        withOfflineStallGuard(db.savePatient(updatePayload, currentUser), 4500).catch((e) => {
+          if (!isStallError(e)) console.warn('Sync patient metadata notice:', e);
+        });
       }
     }
 
-    // Synchronize session body parts back to patient record if not set
-    if (patient && selectedParts.length > 0) {
-      const pCurrentParts = Array.isArray(patient.bodyParts) ? patient.bodyParts : [];
-      if (pCurrentParts.length === 0) {
-        withOfflineStallGuard(db.savePatient({
-          ...patient,
-          bodyParts: selectedParts,
-          affectedArea: selectedParts.join('، ')
-        }, currentUser), 800).then(
-          () => {
-            patient.bodyParts = selectedParts;
-            patient.affectedArea = selectedParts.join('، ');
-          },
-          (e) => { if (!isStallError(e)) console.warn('Sync patient body parts notice:', e); }
-        );
-      }
-    }
-
-    // Automatic Appointment Sync: best-effort, never blocks save feedback.
+    // Automatic Appointment Sync: capture targetPatientId & sourceAppointmentId BEFORE resetSessionForm clears this.selectedPatientId!
+    const targetPatientIdForAppt = this.selectedPatientId;
+    const explicitApptId = this.sourceAppointmentId || null;
+    this.sourceAppointmentId = null;
     (async () => {
       try {
-        if (typeof db.getAppointments === 'function' && typeof db.updateAppointmentStatus === 'function') {
-          const allAppts = await withOfflineStallGuard(db.getAppointments(), 800);
-          const matchedAppt = allAppts.find(a =>
-            a.patientId === this.selectedPatientId &&
-            (a.date === sessionDateVal || !a.date) &&
-            a.status !== 'completed'
-          );
+        if (typeof db.getAppointments === 'function' && typeof db.updateAppointment === 'function') {
+          const allAppts = await withOfflineStallGuard(db.getAppointments(), 2500);
+          const matchedAppt = (explicitApptId && allAppts.find(a => a.id === explicitApptId)) ||
+            allAppts.find(a =>
+              a.patientId === targetPatientIdForAppt &&
+              (a.date === sessionDateVal || !a.date || (Array.isArray(a.daysOfWeek) && a.daysOfWeek.length > 0)) &&
+              a.status !== 'cancelled'
+            );
           if (matchedAppt) {
-            await withOfflineStallGuard(db.updateAppointmentStatus(matchedAppt.id, 'attended', {
-              attendedAt: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
-            }), 800);
-            matchedAppt.status = 'attended';
+            const isRecurring = Array.isArray(matchedAppt.daysOfWeek) && matchedAppt.daysOfWeek.length > 0;
+            const dailyStatuses = { ...(matchedAppt.dailyStatuses || {}), [sessionDateVal]: 'attended' };
+            const apptUpdates = {
+              dailyStatuses,
+              attendedAt: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
+              statusUpdatedAt: new Date().toISOString()
+            };
+            if (!isRecurring) {
+              apptUpdates.status = 'attended';
+            }
+            await withOfflineStallGuard(db.updateAppointment(matchedAppt.id, apptUpdates), 4500);
+            matchedAppt.dailyStatuses = dailyStatuses;
+            if (!isRecurring) matchedAppt.status = 'attended';
           }
         }
       } catch (syncErr) {

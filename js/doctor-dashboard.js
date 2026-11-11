@@ -532,8 +532,22 @@ export class DoctorDashboardManager {
       return;
     }
 
-    // 3. Batch change or unknown action -> reload analytics and today sessions with forceRefresh
+    // 3. Batch change (batch_deleted, batch_settled, retroactive_refresh) or unknown action -> reload analytics, home visits, and today sessions
     this._analyticsLoaded = false;
+    this._homeVisitsAnalyticsLoaded = false;
+    if (change.isHomeVisit || change.action === 'batch_deleted' || change.action === 'batch_settled' || change.action === 'retroactive_refresh') {
+      db.getHomeVisits(true).then(allHV => {
+        const freshHomeVisits = (allHV || []).filter(s => this._isDocMatch(s, docUid, docName) && !(s.isPreSettled === true || s.isPreSettled === 'true' || s.isPreSettled === 1));
+        this.docHomeVisits = freshHomeVisits;
+        this._homeVisitsAnalyticsLoaded = true;
+        const nonHomeSessions = (this.docSessions || []).filter(s => !(s.isHomeVisit || s.visitType === 'home'));
+        this.docSessions = [...nonHomeSessions, ...freshHomeVisits];
+        this.renderAnalyticsUI(currentMonth);
+        if (this.currentFilter === 'home-visits') {
+          this.renderTable();
+        }
+      }).catch(() => {});
+    }
     db.getSessions(todayStr, true).then(freshToday => {
       this.updateOperationalQueue(freshToday);
     }).catch(() => {});
