@@ -32,7 +32,7 @@ import {
   arrayUnion
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
-import { firestoreDb, isConfigured } from './firebase-init.js';
+import { firestoreDb, firebaseAuth, isConfigured } from './firebase-init.js';
 import { isOfflineNow, enqueueOfflineSession, enqueueOp, peekOfflineQueue, removeOfflineOp, getOfflineQueueCount, noteOfflineReplayFailure, withOfflineStallGuard, buildReplayInput, shouldQueueOffline, recordReplayResult } from './offline-queue.js';
 import { CLINIC_CONFIG, DEFAULT_CLINICAL_PROGRAMS, applyConfigOverrides } from './clinic-config.js';
 import { cleanDoctorName, formatDoctorName, sortDoctorsByRank, isDoctorExamining, getLocalDateStr, isDoctorMatch, normalizeArabic, toISODate, toArabicDigits } from './utils.js';
@@ -454,9 +454,12 @@ class FirestoreDatabaseService {
       }
       try {
         await Promise.allSettled([
-          idbCache.removeByPrefix('ascpt_sessions_'),
-          idbCache.removeByPrefix('ascpt_expenses_'),
-          idbCache.removeByPrefix('ascpt_ins_settlements_'),
+          idbCache.removeByPrefix('ascpt_sessions_date_'),
+          idbCache.removeByPrefix('ascpt_sessions_month_'),
+          idbCache.removeByPrefix('ascpt_doc_sessions_'),
+          idbCache.removeByPrefix('ascpt_patient_sessions_'),
+          idbCache.removeByPrefix('ascpt_cached_expenses_'),
+          idbCache.removeByPrefix('ascpt_insurance_settlements_'),
           idbCache.remove('ascpt_cached_clinical_programs'),
           idbCache.remove('ascpt_cached_clinic_settings'),
           idbCache.remove('ascpt_cached_clinical_options'),
@@ -496,21 +499,44 @@ class FirestoreDatabaseService {
             const verData = snap.data();
             if (typeof verData.patientsVersion === 'number') {
               this._lastSeenPatientsVersion = verData.patientsVersion;
+              try { await idbCache.set('ascpt_patients_cached_version', verData.patientsVersion); } catch (_) {}
+            }
+            if (typeof verData.sessionsVersion === 'number') {
+              this._lastSeenSessionsVersion = verData.sessionsVersion;
+              try { await idbCache.set('ascpt_sessions_cached_version', verData.sessionsVersion); } catch (_) {}
+            }
+            if (typeof verData.expensesVersion === 'number') {
+              this._lastSeenExpensesVersion = verData.expensesVersion;
+              try { await idbCache.set('ascpt_expenses_cached_version', verData.expensesVersion); } catch (_) {}
             }
             if (typeof verData.appointmentsVersion === 'number') {
               this._lastSeenAppointmentsVersion = verData.appointmentsVersion;
+              try {
+                await idbCache.set('ascpt_appointments_cached_version', verData.appointmentsVersion);
+                localStorage.setItem('ascpt_appointments_cached_version', String(verData.appointmentsVersion));
+              } catch (_) {}
             }
             if (typeof verData.settingsVersion === 'number') {
               this._lastSeenSettingsVersion = verData.settingsVersion;
+              try {
+                await idbCache.set('ascpt_settings_cached_version', verData.settingsVersion);
+                localStorage.setItem('ascpt_settings_cached_version', String(verData.settingsVersion));
+              } catch (_) {}
             }
             if (typeof verData.optionsVersion === 'number') {
               this._lastSeenOptionsVersion = verData.optionsVersion;
+              try {
+                await idbCache.set('ascpt_options_cached_version', verData.optionsVersion);
+                localStorage.setItem('ascpt_options_cached_version', String(verData.optionsVersion));
+              } catch (_) {}
             }
             if (typeof verData.insuranceClaimsVersion === 'number') {
               this._lastSeenInsuranceClaimsVersion = verData.insuranceClaimsVersion;
+              try { await idbCache.set('ascpt_insurance_claims_cached_version', verData.insuranceClaimsVersion); } catch (_) {}
             }
             if (typeof verData.insuranceSettlementsVersion === 'number') {
               this._lastSeenInsuranceSettlementsVersion = verData.insuranceSettlementsVersion;
+              try { await idbCache.set('ascpt_insurance_settlements_cached_version', verData.insuranceSettlementsVersion); } catch (_) {}
             }
           }
           this._ensureSyncBusStarted();
@@ -619,9 +645,45 @@ class FirestoreDatabaseService {
   }
 
   // ================= Centralized Sync Bus Pulse Engine =================
+  ensureSyncBusAlive() {
+    if (!this.isCloud) return;
+    if (!this._syncBusUnsubscribe) {
+      this._ensureSyncBusStarted();
+    }
+  }
+
   _ensureSyncBusStarted() {
     if (!this.isCloud) return;
     if (this._syncBusUnsubscribe) return;
+
+    // Bind lifecycle recovery listeners once so waking a laptop from sleep or re-authenticating always revives the Sync Bus
+    if (typeof window !== 'undefined' && !this._syncBusLifecycleBound) {
+      this._syncBusLifecycleBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          this.ensureSyncBusAlive();
+        }
+      });
+      window.addEventListener('online', () => {
+        this.ensureSyncBusAlive();
+      });
+    }
+
+    // If Firebase Auth exists in browser runtime and currentUser is not yet restored from IndexedDB,
+    // wait for auth state to resolve so meta/syncVersion onSnapshot does not die with permission-denied!
+    if (firebaseAuth && typeof firebaseAuth.onAuthStateChanged === 'function' && !firebaseAuth.currentUser) {
+      if (!this._syncBusAuthWaitHooked) {
+        this._syncBusAuthWaitHooked = true;
+        try {
+          firebaseAuth.onAuthStateChanged((u) => {
+            if (u && !this._syncBusUnsubscribe) {
+              this._ensureSyncBusStarted();
+            }
+          });
+        } catch (_) {}
+      }
+      return;
+    }
 
     try {
       const versionDocRef = doc(firestoreDb, 'meta', 'syncVersion');
@@ -704,6 +766,21 @@ class FirestoreDatabaseService {
         }
       }, (err) => {
         console.warn('Centralized Sync Bus onSnapshot notice:', err);
+        // Crucial: When onSnapshot errors (e.g. token refresh or temporary permission/network issue),
+        // Firestore permanently terminates the listener. Reset _syncBusUnsubscribe so it can self-heal!
+        if (typeof this._syncBusUnsubscribe === 'function') {
+          try { this._syncBusUnsubscribe(); } catch (_) {}
+        }
+        this._syncBusUnsubscribe = null;
+        this._sessionsUnsubscribe = null;
+        this._expensesUnsubscribe = null;
+        if (this._syncBusRetryTimer) clearTimeout(this._syncBusRetryTimer);
+        this._syncBusRetryTimer = setTimeout(() => {
+          this._syncBusRetryTimer = null;
+          if (!firebaseAuth || !firebaseAuth.onAuthStateChanged || firebaseAuth.currentUser) {
+            this._ensureSyncBusStarted();
+          }
+        }, 2000);
       });
 
       // Backward-compatibility aliases for tests/internal inspectors
@@ -825,6 +902,8 @@ class FirestoreDatabaseService {
     }
 
     this._lastSeenSettingsVersion = currentVersion;
+    // Also invalidate 1-hour users/doctors cache so doctor shift/rate/staff changes propagate immediately
+    try { this.invalidateUsersCache(); } catch (_) {}
 
     // Targeted single doc read: doc(firestoreDb, 'clinic_settings', 'general')
     try {
@@ -1168,7 +1247,27 @@ class FirestoreDatabaseService {
     if (this._suppressNextOwnInsuranceClaimsVersionEvent) {
       this._suppressNextOwnInsuranceClaimsVersionEvent = false;
       this._lastSeenInsuranceClaimsVersion = currentVersion;
+      try { await idbCache.set('ascpt_insurance_claims_cached_version', currentVersion); } catch (_) {}
       return;
+    }
+
+    if (!this._insuranceClaimsPulseInitialized) {
+      this._insuranceClaimsPulseInitialized = true;
+      let localVersion = null;
+      try {
+        localVersion = await idbCache.get('ascpt_insurance_claims_cached_version');
+      } catch (_) {}
+      this._lastSeenInsuranceClaimsVersion = currentVersion;
+      if (localVersion === currentVersion) {
+        return;
+      }
+      if (typeof localVersion === 'number' && currentVersion === localVersion + 1 && data.lastChangedInsuranceClaimId) {
+        this._lastSeenInsuranceClaimsVersion = localVersion;
+      } else {
+        try { await idbCache.set('ascpt_insurance_claims_cached_version', currentVersion); } catch (_) {}
+        this._dispatchInsuranceClaimsChange({ action: 'reload', version: currentVersion });
+        return;
+      }
     }
 
     if (typeof this._lastSeenInsuranceClaimsVersion === 'number' &&
@@ -1176,10 +1275,17 @@ class FirestoreDatabaseService {
       return;
     }
 
+    const prevVersion = this._lastSeenInsuranceClaimsVersion;
+    const isSequential = (typeof prevVersion === 'number' && currentVersion === prevVersion + 1);
     this._lastSeenInsuranceClaimsVersion = currentVersion;
+    try { await idbCache.set('ascpt_insurance_claims_cached_version', currentVersion); } catch (_) {}
+
     const action = data.lastChangedInsuranceClaimAction || 'updated';
     const targetId = data.lastChangedInsuranceClaimId || null;
-    if (!targetId) return;
+    if (!targetId || !isSequential) {
+      this._dispatchInsuranceClaimsChange({ action: 'reload', version: currentVersion });
+      return;
+    }
 
     if (action === 'deleted') {
       this._dispatchInsuranceClaimsChange({
@@ -1254,12 +1360,45 @@ class FirestoreDatabaseService {
       return;
     }
 
+    if (!this._insuranceSettlementsPulseInitialized) {
+      this._insuranceSettlementsPulseInitialized = true;
+      let localVersion = null;
+      try {
+        localVersion = await idbCache.get('ascpt_insurance_settlements_cached_version');
+      } catch (_) {}
+      this._lastSeenInsuranceSettlementsVersion = currentVersion;
+      if (localVersion === currentVersion) {
+        return;
+      }
+      if (typeof localVersion === 'number' && currentVersion === localVersion + 1 && data.lastChangedInsuranceSettlementId) {
+        this._lastSeenInsuranceSettlementsVersion = localVersion;
+      } else {
+        if (this._insuranceSettlementsCache) this._insuranceSettlementsCache.clear();
+        if (this._cashHandoffCache) this._cashHandoffCache.clear();
+        try {
+          await idbCache.removeByPrefix('ascpt_insurance_settlements_');
+          await idbCache.set('ascpt_insurance_settlements_cached_version', currentVersion);
+        } catch (_) {}
+        this._dispatchInsuranceSettlementsChange({
+          action: 'reload',
+          date: data.lastChangedInsuranceSettlementDate || null,
+          month: data.lastChangedInsuranceSettlementMonth || null,
+          version: currentVersion
+        });
+        return;
+      }
+    }
+
     if (typeof this._lastSeenInsuranceSettlementsVersion === 'number' &&
         currentVersion <= this._lastSeenInsuranceSettlementsVersion) {
       return;
     }
 
+    const prevVersion = this._lastSeenInsuranceSettlementsVersion;
+    const isSequential = (typeof prevVersion === 'number' && currentVersion === prevVersion + 1);
     this._lastSeenInsuranceSettlementsVersion = currentVersion;
+    if (this._cashHandoffCache) this._cashHandoffCache.clear();
+
     const action = data.lastChangedInsuranceSettlementAction || 'updated';
     const targetId = data.lastChangedInsuranceSettlementId || null;
     const changedDate = data.lastChangedInsuranceSettlementDate || null;
@@ -1279,7 +1418,20 @@ class FirestoreDatabaseService {
       return;
     }
 
-    if (!targetId) return;
+    if (!targetId || !isSequential) {
+      if (this._insuranceSettlementsCache) this._insuranceSettlementsCache.clear();
+      try {
+        await idbCache.removeByPrefix('ascpt_insurance_settlements_');
+        await idbCache.set('ascpt_insurance_settlements_cached_version', currentVersion);
+      } catch (_) {}
+      this._dispatchInsuranceSettlementsChange({
+        action: 'reload',
+        date: changedDate,
+        month: changedMonth,
+        version: currentVersion
+      });
+      return;
+    }
 
     try {
       const snap = await getDoc(doc(firestoreDb, 'insurance_settlements', targetId));
@@ -1425,6 +1577,18 @@ class FirestoreDatabaseService {
 
   invalidateUsersCache() {
     return this.usersManager.invalidateUsersCache();
+  }
+
+  async bumpUsersSyncVersion() {
+    this.invalidateUsersCache();
+    if (!this.isCloud) return;
+    try {
+      this._suppressNextOwnSettingsVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        settingsVersion: increment(1),
+        lastSyncTimestamp: new Date().toISOString()
+      }, { merge: true });
+    } catch (_) {}
   }
 
   // ================= 4. Users & Doctors Directory (Zero-Cost Local Caching) =================

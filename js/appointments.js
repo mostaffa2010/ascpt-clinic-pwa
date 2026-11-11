@@ -656,13 +656,15 @@ export class AppointmentsManager {
       this._unsubscribeAppointments = db.subscribeToAppointments(async (list) => {
         this.appointments = list || [];
         const currentView = this.app?.currentView;
-        if (currentView && currentView !== 'appointments' && currentView !== 'my-appointments') {
+        const currentUser = auth.getCurrentUser();
+        if (currentView && currentView !== 'appointments' && currentView !== 'my-appointments' && currentView !== 'dashboard') {
           return;
         }
-        const currentUser = auth.getCurrentUser();
         if (currentUser && currentUser.role === 'doctor') {
           const docUid = currentUser.uid || currentUser.id;
           if (docUid) await this.renderForDoctor(docUid);
+        } else if (currentView === 'dashboard') {
+          await this.renderReceptionWaitingList();
         } else {
           await this.render();
           await this.renderReceptionWaitingList();

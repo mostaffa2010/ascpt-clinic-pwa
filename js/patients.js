@@ -147,12 +147,16 @@ export class PatientsManager {
           if (fresh) {
             this.currentSheetPatient = { ...this.currentSheetPatient, ...fresh };
             if (this.app?.currentView === 'patient-sheet' || this.app?.currentView === 'sheet') {
-              const nameEl = document.getElementById('sheet-patient-name');
-              if (nameEl) nameEl.textContent = fresh.name || '';
-              const phoneEl = document.getElementById('sheet-patient-phone');
-              if (phoneEl) phoneEl.textContent = fresh.phone || '-';
-              const ageEl = document.getElementById('sheet-patient-age');
-              if (ageEl) ageEl.textContent = fresh.age || '-';
+              if (this.sheetManager && typeof this.sheetManager.refreshOpenSheetFromPatient === 'function') {
+                this.sheetManager.refreshOpenSheetFromPatient(this.currentSheetPatient);
+              } else {
+                const nameEl = document.getElementById('sheet-patient-name');
+                if (nameEl) nameEl.textContent = fresh.name || '';
+                const phoneEl = document.getElementById('sheet-patient-phone');
+                if (phoneEl) phoneEl.textContent = fresh.phone || '-';
+                const ageEl = document.getElementById('sheet-patient-age');
+                if (ageEl) ageEl.textContent = fresh.age || '-';
+              }
             }
           }
         }

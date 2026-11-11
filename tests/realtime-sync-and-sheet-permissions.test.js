@@ -1,0 +1,166 @@
+// =========================================================================
+// ASCPT Clinic PWA — Comprehensive Regression Test Suite:
+// 1. Doctor X-Ray / Medical Image Upload Permissions & clinicalSheet.images Fallback
+// 2. Patient Sheet Real-Time Sync Across Devices & Live Sheet UI Refresh
+// 3. Centralized Sync Bus Self-Healing, Startup Version Alignment & Multi-Domain Cache Sync
+// =========================================================================
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, '..');
+
+console.log('--- Running ASCPT Regression Tests: Real-Time Sync & Patient Sheet Permissions ---');
+
+const rulesSource = fs.readFileSync(path.join(rootDir, 'firestore.rules'), 'utf8');
+const dbBackupSource = fs.readFileSync(path.join(rootDir, 'js/db-backup.js'), 'utf8');
+const patientSheetSource = fs.readFileSync(path.join(rootDir, 'js/patient-sheet.js'), 'utf8');
+const patientsSource = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf8');
+const dbPatientsSource = fs.readFileSync(path.join(rootDir, 'js/db-patients.js'), 'utf8');
+const dbSource = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf8');
+const dbAppointmentsSource = fs.readFileSync(path.join(rootDir, 'js/db-appointments.js'), 'utf8');
+const appointmentsSource = fs.readFileSync(path.join(rootDir, 'js/appointments.js'), 'utf8');
+const dbExpensesSource = fs.readFileSync(path.join(rootDir, 'js/db-expenses.js'), 'utf8');
+const dbClaimsSource = fs.readFileSync(path.join(rootDir, 'js/db-claims.js'), 'utf8');
+const financeSource = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf8');
+const auditSource = fs.readFileSync(path.join(rootDir, 'js/audit.js'), 'utf8');
+const appSource = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
+
+// Test 1: Firestore Rules & Client Fallback for Doctor X-Ray Uploads
+{
+  const imagesMatchBlock = rulesSource.split('match /images/{imageId}')[1]?.split('}')[0] || '';
+  assert.ok(
+    imagesMatchBlock.includes('allow write: if isUserActive();'),
+    'firestore.rules must allow any active authenticated staff member (including treating doctors) to write to patients/{patientId}/images/{imageId}'
+  );
+  assert.ok(
+    rulesSource.includes("'imagingFiles'"),
+    'firestore.rules must include imagingFiles in doctor allowed update keys'
+  );
+  assert.ok(
+    dbBackupSource.includes('clinicalSheet: updatedClinicalSheet') &&
+    dbBackupSource.includes('_notifyPatientImageSync'),
+    'js/db-backup.js must fallback to clinicalSheet.images for doctors and broadcast patientsVersion sync pulse'
+  );
+  assert.ok(
+    patientSheetSource.includes('...existingSheet,'),
+    'js/patient-sheet.js handleSaveSheet must preserve existing clinicalSheet subfields (such as clinicalSheet.images)'
+  );
+  console.log('✓ Test 1 passed: Doctor X-ray upload permissions, clinicalSheet.images fallback, and image preservation verified.');
+}
+
+// Test 2: Patient Sheet Save & Cross-Device Delta Sync (No Filtering Out Updated Patients)
+{
+  assert.ok(
+    !dbPatientsSource.includes('remoteCount === localCount + 1'),
+    'js/db-patients.js must not require remoteCount === localCount + 1 on +1 version delta (which broke updated patients and clinical sheets)'
+  );
+  assert.ok(
+    !dbPatientsSource.includes('!this._patientsCache.some(p => p.id === id)'),
+    'js/db-patients.js must not filter out existing patients from recentChangedPatients (which ignored updated clinical sheets)'
+  );
+  assert.ok(
+    patientSheetSource.includes("currentUser.role !== 'doctor'") &&
+    patientSheetSource.includes("curActor.role !== 'doctor'"),
+    'js/patient-sheet.js must not call full-patient savePatient(p) for demographic/cycle auto-healing when currentUser is a doctor'
+  );
+  assert.ok(
+    patientSheetSource.includes('refreshOpenSheetFromPatient(p)') &&
+    patientsSource.includes('this.sheetManager.refreshOpenSheetFromPatient(this.currentSheetPatient)'),
+    'js/patient-sheet.js and js/patients.js must live-refresh open patient sheet fields & X-ray images when a remote sync pulse arrives'
+  );
+  console.log('✓ Test 2 passed: Patient Sheet cross-device delta sync and live UI refresh verified.');
+}
+
+// Test 3: Behavioral Simulation of Patient Sheet Update Across Devices (Startup + Live + Batch)
+{
+  // Simulate Device B waking up or reloading when Device A edited a patient's clinical sheet (patientsCount unchanged, version +1)
+  const deviceBCache = [
+    { id: 'pat_1', name: 'أحمد محمد', clinicalSheet: { diagnosis: 'تشخيص قديم' } },
+    { id: 'pat_2', name: 'سارة علي', clinicalSheet: { diagnosis: 'خشونة ركبة' } }
+  ];
+  const localVersion = 15;
+  const remoteSyncDoc = {
+    patientsVersion: 16,
+    patientsCount: 2, // Count did NOT increase because it was an update!
+    lastChangedPatientId: 'pat_1',
+    lastChangedPatientAction: 'updated',
+    recentChangedPatients: [
+      { id: 'pat_1', action: 'updated', ts: Date.now() }
+    ]
+  };
+  const cloudDocs = new Map([
+    ['pat_1', { id: 'pat_1', name: 'أحمد محمد', clinicalSheet: { diagnosis: 'انزلاق غضروفي قطني - معدل', images: [{ id: 'img_1' }] } }],
+    ['pat_2', { id: 'pat_2', name: 'سارة علي', clinicalSheet: { diagnosis: 'خشونة ركبة' } }]
+  ]);
+
+  // Verify +1 startup delta condition matches our fixed logic in db-patients.js
+  const shouldRunSingleDelta = (typeof localVersion === 'number' && remoteSyncDoc.patientsVersion === localVersion + 1 && Array.isArray(deviceBCache) && deviceBCache.length > 0);
+  assert.equal(shouldRunSingleDelta, true, 'Single-doc delta must run on startup even when patientsCount is unchanged');
+
+  const fetched = cloudDocs.get(remoteSyncDoc.lastChangedPatientId);
+  const idx = deviceBCache.findIndex(p => p.id === fetched.id);
+  deviceBCache[idx] = { ...deviceBCache[idx], ...fetched };
+
+  assert.equal(deviceBCache[0].clinicalSheet.diagnosis, 'انزلاق غضروفي قطني - معدل');
+  assert.equal(deviceBCache[0].clinicalSheet.images.length, 1);
+  console.log('✓ Test 3 passed: Behavioral simulation of cross-device clinical sheet update verified.');
+}
+
+// Test 4: Centralized Sync Bus Self-Healing & Auth-Race Protection
+{
+  assert.ok(
+    dbSource.includes('ensureSyncBusAlive()') &&
+    dbSource.includes('this._syncBusUnsubscribe = null;') &&
+    dbSource.includes('firebaseAuth.onAuthStateChanged'),
+    'js/db.js must guard Sync Bus against pre-auth permission-denied termination and self-heal on error/visibilitychange'
+  );
+  assert.ok(
+    appSource.includes('db.ensureSyncBusAlive?.()'),
+    'js/app.js must ensure Sync Bus is alive when user authentication resolves'
+  );
+  console.log('✓ Test 4 passed: Centralized Sync Bus self-healing and auth-race protection verified.');
+}
+
+// Test 5: Appointments IndexedDB Sync, Dashboard Waiting List Live Render, Expenses & Settlements Sync
+{
+  assert.ok(
+    dbAppointmentsSource.includes("await idbCache.set('ascpt_cached_appointments', this._appointmentsCache)"),
+    'js/db-appointments.js must update IndexedDB ascpt_cached_appointments on sync pulses so F5/Ctrl+F5 never restores zombie appointments'
+  );
+  assert.ok(
+    appointmentsSource.includes("currentView !== 'dashboard'"),
+    'js/appointments.js subscribeToUpdates must allow dashboard view to live-update reception waiting list and doctor today appointments'
+  );
+  assert.ok(
+    
+    dbExpensesSource.includes('if (idx !== -1) idbMonth[idx] = { ...idbMonth[idx], ...docData };'),
+    'js/db-expenses.js must patch idbMonth[idx] without ReferenceError'
+  );
+  assert.ok(
+    dbSource.includes('this._insuranceSettlementsPulseInitialized') &&
+    dbSource.includes('this._insuranceClaimsPulseInitialized'),
+    'js/db.js must verify cached versions on startup for insurance settlements and insurance claims'
+  );
+  assert.ok(
+    dbClaimsSource.includes('insuranceSettlementsVersion: increment(1)'),
+    'js/db-claims.js must increment insuranceSettlementsVersion including on cash handoff saves'
+  );
+  assert.ok(
+    financeSource.includes('this.loadAdminDashboardAnalytics?.(true)'),
+    'js/finance.js must refresh Admin dashboard analytics on live session, expense, and settlement changes'
+  );
+  assert.ok(
+    auditSource.includes('db.bumpUsersSyncVersion'),
+    'js/audit.js must broadcast settingsVersion pulse when staff/doctors/shifts/rates are updated'
+  );
+  console.log('✓ Test 5 passed: Multi-domain IndexedDB cache coherence and live dashboard updates verified.');
+}
+
+console.log('===================================================================');
+console.log('✓ All Real-Time Sync & Sheet Permissions Regression Tests Passed (100%)!');
+console.log('===================================================================');

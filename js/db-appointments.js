@@ -158,6 +158,13 @@ export class DbAppointmentsManager {
     const docRef = doc(firestoreDb, 'clinical_options', 'appointment_slots');
     await setDoc(docRef, { slots }, { merge: true });
     try { localStorage.setItem('ascpt_cached_appointment_slots', JSON.stringify(slots)); } catch (_) {}
+    try {
+      this._suppressNextOwnAppointmentsVersionEvent = true;
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        appointmentsVersion: increment(1),
+        lastChangedAppointmentAction: 'slots_updated'
+      }, { merge: true }), 4500);
+    } catch (_) {}
     return slots;
   }
 
@@ -179,6 +186,7 @@ export class DbAppointmentsManager {
           this._appointmentsCache = this._appointmentsCache.map(a => a.timeSlot === oldKey ? { ...a, timeSlot: newKey } : a);
         }
         try {
+          await idbCache.set('ascpt_cached_appointments', this._appointmentsCache || []);
           localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache || []));
           localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
         } catch (_) {}
@@ -205,6 +213,7 @@ export class DbAppointmentsManager {
         this._appointmentsCache = this._appointmentsCache.filter(a => a.timeSlot !== slotKey);
       }
       try {
+        await idbCache.set('ascpt_cached_appointments', this._appointmentsCache || []);
         localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache || []));
         localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
       } catch (_) {}
@@ -325,16 +334,41 @@ export class DbAppointmentsManager {
     if (this._suppressNextOwnAppointmentsVersionEvent) {
       this._suppressNextOwnAppointmentsVersionEvent = false;
       this._lastSeenAppointmentsVersion = currentVersion;
+      try {
+        await idbCache.set('ascpt_appointments_cached_version', currentVersion);
+        localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
+      } catch (_) {}
       return;
+    }
+
+    // Hydrate in-memory cache from IndexedDB or localStorage first if empty
+    if (!Array.isArray(this._appointmentsCache) || this._appointmentsCache.length === 0) {
+      try {
+        let fromIdb = await idbCache.get('ascpt_cached_appointments');
+        if (!fromIdb) {
+          const local = localStorage.getItem('ascpt_cached_appointments');
+          if (local) fromIdb = JSON.parse(local);
+        }
+        if (Array.isArray(fromIdb) && fromIdb.length > 0) {
+          this._appointmentsCache = fromIdb;
+          this._appointmentsLastFetch = Date.now();
+        }
+      } catch (_) {}
     }
 
     if (!this._appointmentsPulseInitialized) {
       this._appointmentsPulseInitialized = true;
       let localVersion = null;
       try {
-        const rawVer = localStorage.getItem('ascpt_appointments_cached_version');
-        if (rawVer) localVersion = parseInt(rawVer, 10);
+        const idbVer = await idbCache.get('ascpt_appointments_cached_version');
+        if (typeof idbVer === 'number') localVersion = idbVer;
       } catch (_) {}
+      if (localVersion === null) {
+        try {
+          const rawVer = localStorage.getItem('ascpt_appointments_cached_version');
+          if (rawVer) localVersion = parseInt(rawVer, 10);
+        } catch (_) {}
+      }
 
       this._lastSeenAppointmentsVersion = currentVersion;
 
@@ -344,14 +378,16 @@ export class DbAppointmentsManager {
       }
 
       // If single sequential version difference (+1) while app was asleep, do a single doc delta-fetch (1 read)!
-      if (typeof localVersion === 'number' && currentVersion === localVersion + 1) {
+      if (typeof localVersion === 'number' && currentVersion === localVersion + 1 && Array.isArray(this._appointmentsCache) && this._appointmentsCache.length > 0) {
         const action = data ? data.lastChangedAppointmentAction : null;
         const targetId = data ? data.lastChangedAppointmentId : null;
-        if (targetId && (action === 'created' || action === 'updated' || action === 'deleted') && Array.isArray(this._appointmentsCache)) {
+        if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
           if (action === 'deleted') {
             this._appointmentsCache = this._appointmentsCache.filter(a => a.id !== targetId);
             this._appointmentsLastFetch = Date.now();
             try {
+              await idbCache.set('ascpt_cached_appointments', this._appointmentsCache);
+              await idbCache.set('ascpt_appointments_cached_version', currentVersion);
               localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
               localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
             } catch (_) {}
@@ -370,6 +406,8 @@ export class DbAppointmentsManager {
               }
               this._appointmentsLastFetch = Date.now();
               try {
+                await idbCache.set('ascpt_cached_appointments', this._appointmentsCache);
+                await idbCache.set('ascpt_appointments_cached_version', currentVersion);
                 localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
                 localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
               } catch (_) {}
@@ -380,37 +418,12 @@ export class DbAppointmentsManager {
         }
       }
 
-      // If we already have appointments loaded from disk/cache, protect the local cache! (0 reads)
-      if (Array.isArray(this._appointmentsCache) && this._appointmentsCache.length > 0) {
-        if (localVersion === null) {
-          try {
-            await idbCache.set('ascpt_appointments_cached_version', currentVersion);
-            localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
-          } catch (_) {}
-        }
-        return;
-      }
-
-      // Try to populate from IndexedDB/localStorage first without touching network
-      if (!this._appointmentsCache || this._appointmentsCache.length === 0) {
-        try {
-          const fromIdb = await idbCache.get('ascpt_cached_appointments');
-          if (Array.isArray(fromIdb) && fromIdb.length > 0) {
-            this._appointmentsCache = fromIdb;
-            this._appointmentsLastFetch = Date.now();
-            if (localVersion === null) {
-              try {
-                await idbCache.set('ascpt_appointments_cached_version', currentVersion);
-                localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
-              } catch (_) {}
-            }
-            return;
-          }
-        } catch (_) {}
-      }
-
-      // Only fall back to full collection refresh if local cache is genuinely empty AND someone is actively listening
-      if ((!this._appointmentsCache || this._appointmentsCache.length === 0) && this._appointmentsListeners && this._appointmentsListeners.size > 0) {
+      // If localVersion is missing or out of sync by >1 (or shift_overrides/slots changed), refresh from cloud!
+      if (localVersion !== currentVersion || !this._appointmentsCache || this._appointmentsCache.length === 0) {
+        this._shiftOverridesCache = null;
+        this._shiftOverridesLastFetch = 0;
+        if (this._shiftOverridesByDateCache) this._shiftOverridesByDateCache.clear();
+        try { localStorage.removeItem('ascpt_cached_appointment_slots'); } catch (_) {}
         try {
           const list = await this.getAppointments(true);
           try {
@@ -418,6 +431,7 @@ export class DbAppointmentsManager {
             localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
           } catch (_) {}
           this._dispatchAppointmentsChange(list);
+          return;
         } catch (_) {}
       }
       return;
@@ -433,14 +447,32 @@ export class DbAppointmentsManager {
 
     this._lastSeenAppointmentsVersion = currentVersion;
 
+    if (action === 'slots_updated' || action === 'shift_override_updated') {
+      this._shiftOverridesCache = null;
+      this._shiftOverridesLastFetch = 0;
+      if (this._shiftOverridesByDateCache) this._shiftOverridesByDateCache.clear();
+      try { localStorage.removeItem('ascpt_cached_appointment_slots'); } catch (_) {}
+      try {
+        await idbCache.set('ascpt_appointments_cached_version', currentVersion);
+        localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
+      } catch (_) {}
+      if (Array.isArray(this._appointmentsCache)) {
+        this._dispatchAppointmentsChange([...this._appointmentsCache]);
+      }
+      return;
+    }
+
     // 2. Delta-fetch optimization: single-doc read (created/updated) or 0-read (deleted)
     if (isSequential && targetId && (action === 'created' || action === 'updated' || action === 'deleted') && Array.isArray(this._appointmentsCache)) {
       if (action === 'deleted') {
         this._appointmentsCache = this._appointmentsCache.filter(a => a.id !== targetId);
         this._appointmentsLastFetch = Date.now();
         try {
+          await idbCache.set('ascpt_cached_appointments', this._appointmentsCache);
+          await idbCache.set('ascpt_appointments_cached_version', currentVersion);
           localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
           localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
+          localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
         } catch (_) {}
         this._dispatchAppointmentsChange([...this._appointmentsCache]);
         return;
@@ -458,8 +490,11 @@ export class DbAppointmentsManager {
           }
           this._appointmentsLastFetch = Date.now();
           try {
+            await idbCache.set('ascpt_cached_appointments', this._appointmentsCache);
+            await idbCache.set('ascpt_appointments_cached_version', currentVersion);
             localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
             localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
+            localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
           } catch (_) {}
           this._dispatchAppointmentsChange([...this._appointmentsCache]);
           return;
@@ -467,8 +502,11 @@ export class DbAppointmentsManager {
           this._appointmentsCache = this._appointmentsCache.filter(a => a.id !== targetId);
           this._appointmentsLastFetch = Date.now();
           try {
+            await idbCache.set('ascpt_cached_appointments', this._appointmentsCache);
+            await idbCache.set('ascpt_appointments_cached_version', currentVersion);
             localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
             localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
+            localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
           } catch (_) {}
           this._dispatchAppointmentsChange([...this._appointmentsCache]);
           return;
@@ -478,14 +516,20 @@ export class DbAppointmentsManager {
       }
     }
 
-    // 3. Gap fallback: version jump > 1 or missing cache AND someone is actively listening
-    if (this._appointmentsListeners && this._appointmentsListeners.size > 0) {
+    // 3. Gap fallback: version jump > 1 or missing cache
+    this._shiftOverridesCache = null;
+    this._shiftOverridesLastFetch = 0;
+    if (this._shiftOverridesByDateCache) this._shiftOverridesByDateCache.clear();
+    try { localStorage.removeItem('ascpt_cached_appointment_slots'); } catch (_) {}
+    try {
+      const list = await this.getAppointments(true);
       try {
-        const list = await this.getAppointments(true);
-        this._dispatchAppointmentsChange(list);
-      } catch (err) {
-        console.warn('subscribeToAppointments refetch notice:', err);
-      }
+        await idbCache.set('ascpt_appointments_cached_version', currentVersion);
+        localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));
+      } catch (_) {}
+      this._dispatchAppointmentsChange(list);
+    } catch (err) {
+      console.warn('subscribeToAppointments refetch notice:', err);
     }
   }
 
@@ -554,25 +598,28 @@ export class DbAppointmentsManager {
     if (payload.doctorName) payload.doctorName = formatDoctorName(payload.doctorName);
     if (payload.doctor) payload.doctor = formatDoctorName(payload.doctor);
     try {
-      await withOfflineStallGuard(setDoc(ref, payload), 800);
-    try {
-      this._suppressNextOwnAppointmentsVersionEvent = true;
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-        appointmentsVersion: increment(1),
-        lastChangedAppointmentId: ref.id,
-        lastChangedAppointmentAction: 'created'
-      }, { merge: true }), 3000);
-      if (typeof this._lastSeenAppointmentsVersion === 'number') {
-        this._lastSeenAppointmentsVersion++;
-        try { localStorage.setItem('ascpt_appointments_cached_version', String(this._lastSeenAppointmentsVersion)); } catch (_) {}
+      await withOfflineStallGuard(setDoc(ref, payload), 4500);
+      try {
+        this._suppressNextOwnAppointmentsVersionEvent = true;
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          appointmentsVersion: increment(1),
+          lastChangedAppointmentId: ref.id,
+          lastChangedAppointmentAction: 'created'
+        }, { merge: true }), 4500);
+        if (typeof this._lastSeenAppointmentsVersion === 'number') {
+          this._lastSeenAppointmentsVersion++;
+          try {
+            idbCache.set('ascpt_appointments_cached_version', this._lastSeenAppointmentsVersion);
+            localStorage.setItem('ascpt_appointments_cached_version', String(this._lastSeenAppointmentsVersion));
+          } catch (_) {}
+        }
+      } catch (verErr) {
+        console.warn('Failed to increment appointmentsVersion:', verErr);
       }
-    } catch (verErr) {
-      console.warn('Failed to increment appointmentsVersion:', verErr);
-    }
 
-    // Update in-memory cache and localStorage synchronously
-    this._patchAppointmentCache(apptId, payload);
-    return payload;
+      // Update in-memory cache, IndexedDB, and localStorage synchronously
+      this._patchAppointmentCache(apptId, payload);
+      return payload;
     } catch (err) {
       // Offline safety net: queue the create, show locally, replay on reconnect.
       if (shouldQueueOffline(err)) {
@@ -597,21 +644,28 @@ export class DbAppointmentsManager {
     if (payload.doctorName) payload.doctorName = formatDoctorName(payload.doctorName);
     if (payload.doctor) payload.doctor = formatDoctorName(payload.doctor);
     try {
-      await withOfflineStallGuard(updateDoc(ref, payload), 800);
-    try {
-      this._suppressNextOwnAppointmentsVersionEvent = true;
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-        appointmentsVersion: increment(1),
-        lastChangedAppointmentId: apptId,
-        lastChangedAppointmentAction: 'updated'
-      }, { merge: true }), 3000);
-    } catch (verErr) {
-      console.warn('Failed to increment appointmentsVersion:', verErr);
-    }
+      await withOfflineStallGuard(updateDoc(ref, payload), 4500);
+      try {
+        this._suppressNextOwnAppointmentsVersionEvent = true;
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          appointmentsVersion: increment(1),
+          lastChangedAppointmentId: apptId,
+          lastChangedAppointmentAction: 'updated'
+        }, { merge: true }), 4500);
+        if (typeof this._lastSeenAppointmentsVersion === 'number') {
+          this._lastSeenAppointmentsVersion++;
+          try {
+            idbCache.set('ascpt_appointments_cached_version', this._lastSeenAppointmentsVersion);
+            localStorage.setItem('ascpt_appointments_cached_version', String(this._lastSeenAppointmentsVersion));
+          } catch (_) {}
+        }
+      } catch (verErr) {
+        console.warn('Failed to increment appointmentsVersion:', verErr);
+      }
 
-    // Update in-memory cache and localStorage synchronously
-    this._patchAppointmentCache(apptId, payload, 'merge');
-    return { id: apptId, ...payload };
+      // Update in-memory cache, IndexedDB, and localStorage synchronously
+      this._patchAppointmentCache(apptId, payload, 'merge');
+      return { id: apptId, ...payload };
     } catch (err) {
       // Offline safety net: queue the update, show locally, replay on reconnect.
       if (shouldQueueOffline(err)) {
@@ -637,21 +691,28 @@ export class DbAppointmentsManager {
   async deleteAppointment(apptId) {
     this.ensureConnected();
     try {
-      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'appointments', apptId)), 800);
-    try {
-      this._suppressNextOwnAppointmentsVersionEvent = true;
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-        appointmentsVersion: increment(1),
-        lastChangedAppointmentId: apptId,
-        lastChangedAppointmentAction: 'deleted'
-      }, { merge: true }), 3000);
-    } catch (verErr) {
-      console.warn('Failed to increment appointmentsVersion:', verErr);
-    }
+      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'appointments', apptId)), 4500);
+      try {
+        this._suppressNextOwnAppointmentsVersionEvent = true;
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          appointmentsVersion: increment(1),
+          lastChangedAppointmentId: apptId,
+          lastChangedAppointmentAction: 'deleted'
+        }, { merge: true }), 4500);
+        if (typeof this._lastSeenAppointmentsVersion === 'number') {
+          this._lastSeenAppointmentsVersion++;
+          try {
+            idbCache.set('ascpt_appointments_cached_version', this._lastSeenAppointmentsVersion);
+            localStorage.setItem('ascpt_appointments_cached_version', String(this._lastSeenAppointmentsVersion));
+          } catch (_) {}
+        }
+      } catch (verErr) {
+        console.warn('Failed to increment appointmentsVersion:', verErr);
+      }
 
-    // Update in-memory cache and localStorage synchronously
-    this._patchAppointmentCache(apptId, null);
-    return { id: apptId, deleted: true };
+      // Update in-memory cache, IndexedDB, and localStorage synchronously
+      this._patchAppointmentCache(apptId, null);
+      return { id: apptId, deleted: true };
     } catch (err) {
       // Offline safety net: queue the delete, hide locally, replay on reconnect.
       if (shouldQueueOffline(err)) {
@@ -742,6 +803,16 @@ export class DbAppointmentsManager {
       }
       this._shiftOverridesLastFetch = Date.now();
     }
+    if (this._shiftOverridesByDateCache && overrideData.date) {
+      this._shiftOverridesByDateCache.delete(overrideData.date);
+    }
+    try {
+      this._suppressNextOwnAppointmentsVersionEvent = true;
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        appointmentsVersion: increment(1),
+        lastChangedAppointmentAction: 'shift_override_updated'
+      }, { merge: true }), 4500);
+    } catch (_) {}
     return payload;
   }
 
@@ -752,6 +823,16 @@ export class DbAppointmentsManager {
       this._shiftOverridesCache = this._shiftOverridesCache.filter(o => o.id !== overrideId);
       this._shiftOverridesLastFetch = Date.now();
     }
+    if (this._shiftOverridesByDateCache) {
+      this._shiftOverridesByDateCache.clear();
+    }
+    try {
+      this._suppressNextOwnAppointmentsVersionEvent = true;
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        appointmentsVersion: increment(1),
+        lastChangedAppointmentAction: 'shift_override_updated'
+      }, { merge: true }), 4500);
+    } catch (_) {}
   }
 
 }

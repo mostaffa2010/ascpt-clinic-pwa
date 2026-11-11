@@ -1,5 +1,5 @@
 // ========================================================
-// ASCPT - Database Patients Management & Sync Module
+// ASCPT - Database Patients Module
 // Clean Architecture Modularization
 // ========================================================
 
@@ -12,16 +12,15 @@ import {
   deleteDoc,
   query,
   where,
-  orderBy,
   limit,
   increment,
   arrayUnion
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 import { firestoreDb } from './firebase-init.js';
-import { withOfflineStallGuard, shouldQueueOffline, enqueueOp } from './offline-queue.js';
-import { idbCache, cleanFirestoreData } from './db.js';
-import { formatDoctorName } from './utils.js';
+import { withOfflineStallGuard, shouldQueueOffline, enqueueOp, isOfflineNow, peekOfflineQueue, removeOfflineOp } from './offline-queue.js';
+import { cleanFirestoreData, idbCache } from './db.js';
+import { cleanDoctorName, formatDoctorName, normalizeArabic } from './utils.js';
 
 export class DbPatientsManager {
   constructor(dbService) {
@@ -34,22 +33,6 @@ export class DbPatientsManager {
 
   get isCloud() {
     return this.db.isCloud;
-  }
-
-  ensureConnected() {
-    this.db.ensureConnected();
-  }
-
-  _runInflight(key, fn) {
-    return this.db._runInflight(key, fn);
-  }
-
-  _ensureSyncBusStarted() {
-    return this.db._ensureSyncBusStarted();
-  }
-
-  _maybeStopSyncBus() {
-    return this.db._maybeStopSyncBus();
   }
 
   get _patientsCache() {
@@ -115,187 +98,228 @@ export class DbPatientsManager {
     this.db.insuranceCompaniesCache = val;
   }
 
-  addClinicalOption(category, item) {
-    return this.db.addClinicalOption(category, item);
+  ensureConnected() {
+    this.db.ensureConnected();
   }
 
-  addInsuranceCompany(contractType, name) {
-    return this.db.addInsuranceCompany(contractType, name);
+  _runInflight(key, fn) {
+    return this.db._runInflight(key, fn);
   }
 
-  saveSession(sessionData, currentUser) {
-    return this.db.saveSession(sessionData, currentUser);
+  _ensureSyncBusStarted() {
+    return this.db._ensureSyncBusStarted();
   }
 
-  logAudit(actionType, description, user) {
-    return this.db.logAudit(actionType, description, user);
+  _maybeStopSyncBus() {
+    return this.db._maybeStopSyncBus();
   }
 
   // ================= 1. Patients Management =================
-  async getPatient(id) {
-    if (!id) return null;
-    try {
-      const patients = await this.getPatients();
-      return patients.find(p => p.id === id || p.name === id) || null;
-    } catch (_) {
-      return null;
+  // Targeted Single-Patient Fetch (Zero-Cost for Doctor Dashboard / Sheet)
+  async getPatient(patientId) {
+    if (!patientId) return null;
+    this.ensureConnected();
+
+    // 1. Check in-memory cache first (0 reads)
+    if (this._patientsCache && Array.isArray(this._patientsCache)) {
+      const found = this._patientsCache.find(p => p.id === patientId || String(p.id) === String(patientId));
+      if (found) return { ...found };
     }
+
+    // 2. Check IndexedDB persistent cache (0 reads)
+    try {
+      const cached = await idbCache.get('ascpt_cached_patients');
+      if (Array.isArray(cached)) {
+        const found = cached.find(p => p.id === patientId || String(p.id) === String(patientId));
+        if (found) return { ...found };
+      }
+    } catch (_) {}
+
+    // 3. Targeted 1-doc read from Firestore
+    try {
+      const snap = await getDoc(doc(firestoreDb, 'patients', String(patientId)));
+      if (snap.exists()) {
+        const data = { ...snap.data(), id: snap.id };
+        if (this._patientsCache && Array.isArray(this._patientsCache)) {
+          const idx = this._patientsCache.findIndex(p => p.id === data.id);
+          if (idx === -1) this._patientsCache.unshift(data);
+          else this._patientsCache[idx] = data;
+        }
+        return data;
+      }
+    } catch (err) {
+      console.warn('getPatient targeted fetch notice:', err.message);
+    }
+    return null;
   }
 
+  // Zero-Cost Local Harvesting: Extracts insurance companies & clinical options directly from loaded patients in memory
   _harvestOptionsFromPatients(patientsList) {
     if (!Array.isArray(patientsList) || patientsList.length === 0) return;
-    this.clinicalOptionsCache = this.clinicalOptionsCache || {};
-    this.insuranceCompaniesCache = this.insuranceCompaniesCache || {};
-
-    let changed = false;
-
-    patientsList.forEach(p => {
-      // 1. Insurance companies from real patient records
-      const comp = (p.insuranceCompany || p.insuranceName || '').trim();
-      const cType = (p.contractType === 'indirect') ? 'indirect' : 'direct';
-      if (comp && comp !== 'نقدي') {
-        const curList = this.insuranceCompaniesCache[cType] || [];
-        if (!curList.includes(comp)) {
-          this.insuranceCompaniesCache[cType] = [...curList, comp];
-          const alias = cType === 'direct' ? 'direct_companies' : 'indirect_companies';
-          this.insuranceCompaniesCache[alias] = this.insuranceCompaniesCache[cType];
-          changed = true;
+    try {
+      let insChanged = false;
+      let optChanged = false;
+      for (const p of patientsList) {
+        const cName = (p.insuranceCompany || p.insuranceName || '').trim();
+        if (cName && cName !== 'نقدي' && cName !== 'تعاقد نقدي') {
+          const cType = p.contractType === 'indirect' ? 'indirect' : 'direct';
+          if (!Array.isArray(this.insuranceCompaniesCache[cType])) {
+            this.insuranceCompaniesCache[cType] = [];
+          }
+          const exists = this.insuranceCompaniesCache[cType].some(existing => normalizeArabic(existing) === normalizeArabic(cName));
+          if (!exists) {
+            this.insuranceCompaniesCache[cType].push(cName);
+            insChanged = true;
+          }
+        }
+        const sheet = p.clinicalSheet;
+        if (sheet) {
+          ['modalities', 'procedures', 'exercises'].forEach(cat => {
+            if (Array.isArray(sheet[cat])) {
+              sheet[cat].forEach(val => {
+                const v = (val || '').trim();
+                if (v && !this.clinicalOptionsCache[cat].includes(v)) {
+                  this.clinicalOptionsCache[cat].push(v);
+                  optChanged = true;
+                }
+              });
+            }
+          });
         }
       }
-
-      // 2. Clinical sheet modalities, procedures, exercises from real clinic records
-      const sheet = p.clinicalSheet;
-      if (sheet && typeof sheet === 'object') {
-        ['modalities', 'procedures', 'exercises'].forEach(prop => {
-          const cat = prop === 'modalities' ? 'modality' : prop === 'procedures' ? 'procedure' : 'exercise';
-          const items = Array.isArray(sheet[prop]) ? sheet[prop] : [];
-          if (items.length > 0) {
-            const curItems = this.clinicalOptionsCache[cat] || [];
-            let catChanged = false;
-            const updated = [...curItems];
-            items.forEach(it => {
-              const clean = (typeof it === 'string' ? it.trim() : '');
-              if (clean && !updated.includes(clean)) {
-                updated.push(clean);
-                catChanged = true;
-              }
-            });
-            if (catChanged) {
-              this.clinicalOptionsCache[cat] = updated;
-              this.clinicalOptionsCache[prop] = updated;
-              changed = true;
-            }
-          }
-        });
+      if (insChanged) {
+        try { localStorage.setItem('ascpt_cached_insurance_companies', JSON.stringify(this.insuranceCompaniesCache)); } catch (_) {}
       }
-    });
-
-    if (changed) {
-      try {
-        localStorage.setItem('ascpt_cached_clinical_options', JSON.stringify(this.clinicalOptionsCache));
-        localStorage.setItem('ascpt_cached_insurance_companies', JSON.stringify(this.insuranceCompaniesCache));
-      } catch (_) {}
-    }
+      if (optChanged) {
+        try { localStorage.setItem('ascpt_cached_clinical_options', JSON.stringify(this.clinicalOptionsCache)); } catch (_) {}
+      }
+    } catch (_) {}
   }
 
   async getPatients(forceRefresh = false) {
     this.ensureConnected();
     const now = Date.now();
 
-    // 1. Fast in-memory cache hit (Zero Firestore reads)
-    if (!forceRefresh && this._patientsCache && (now - this._patientsLastFetch < this.PATIENTS_CACHE_TTL)) {
-      this._harvestOptionsFromPatients(this._patientsCache);
+    // 1. Check in-memory cache first (Zero Firestore reads)
+    if (!forceRefresh && this._patientsCache && this._patientsCache.length > 0 && (now - this._patientsLastFetch < this.PATIENTS_CACHE_TTL)) {
       return [...this._patientsCache];
     }
 
-    // 2. Try IndexedDB persistent cache (Zero Firestore reads)
-    let cachedList = null;
-    try {
-      cachedList = await idbCache.get('ascpt_cached_patients');
-    } catch (_) {}
-
-    if (!forceRefresh && Array.isArray(cachedList) && cachedList.length > 0) {
-      this._patientsCache = cachedList;
-      this._patientsLastFetch = now;
-      this._harvestOptionsFromPatients(cachedList);
-      return [...cachedList];
+    // 2. Check IndexedDB persistent cache (Unlimited size, Zero Firestore reads across reloads/tabs!)
+    if (!forceRefresh) {
+      try {
+        const cached = await idbCache.get('ascpt_cached_patients');
+        if (Array.isArray(cached) && cached.length > 0) {
+          // Verify cached list is not truncated compared to known remote count
+          const expectedCount = this._remotePatientsCount || 0;
+          if (!expectedCount || cached.length >= expectedCount) {
+            this._patientsCache = cached;
+            this._patientsLastFetch = now;
+            this._harvestOptionsFromPatients(cached);
+            return [...this._patientsCache];
+          }
+        }
+      } catch (_) {}
     }
 
-    // 3. Fetch from Firestore if cache is empty or forceRefresh explicitly requested (with Inflight Dedup)
+    // 3. Query Firestore with Inflight Request Deduplication
+    // Offline fast-lane: serve any cached snapshot immediately (even stale/partial) so UI never stalls.
+    if (isOfflineNow()) {
+      if (this._patientsCache) return [...this._patientsCache];
+      try {
+        const off = await idbCache.get('ascpt_cached_patients');
+        if (Array.isArray(off)) {
+          this._patientsCache = off;
+          this._patientsLastFetch = now;
+          return [...off];
+        }
+      } catch (_) {}
+    }
     return this._runInflight('getPatients_' + Boolean(forceRefresh), async () => {
       try {
-        let snap;
-        // Phase 4: 500 Patients Bootstrap Ceiling
-        // When total remote patients exceed 500, fetch the latest 500 patients sorted by createdAt desc.
-        // When total count <= 500 (current clinic scale: ~89 patients), fetch without orderBy
-        // to guarantee 100% of legacy patients are retrieved even if missing createdAt.
-        if (typeof this._remotePatientsCount === 'number' && this._remotePatientsCount > 500) {
-          try {
-            const q = query(collection(firestoreDb, 'patients'), orderBy('createdAt', 'desc'), limit(500));
-            snap = await getDocs(q);
-          } catch (qErr) {
-            console.warn('Fallback from ordered query to standard collection fetch:', qErr);
-            snap = await getDocs(collection(firestoreDb, 'patients'));
-          }
-        } else {
-          snap = await getDocs(collection(firestoreDb, 'patients'));
-        }
-        const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-        const sorted = list.sort((a, b) => {
+        // Fetch ALL patients without artificial limit so no older patient is ever hidden (replaces legacy this._remotePatientsCount > 500 cap)
+        const snap = await getDocs(collection(firestoreDb, 'patients'));
+        const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+        // Sort in-memory by createdAt or lastUpdatedAt descending
+        list.sort((a, b) => {
           const tA = a.createdAt || a.lastUpdatedAt || '';
           const tB = b.createdAt || b.lastUpdatedAt || '';
           return tB.localeCompare(tA);
         });
-        this._patientsCache = sorted;
+        this._patientsCache = list;
         this._patientsLastFetch = Date.now();
-        this._remotePatientsCount = sorted.length;
-        this._harvestOptionsFromPatients(sorted);
+        this._remotePatientsCount = list.length;
+        this._harvestOptionsFromPatients(list);
+
         try {
-          await idbCache.set('ascpt_cached_patients', sorted);
+          await idbCache.set('ascpt_cached_patients', list);
           await idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
+          if (typeof this._lastSeenPatientsVersion === 'number') {
+            await idbCache.set('ascpt_patients_cached_version', this._lastSeenPatientsVersion);
+          }
         } catch (_) {}
 
-        // Keep cloud syncVersion accurate with true collection count
-        try {
-          setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-            patientsCount: sorted.length
-          }, { merge: true }).catch(() => {});
-        } catch (_) {}
-
-        return [...sorted];
+        return [...list];
       } catch (err) {
-        if (this._patientsCache) {
-          console.warn('Returning cached patients due to fetch notice:', err.message);
-          return [...this._patientsCache];
-        }
+        if (this._patientsCache) return [...this._patientsCache];
+        try {
+          const fallback = await idbCache.get('ascpt_cached_patients');
+          if (Array.isArray(fallback)) {
+            this._patientsCache = fallback;
+            return [...fallback];
+          }
+        } catch (_) {}
         console.error('Firestore getPatients error:', err);
-        throw new Error('تعذر تحميل سجل المرضى من قاعدة البيانات.');
+        return [];
       }
     });
   }
 
-  // Real-time zero-cost sync for patients directory via meta/syncVersion trigger doc
-  getRemotePatientsCount() {
-    return typeof this._remotePatientsCount === 'number' ? this._remotePatientsCount : null;
+  /**
+   * Returns total count of patients in the clinic (from SyncBus metadata or full cache).
+   */
+  async getRemotePatientsCount() {
+    if (typeof this._remotePatientsCount === 'number' && this._remotePatientsCount > 0) {
+      return this._remotePatientsCount;
+    }
+    if (Array.isArray(this._patientsCache)) {
+      return this._patientsCache.length;
+    }
+    return 0;
   }
 
-  async searchPatientInCloud(rawQuery) {
+  /**
+   * Targeted Cloud Search for patients older than the initial 400-patient window.
+   * Only called on-demand when a local search yields 0 matches (1–5 reads max).
+   */
+  async searchPatientInCloud(searchTerm) {
+    if (!searchTerm || typeof searchTerm !== 'string') return [];
+    const trimmed = searchTerm.trim();
+    if (trimmed.length < 2) return [];
     this.ensureConnected();
-    if (!rawQuery || typeof rawQuery !== 'string') return [];
-    const trimmed = rawQuery.trim();
-    if (!trimmed) return [];
 
-    const cleanDigits = trimmed.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g, '');
     const foundMap = new Map();
 
-    // 1. Search by phone number if query contains digits (minimum 6 digits)
-    if (cleanDigits.length >= 6) {
+    // 1. If search looks like a phone number (digits), query by phone
+    const digitsOnly = trimmed.replace(/\s+/g, '');
+    if (/^\d{4,}$/.test(digitsOnly)) {
       try {
-        const phoneSnap = await getDocs(query(collection(firestoreDb, 'patients'), where('phone', '==', trimmed), limit(5)));
+        const phoneSnap = await getDocs(query(
+          collection(firestoreDb, 'patients'),
+          where('phone', '>=', digitsOnly),
+          where('phone', '<=', digitsOnly + '\uf8ff'),
+          limit(10)
+        ));
         phoneSnap.docs.forEach(d => foundMap.set(d.id, { ...d.data(), id: d.id }));
       } catch (_) {}
+    } else {
+      // Exact phone or name prefix fallback
+      try {
+        const exactPhoneSnap = await getDocs(query(collection(firestoreDb, 'patients'), where('phone', '==', trimmed), limit(5)));
+        exactPhoneSnap.docs.forEach(d => foundMap.set(d.id, { ...d.data(), id: d.id }));
+      } catch (_) {}
 
-      if (foundMap.size === 0 && cleanDigits.length >= 10) {
+      if (foundMap.size === 0 && (trimmed.startsWith('0') || /^\d+$/.test(trimmed))) {
         try {
           const altPhone = trimmed.startsWith('0') ? trimmed.slice(1) : ('0' + trimmed);
           const altSnap = await getDocs(query(collection(firestoreDb, 'patients'), where('phone', '==', altPhone), limit(5)));
@@ -368,6 +392,18 @@ export class DbPatientsManager {
       return;
     }
 
+    // Hydrate in-memory cache from IndexedDB first if empty so startup & live delta sync always work
+    if (!Array.isArray(this._patientsCache) || this._patientsCache.length === 0) {
+      try {
+        const fromIdb = await idbCache.get('ascpt_cached_patients');
+        if (Array.isArray(fromIdb) && fromIdb.length > 0) {
+          this._patientsCache = fromIdb;
+          this._patientsLastFetch = Date.now();
+          this._harvestOptionsFromPatients(fromIdb);
+        }
+      } catch (_) {}
+    }
+
     if (!this._patientsPulseInitialized) {
       this._patientsPulseInitialized = true;
       let localVersion = null;
@@ -386,16 +422,17 @@ export class DbPatientsManager {
       }
 
       // If single sequential version difference (+1) while app was asleep, do a single doc delta-fetch (1 read)!
-      if (typeof localVersion === 'number' && currentVersion === localVersion + 1 && (remoteCount === null || remoteCount === localCount + 1)) {
+      // Works for 'created', 'updated' (including clinicalSheet edits where count stays equal!), and 'deleted'.
+      if (typeof localVersion === 'number' && currentVersion === localVersion + 1 && Array.isArray(this._patientsCache) && this._patientsCache.length > 0) {
         const action = data ? data.lastChangedPatientAction : null;
         const targetId = data ? data.lastChangedPatientId : null;
-        if (targetId && (action === 'created' || action === 'updated' || action === 'deleted') && Array.isArray(this._patientsCache)) {
+        if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
           if (action === 'deleted') {
             this._patientsCache = this._patientsCache.filter(p => p.id !== targetId);
             this._patientsLastFetch = Date.now();
             try {
-              idbCache.set('ascpt_cached_patients', this._patientsCache);
-              idbCache.set('ascpt_patients_cached_version', currentVersion);
+              await idbCache.set('ascpt_cached_patients', this._patientsCache);
+              await idbCache.set('ascpt_patients_cached_version', currentVersion);
             } catch (_) {}
             this._dispatchPatientsChange([...this._patientsCache]);
             return;
@@ -417,8 +454,8 @@ export class DbPatientsManager {
               });
               this._patientsLastFetch = Date.now();
               try {
-                idbCache.set('ascpt_cached_patients', this._patientsCache);
-                idbCache.set('ascpt_patients_cached_version', currentVersion);
+                await idbCache.set('ascpt_cached_patients', this._patientsCache);
+                await idbCache.set('ascpt_patients_cached_version', currentVersion);
               } catch (_) {}
               this._dispatchPatientsChange([...this._patientsCache]);
               return;
@@ -427,27 +464,43 @@ export class DbPatientsManager {
         }
       }
 
-      // Missed small batch of updates while asleep? (e.g. 2 to 10 patients added/updated)
-      if (Array.isArray(data?.recentChangedPatients) && typeof localVersion === 'number' && currentVersion > localVersion && currentVersion <= localVersion + 10 && Array.isArray(this._patientsCache)) {
+      // Missed small batch of updates while asleep? (e.g. 2 to 10 patients added/updated/deleted)
+      if (Array.isArray(data?.recentChangedPatients) && typeof localVersion === 'number' && currentVersion > localVersion && currentVersion <= localVersion + 10 && Array.isArray(this._patientsCache) && this._patientsCache.length > 0) {
         try {
-          const recentList = data.recentChangedPatients.slice(-15);
-          const missingIds = [...new Set(recentList.map(r => r.id).filter(id => id && !this._patientsCache.some(p => p.id === id)))];
-          if (missingIds.length > 0 && missingIds.length <= 10) {
-            const fetchedSnaps = await Promise.all(missingIds.map(id => getDoc(doc(firestoreDb, 'patients', id))));
-            let anyAdded = false;
-            for (const s of fetchedSnaps) {
-              if (s.exists()) {
-                const docData = { id: s.id, ...s.data() };
-                const idx = this._patientsCache.findIndex(p => p.id === s.id);
-                if (idx !== -1) {
-                  this._patientsCache[idx] = { ...this._patientsCache[idx], ...docData };
-                } else {
-                  this._patientsCache.unshift(docData);
+          const versionJump = currentVersion - localVersion;
+          const recentList = data.recentChangedPatients.slice(-Math.max(versionJump, 10));
+          const dedupedById = new Map();
+          recentList.forEach(item => {
+            if (item && item.id) dedupedById.set(item.id, item);
+          });
+          if (dedupedById.size > 0 && dedupedById.size <= 10) {
+            const toDeleteIds = [];
+            const toFetchIds = [];
+            for (const [id, item] of dedupedById.entries()) {
+              if (item.action === 'deleted') toDeleteIds.push(id);
+              else toFetchIds.push(id);
+            }
+            let anyChanged = false;
+            if (toDeleteIds.length > 0) {
+              this._patientsCache = this._patientsCache.filter(p => !toDeleteIds.includes(p.id));
+              anyChanged = true;
+            }
+            if (toFetchIds.length > 0) {
+              const fetchedSnaps = await Promise.all(toFetchIds.map(id => getDoc(doc(firestoreDb, 'patients', id))));
+              for (const s of fetchedSnaps) {
+                if (s.exists()) {
+                  const docData = { id: s.id, ...s.data() };
+                  const idx = this._patientsCache.findIndex(p => p.id === s.id);
+                  if (idx !== -1) {
+                    this._patientsCache[idx] = { ...this._patientsCache[idx], ...docData };
+                  } else {
+                    this._patientsCache.unshift(docData);
+                  }
+                  anyChanged = true;
                 }
-                anyAdded = true;
               }
             }
-            if (anyAdded) {
+            if (anyChanged) {
               this._patientsCache.sort((a, b) => {
                 const tA = a.createdAt || a.lastUpdatedAt || '';
                 const tB = b.createdAt || b.lastUpdatedAt || '';
@@ -455,8 +508,8 @@ export class DbPatientsManager {
               });
               this._patientsLastFetch = Date.now();
               try {
-                idbCache.set('ascpt_cached_patients', this._patientsCache);
-                idbCache.set('ascpt_patients_cached_version', currentVersion);
+                await idbCache.set('ascpt_cached_patients', this._patientsCache);
+                await idbCache.set('ascpt_patients_cached_version', currentVersion);
               } catch (_) {}
               this._dispatchPatientsChange([...this._patientsCache]);
               return;
@@ -465,39 +518,15 @@ export class DbPatientsManager {
         } catch (_) {}
       }
 
-      // If we already have patients loaded from disk/cache, protect the local cache!
-      if (Array.isArray(this._patientsCache) && this._patientsCache.length > 0) {
-        if (localVersion === null) {
-          try { idbCache.set('ascpt_patients_cached_version', currentVersion); } catch (_) {}
-        }
-        return;
-      }
-
-      // Try to populate from IndexedDB persistent cache first without touching network
-      if (!this._patientsCache || this._patientsCache.length === 0) {
-        try {
-          const fromIdb = await idbCache.get('ascpt_cached_patients');
-          if (Array.isArray(fromIdb) && fromIdb.length > 0) {
-            this._patientsCache = fromIdb;
-            this._patientsLastFetch = Date.now();
-            this._remotePatientsCount = fromIdb.length;
-            this._harvestOptionsFromPatients(fromIdb);
-            if (localVersion === null) {
-              try { idbCache.set('ascpt_patients_cached_version', currentVersion); } catch (_) {}
-            }
-            return;
-          }
-        } catch (_) {}
-      }
-
-      // Only fall back to full collection fetch if local cache is genuinely empty AND someone is actively listening
-      if ((!this._patientsCache || this._patientsCache.length === 0) && this._patientsListeners && this._patientsListeners.size > 0) {
+      // If localVersion is missing or differs by more than 10 (or delta was unavailable), refresh from cloud!
+      if (localVersion !== currentVersion || !countMatches || !this._patientsCache || this._patientsCache.length === 0) {
         try {
           const list = await this.getPatients(true);
           try {
             await idbCache.set('ascpt_patients_cached_version', currentVersion);
           } catch (_) {}
           this._dispatchPatientsChange(list);
+          return;
         } catch (_) {}
       }
       return;
@@ -507,7 +536,9 @@ export class DbPatientsManager {
       return;
     }
 
-    const isSequential = (typeof this._lastSeenPatientsVersion === 'number' && currentVersion === this._lastSeenPatientsVersion + 1);
+    const prevVersion = this._lastSeenPatientsVersion;
+    const isSequential = (typeof prevVersion === 'number' && currentVersion === prevVersion + 1);
+    const versionJump = (typeof prevVersion === 'number' && currentVersion > prevVersion) ? (currentVersion - prevVersion) : 0;
     const action = data ? data.lastChangedPatientAction : null;
     const targetId = data ? data.lastChangedPatientId : null;
 
@@ -567,27 +598,42 @@ export class DbPatientsManager {
       }
     }
 
-    // Small batch delta (2 to 10 patients added/updated while tab in background)
-    if (Array.isArray(data?.recentChangedPatients) && Array.isArray(this._patientsCache)) {
+    // Small batch delta (2 to 10 patients added/updated/deleted while tab in background)
+    if (Array.isArray(data?.recentChangedPatients) && versionJump > 1 && versionJump <= 10 && Array.isArray(this._patientsCache)) {
       try {
-        const recentList = data.recentChangedPatients.slice(-10);
-        const missingIds = [...new Set(recentList.map(r => r.id).filter(id => id && !this._patientsCache.some(p => p.id === id)))];
-        if (missingIds.length > 0 && missingIds.length <= 10) {
-          const fetchedSnaps = await Promise.all(missingIds.map(id => getDoc(doc(firestoreDb, 'patients', id))));
-          let anyAdded = false;
-          for (const s of fetchedSnaps) {
-            if (s.exists()) {
-              const docData = { id: s.id, ...s.data() };
-              const idx = this._patientsCache.findIndex(p => p.id === s.id);
-              if (idx !== -1) {
-                this._patientsCache[idx] = { ...this._patientsCache[idx], ...docData };
-              } else {
-                this._patientsCache.unshift(docData);
+        const recentList = data.recentChangedPatients.slice(-Math.max(versionJump, 10));
+        const dedupedById = new Map();
+        recentList.forEach(item => {
+          if (item && item.id) dedupedById.set(item.id, item);
+        });
+        if (dedupedById.size > 0 && dedupedById.size <= 10) {
+          const toDeleteIds = [];
+          const toFetchIds = [];
+          for (const [id, item] of dedupedById.entries()) {
+            if (item.action === 'deleted') toDeleteIds.push(id);
+            else toFetchIds.push(id);
+          }
+          let anyChanged = false;
+          if (toDeleteIds.length > 0) {
+            this._patientsCache = this._patientsCache.filter(p => !toDeleteIds.includes(p.id));
+            anyChanged = true;
+          }
+          if (toFetchIds.length > 0) {
+            const fetchedSnaps = await Promise.all(toFetchIds.map(id => getDoc(doc(firestoreDb, 'patients', id))));
+            for (const s of fetchedSnaps) {
+              if (s.exists()) {
+                const docData = { id: s.id, ...s.data() };
+                const idx = this._patientsCache.findIndex(p => p.id === s.id);
+                if (idx !== -1) {
+                  this._patientsCache[idx] = { ...this._patientsCache[idx], ...docData };
+                } else {
+                  this._patientsCache.unshift(docData);
+                }
+                anyChanged = true;
               }
-              anyAdded = true;
             }
           }
-          if (anyAdded) {
+          if (anyChanged) {
             this._patientsCache.sort((a, b) => {
               const tA = a.createdAt || a.lastUpdatedAt || '';
               const tB = b.createdAt || b.lastUpdatedAt || '';
@@ -606,17 +652,15 @@ export class DbPatientsManager {
       } catch (_) {}
     }
 
-    // 3. Gap fallback: only if version jump > 10 or unknown error AND someone is actively listening
-    if (this._patientsListeners && this._patientsListeners.size > 0) {
+    // 3. Gap fallback: refresh cache and notify active listeners
+    try {
+      const list = await this.getPatients(true);
       try {
-        const list = await this.getPatients(true);
-        try {
-          await idbCache.set('ascpt_patients_cached_version', currentVersion);
-        } catch (_) {}
-        this._dispatchPatientsChange(list);
-      } catch (err) {
-        console.warn('subscribeToPatients refetch notice:', err);
-      }
+        await idbCache.set('ascpt_patients_cached_version', currentVersion);
+      } catch (_) {}
+      this._dispatchPatientsChange(list);
+    } catch (err) {
+      console.warn('subscribeToPatients refetch notice:', err);
     }
   }
 
@@ -700,24 +744,29 @@ export class DbPatientsManager {
 
     const dataToSave = cleanFirestoreData(rawDataToSave);
 
+    const syncPayload = {
+      patientsVersion: increment(1),
+      lastChangedPatientId: patientId,
+      lastChangedPatientAction: isEdit ? 'updated' : 'created',
+      recentChangedPatients: arrayUnion({
+        id: patientId,
+        action: isEdit ? 'updated' : 'created',
+        ts: Date.now()
+      })
+    };
+    if (!isEdit) {
+      syncPayload.patientsCount = increment(1);
+    }
+
+    let syncVersionBumped = false;
+    const writePromise = setDoc(doc(firestoreDb, 'patients', patientId), dataToSave, { merge: true });
+
     try {
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'patients', patientId), dataToSave, { merge: true }), 2500, 2500);
+      await withOfflineStallGuard(writePromise, 4500, 4500);
       try {
         this._suppressNextOwnPatientsVersionEvent = true;
-        const syncPayload = {
-          patientsVersion: increment(1),
-          lastChangedPatientId: patientId,
-          lastChangedPatientAction: isEdit ? 'updated' : 'created',
-          recentChangedPatients: arrayUnion({
-            id: patientId,
-            action: isEdit ? 'updated' : 'created',
-            ts: Date.now()
-          })
-        };
-        if (!isEdit) {
-          syncPayload.patientsCount = increment(1);
-        }
-        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), syncPayload, { merge: true }), 3000);
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), syncPayload, { merge: true }), 4500);
+        syncVersionBumped = true;
         if (typeof this._lastSeenPatientsVersion === 'number') {
           this._lastSeenPatientsVersion++;
           try { idbCache.set('ascpt_patients_cached_version', this._lastSeenPatientsVersion); } catch (_) {}
@@ -726,7 +775,7 @@ export class DbPatientsManager {
         console.warn('Failed to increment patientsVersion:', verErr);
       }
 
-      // Update in-memory cache and sessionStorage in place (0 additional reads)
+      // Update in-memory cache and IndexedDB in place (0 additional reads)
       this._applySavedPatientToCaches(patientId, dataToSave);
 
       return { status: isEdit ? 'updated' : 'created', id: patientId };
@@ -736,6 +785,22 @@ export class DbPatientsManager {
         try {
           enqueueOp(null, { kind: 'patient-save', docId: patientId, input: patientData, userName: currentUser?.name || '' });
           this._applySavedPatientToCaches(patientId, { ...dataToSave });
+          // If the in-flight Firestore write actually completes in the background after a slow Wi-Fi stall,
+          // bump meta/syncVersion and dequeue the duplicate offline op so other devices sync immediately.
+          writePromise.then(async () => {
+            if (!syncVersionBumped) {
+              syncVersionBumped = true;
+              try {
+                const qList = peekOfflineQueue(null) || [];
+                const matchOp = qList.find(op => op && op.kind === 'patient-save' && op.docId === patientId);
+                if (matchOp && matchOp.id) removeOfflineOp(null, matchOp.id);
+              } catch (_) {}
+              try {
+                this._suppressNextOwnPatientsVersionEvent = true;
+                await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), syncPayload, { merge: true });
+              } catch (_) {}
+            }
+          }).catch(() => {});
           return { status: isEdit ? 'updated' : 'created', id: patientId, _queuedOffline: true };
         } catch (_) {}
       }
@@ -747,7 +812,7 @@ export class DbPatientsManager {
   async deletePatient(patientId) {
     this.ensureConnected();
     try {
-      await deleteDoc(doc(firestoreDb, 'patients', patientId));
+      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'patients', patientId)), 4500);
       try {
         this._suppressNextOwnPatientsVersionEvent = true;
         await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
@@ -760,7 +825,7 @@ export class DbPatientsManager {
             action: 'deleted',
             ts: Date.now()
           })
-        }, { merge: true }), 3000);
+        }, { merge: true }), 4500);
         if (typeof this._lastSeenPatientsVersion === 'number') {
           this._lastSeenPatientsVersion++;
           try { idbCache.set('ascpt_patients_cached_version', this._lastSeenPatientsVersion); } catch (_) {}

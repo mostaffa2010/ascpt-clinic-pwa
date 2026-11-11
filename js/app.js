@@ -220,6 +220,7 @@ class App {
     try {
       await auth.init(async (user) => {
         if (user) {
+          db.ensureSyncBusAlive?.();
           const h = new Date().getHours();
           const gText = (h >= 5 && h < 12) ? 'صباح الخير' : (h >= 12 && h < 17 ? 'مساء الخير' : 'مساء النور');
           this.updateHeroGreetings(gText, user);
@@ -238,6 +239,18 @@ class App {
               this._settingsSubscribed = true;
               db.subscribeToClinicSettings(() => {
                 this.applyClinicBranding();
+                db.invalidateUsersCache?.();
+                this.populateDoctorDropdowns?.();
+                if (this.currentView === 'audit') {
+                  this.auditManager?.loadUsers?.(true);
+                } else if (this.currentView === 'appointments') {
+                  this.appointmentsManager?.render?.();
+                } else if (this.currentView === 'dashboard') {
+                  this.appointmentsManager?.renderReceptionWaitingList?.();
+                  if (auth.getCurrentUser()?.role === 'admin') {
+                    this.financeManager?.loadAdminDashboardAnalytics?.(true);
+                  }
+                }
               });
             }
             if (typeof db.subscribeToClinicalPrograms === 'function' && !this._programsSubscribed) {

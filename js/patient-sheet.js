@@ -394,10 +394,10 @@ export class PatientSheetManager {
     const p = this.currentSheetPatient;
     const pSessions = this.currentPatientSessions || [];
 
-    // Automatically sanitize orphaned cycles if earlier sessions were deleted
+    // Automatically sanitize orphaned cycles if earlier sessions were deleted (Admin/Receptionist only; doctors cannot write top-level cycle fields)
     try {
       const currentUser = (typeof auth !== 'undefined' && auth.getCurrentUser) ? auth.getCurrentUser() : null;
-      if (sanitizePatientCycles(p, pSessions)) {
+      if (sanitizePatientCycles(p, pSessions) && currentUser && currentUser.role !== 'doctor') {
         db.savePatient(p, currentUser).catch(() => {});
       }
     } catch (_) {}
@@ -428,14 +428,15 @@ export class PatientSheetManager {
       }
     }
 
-    // Synchronize latest active doctor state back to patient object and DB silently if changed
+    // Synchronize latest active doctor state back to patient object and DB silently if changed (Admin/Receptionist only; doctors cannot write top-level doctor fields)
     if (docResolution.doctorName && (p.doctor !== docResolution.doctorName || p.doctorUid !== docResolution.doctorUid || (docResolution.examiningDoctor && p.examiningDoctor !== docResolution.examiningDoctor))) {
       p.doctor = docResolution.doctorName;
       p.doctorUid = docResolution.doctorUid || p.doctorUid || '';
       if (docResolution.lastTreatingDoctor) p.lastTreatingDoctor = docResolution.lastTreatingDoctor;
       if (docResolution.examiningDoctor) p.examiningDoctor = docResolution.examiningDoctor;
-      if (db && typeof db.savePatient === 'function') {
-        db.savePatient(p, (typeof auth !== 'undefined' && auth.getCurrentUser) ? auth.getCurrentUser() : null).catch(() => {});
+      const curActor = (typeof auth !== 'undefined' && auth.getCurrentUser) ? auth.getCurrentUser() : null;
+      if (db && typeof db.savePatient === 'function' && curActor && curActor.role !== 'doctor') {
+        db.savePatient(p, curActor).catch(() => {});
       }
     }
 
@@ -665,6 +666,68 @@ export class PatientSheetManager {
     this.loadAndRenderPatientImages(p.id);
   }
 
+  refreshOpenSheetFromPatient(p) {
+    if (!p) return;
+    this.currentSheetPatient = p;
+    const sheet = p.clinicalSheet || {};
+    const activeEl = document.activeElement;
+
+    const nameEl = document.getElementById('sheet-patient-name');
+    if (nameEl) nameEl.textContent = p.name || '';
+    const ageEl = document.getElementById('sheet-patient-age');
+    if (ageEl) ageEl.textContent = p.age ? toArabicDigits(p.age) : '-';
+    const phoneEl = document.getElementById('sheet-patient-phone');
+    if (phoneEl) phoneEl.textContent = p.phone ? toArabicDigits(p.phone) : '-';
+    const addrEl = document.getElementById('sheet-patient-address');
+    if (addrEl) addrEl.textContent = p.address || 'غير محدد';
+
+    const currentProg = p.programType || sheet.programType || 'regular';
+    this.renderSheetProgramsList(currentProg);
+    this.updateSheetProgramHeaderBadge(currentProg);
+    this.updateSheetAffectedAreaVisibility(currentProg);
+    this.updatePatientSheetSessionState();
+
+    const updateEl = document.getElementById('sheet-last-update-text');
+    if (updateEl) {
+      updateEl.textContent = sheet.lastUpdated
+        ? `${sheet.lastUpdated} (بواسطة: ${sheet.updatedBy || 'الطبيب'})`
+        : 'لم يتم تعديل الشيت بعد (شيت جديد)';
+    }
+
+    const diagEl = document.getElementById('sheet-diagnosis');
+    if (diagEl && activeEl !== diagEl) {
+      diagEl.value = sheet.diagnosis || '';
+    }
+
+    let initialParts = [];
+    if (Array.isArray(sheet.bodyParts) && sheet.bodyParts.length > 0) {
+      initialParts = [...sheet.bodyParts];
+    } else if (Array.isArray(p.bodyParts) && p.bodyParts.length > 0) {
+      initialParts = [...p.bodyParts];
+    } else if (sheet.affectedArea) {
+      initialParts = sheet.affectedArea.split(/[,،]/).map(s => s.trim()).filter(Boolean);
+    } else if (p.affectedArea) {
+      initialParts = p.affectedArea.split(/[,،]/).map(s => s.trim()).filter(Boolean);
+    }
+    this.updateSheetBodyPartsPreview(initialParts);
+    this.renderAllClinicalChips(sheet);
+
+    const exerciseDetailsEl = document.getElementById('sheet-exercise-details');
+    if (exerciseDetailsEl && activeEl !== exerciseDetailsEl) {
+      exerciseDetailsEl.value = sheet.exerciseDetails || '';
+    }
+    const plannedEl = document.getElementById('sheet-sessions-count');
+    if (plannedEl && activeEl !== plannedEl) {
+      plannedEl.value = sheet.plannedSessions || '';
+    }
+    const notesEl = document.getElementById('sheet-doctor-notes');
+    if (notesEl && activeEl !== notesEl) {
+      notesEl.value = sheet.doctorNotes || '';
+    }
+
+    this.loadAndRenderPatientImages(p.id);
+  }
+
   setupSheetTextareas() {
     ['sheet-diagnosis', 'sheet-exercise-details', 'sheet-doctor-notes'].forEach(id => {
       const el = document.getElementById(id);
@@ -722,7 +785,11 @@ export class PatientSheetManager {
       const procedures = this.currentSheetProcedures || [];
       const exercises = this.currentSheetExercises || [];
 
+      const existingSheet = (this.currentSheetPatient?.clinicalSheet && typeof this.currentSheetPatient.clinicalSheet === 'object')
+        ? this.currentSheetPatient.clinicalSheet
+        : {};
       const clinicalSheet = {
+        ...existingSheet,
         diagnosis: document.getElementById('sheet-diagnosis')?.value.trim() || diagnosis,
         affectedArea,
         bodyParts: [...(this.currentSheetBodyParts || [])],

@@ -352,7 +352,8 @@ export class AuditAndAdminManager {
 
       this.app.showToast(`تم إنشاء وتوثيق حساب ${name} بنجاح كـ (${RolesManager.getRoleLabel(role)})`);
 
-      // 4. Reload verified users directory and doctor dropdowns
+      // 4. Reload verified users directory and doctor dropdowns & broadcast to all devices
+      if (typeof db.bumpUsersSyncVersion === 'function') await db.bumpUsersSyncVersion();
       if (db.invalidateAllCaches) db.invalidateAllCaches();
       await this.app.populateDoctorDropdowns();
       await this.loadUsers();
@@ -433,6 +434,7 @@ export class AuditAndAdminManager {
       }
 
       this.app.showToast(`تم حذف حساب ${userName} نهائياً.`);
+      if (typeof db.bumpUsersSyncVersion === 'function') await db.bumpUsersSyncVersion();
       if (db.invalidateAllCaches) db.invalidateAllCaches();
       await this.app.populateDoctorDropdowns();
       await this.loadUsers();
@@ -583,6 +585,7 @@ export class AuditAndAdminManager {
 
       this.app.closeModal('modal-change-doctor-shift');
       this.app.showToast('تم تحديث بيانات وشفت وأسعار جلسات الطبيب بنجاح');
+      if (typeof db.bumpUsersSyncVersion === 'function') await db.bumpUsersSyncVersion();
       if (typeof db.invalidateUsersCache === 'function') db.invalidateUsersCache();
       if (db.invalidateAllCaches) db.invalidateAllCaches();
       if (this.app.financeManager) {

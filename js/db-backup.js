@@ -1,5 +1,5 @@
 // ========================================================
-// ASCPT - Database Backup, Restore & Patient Media Module
+// ASCPT -Database Backup, Restore & Patient Medical Imaging Module
 // Clean Architecture Modularization
 // ========================================================
 
@@ -11,15 +11,62 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
-  writeBatch
+  writeBatch,
+  increment,
+  arrayUnion
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 import { firestoreDb } from './firebase-init.js';
 import { CLINIC_CONFIG } from './clinic-config.js';
+import { idbCache } from './db.js';
 
 export class DbBackupManager {
   constructor(dbService) {
     this.db = dbService;
+  }
+
+  async _notifyPatientImageSync(patientId, updatedFields = {}) {
+    if (!patientId) return;
+    const nowIso = new Date().toISOString();
+    if (Array.isArray(this.db._patientsCache)) {
+      const idx = this.db._patientsCache.findIndex(p => p.id === patientId);
+      if (idx !== -1) {
+        const existing = this.db._patientsCache[idx];
+        const mergedSheet = updatedFields.clinicalSheet
+          ? { ...(existing.clinicalSheet || {}), ...updatedFields.clinicalSheet }
+          : existing.clinicalSheet;
+        this.db._patientsCache[idx] = {
+          ...existing,
+          ...updatedFields,
+          ...(mergedSheet ? { clinicalSheet: mergedSheet } : {}),
+          lastUpdatedAt: updatedFields.lastUpdatedAt || nowIso,
+          lastImageUpdatedAt: nowIso
+        };
+        try {
+          await idbCache.set('ascpt_cached_patients', this.db._patientsCache);
+          await idbCache.set('ascpt_patients_last_sync', nowIso);
+        } catch (_) {}
+      }
+    }
+    try {
+      this.db._suppressNextOwnPatientsVersionEvent = true;
+      await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+        patientsVersion: increment(1),
+        lastChangedPatientId: patientId,
+        lastChangedPatientAction: 'updated',
+        recentChangedPatients: arrayUnion({
+          id: patientId,
+          action: 'updated',
+          ts: Date.now()
+        })
+      }, { merge: true });
+      if (typeof this.db._lastSeenPatientsVersion === 'number') {
+        this.db._lastSeenPatientsVersion++;
+        try { await idbCache.set('ascpt_patients_cached_version', this.db._lastSeenPatientsVersion); } catch (_) {}
+      }
+    } catch (verErr) {
+      console.warn('Patient image syncVersion bump notice:', verErr.message);
+    }
   }
 
   // ================= 8. Backup & Restore =================
@@ -31,152 +78,131 @@ export class DbBackupManager {
   async createFullBackup() {
     this.db.ensureConnected();
 
-    // Full backup must not use the UI-scoped insurance getters because both
-    // claims and settlements intentionally cap the default "all" query at 100.
-    // Read the authoritative collections directly so every record is exported.
-    const [
-      patients,
-      sessions,
-      expenses,
-      appointments,
-      insuranceLetters,
-      insuranceClaimsSnap,
-      insuranceSettlementsSnap
-    ] = await Promise.all([
-      this.db.getPatients(),
-      this.db.getSessions(),
-      this.db.getExpenses(),
-      this.db.getAppointments(),
-      this.db.getInsuranceLetters(),
-      getDocs(collection(firestoreDb, 'insurance_claims')),
-      getDocs(collection(firestoreDb, 'insurance_settlements'))
-    ]);
+    try {
+      const [
+        patientsSnap,
+        sessionsSnap,
+        expensesSnap,
+        claimsSnap,
+        settlementsSnap,
+        lettersSnap,
+        appointmentsSnap,
+        shiftOverridesSnap,
+        programsSnap,
+        optionsSnap,
+        insuranceSnap,
+        settingsSnap,
+        handoffsSnap
+      ] = await Promise.all([
+        getDocs(collection(firestoreDb, 'patients')),
+        getDocs(collection(firestoreDb, 'sessions')),
+        getDocs(collection(firestoreDb, 'expenses')),
+        getDocs(collection(firestoreDb, 'insurance_claims')),
+        getDocs(collection(firestoreDb, 'insurance_settlements')),
+        getDocs(collection(firestoreDb, 'insurance_letters')),
+        getDocs(collection(firestoreDb, 'appointments')),
+        getDocs(collection(firestoreDb, 'shift_overrides')),
+        getDocs(collection(firestoreDb, 'clinical_programs')),
+        getDocs(collection(firestoreDb, 'clinical_options')),
+        getDocs(collection(firestoreDb, 'insurance_companies')),
+        getDocs(collection(firestoreDb, 'clinic_settings')),
+        getDocs(collection(firestoreDb, 'cash_handoffs'))
+      ]);
 
-    const insuranceClaims = insuranceClaimsSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
-    insuranceClaims.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-
-    const insuranceSettlements = insuranceSettlementsSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
-    insuranceSettlements.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-
-    const clinicalOptionsSnap = await getDocs(collection(firestoreDb, 'clinical_options'));
-    const clinicalOptions = {};
-    clinicalOptionsSnap.forEach((d) => { clinicalOptions[d.id] = d.data(); });
-
-    const insuranceSnap = await getDocs(collection(firestoreDb, 'insurance_companies'));
-    const insuranceCompanies = {};
-    insuranceSnap.forEach((d) => { insuranceCompanies[d.id] = d.data(); });
-
-    return {
-      backupVersion: 2,
-      clinicName: CLINIC_CONFIG?.brandName || CLINIC_CONFIG?.abbreviation || 'عيادة',
-      timestamp: new Date().toISOString(),
-      counts: {
-        patients: patients.length,
-        sessions: sessions.length,
-        expenses: expenses.length,
-        appointments: appointments.length,
-        insuranceLetters: insuranceLetters.length,
-        insuranceClaims: insuranceClaims.length,
-        insuranceSettlements: insuranceSettlements.length
-      },
-      patients,
-      sessions,
-      expenses,
-      appointments,
-      insuranceLetters,
-      insuranceClaims,
-      insuranceSettlements,
-      clinicalOptions,
-      insuranceCompanies
-    };
+      return {
+        version: '3.2-cloud-firestore',
+        timestamp: new Date().toISOString(),
+        clinic: CLINIC_CONFIG?.brandName || 'ASCPT',
+        data: {
+          patients: patientsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          sessions: sessionsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          expenses: expensesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          insurance_claims: claimsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          insurance_settlements: settlementsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          insurance_letters: lettersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          appointments: appointmentsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          shift_overrides: shiftOverridesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          clinical_programs: programsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          clinical_options: optionsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          insurance_companies: insuranceSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          clinic_settings: settingsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          cash_handoffs: handoffsSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+        }
+      };
+    } catch (err) {
+      console.error('Firestore backup error:', err);
+      throw new Error('فشل إنشاء النسخة الاحتياطية من قاعدة البيانات السحابية.');
+    }
   }
 
-  async restoreFromBackup(data) {
+  async restoreFromBackup(backupObj) {
     this.db.ensureConnected();
-    if (!data || typeof data !== 'object') {
+
+    if (!backupObj || !backupObj.data) {
       throw new Error('ملف النسخة الاحتياطية غير صالح أو تالف.');
     }
 
-    const restoreCollection = async (collectionName, items, { createOnly = false } = {}) => {
-      if (!Array.isArray(items) || items.length === 0) return;
+    const d = backupObj.data;
+    const collectionsToRestore = [
+      { name: 'patients', items: d.patients || [] },
+      { name: 'sessions', items: d.sessions || [] },
+      { name: 'expenses', items: d.expenses || [] },
+      { name: 'insurance_claims', items: d.insurance_claims || [] },
+      { name: 'insurance_settlements', items: d.insurance_settlements || [] },
+      { name: 'insurance_letters', items: d.insurance_letters || [] },
+      { name: 'appointments', items: d.appointments || [] },
+      { name: 'shift_overrides', items: d.shift_overrides || [] },
+      { name: 'clinical_programs', items: d.clinical_programs || [] },
+      { name: 'clinical_options', items: d.clinical_options || [] },
+      { name: 'insurance_companies', items: d.insurance_companies || [] },
+      { name: 'clinic_settings', items: d.clinic_settings || [] },
+      { name: 'cash_handoffs', items: d.cash_handoffs || [] }
+    ];
 
-      // Some collections are intentionally immutable after creation.
-      // For those collections, a restore must recreate missing documents but
-      // must never turn an existing document into an update operation.
-      let existingIds = null;
-      if (createOnly) {
-        const existingSnap = await getDocs(collection(firestoreDb, collectionName));
-        existingIds = new Set(existingSnap.docs.map((d) => d.id));
-      }
-
+    try {
+      // Firestore writeBatch limit is 500 operations per batch
       let batch = writeBatch(firestoreDb);
-      let opsInBatch = 0;
-      try {
-        for (const item of items) {
-          if (!item || !item.id) continue; // skip malformed entries defensively
+      let opCount = 0;
 
-          if (createOnly && existingIds.has(item.id)) {
-            continue;
-          }
+      for (const col of collectionsToRestore) {
+        for (const item of col.items) {
+          const docId = item.id || doc(collection(firestoreDb, col.name)).id;
+          const ref = doc(firestoreDb, col.name, String(docId));
+          batch.set(ref, { ...item, id: String(docId) }, { merge: true });
+          opCount++;
 
-          batch.set(doc(firestoreDb, collectionName, item.id), item, { merge: true });
-          opsInBatch++;
-
-          if (opsInBatch >= 450) { // stay safely under Firestore's 500-op batch limit
+          if (opCount >= 450) {
             await batch.commit();
             batch = writeBatch(firestoreDb);
-            opsInBatch = 0;
+            opCount = 0;
           }
         }
-
-        if (opsInBatch > 0) {
-          await batch.commit();
-        }
-      } catch (err) {
-        console.error(`Restore failed for collection ${collectionName}:`, err);
-        throw new Error(`فشل استعادة ${collectionName}: ${err?.message || err}`);
       }
-    };
 
-    await restoreCollection('patients', data.patients);
-    await restoreCollection('sessions', data.sessions);
-    await restoreCollection('expenses', data.expenses);
-    await restoreCollection('appointments', data.appointments);
-    await restoreCollection('insurance_letters', data.insuranceLetters, { createOnly: true });
-    await restoreCollection('insurance_claims', data.insuranceClaims);
-    await restoreCollection('insurance_settlements', data.insuranceSettlements);
-
-    if (data.clinicalOptions && typeof data.clinicalOptions === 'object') {
-      for (const [category, value] of Object.entries(data.clinicalOptions)) {
-        await setDoc(doc(firestoreDb, 'clinical_options', category), value, { merge: true });
+      if (opCount > 0) {
+        await batch.commit();
       }
+
+      this.db.invalidateAllCaches();
+      return true;
+    } catch (err) {
+      console.error('Firestore restore error:', err);
+      throw new Error('حدث خطأ أثناء استعادة البيانات إلى السحابة.');
     }
-
-    if (data.insuranceCompanies && typeof data.insuranceCompanies === 'object') {
-      for (const [type, value] of Object.entries(data.insuranceCompanies)) {
-        await setDoc(doc(firestoreDb, 'insurance_companies', type), value, { merge: true });
-      }
-    }
-
-    // Force a fresh read next time options/companies are needed, since the
-    // in-memory caches may now be stale relative to what was just restored.
-    this.db.invalidateAllCaches();
-    this.db.clinicalOptionsCache = null;
-    this.db.insuranceCompaniesCache = null;
-    this.db._optionsLoaded = false;
-    await this.db.syncAndSeedCloudOptions(true);
   }
 
   // ================= 11. Patient Medical Imaging & Lab Reports (v1.4.81) =================
   async getPatientImages(patientId) {
     this.db.ensureConnected();
     if (!patientId) return [];
+
     try {
       const imageMap = new Map();
 
-      // 1. Primary: Fetch from dedicated Subcollection 'patients/{patientId}/images'
+      // 1. Primary: Read from subcollection 'patients/{patientId}/images'
       try {
-        const snap = await getDocs(collection(firestoreDb, 'patients', patientId, 'images'));
+        const subRef = collection(firestoreDb, 'patients', patientId, 'images');
+        const snap = await getDocs(subRef);
         snap.docs.forEach((d) => {
           imageMap.set(d.id, { id: d.id, ...d.data() });
         });
@@ -184,13 +210,14 @@ export class DbBackupManager {
         console.warn('Subcollection images fetch notice:', subErr.message);
       }
 
-      // 2. Legacy fallback: Read from parent patient document (imagingFiles or clinicalSheet.images)
+      // 2. Legacy & Doctor-Fallback: Read from parent patient document (imagingFiles or clinicalSheet.images)
       try {
-        const cachedP = (this.db._patientsCache || []).find(p => p.id === patientId);
-        let pData = cachedP;
-        if (!pData) {
-          const pSnap = await getDoc(doc(firestoreDb, 'patients', patientId));
-          if (pSnap.exists()) pData = pSnap.data();
+        let pData = null;
+        const pSnap = await getDoc(doc(firestoreDb, 'patients', patientId));
+        if (pSnap.exists()) {
+          pData = pSnap.data();
+        } else {
+          pData = (this.db._patientsCache || []).find(p => p.id === patientId) || null;
         }
         if (pData) {
           if (Array.isArray(pData.imagingFiles)) {
@@ -209,6 +236,19 @@ export class DbBackupManager {
           }
         }
       } catch (docErr) {
+        const cachedP = (this.db._patientsCache || []).find(p => p.id === patientId);
+        if (cachedP) {
+          if (Array.isArray(cachedP.imagingFiles)) {
+            cachedP.imagingFiles.forEach((img) => {
+              if (img && img.id && !imageMap.has(img.id)) imageMap.set(img.id, img);
+            });
+          }
+          if (cachedP.clinicalSheet && Array.isArray(cachedP.clinicalSheet.images)) {
+            cachedP.clinicalSheet.images.forEach((img) => {
+              if (img && img.id && !imageMap.has(img.id)) imageMap.set(img.id, img);
+            });
+          }
+        }
         console.warn('Patient document imagingFiles fetch notice:', docErr.message);
       }
 
@@ -237,27 +277,59 @@ export class DbBackupManager {
     };
 
     // 1. Primary: Save directly to subcollection 'patients/{patientId}/images/{imageId}'
-    // This perfectly matches Firestore Security Rule: match /images/{imageId} { allow read, write: if isUserActive(); }
-    // and completely prevents hitting the 1MB Firestore document limit on the main patient record!
     try {
       const imgDocRef = doc(firestoreDb, 'patients', patientId, 'images', imageId);
       await setDoc(imgDocRef, payload);
+      await this._notifyPatientImageSync(patientId, { lastUpdatedAt: payload.createdAt });
       return payload;
     } catch (err) {
-      console.warn('Subcollection image write notice, attempting fallback to document array:', err.message);
-      // 2. Fallback: If subcollection write fails, try updating patient document directly
+      console.warn('Subcollection image write notice, attempting fallback to patient document:', err.message);
+      // 2. Fallback: If subcollection write fails (e.g. before firestore.rules deployment),
+      // store inside clinicalSheet.images (allowed for Doctors & Admins) or imagingFiles (allowed for Admins & Receptionists)
       try {
         const pRef = doc(firestoreDb, 'patients', patientId);
         const pSnap = await getDoc(pRef);
         if (pSnap.exists()) {
-          const currentList = Array.isArray(pSnap.data().imagingFiles) ? pSnap.data().imagingFiles : [];
-          const updatedList = [payload, ...currentList].slice(0, 20);
-          await updateDoc(pRef, {
-            imagingFiles: updatedList,
-            lastUpdatedAt: new Date().toISOString(),
-            lastUpdatedBy: imageData.createdBy || 'طاقم المركز'
-          });
-          return payload;
+          const pData = pSnap.data() || {};
+          const nowIso = new Date().toISOString();
+          const actorName = imageData.createdBy || 'الطبيب المعالج';
+
+          // 2a. Try clinicalSheet.images first (permitted for isDoctor() and isAdmin() in firestore.rules)
+          try {
+            const existingSheet = (pData.clinicalSheet && typeof pData.clinicalSheet === 'object') ? pData.clinicalSheet : {};
+            const currentSheetImgs = Array.isArray(existingSheet.images) ? existingSheet.images : [];
+            const updatedSheetImgs = [payload, ...currentSheetImgs.filter(i => i && i.id !== imageId)].slice(0, 20);
+            const updatedClinicalSheet = {
+              ...existingSheet,
+              images: updatedSheetImgs
+            };
+            await updateDoc(pRef, {
+              clinicalSheet: updatedClinicalSheet,
+              lastUpdatedAt: nowIso,
+              lastUpdatedBy: actorName
+            });
+            await this._notifyPatientImageSync(patientId, {
+              clinicalSheet: updatedClinicalSheet,
+              lastUpdatedAt: nowIso,
+              lastUpdatedBy: actorName
+            });
+            return payload;
+          } catch (sheetFallbackErr) {
+            // 2b. Try imagingFiles fallback (permitted for isReceptionist() and isAdmin())
+            const currentList = Array.isArray(pData.imagingFiles) ? pData.imagingFiles : [];
+            const updatedList = [payload, ...currentList.filter(i => i && i.id !== imageId)].slice(0, 20);
+            await updateDoc(pRef, {
+              imagingFiles: updatedList,
+              lastUpdatedAt: nowIso,
+              lastUpdatedBy: actorName
+            });
+            await this._notifyPatientImageSync(patientId, {
+              imagingFiles: updatedList,
+              lastUpdatedAt: nowIso,
+              lastUpdatedBy: actorName
+            });
+            return payload;
+          }
         }
       } catch (fallbackErr) {
         console.error('addPatientImage fallback error:', fallbackErr);
@@ -271,6 +343,7 @@ export class DbBackupManager {
     if (!patientId || !imageId || !updates) return false;
 
     let updated = false;
+    const nowIso = new Date().toISOString();
 
     // 1. Try updating in subcollection 'patients/{patientId}/images/{imageId}'
     try {
@@ -279,7 +352,7 @@ export class DbBackupManager {
       if (imgSnap.exists()) {
         await updateDoc(imgRef, {
           ...updates,
-          lastUpdatedAt: new Date().toISOString()
+          lastUpdatedAt: nowIso
         });
         updated = true;
       }
@@ -287,24 +360,45 @@ export class DbBackupManager {
       console.warn('Subcollection image update notice:', subErr.message);
     }
 
-    // 2. Also check / update in parent patient document imagingFiles (for legacy records)
+    // 2. Also check / update in parent patient document (clinicalSheet.images and imagingFiles)
     try {
       const pRef = doc(firestoreDb, 'patients', patientId);
       const pSnap = await getDoc(pRef);
       if (pSnap.exists()) {
-        const pData = pSnap.data();
+        const pData = pSnap.data() || {};
+        if (pData.clinicalSheet && Array.isArray(pData.clinicalSheet.images)) {
+          const sheetImgs = [...pData.clinicalSheet.images];
+          const sIdx = sheetImgs.findIndex((img) => img && img.id === imageId);
+          if (sIdx !== -1) {
+            sheetImgs[sIdx] = { ...sheetImgs[sIdx], ...updates, lastUpdatedAt: nowIso };
+            const updatedClinicalSheet = { ...pData.clinicalSheet, images: sheetImgs };
+            try {
+              await updateDoc(pRef, {
+                clinicalSheet: updatedClinicalSheet,
+                lastUpdatedAt: nowIso
+              });
+              updated = true;
+            } catch (_) {}
+          }
+        }
         if (Array.isArray(pData.imagingFiles)) {
           const list = [...pData.imagingFiles];
-          const idx = list.findIndex((img) => img.id === imageId);
+          const idx = list.findIndex((img) => img && img.id === imageId);
           if (idx !== -1) {
-            list[idx] = { ...list[idx], ...updates, lastUpdatedAt: new Date().toISOString() };
-            await updateDoc(pRef, { imagingFiles: list, lastUpdatedAt: new Date().toISOString() });
-            updated = true;
+            list[idx] = { ...list[idx], ...updates, lastUpdatedAt: nowIso };
+            try {
+              await updateDoc(pRef, { imagingFiles: list, lastUpdatedAt: nowIso });
+              updated = true;
+            } catch (_) {}
           }
         }
       }
     } catch (docErr) {
-      console.warn('Patient document imagingFiles update notice:', docErr.message);
+      console.warn('Patient document image update notice:', docErr.message);
+    }
+
+    if (updated) {
+      await this._notifyPatientImageSync(patientId, { lastUpdatedAt: nowIso });
     }
 
     return updated;
@@ -314,6 +408,7 @@ export class DbBackupManager {
     this.db.ensureConnected();
     if (!patientId || !imageId) return;
 
+    const nowIso = new Date().toISOString();
     try {
       // 1. Delete from subcollection
       try {
@@ -322,23 +417,38 @@ export class DbBackupManager {
         console.warn('Subcollection image delete notice:', subErr.message);
       }
 
-      // 2. Also remove from patient document imagingFiles if it was saved there (legacy cleanup)
+      // 2. Also remove from patient document clinicalSheet.images or imagingFiles if saved there
       try {
         const pRef = doc(firestoreDb, 'patients', patientId);
         const pSnap = await getDoc(pRef);
         if (pSnap.exists()) {
-          const currentList = Array.isArray(pSnap.data().imagingFiles) ? pSnap.data().imagingFiles : [];
-          if (currentList.some((img) => img.id === imageId)) {
-            const updatedList = currentList.filter((img) => img.id !== imageId);
-            await updateDoc(pRef, {
-              imagingFiles: updatedList,
-              lastUpdatedAt: new Date().toISOString()
-            });
+          const pData = pSnap.data() || {};
+          if (pData.clinicalSheet && Array.isArray(pData.clinicalSheet.images) && pData.clinicalSheet.images.some((img) => img && img.id === imageId)) {
+            const updatedSheetImgs = pData.clinicalSheet.images.filter((img) => img && img.id !== imageId);
+            const updatedClinicalSheet = { ...pData.clinicalSheet, images: updatedSheetImgs };
+            try {
+              await updateDoc(pRef, {
+                clinicalSheet: updatedClinicalSheet,
+                lastUpdatedAt: nowIso
+              });
+            } catch (_) {}
+          }
+          const currentList = Array.isArray(pData.imagingFiles) ? pData.imagingFiles : [];
+          if (currentList.some((img) => img && img.id === imageId)) {
+            const updatedList = currentList.filter((img) => img && img.id !== imageId);
+            try {
+              await updateDoc(pRef, {
+                imagingFiles: updatedList,
+                lastUpdatedAt: nowIso
+              });
+            } catch (_) {}
           }
         }
       } catch (docErr) {
         console.warn('Patient document imagingFiles delete notice:', docErr.message);
       }
+
+      await this._notifyPatientImageSync(patientId, { lastUpdatedAt: nowIso });
     } catch (err) {
       console.error('deletePatientImage error:', err);
       throw err;

@@ -132,7 +132,7 @@ export class DbClaimsManager {
       createdAt: (letterData && letterData.createdAt) || new Date().toISOString()
     };
     try {
-      await withOfflineStallGuard(setDoc(ref, payload), 800);
+      await withOfflineStallGuard(setDoc(ref, payload), 4500);
 
       // Update scoped letters cache in-place (0 reads)
       this._patchLetterToCaches(payload);
@@ -288,8 +288,8 @@ export class DbClaimsManager {
     };
 
     try {
-      const existing = settlementData.id ? await withOfflineStallGuard(getDoc(doc(firestoreDb, 'insurance_settlements', settlementId)), 1500).catch(() => null) : null;
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'insurance_settlements', settlementId), dataToSave), 800);
+      const existing = settlementData.id ? await withOfflineStallGuard(getDoc(doc(firestoreDb, 'insurance_settlements', settlementId)), 2500).catch(() => null) : null;
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'insurance_settlements', settlementId), dataToSave), 4500);
 
       // Patch this device immediately; other devices receive the version pulse below.
       this._patchInsuranceSettlementCaches(
@@ -309,7 +309,7 @@ export class DbClaimsManager {
         lastChangedInsuranceSettlementPreviousDate: existing?.exists() ? (existing.data()?.settlementDate || null) : null,
         lastChangedInsuranceSettlementMonth: dataToSave.settlementDate ? dataToSave.settlementDate.substring(0, 7) : null,
         lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true }), 3000);
+      }, { merge: true }), 4500);
 
       return dataToSave;
     } catch (err) {
@@ -336,12 +336,12 @@ export class DbClaimsManager {
     this.ensureConnected();
     let existing = null;
     try {
-      existing = await withOfflineStallGuard(getDoc(doc(firestoreDb, 'insurance_settlements', settlementId)), 1500).catch(() => null);
+      existing = await withOfflineStallGuard(getDoc(doc(firestoreDb, 'insurance_settlements', settlementId)), 2500).catch(() => null);
     } catch (_) {}
     const oldDate = existing?.exists() ? existing.data()?.settlementDate : null;
     const oldMonth = oldDate ? oldDate.substring(0, 7) : null;
     try {
-      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'insurance_settlements', settlementId)), 800);
+      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'insurance_settlements', settlementId)), 4500);
 
       this._patchInsuranceSettlementCaches(null, settlementId, oldDate, oldMonth, 'deleted');
 
@@ -354,7 +354,7 @@ export class DbClaimsManager {
         lastChangedInsuranceSettlementPreviousDate: oldDate,
         lastChangedInsuranceSettlementMonth: oldMonth,
         lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true }), 3000);
+      }, { merge: true }), 4500);
       return { deleted: true, id: settlementId };
     } catch (err) {
       // Offline safety net (phase 3: money): queue the delete, hide locally, replay on reconnect.
@@ -411,11 +411,20 @@ export class DbClaimsManager {
       updatedAt: new Date().toISOString()
     };
     try {
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'cash_handoffs', dateStr), dataToSave), 800);
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'cash_handoffs', dateStr), dataToSave), 4500);
       if (!this._cashHandoffCache) this._cashHandoffCache = new Map();
       this._cashHandoffCache.set(dateStr, { data: dataToSave, time: Date.now() });
       try {
         localStorage.setItem('ascpt_cash_handoff_' + dateStr, JSON.stringify(dataToSave));
+      } catch (_) {}
+      try {
+        this._suppressNextOwnInsuranceSettlementsVersionEvent = true;
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          insuranceSettlementsVersion: increment(1),
+          lastChangedInsuranceSettlementDate: dateStr,
+          lastChangedInsuranceSettlementMonth: dateStr.substring(0, 7),
+          lastSyncTimestamp: new Date().toISOString()
+        }, { merge: true }), 4500);
       } catch (_) {}
       return dataToSave;
     } catch (err) {
@@ -476,10 +485,10 @@ export class DbClaimsManager {
 
     try {
       const existing = claimData.id
-        ? await withOfflineStallGuard(getDoc(doc(firestoreDb, 'insurance_claims', claimId)), 1500).catch(() => null)
+        ? await withOfflineStallGuard(getDoc(doc(firestoreDb, 'insurance_claims', claimId)), 2500).catch(() => null)
         : null;
 
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'insurance_claims', claimId), dataToSave, { merge: true }), 800);
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'insurance_claims', claimId), dataToSave, { merge: true }), 4500);
 
       this._suppressNextOwnInsuranceClaimsVersionEvent = true;
       await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
@@ -487,7 +496,7 @@ export class DbClaimsManager {
         lastChangedInsuranceClaimId: claimId,
         lastChangedInsuranceClaimAction: existing?.exists() ? 'updated' : 'created',
         lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true }), 3000);
+      }, { merge: true }), 4500);
 
       return dataToSave;
     } catch (err) {
@@ -506,7 +515,7 @@ export class DbClaimsManager {
   async updateInsuranceClaim(claimId, updateData) {
     this.ensureConnected();
     try {
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'insurance_claims', claimId), updateData, { merge: true }), 800);
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'insurance_claims', claimId), updateData, { merge: true }), 4500);
 
       this._suppressNextOwnInsuranceClaimsVersionEvent = true;
       await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
@@ -514,7 +523,7 @@ export class DbClaimsManager {
         lastChangedInsuranceClaimId: claimId,
         lastChangedInsuranceClaimAction: 'updated',
         lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true }), 3000);
+      }, { merge: true }), 4500);
 
       return true;
     } catch (err) {
@@ -533,7 +542,7 @@ export class DbClaimsManager {
   async deleteInsuranceClaim(claimId) {
     this.ensureConnected();
     try {
-      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'insurance_claims', claimId)), 800);
+      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'insurance_claims', claimId)), 4500);
 
       this._suppressNextOwnInsuranceClaimsVersionEvent = true;
       await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
@@ -541,7 +550,7 @@ export class DbClaimsManager {
         lastChangedInsuranceClaimId: claimId,
         lastChangedInsuranceClaimAction: 'deleted',
         lastSyncTimestamp: new Date().toISOString()
-      }, { merge: true }), 3000);
+      }, { merge: true }), 4500);
       return { deleted: true, id: claimId };
     } catch (err) {
       // Offline safety net (phase 3: money): queue the delete, replay on reconnect.

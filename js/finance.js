@@ -88,6 +88,9 @@ export class FinanceManager {
         this.loadMonthlyReport().catch(() => {});
       }
     }
+    if (this.app?.currentView === 'dashboard' && auth.getCurrentUser()?.role === 'admin') {
+      this.loadAdminDashboardAnalytics?.(true);
+    }
   }
 
   async updateTodaySessionsStats() {
@@ -134,6 +137,10 @@ export class FinanceManager {
         claimsManager.loadClaims().catch(() => {});
       }
     }
+
+    if (this.app?.currentView === 'dashboard' && auth.getCurrentUser()?.role === 'admin') {
+      this.loadAdminDashboardAnalytics?.(true);
+    }
   }
 
   initExpensesSyncSubscription() {
@@ -158,6 +165,9 @@ export class FinanceManager {
       if (this.reportMode === 'monthly') {
         this.loadMonthlyReport().catch(() => {});
       }
+    }
+    if (this.app?.currentView === 'dashboard' && auth.getCurrentUser()?.role === 'admin') {
+      this.loadAdminDashboardAnalytics?.(true);
     }
   }
 

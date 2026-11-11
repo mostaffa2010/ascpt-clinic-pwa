@@ -1,5 +1,5 @@
 // ========================================================
-// ASCPT - Database Expenses Management & Sync Module
+// ASCPT - Database Expenses Module
 // Clean Architecture Modularization
 // ========================================================
 
@@ -20,7 +20,7 @@ import {
 
 import { firestoreDb } from './firebase-init.js';
 import { withOfflineStallGuard, shouldQueueOffline, enqueueOp } from './offline-queue.js';
-import { idbCache } from './db.js';
+import { getLocalTodayDateStr, idbCache } from './db.js';
 import { toISODate } from './utils.js';
 
 export class DbExpensesManager {
@@ -32,12 +32,20 @@ export class DbExpensesManager {
     return this.db.CACHE_TTL;
   }
 
+  get MONTH_CACHE_TTL() {
+    return this.db.MONTH_CACHE_TTL;
+  }
+
   get isCloud() {
     return this.db.isCloud;
   }
 
   ensureConnected() {
     this.db.ensureConnected();
+  }
+
+  _runInflight(key, fn) {
+    return this.db._runInflight(key, fn);
   }
 
   _ensureSyncBusStarted() {
@@ -101,155 +109,139 @@ export class DbExpensesManager {
   async getExpenses(filterDate = null, forceRefresh = false) {
     this.ensureConnected();
     const now = Date.now();
+    const todayStr = getLocalTodayDateStr();
 
-    // 1. Single Day Scoped Query (YYYY-MM-DD)
+    if (filterDate && typeof filterDate === 'string') {
+      filterDate = toISODate(filterDate) || filterDate.trim();
+      const mm = filterDate.match(/^(\d{4})-(\d{1,2})$/);
+      if (mm) filterDate = mm[1] + '-' + mm[2].padStart(2, '0');
+    }
+
+    // 1. Scoped Single Day Query (YYYY-MM-DD)
     if (filterDate && filterDate.length === 10) {
       const cached = this._expensesByDateCache.get(filterDate);
       if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
         return [...cached.data];
       }
 
-      // Zero-Cost: If parent month is already cached in memory, extract day expenses in 0 reads!
-      const monthKey = filterDate.substring(0, 7);
-      if (!forceRefresh && this._expensesByDateCache && this._expensesByDateCache.has(monthKey)) {
-        const monthCached = this._expensesByDateCache.get(monthKey);
-        if (monthCached && (now - monthCached.time < this.CACHE_TTL)) {
-          const list = (monthCached.data || []).filter(e => e.date === filterDate);
-          const sorted = this._filterExpenses(list, filterDate);
-          this._expensesByDateCache.set(filterDate, { data: sorted, time: now });
-          return [...sorted];
-        }
-      }
-
-      // Zero-Cost: Check IndexedDB persistent local cache for direct day (0 Firestore reads!)
-      let idbDayExpenses = null;
-      try {
-        idbDayExpenses = await idbCache.get('ascpt_cached_expenses_' + filterDate);
-      } catch (_) {}
-      if (!forceRefresh && Array.isArray(idbDayExpenses)) {
-        this._expensesByDateCache.set(filterDate, { data: idbDayExpenses, time: now });
-        return [...idbDayExpenses];
-      }
-
-      // Zero-Cost: Check IndexedDB persistent local cache for parent month (0 Firestore reads!)
-      let idbMonthExpenses = null;
-      try {
-        idbMonthExpenses = await idbCache.get('ascpt_cached_expenses_' + monthKey);
-      } catch (_) {}
-      if (!forceRefresh && Array.isArray(idbMonthExpenses)) {
-        this._expensesByDateCache.set(monthKey, { data: idbMonthExpenses, time: now });
-        const list = idbMonthExpenses.filter(e => e.date === filterDate);
-        const sorted = this._filterExpenses(list, filterDate);
-        this._expensesByDateCache.set(filterDate, { data: sorted, time: now });
-        try { await idbCache.set('ascpt_cached_expenses_' + filterDate, sorted); } catch (_) {}
-        return [...sorted];
-      }
-
-      try {
-        const q = query(
-          collection(firestoreDb, 'expenses'),
-          where('date', '==', filterDate)
-        );
-        const snap = await getDocs(q);
-        const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-        let sorted = this._filterExpenses(list, filterDate);
-        if (sorted.length === 0) {
-          try {
-            const allExp = await this.getExpenses(null, forceRefresh);
-            const fallbackExp = this._filterExpenses(allExp, filterDate);
-            if (fallbackExp.length > 0) {
-              sorted = fallbackExp;
-            }
-          } catch (_) {}
-        }
-        this._expensesByDateCache.set(filterDate, { data: sorted, time: now });
+      // Check persistent IndexedDB cache first (0 reads!)
+      if (!forceRefresh) {
         try {
-          await idbCache.set('ascpt_cached_expenses_' + filterDate, sorted);
+          const idbDay = await idbCache.get('ascpt_cached_expenses_' + filterDate);
+          if (Array.isArray(idbDay) && idbDay.length > 0) {
+            this._expensesByDateCache.set(filterDate, { data: idbDay, time: now });
+            return [...idbDay];
+          }
         } catch (_) {}
-        return [...sorted];
-      } catch (err) {
-        if (cached) return [...cached.data];
-        console.warn('Firestore getExpenses by date notice:', err.message);
-        return [];
       }
+
+      // Zero-Cost Extraction: If parent month is already in memory, slice day from month (0 reads!)
+      const parentMonth = filterDate.substring(0, 7);
+      const monthCached = this._expensesByDateCache.get(parentMonth);
+      if (!forceRefresh && monthCached && (now - monthCached.time < this.MONTH_CACHE_TTL)) {
+        const dayList = this._filterExpenses(monthCached.data, filterDate);
+        this._expensesByDateCache.set(filterDate, { data: dayList, time: now });
+        try { await idbCache.set('ascpt_cached_expenses_' + filterDate, dayList); } catch (_) {}
+        return dayList;
+      }
+
+      return this._runInflight('getExpenses_day_' + filterDate + '_' + Boolean(forceRefresh), async () => {
+        try {
+          const q = query(
+            collection(firestoreDb, 'expenses'),
+            where('date', '==', filterDate)
+          );
+          const snap = await getDocs(q);
+          const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const sorted = this._filterExpenses(list, null);
+          this._expensesByDateCache.set(filterDate, { data: sorted, time: Date.now() });
+          try { await idbCache.set('ascpt_cached_expenses_' + filterDate, sorted); } catch (_) {}
+          return sorted;
+        } catch (err) {
+          if (cached) return [...cached.data];
+          console.error('Firestore getExpenses day error:', err);
+          return [];
+        }
+      });
     }
 
-    // 2. Single Month Scoped Query (YYYY-MM)
+    // 2. Scoped Month Prefix Query (YYYY-MM) with Persistent IndexedDB Cache
     if (filterDate && filterDate.length === 7) {
+      const isCurrentMonth = (filterDate === todayStr.substring(0, 7));
       const cached = this._expensesByDateCache.get(filterDate);
-      if (!forceRefresh && cached && (now - cached.time < this.CACHE_TTL)) {
+      const ttl = isCurrentMonth ? this.MONTH_CACHE_TTL : (this.MONTH_CACHE_TTL * 4);
+      if (!forceRefresh && cached && (now - cached.time < ttl)) {
         return [...cached.data];
       }
 
-      // Check IndexedDB persistent local cache (Zero Firestore reads!)
-      let idbExpenses = null;
-      try {
-        idbExpenses = await idbCache.get('ascpt_cached_expenses_' + filterDate);
-      } catch (_) {}
-
-      if (!forceRefresh && Array.isArray(idbExpenses)) {
-        this._expensesByDateCache.set(filterDate, { data: idbExpenses, time: now });
-        return [...idbExpenses];
-      }
-
-      try {
-        const q = query(
-          collection(firestoreDb, 'expenses'),
-          where('date', '>=', filterDate + '-01'),
-          where('date', '<=', filterDate + '-31')
-        );
-        const snap = await getDocs(q);
-        const list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-        const sorted = this._filterExpenses(list, filterDate);
-        this._expensesByDateCache.set(filterDate, { data: sorted, time: now });
+      // Check IndexedDB persistent cache (0 reads across reloads!)
+      if (!forceRefresh) {
         try {
-          await idbCache.set('ascpt_cached_expenses_' + filterDate, sorted);
+          const idbMonth = await idbCache.get('ascpt_cached_expenses_' + filterDate);
+          if (Array.isArray(idbMonth) && idbMonth.length > 0) {
+            this._expensesByDateCache.set(filterDate, { data: idbMonth, time: now });
+            return [...idbMonth];
+          }
         } catch (_) {}
-        return [...sorted];
-      } catch (err) {
-        if (cached) return [...cached.data];
-        console.warn('Firestore getExpenses by month notice:', err.message);
-        return [];
       }
+
+      return this._runInflight('getExpenses_month_' + filterDate + '_' + Boolean(forceRefresh), async () => {
+        try {
+          const startOfMonth = `${filterDate}-01`;
+          const endOfMonth = `${filterDate}-31`;
+          const q = query(
+            collection(firestoreDb, 'expenses'),
+            where('date', '>=', startOfMonth),
+            where('date', '<=', endOfMonth)
+          );
+          const snap = await getDocs(q);
+          const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const sorted = this._filterExpenses(list, null);
+          this._expensesByDateCache.set(filterDate, { data: sorted, time: Date.now() });
+
+          try {
+            await idbCache.set('ascpt_cached_expenses_' + filterDate, sorted);
+          } catch (_) {}
+
+          return sorted;
+        } catch (err) {
+          if (cached) return [...cached.data];
+          console.error('Firestore getExpenses month error:', err);
+          return [];
+        }
+      });
     }
 
-    // 3. Unbounded Query (Only for full backup)
+    // 3. Fallback Full Query (e.g. for Backup) with 500 safety cap
     if (!forceRefresh && this._expensesCache && (now - this._expensesLastFetch < this.CACHE_TTL)) {
       return this._filterExpenses(this._expensesCache, filterDate);
     }
+
     try {
-      const q = query(collection(firestoreDb, 'expenses'), orderBy('date', 'desc'));
+      const q = query(collection(firestoreDb, 'expenses'), orderBy('date', 'desc'), limit(500));
       const snap = await getDocs(q);
-      const expenses = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-      this._expensesCache = expenses;
+      const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+
+      this._expensesCache = list;
       this._expensesLastFetch = now;
-      return this._filterExpenses(expenses, filterDate);
+      return this._filterExpenses(list, filterDate);
     } catch (err) {
-      if (this._expensesCache) {
-        return this._filterExpenses(this._expensesCache, filterDate);
-      }
-      console.warn('Firestore getExpenses notice:', err.message);
+      if (this._expensesCache) return this._filterExpenses(this._expensesCache, filterDate);
+      console.error('Firestore getExpenses error:', err);
       return [];
     }
   }
 
-  _filterExpenses(expensesList, filterDate) {
-    let raw = Array.isArray(expensesList) ? expensesList : [];
-    let expenses = raw.map(e => ({
-      ...e,
-      date: toISODate(e.date) || e.date
-    }));
+  _filterExpenses(list, filterDate) {
+    let result = [...list];
     if (filterDate) {
-      const normFilt = toISODate(filterDate) || filterDate;
-      if (normFilt.length === 7) {
-        return expenses.filter(e => {
-          const eDate = toISODate(e.date) || e.date;
-          return eDate && eDate.startsWith(normFilt);
-        });
+      if (filterDate.length === 7) {
+        result = result.filter((e) => e.date && e.date.startsWith(filterDate));
+      } else {
+        result = result.filter((e) => e.date === filterDate);
       }
-      return expenses.filter(e => (toISODate(e.date) || e.date) === normFilt);
     }
-    return expenses;
+    return result.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   }
 
   // Local cache bookkeeping for a saved expense (memory + IndexedDB).
@@ -258,16 +250,12 @@ export class DbExpensesManager {
     const expDate = dataToSave.date;
     const monthStr = expDate ? expDate.substring(0, 7) : null;
     const now = Date.now();
-    // In-place patch for day cache (0 reads)
     if (expDate && this._expensesByDateCache.has(expDate)) {
       const dayEntry = this._expensesByDateCache.get(expDate);
       const dayList = [...(dayEntry.data || [])];
       const idx = dayList.findIndex(e => e.id === expenseId);
-      if (idx !== -1) {
-        dayList[idx] = { ...dayList[idx], ...dataToSave };
-      } else {
-        dayList.unshift(dataToSave);
-      }
+      if (idx !== -1) dayList[idx] = { ...dayList[idx], ...dataToSave };
+      else dayList.unshift(dataToSave);
       this._expensesByDateCache.set(expDate, { data: dayList, time: now });
       try { idbCache.set('ascpt_cached_expenses_' + expDate, dayList); } catch (_) {}
     } else if (expDate) {
@@ -282,31 +270,26 @@ export class DbExpensesManager {
       } catch (_) {}
     }
 
-    // In-place patch for month cache & IndexedDB (0 reads)
-    if (monthStr) {
-      let monthList = null;
-      if (this._expensesByDateCache.has(monthStr)) {
-        const monthEntry = this._expensesByDateCache.get(monthStr);
-        monthList = [...(monthEntry.data || [])];
-      } else {
-        try {
-          monthList = await idbCache.get('ascpt_cached_expenses_' + monthStr);
-        } catch (_) {}
-        if (!Array.isArray(monthList)) monthList = null;
-      }
-
-      if (monthList) {
-        const idx = monthList.findIndex(e => e.id === expenseId);
-        if (idx !== -1) {
-          monthList[idx] = { ...monthList[idx], ...dataToSave };
-        } else {
-          monthList.unshift(dataToSave);
+    if (monthStr && this._expensesByDateCache.has(monthStr)) {
+      const monthEntry = this._expensesByDateCache.get(monthStr);
+      const monthList = [...(monthEntry.data || [])];
+      const idx = monthList.findIndex(e => e.id === expenseId);
+      if (idx !== -1) monthList[idx] = { ...monthList[idx], ...dataToSave };
+      else monthList.unshift(dataToSave);
+      this._expensesByDateCache.set(monthStr, { data: monthList, time: now });
+      try {
+        idbCache.set('ascpt_cached_expenses_' + monthStr, monthList);
+      } catch (_) {}
+    } else if (monthStr) {
+      try {
+        const idbMonth = await idbCache.get('ascpt_cached_expenses_' + monthStr);
+        if (Array.isArray(idbMonth)) {
+          const idx = idbMonth.findIndex(e => e.id === expenseId);
+          if (idx !== -1) idbMonth[idx] = { ...idbMonth[idx], ...dataToSave };
+          else idbMonth.unshift(dataToSave);
+          idbCache.set('ascpt_cached_expenses_' + monthStr, idbMonth);
         }
-        this._expensesByDateCache.set(monthStr, { data: monthList, time: now });
-        try {
-          idbCache.set('ascpt_cached_expenses_' + monthStr, monthList);
-        } catch (_) {}
-      }
+      } catch (_) {}
     }
 
     if (this._expensesCache) {
@@ -333,7 +316,7 @@ export class DbExpensesManager {
     };
 
     try {
-      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'expenses', expenseId), dataToSave, { merge: true }), 800);
+      await withOfflineStallGuard(setDoc(doc(firestoreDb, 'expenses', expenseId), dataToSave, { merge: true }), 4500);
       const expDate = dataToSave.date;
       const monthStr = expDate ? expDate.substring(0, 7) : null;
 
@@ -354,7 +337,7 @@ export class DbExpensesManager {
             ts: Date.now()
           })
         };
-        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), syncPayload, { merge: true }), 3000);
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), syncPayload, { merge: true }), 4500);
         if (typeof this._lastSeenExpensesVersion === 'number') {
           this._lastSeenExpensesVersion++;
           try { idbCache.set('ascpt_expenses_cached_version', this._lastSeenExpensesVersion); } catch (_) {}
@@ -446,9 +429,8 @@ export class DbExpensesManager {
         }
       }
 
-      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'expenses', expenseId)), 800);
+      await withOfflineStallGuard(deleteDoc(doc(firestoreDb, 'expenses', expenseId)), 4500);
 
-      const now = Date.now();
       const expDate = targetExpense?.date;
       const monthStr = expDate ? expDate.substring(0, 7) : null;
 
@@ -468,7 +450,7 @@ export class DbExpensesManager {
             month: monthStr || '',
             ts: Date.now()
           })
-        }, { merge: true }), 3000);
+        }, { merge: true }), 4500);
         if (typeof this._lastSeenExpensesVersion === 'number') {
           this._lastSeenExpensesVersion++;
           try { idbCache.set('ascpt_expenses_cached_version', this._lastSeenExpensesVersion); } catch (_) {}
@@ -535,17 +517,28 @@ export class DbExpensesManager {
 
       // Missed small batch (2 to 10 expenses while app was asleep)?
       if (Array.isArray(data?.recentChangedExpenses) && typeof localVersion === 'number' && currentVersion > localVersion && currentVersion <= localVersion + 10) {
-        const recentList = data.recentChangedExpenses.slice(-15);
+        const versionJump = currentVersion - localVersion;
+        const recentList = data.recentChangedExpenses.slice(-Math.max(versionJump, 10));
         for (const item of recentList) {
           if (item && item.id) {
             await this._applyExpenseDelta(item.action, item.id, item.date, item.month, currentVersion, null, false);
           }
         }
+        try { await idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
         this._dispatchExpensesChange({ action: 'batch', version: currentVersion });
         return;
       }
 
-      try { idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
+      // Gap > 10 or missing localVersion: purge stale IndexedDB & memory caches so fresh expenses load cleanly!
+      if (localVersion !== currentVersion) {
+        this._expensesByDateCache.clear();
+        this._expensesCache = null;
+        try {
+          await idbCache.removeByPrefix('ascpt_cached_expenses_');
+          await idbCache.set('ascpt_expenses_cached_version', currentVersion);
+        } catch (_) {}
+        this._dispatchExpensesChange({ action: 'reload', version: currentVersion });
+      }
       return;
     }
 
@@ -554,21 +547,42 @@ export class DbExpensesManager {
       return;
     }
 
+    const prevVersion = this._lastSeenExpensesVersion;
+    const isSequential = (typeof prevVersion === 'number' && currentVersion === prevVersion + 1);
+    const versionJump = (typeof prevVersion === 'number' && currentVersion > prevVersion) ? (currentVersion - prevVersion) : 0;
+
     const action = data ? data.lastChangedExpenseAction : null;
     const targetId = data ? data.lastChangedExpenseId : null;
     const targetDate = data ? data.lastChangedExpenseDate : null;
     const targetMonth = data ? data.lastChangedExpenseMonth : null;
 
-    if (targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
+    if (isSequential && targetId && (action === 'created' || action === 'updated' || action === 'deleted')) {
       await this._applyExpenseDelta(action, targetId, targetDate, targetMonth, currentVersion);
-    } else {
-      // Gap / unknown: Invalidate in-memory caches to allow on-demand fresh queries
-      this._expensesByDateCache.clear();
-      this._expensesCache = null;
-      this._lastSeenExpensesVersion = currentVersion;
-      try { idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
-      this._dispatchExpensesChange({ action: 'reload', version: currentVersion });
+      return;
     }
+
+    if (Array.isArray(data?.recentChangedExpenses) && versionJump > 1 && versionJump <= 10) {
+      const recentList = data.recentChangedExpenses.slice(-Math.max(versionJump, 10));
+      for (const item of recentList) {
+        if (item && item.id) {
+          await this._applyExpenseDelta(item.action, item.id, item.date, item.month, currentVersion, null, false);
+        }
+      }
+      this._lastSeenExpensesVersion = currentVersion;
+      try { await idbCache.set('ascpt_expenses_cached_version', currentVersion); } catch (_) {}
+      this._dispatchExpensesChange({ action: 'batch', version: currentVersion });
+      return;
+    }
+
+    // Gap / unknown: Invalidate both in-memory and IndexedDB caches to allow on-demand fresh queries
+    this._expensesByDateCache.clear();
+    this._expensesCache = null;
+    this._lastSeenExpensesVersion = currentVersion;
+    try {
+      await idbCache.removeByPrefix('ascpt_cached_expenses_');
+      await idbCache.set('ascpt_expenses_cached_version', currentVersion);
+    } catch (_) {}
+    this._dispatchExpensesChange({ action: 'reload', version: currentVersion });
   }
 
   subscribeToExpensesSync(callback) {
@@ -696,7 +710,7 @@ export class DbExpensesManager {
         const idbMonth = await idbCache.get('ascpt_cached_expenses_' + expMonth);
         if (Array.isArray(idbMonth)) {
           const idx = idbMonth.findIndex(e => e.id === targetId);
-          if (idx !== -1) monthList[idx] = { ...monthList[idx], ...docData };
+          if (idx !== -1) idbMonth[idx] = { ...idbMonth[idx], ...docData };
           else idbMonth.unshift(docData);
           idbCache.set('ascpt_cached_expenses_' + expMonth, idbMonth);
         }
