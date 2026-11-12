@@ -923,6 +923,13 @@ class FirestoreDatabaseService {
           localStorage.setItem('ascpt_settings_cached_version', String(currentVersion));
         } catch (_) {}
         this._dispatchSettingsChange(this.clinicSettingsCache);
+      } else {
+        this.clinicSettingsCache = this.clinicSettingsCache || { ...CLINIC_CONFIG };
+        try {
+          await idbCache.set('ascpt_settings_cached_version', currentVersion);
+          localStorage.setItem('ascpt_settings_cached_version', String(currentVersion));
+        } catch (_) {}
+        this._dispatchSettingsChange(this.clinicSettingsCache);
       }
     } catch (docErr) {
       console.warn('SyncBus settings fetch single doc notice:', docErr);
@@ -1410,6 +1417,17 @@ class FirestoreDatabaseService {
     const changedMonth = data.lastChangedInsuranceSettlementMonth ||
       (changedDate && changedDate.length >= 7 ? changedDate.substring(0, 7) : null);
     const previousMonth = previousDate && previousDate.length >= 7 ? previousDate.substring(0, 7) : null;
+
+    if (action === 'handoff_updated') {
+      try { await idbCache.set('ascpt_insurance_settlements_cached_version', currentVersion); } catch (_) {}
+      this._dispatchInsuranceSettlementsChange({
+        action: 'handoff_updated',
+        date: changedDate,
+        month: changedMonth,
+        version: currentVersion
+      });
+      return;
+    }
 
     if (action === 'deleted' && targetId) {
       this._patchInsuranceSettlementCaches(null, targetId, changedDate, changedMonth, 'deleted');

@@ -242,8 +242,6 @@ export class ExportManager {
       const totalSessionsIncome = allSessions.reduce((acc, curr) => acc + (parseFloat(curr.amountPaid) || 0), 0);
       const totalSettlementsNet = allSettlements.reduce((acc, s) => acc + (parseFloat(s.netAmount) || 0), 0);
       const totalIncome = totalSessionsIncome + totalSettlementsNet;
-      const totalExp = allExpenses.reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0) + totalDoctorsSalaries;
-      const netCash = totalIncome - totalExp;
 
       const cashCount = allSessions.filter(s => s.payType === 'cash').length;
       const insCount = allSessions.filter(s => s.payType === 'insurance').length;
@@ -267,14 +265,16 @@ export class ExportManager {
           if (s.entryType === 'examination' && isExaminingDoc) return;
           const count = s.bodyPartsCount || (Array.isArray(s.bodyParts) && s.bodyParts.length) || 1;
           const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-          const programId = db.resolveSessionProgram(s, patient);
+          const programId = (typeof db?.resolveSessionProgram === 'function')
+            ? db.resolveSessionProgram(s, patient)
+            : (s.sessionPricingType || s.programType || 'regular').toLowerCase().trim();
           programCounts.set(programId, (programCounts.get(programId) || 0) + count);
         });
         const programSummary = Array.from(programCounts.entries()).map(([programId, count]) => {
-          const program = db.getClinicalProgramById(programId);
-          const label = program?.shortName || program?.name || programId;
+          const program = (typeof db?.getClinicalProgramById === 'function') ? db.getClinicalProgramById(programId) : null;
+          const label = program?.name || program?.shortName || programId;
           return `${label}: ${count}`;
-        }).join(' • ');
+        }).join(' • ') || '-';
 
         let totalSalary = 0;
         docSessions.forEach(s => {
@@ -296,19 +296,22 @@ export class ExportManager {
           'الطبيب المعالج': formatDoctorName(doc),
           'جلسات / كشوفات': `${sessionsCount} / ${examsCount}`,
           'مرضى (نقدي / شركات)': `${cashPatients} / ${insPatients}`,
-          'البرامج العلاجية وعدد الجلسات': `${programSummary || "-"}`,
+          'تفصيل البرامج العلاجية': programSummary,
           'راتب الاطباء (ج.م)': totalSalary
         };
       });
 
       const totalDoctorsSalaries = doctorsData.reduce((acc, d) => acc + (parseFloat(d['راتب الاطباء (ج.م)']) || 0), 0);
+      const totalExp = allExpenses.reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0) + totalDoctorsSalaries;
+      const netCash = totalIncome - totalExp;
+
       if (doctorsData.length > 0) {
         doctorsData.push({
           'م': 'المجموع',
           'الطبيب المعالج': 'مجموع رواتب الاطباء',
           'جلسات / كشوفات': '-',
           'مرضى (نقدي / شركات)': '-',
-          'البرامج العلاجية وعدد الجلسات': '-',
+          'تفصيل البرامج العلاجية': '-',
           'راتب الاطباء (ج.م)': totalDoctorsSalaries
         });
       }
@@ -405,13 +408,13 @@ export class ExportManager {
       let csv = '\uFEFF';
       csv += `${CLINIC_CONFIG.brandName} (${CLINIC_CONFIG.abbreviation}) - التقرير الشهري: ${monthStr}\r\n\r\n`;
       csv += `إجمالي مرضى الشهر,${totalPatients},نقدي,${cashCount},تأمين,${insCount},إيرادات,${totalIncome} ج.م,مصروفات,${totalExp} ج.م,صافي الأرباح,${netCash} ج.م\r\n\r\n`;
-      csv += 'إحصائية الأطباء الشهرية:\r\nم,الطبيب المعالج,مرضى نقدي,مرضى شركات تأمين,إجمالي الحالات,عدد الجلسات المحتسبة,النسبة\r\n';
+      csv += 'إحصائية الأطباء الشهرية:\r\nم,الطبيب المعالج,جلسات / كشوفات,مرضى (نقدي / شركات),تفصيل البرامج العلاجية,راتب الاطباء (ج.م)\r\n';
       doctorsData.forEach(d => {
-        csv += `${d['م']},"${csvSafe(d['الطبيب المعالج'])}",${d['مرضى نقدي']},${d['مرضى شركات تأمين']},${d['إجمالي الحالات']},${d['عدد الجلسات المحتسبة']},${d['النسبة من إجمالي المركز']}\r\n`;
+        csv += `${d['م']},"${csvSafe(d['الطبيب المعالج'])}","${csvSafe(d['جلسات / كشوفات'])}","${csvSafe(d['مرضى (نقدي / شركات)'])}","${csvSafe(d['تفصيل البرامج العلاجية'])}",${d['راتب الاطباء (ج.م)']}\r\n`;
       });
-      csv += '\r\nتوزيع جهات التأمين والنقدي:\r\nم,الجهة,نوع التعاقد,عدد الحالات,النسبة\r\n';
+      csv += '\r\nتوزيع جلسات التأمين والنقدي:\r\nنوع الجلسة,عدد الجلسات\r\n';
       insuranceData.forEach(i => {
-        csv += `${i['م']},"${csvSafe(i['جهة السداد / شركة التأمين'])}","${csvSafe(i['نوع التعاقد'])}",${i['عدد الحالات في الشهر']},${i['النسبة المئوية']}\r\n`;
+        csv += `"${csvSafe(i['نوع الجلسة'])}",${i['عدد الجلسات']}\r\n`;
       });
 
       this.downloadCSV(csv, `تقرير_${CLINIC_CONFIG.abbreviation}_الشهري_${monthStr}.csv`);

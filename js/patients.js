@@ -143,10 +143,21 @@ export class PatientsManager {
         this._hasLoadedOnce = true;
 
         if (this.currentSheetPatient) {
-          const fresh = this.patients.find(p => p.id === this.currentSheetPatient.id);
+          const prev = this.currentSheetPatient;
+          const fresh = this.patients.find(p => p.id === prev.id);
           if (fresh) {
-            this.currentSheetPatient = { ...this.currentSheetPatient, ...fresh };
-            if (this.app?.currentView === 'patient-sheet' || this.app?.currentView === 'sheet') {
+            const sheetChanged = (fresh.lastUpdatedAt !== prev.lastUpdatedAt) ||
+              (fresh.clinicalSheet?.lastUpdated !== prev.clinicalSheet?.lastUpdated) ||
+              (fresh.lastImageUpdatedAt !== prev.lastImageUpdatedAt) ||
+              (fresh.name !== prev.name) ||
+              (fresh.phone !== prev.phone) ||
+              (fresh.age !== prev.age) ||
+              (fresh.address !== prev.address) ||
+              (fresh.programType !== prev.programType) ||
+              (fresh.approvedSessions !== prev.approvedSessions) ||
+              (JSON.stringify(fresh.clinicalSheet || {}) !== JSON.stringify(prev.clinicalSheet || {}));
+            this.currentSheetPatient = { ...prev, ...fresh };
+            if (sheetChanged && (this.app?.currentView === 'patient-sheet' || this.app?.currentView === 'sheet')) {
               if (this.sheetManager && typeof this.sheetManager.refreshOpenSheetFromPatient === 'function') {
                 this.sheetManager.refreshOpenSheetFromPatient(this.currentSheetPatient);
               } else {
@@ -1398,7 +1409,10 @@ export class PatientsManager {
 
   // ================= Clinical Patient Sheet (Delegated to js/patient-sheet.js) =================
   get currentSheetPatient() { return this.sheetManager?.currentSheetPatient || null; }
-  set currentSheetPatient(val) { if (this.sheetManager) this.sheetManager.currentSheetPatient = val; }
+  set currentSheetPatient(val) {
+    if (this.sheetManager) this.sheetManager.currentSheetPatient = val;
+    if (this.documentsManager) this.documentsManager._localCurrentSheetPatient = val;
+  }
   get currentPatientSessions() { return this.sheetManager?.currentPatientSessions || []; }
   set currentPatientSessions(val) { if (this.sheetManager) this.sheetManager.currentPatientSessions = val; }
   get chipsEditMode() { return this.sheetManager?.chipsEditMode || { modality: false, procedure: false, exercise: false }; }

@@ -153,7 +153,7 @@ export class DbAppointmentsManager {
     return defaults;
   }
 
-  async saveAppointmentSlots(slots) {
+  async saveAppointmentSlots(slots, slotMeta = {}) {
     this.ensureConnected();
     const docRef = doc(firestoreDb, 'clinical_options', 'appointment_slots');
     await setDoc(docRef, { slots }, { merge: true });
@@ -162,8 +162,18 @@ export class DbAppointmentsManager {
       this._suppressNextOwnAppointmentsVersionEvent = true;
       await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
         appointmentsVersion: increment(1),
-        lastChangedAppointmentAction: 'slots_updated'
+        lastChangedAppointmentAction: 'slots_updated',
+        lastChangedSlotOldKey: slotMeta.oldKey || null,
+        lastChangedSlotNewKey: slotMeta.newKey || null,
+        lastChangedDeletedSlotKey: slotMeta.deletedKey || null
       }, { merge: true }), 4500);
+      if (typeof this._lastSeenAppointmentsVersion === 'number') {
+        this._lastSeenAppointmentsVersion++;
+        try {
+          await idbCache.set('ascpt_appointments_cached_version', this._lastSeenAppointmentsVersion);
+          localStorage.setItem('ascpt_appointments_cached_version', String(this._lastSeenAppointmentsVersion));
+        } catch (_) {}
+      }
     } catch (_) {}
     return slots;
   }
@@ -173,7 +183,6 @@ export class DbAppointmentsManager {
     let slots = await this.getAppointmentSlots();
     slots = slots.map(s => s.key === oldKey ? { key: newKey, label: newLabel } : s);
     slots.sort((a, b) => a.key.localeCompare(b.key));
-    await this.saveAppointmentSlots(slots);
 
     if (oldKey !== newKey) {
       try {
@@ -194,6 +203,7 @@ export class DbAppointmentsManager {
         console.warn('Update affected appts notice:', err.message);
       }
     }
+    await this.saveAppointmentSlots(slots, { oldKey, newKey });
     return slots;
   }
 
@@ -201,7 +211,6 @@ export class DbAppointmentsManager {
     this.ensureConnected();
     let slots = await this.getAppointmentSlots();
     slots = slots.filter(s => s.key !== slotKey);
-    await this.saveAppointmentSlots(slots);
 
     try {
       const appts = await this.getAppointments();
@@ -220,6 +229,7 @@ export class DbAppointmentsManager {
     } catch (err) {
       console.warn('Delete affected appts notice:', err.message);
     }
+    await this.saveAppointmentSlots(slots, { deletedKey: slotKey });
     return slots;
   }
 
@@ -452,6 +462,19 @@ export class DbAppointmentsManager {
       this._shiftOverridesLastFetch = 0;
       if (this._shiftOverridesByDateCache) this._shiftOverridesByDateCache.clear();
       try { localStorage.removeItem('ascpt_cached_appointment_slots'); } catch (_) {}
+      if (action === 'slots_updated' && Array.isArray(this._appointmentsCache)) {
+        if (data?.lastChangedDeletedSlotKey) {
+          this._appointmentsCache = this._appointmentsCache.filter(a => a.timeSlot !== data.lastChangedDeletedSlotKey);
+        } else if (data?.lastChangedSlotOldKey && data?.lastChangedSlotNewKey && data.lastChangedSlotOldKey !== data.lastChangedSlotNewKey) {
+          this._appointmentsCache = this._appointmentsCache.map(a =>
+            a.timeSlot === data.lastChangedSlotOldKey ? { ...a, timeSlot: data.lastChangedSlotNewKey } : a
+          );
+        }
+        try {
+          await idbCache.set('ascpt_cached_appointments', this._appointmentsCache);
+          localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache));
+        } catch (_) {}
+      }
       try {
         await idbCache.set('ascpt_appointments_cached_version', currentVersion);
         localStorage.setItem('ascpt_appointments_cached_version', String(currentVersion));

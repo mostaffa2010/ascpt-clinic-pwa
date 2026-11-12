@@ -109,24 +109,57 @@ export class DbBackupManager {
         getDocs(collection(firestoreDb, 'cash_handoffs'))
       ]);
 
+      const patients = patientsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const sessions = sessionsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const expenses = expensesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const insuranceClaims = claimsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const insuranceSettlements = settlementsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const insuranceLetters = lettersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const appointments = appointmentsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const shiftOverrides = shiftOverridesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const clinicalPrograms = programsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const clinicalOptions = optionsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const insuranceCompanies = insuranceSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const clinicSettings = settingsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const cashHandoffs = handoffsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
       return {
+        backupVersion: 2,
         version: '3.2-cloud-firestore',
         timestamp: new Date().toISOString(),
         clinic: CLINIC_CONFIG?.brandName || 'ASCPT',
+        counts: {
+          patients: patients.length,
+          sessions: sessions.length,
+          expenses: expenses.length,
+          insuranceClaims: insuranceClaims.length,
+          insuranceSettlements: insuranceSettlements.length,
+          insuranceLetters: insuranceLetters.length,
+          appointments: appointments.length
+        },
+        patients,
+        sessions,
+        expenses,
+        insuranceClaims,
+        insuranceSettlements,
+        insuranceLetters,
+        appointments,
         data: {
-          patients: patientsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          sessions: sessionsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          expenses: expensesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          insurance_claims: claimsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          insurance_settlements: settlementsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          insurance_letters: lettersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          appointments: appointmentsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          shift_overrides: shiftOverridesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          clinical_programs: programsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          clinical_options: optionsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          insurance_companies: insuranceSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          clinic_settings: settingsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-          cash_handoffs: handoffsSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+          patients,
+          sessions,
+          expenses,
+          insurance_claims: insuranceClaims,
+          insuranceClaims,
+          insurance_settlements: insuranceSettlements,
+          insuranceSettlements,
+          insurance_letters: insuranceLetters,
+          appointments,
+          shift_overrides: shiftOverrides,
+          clinical_programs: clinicalPrograms,
+          clinical_options: clinicalOptions,
+          insurance_companies: insuranceCompanies,
+          clinic_settings: clinicSettings,
+          cash_handoffs: cashHandoffs
         }
       };
     } catch (err) {
@@ -135,39 +168,28 @@ export class DbBackupManager {
     }
   }
 
-  async restoreFromBackup(backupObj) {
+  async restoreFromBackup(data) {
     this.db.ensureConnected();
 
-    if (!backupObj || !backupObj.data) {
+    if (!data || (typeof data !== 'object')) {
       throw new Error('ملف النسخة الاحتياطية غير صالح أو تالف.');
     }
 
-    const d = backupObj.data;
-    const collectionsToRestore = [
-      { name: 'patients', items: d.patients || [] },
-      { name: 'sessions', items: d.sessions || [] },
-      { name: 'expenses', items: d.expenses || [] },
-      { name: 'insurance_claims', items: d.insurance_claims || [] },
-      { name: 'insurance_settlements', items: d.insurance_settlements || [] },
-      { name: 'insurance_letters', items: d.insurance_letters || [] },
-      { name: 'appointments', items: d.appointments || [] },
-      { name: 'shift_overrides', items: d.shift_overrides || [] },
-      { name: 'clinical_programs', items: d.clinical_programs || [] },
-      { name: 'clinical_options', items: d.clinical_options || [] },
-      { name: 'insurance_companies', items: d.insurance_companies || [] },
-      { name: 'clinic_settings', items: d.clinic_settings || [] },
-      { name: 'cash_handoffs', items: d.cash_handoffs || [] }
-    ];
+    const d = data.data || data;
+    if (!d.patients && !d.sessions && !d.expenses && !d.appointments) {
+      throw new Error('ملف النسخة الاحتياطية غير صالح أو تالف.');
+    }
 
     try {
-      // Firestore writeBatch limit is 500 operations per batch
       let batch = writeBatch(firestoreDb);
       let opCount = 0;
 
-      for (const col of collectionsToRestore) {
-        for (const item of col.items) {
-          const docId = item.id || doc(collection(firestoreDb, col.name)).id;
-          const ref = doc(firestoreDb, col.name, String(docId));
+      const restoreCollection = async (colName, items) => {
+        if (!Array.isArray(items) || items.length === 0) return;
+        for (const item of items) {
+          if (!item || typeof item !== 'object') continue;
+          const docId = item.id || doc(collection(firestoreDb, colName)).id;
+          const ref = doc(firestoreDb, colName, String(docId));
           batch.set(ref, { ...item, id: String(docId) }, { merge: true });
           opCount++;
 
@@ -177,13 +199,44 @@ export class DbBackupManager {
             opCount = 0;
           }
         }
-      }
+      };
+
+      await restoreCollection('patients', d.patients || data.patients);
+      await restoreCollection('sessions', d.sessions || data.sessions);
+      await restoreCollection('expenses', d.expenses || data.expenses);
+      data.insuranceClaims = data.insuranceClaims || d.insurance_claims || d.insuranceClaims || [];
+      data.insuranceSettlements = data.insuranceSettlements || d.insurance_settlements || d.insuranceSettlements || [];
+      await restoreCollection('insurance_claims', data.insuranceClaims);
+      await restoreCollection('insurance_settlements', data.insuranceSettlements);
+      await restoreCollection('insurance_letters', d.insurance_letters || d.insuranceLetters || data.insuranceLetters);
+      await restoreCollection('appointments', d.appointments || data.appointments);
+      await restoreCollection('shift_overrides', d.shift_overrides || d.shiftOverrides);
+      await restoreCollection('clinical_programs', d.clinical_programs || d.clinicalPrograms);
+      await restoreCollection('clinical_options', d.clinical_options || d.clinicalOptions);
+      await restoreCollection('insurance_companies', d.insurance_companies || d.insuranceCompanies);
+      await restoreCollection('clinic_settings', d.clinic_settings || d.clinicSettings);
+      await restoreCollection('cash_handoffs', d.cash_handoffs || d.cashHandoffs);
 
       if (opCount > 0) {
         await batch.commit();
       }
 
       this.db.invalidateAllCaches();
+      try {
+        await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          patientsVersion: increment(1),
+          sessionsVersion: increment(1),
+          expensesVersion: increment(1),
+          appointmentsVersion: increment(1),
+          insuranceClaimsVersion: increment(1),
+          insuranceSettlementsVersion: increment(1),
+          programsVersion: increment(1),
+          settingsVersion: increment(1),
+          optionsVersion: increment(1),
+          lastChangedSessionAction: 'reload',
+          lastSyncTimestamp: new Date().toISOString()
+        }, { merge: true });
+      } catch (_) {}
       return true;
     } catch (err) {
       console.error('Firestore restore error:', err);
@@ -210,14 +263,14 @@ export class DbBackupManager {
         console.warn('Subcollection images fetch notice:', subErr.message);
       }
 
-      // 2. Legacy & Doctor-Fallback: Read from parent patient document (imagingFiles or clinicalSheet.images)
+      // 2. Legacy & Doctor-Fallback: Read from parent patient document (prefer in-memory cache first for 0 extra reads)
       try {
-        let pData = null;
-        const pSnap = await getDoc(doc(firestoreDb, 'patients', patientId));
-        if (pSnap.exists()) {
-          pData = pSnap.data();
-        } else {
-          pData = (this.db._patientsCache || []).find(p => p.id === patientId) || null;
+        let pData = (this.db._patientsCache || []).find(p => p.id === patientId) || null;
+        if (!pData) {
+          const pSnap = await getDoc(doc(firestoreDb, 'patients', patientId));
+          if (pSnap.exists()) {
+            pData = pSnap.data();
+          }
         }
         if (pData) {
           if (Array.isArray(pData.imagingFiles)) {

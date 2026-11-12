@@ -512,8 +512,18 @@ export class AppointmentsManager {
     if (dayOfWeek === 5) return []; // Friday is clinic holiday
 
     return (this.appointments || []).filter(a => {
-      // Cancelled appointments at master level are excluded
+      // Cancelled or course-finished appointments are excluded (for finished courses, free the slot from endDate onwards unless session already recorded)
       if (a.status === 'cancelled') return false;
+      if (a.status === 'discharged' || a.courseFinished || (a.status === 'completed' && a.endDate)) {
+        if (!a.endDate || dateStr >= a.endDate) {
+          const attendedOnDate = (this.sessions || []).some(s =>
+            s.patientId === a.patientId &&
+            (s.date === dateStr || s.createdAt?.startsWith(dateStr)) &&
+            s.status !== 'cancelled'
+          );
+          if (!attendedOnDate) return false;
+        }
+      }
 
       // 1. Recurring Appointment Model (Master Weekly Schedule)
       if (Array.isArray(a.daysOfWeek) && a.daysOfWeek.length > 0) {
@@ -708,6 +718,12 @@ export class AppointmentsManager {
         }
       });
     }
+    if (db.subscribeToPatients && !this._apptPatientsSubscribed) {
+      this._apptPatientsSubscribed = true;
+      this._unsubscribeApptPatients = db.subscribeToPatients((patientsList) => {
+        this.patients = patientsList || [];
+      });
+    }
   }
 
   unsubscribeUpdates() {
@@ -784,10 +800,14 @@ export class AppointmentsManager {
   async toggleApptCompleted(apptId, doctorUid, patientName) {
     const today = this.selectedDate || getLocalDateStr();
     const completedApptIds = this.getCompletedAppts(doctorUid);
-    const isCompleted = completedApptIds.includes(apptId);
-
     const appt = (this.appointments || []).find(a => a.id === apptId);
     if (!appt) return;
+
+    const currentDayStatus = (appt.dailyStatuses && appt.dailyStatuses[today]) ||
+      ((!Array.isArray(appt.daysOfWeek) || appt.daysOfWeek.length === 0) ? appt.status : null);
+    const isCompleted = completedApptIds.includes(apptId) ||
+      currentDayStatus === 'completed_clinically' ||
+      currentDayStatus === 'completed';
 
     if (!isCompleted) {
       // 1. Resolve Patient Object & Names
@@ -888,6 +908,9 @@ export class AppointmentsManager {
     }
 
     await this.renderForDoctor(doctorUid);
+    if (document.getElementById('appointments-grid') && this.app?.currentView === 'appointments') {
+      await this.render();
+    }
     if (this.app?.appointmentsManager?.renderReceptionWaitingList) {
       this.app.appointmentsManager.renderReceptionWaitingList().catch((e) => console.warn('renderReceptionWaitingList notice:', e));
     }
@@ -1096,6 +1119,11 @@ export class AppointmentsManager {
   async renderPickerPatients() {
     const container = document.getElementById('appt-picker-patients-list');
     if (!container) return;
+    if (!this.patients || this.patients.length === 0) {
+      try {
+        this.patients = await db.getPatients();
+      } catch (_) {}
+    }
     const rawSearch = document.getElementById('appt-picker-search-input')?.value.trim() || '';
 
     let scored = [];
@@ -1226,8 +1254,9 @@ export class AppointmentsManager {
           console.warn('Appointment notification notice:', notifErr);
         }
       }
-      await this.loadAll(this.selectedDate, true);
+      this.appointments = await db.getAppointments(false);
       await this.render();
+      await this.renderReceptionWaitingList();
       if (this.app?.patientsManager?.renderPatients) {
         this.app.patientsManager.renderPatients();
       }
@@ -1240,7 +1269,7 @@ export class AppointmentsManager {
   async deleteAppointment(apptId) {
     const appt = (this.appointments || []).find((a) => a.id === apptId);
     const pName = appt ? appt.patientName : 'المريض';
-    const confirmed = confirm(`هل أنت متأكد من حذف موعد ${pName} نهائياً؟`);
+    const confirmed = await (this.app?.showConfirm ? this.app.showConfirm(`هل أنت متأكد من حذف موعد ${pName} نهائياً؟`, 'تأكيد حذف الموعد') : confirm(`هل أنت متأكد من حذف موعد ${pName} نهائياً؟`));
     if (!confirmed) return;
 
     try {

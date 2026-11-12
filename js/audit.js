@@ -1281,7 +1281,8 @@ export class AuditAndAdminManager {
 
     const actionText = currentActive ? 'تعطيل' : 'تفعيل';
     const confirmMsg = `هل أنت متأكد من ${actionText} البرنامج العلاجي (${prog.shortName || prog.name})؟`;
-    if (!window.confirm(confirmMsg)) return;
+    const confirmed = await (this.app?.showConfirm ? this.app.showConfirm(confirmMsg, 'تأكيد الإجراء') : window.confirm(confirmMsg));
+    if (!confirmed) return;
 
     try {
       await db.toggleClinicalProgramStatus(programId, !currentActive);

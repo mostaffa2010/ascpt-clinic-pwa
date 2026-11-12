@@ -200,9 +200,9 @@ export default async function handler(req, res) {
         quadriplegiaRate: Math.max(0, parseFloat(quadriplegiaRate ?? pediatricRate) || 0),
         pediatricRate: Math.max(0, parseFloat(quadriplegiaRate ?? pediatricRate) || 0),
         specialSessionRate: specRate,
-        canExamine: role === 'doctor' ? Boolean(canExamine) : false,
-        examinationRate: role === 'doctor' ? Math.max(0, parseFloat(examinationRate) || 0) : 0,
         customProgramRates: (customProgramRates && typeof customProgramRates === 'object') ? customProgramRates : {},
+        canExamine: role === 'doctor' ? Boolean(canExamine) : false,
+        examinationRate: (role === 'doctor' && canExamine) ? Math.max(0, parseFloat(examinationRate) || 0) : 0,
         active: true,
         createdAt: FieldValue.serverTimestamp(),
         createdBy: callerUid,
@@ -408,13 +408,15 @@ export default async function handler(req, res) {
 
         if (canExamine !== undefined) {
           updates.canExamine = Boolean(canExamine);
-          auditParts.push(canExamine ? 'مصرح بالكشف' : 'جلسات فقط (بدون كشف)');
+          auditParts.push(`صلاحية الكشف: ${updates.canExamine ? 'مفعلة' : 'غير مفعلة'}`);
         }
 
         if (examinationRate !== undefined) {
           const exRate = Math.max(0, parseFloat(examinationRate) || 0);
           updates.examinationRate = exRate;
-          auditParts.push(`كشف: ${exRate} ج.م`);
+          if (updates.canExamine || targetData?.canExamine) {
+            auditParts.push(`سعر الكشف: ${exRate} ج.م`);
+          }
         }
 
         await firestore.collection('users').doc(targetUid).update(updates);
@@ -443,8 +445,8 @@ export default async function handler(req, res) {
           pediatricRate: updates.pediatricRate !== undefined ? updates.pediatricRate : targetData.pediatricRate,
           specialSessionRate: updates.specialSessionRate !== undefined ? updates.specialSessionRate : targetData.specialSessionRate,
           customProgramRates: updates.customProgramRates !== undefined ? updates.customProgramRates : targetData.customProgramRates,
-          canExamine: updates.canExamine !== undefined ? updates.canExamine : targetData.canExamine,
-          examinationRate: updates.examinationRate !== undefined ? updates.examinationRate : targetData.examinationRate
+          canExamine: updates.canExamine !== undefined ? updates.canExamine : Boolean(targetData.canExamine),
+          examinationRate: updates.examinationRate !== undefined ? updates.examinationRate : (targetData.examinationRate || 0)
         });
       }
 

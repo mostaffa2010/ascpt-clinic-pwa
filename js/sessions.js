@@ -76,6 +76,17 @@ export class SessionsManager {
       });
     }
 
+    if (typeof db.subscribeToPatients === 'function' && !this._patientsSyncUnsubscribe) {
+      this._patientsSyncUnsubscribe = db.subscribeToPatients((patientsList) => {
+        if (this.selectedPatientId && Array.isArray(patientsList)) {
+          const freshP = patientsList.find(p => p.id === this.selectedPatientId);
+          if (freshP) {
+            this.selectedPatient = freshP;
+          }
+        }
+      });
+    }
+
     // Phase 2: Lazy loading - loadTodaySessions is called on-demand by refreshCurrentView/switchView
     if (this.app?.currentView === 'sessions') {
       await this.loadTodaySessions();

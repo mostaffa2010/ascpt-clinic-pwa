@@ -41,7 +41,7 @@ export class PatientDocumentsManager {
   }
 
   get currentSheetPatient() {
-    return this._localCurrentSheetPatient || this.patientsManager?.currentSheetPatient || null;
+    return this.patientsManager?.currentSheetPatient || this._localCurrentSheetPatient || null;
   }
 
   set currentSheetPatient(val) {

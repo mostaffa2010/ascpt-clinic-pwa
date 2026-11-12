@@ -28,6 +28,9 @@ const dbExpensesSource = fs.readFileSync(path.join(rootDir, 'js/db-expenses.js')
 const dbClaimsSource = fs.readFileSync(path.join(rootDir, 'js/db-claims.js'), 'utf8');
 const financeSource = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf8');
 const auditSource = fs.readFileSync(path.join(rootDir, 'js/audit.js'), 'utf8');
+const read = (rel) => fs.readFileSync(path.join(rootDir, rel), "utf8");
+const appointmentsGridSource = read("js/appointments-grid.js");
+const todaySessionsSource = read("js/today-sessions.js");
 const appSource = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
 
 // Test 1: Firestore Rules & Client Fallback for Doctor X-Ray Uploads
@@ -203,6 +206,86 @@ const appSource = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
     "Modularized sub-managers must not call undefined methods"
   );
   console.log("✓ Test 6 passed: Service Worker no-cache revalidation, Home Visits batch sync, and Waiting List attended sync verified.");
+}
+
+
+// Test 7: Round 2 Deep Audit Regressions (Un-awaited confirm Promises, Monthly Excel TDZ, Doctor canExamine/examinationRate API, Open Sheet Protection, Course Discharged Sync)
+{
+  const exportSource = read("js/export.js");
+  const adminUsersSource = read("api/admin/users.js");
+  const dbUsersSource = read("js/db-users.js");
+  const patientFormsSource = read("js/patient-forms.js");
+  const patientDocsSource = read("js/patient-documents.js");
+  const appointmentsWaitingSource = read("js/appointments-waiting.js");
+  const appointmentsOpsSource = read("js/appointments-operations.js");
+
+  // 1. Verify no un-awaited confirm() calls in appointments.js, appointments-grid.js, or audit.js
+  assert.ok(
+    appointmentsSource.includes("await (this.app?.showConfirm ? this.app.showConfirm") &&
+    appointmentsGridSource.includes("await (this.app?.showConfirm ? this.app.showConfirm") &&
+    auditSource.includes("await (this.app?.showConfirm ? this.app.showConfirm"),
+    "appointments.js, appointments-grid.js, and audit.js must await showConfirm so Promise truthiness never bypasses Cancel"
+  );
+
+  // 2. Verify Monthly Excel Export declares totalDoctorsSalaries BEFORE using it in totalExp
+  const salariesDeclIdx = exportSource.indexOf("const totalDoctorsSalaries =");
+  const salariesUseIdx = exportSource.indexOf("+ totalDoctorsSalaries;");
+  assert.ok(
+    salariesDeclIdx > 0 && salariesUseIdx > salariesDeclIdx,
+    "js/export.js must declare totalDoctorsSalaries before using it in totalExp (preventing TDZ ReferenceError)"
+  );
+
+  // 3. Verify api/admin/users.js and js/db-users.js persist and return canExamine and examinationRate
+  assert.ok(
+    adminUsersSource.includes("canExamine") &&
+    adminUsersSource.includes("examinationRate") &&
+    dbUsersSource.includes("canExamine: Boolean("),
+    "api/admin/users.js and js/db-users.js must persist and expose doctor canExamine and examinationRate"
+  );
+
+  // 4. Verify open patient sheet only refreshes when the open patient actually changed
+  assert.ok(
+    patientsSource.includes("const sheetChanged =") &&
+    patientsSource.includes("if (sheetChanged &&"),
+    "js/patients.js must guard refreshOpenSheetFromPatient with sheetChanged so unrelated patient pulses never wipe unsaved sheet chips"
+  );
+
+  // 5. Verify patient-documents.js prioritizes patientsManager.currentSheetPatient over _localCurrentSheetPatient
+  assert.ok(
+    patientDocsSource.includes("return this.patientsManager?.currentSheetPatient || this._localCurrentSheetPatient || null;"),
+    "js/patient-documents.js must prioritize patientsManager.currentSheetPatient over stale _localCurrentSheetPatient"
+  );
+
+  // 6. Verify patient-forms.js defines activePatientSheetId getter and refreshes open sheet on edit
+  assert.ok(
+    patientFormsSource.includes("get activePatientSheetId()") &&
+    patientFormsSource.includes("this.patientsManager.sheetManager?.refreshOpenSheetFromPatient"),
+    "js/patient-forms.js must define activePatientSheetId getter and refresh open sheet when editing current patient"
+  );
+
+  // 7. Verify handleFinishCourse sets discharged + courseFinished and copyBtn calls openCopyModal
+  assert.ok(
+    appointmentsGridSource.includes("status: 'discharged'") &&
+    appointmentsGridSource.includes("courseFinished: true") &&
+    appointmentsGridSource.includes("this.openCopyModal(copyBtn.getAttribute('data-copy-appt'))"),
+    "js/appointments-grid.js must mark finished courses as discharged/courseFinished and route data-copy-appt to openCopyModal"
+  );
+
+  // 8. Verify today-sessions.js clearClinicSearch targets #input-search-clinic-sessions and #btn-clear-search-clinic
+  assert.ok(
+    todaySessionsSource.includes("input-search-clinic-sessions") &&
+    todaySessionsSource.includes("btn-clear-search-clinic"),
+    "js/today-sessions.js clearClinicSearch must target #input-search-clinic-sessions and #btn-clear-search-clinic"
+  );
+
+  // 9. Verify appointments-waiting.js hydrates doctors & patients in openWalkInModal and appointments-operations.js binds coverage date change
+  assert.ok(
+    appointmentsWaitingSource.includes("async openWalkInModal()") &&
+    appointmentsOpsSource.includes("_coverageChangeBound"),
+    "js/appointments-waiting.js and js/appointments-operations.js must hydrate walk-in patients/doctors and bind coverage date filter"
+  );
+
+  console.log("✓ Test 7 passed: Round 2 deep audit fixes (await showConfirm, export TDZ, canExamine API, open sheet guard, course finish & walk-in sync) verified.");
 }
 
 console.log('===================================================================');

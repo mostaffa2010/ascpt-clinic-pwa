@@ -107,8 +107,8 @@ export class TodaySessionsManager {
 
   clearClinicSearch() {
     this.clinicSessionsSearchQuery = "";
-    const input = document.getElementById("search-clinic-sessions");
-    const btnClear = document.getElementById("btn-clear-clinic-sessions-search");
+    const input = document.getElementById("input-search-clinic-sessions") || document.getElementById("search-clinic-sessions");
+    const btnClear = document.getElementById("btn-clear-search-clinic") || document.getElementById("btn-clear-clinic-sessions-search");
     if (input) input.value = "";
     if (btnClear) btnClear.classList.add("d-none");
     this.currentPage = 1;

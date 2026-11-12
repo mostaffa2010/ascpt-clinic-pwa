@@ -544,6 +544,10 @@ export class DbPatientsManager {
 
     this._lastSeenPatientsVersion = currentVersion;
 
+    if (targetId && this.db?._lettersCache) {
+      try { this.db._lettersCache.delete(targetId); } catch (_) {}
+    }
+
     // 2. Delta-fetch optimization: single-doc read (created/updated) or 0-read (deleted)
     if (isSequential && targetId && (action === 'created' || action === 'updated' || action === 'deleted') && Array.isArray(this._patientsCache)) {
       if (action === 'deleted') {
@@ -692,7 +696,10 @@ export class DbPatientsManager {
 
   // Local cache bookkeeping for a saved patient (memory + IndexedDB).
   // Shared by online save and offline-queue paths so lists update instantly.
-  _applySavedPatientToCaches(patientId, dataToSave) {
+  _applySavedPatientToCaches(arg1, arg2) {
+    const patientId = (typeof arg1 === 'string') ? arg1 : arg1?.id;
+    const dataToSave = (typeof arg1 === 'object' && arg1 !== null) ? arg1 : arg2;
+    if (!patientId || !dataToSave) return;
     if (this._patientsCache) {
       const idx = this._patientsCache.findIndex(p => p.id === patientId);
       if (idx !== -1) {

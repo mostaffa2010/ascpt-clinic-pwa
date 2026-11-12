@@ -128,6 +128,8 @@ export class DbUsersManager {
               pediatricRate: typeof u.quadriplegiaRate === 'number' ? u.quadriplegiaRate : (typeof u.pediatricRate === 'number' ? u.pediatricRate : 0),
               specialSessionRate: typeof u.specialSessionRate === 'number' ? u.specialSessionRate : 0,
               customProgramRates: (u.customProgramRates && typeof u.customProgramRates === 'object') ? u.customProgramRates : {},
+              canExamine: Boolean(u.canExamine || u.isDirector || (typeof u.examinationRate === 'number' && u.examinationRate > 0) || (u.rates && parseFloat(u.rates.examinationRate) > 0)),
+              examinationRate: typeof u.examinationRate === 'number' ? u.examinationRate : (u.rates && typeof u.rates.examinationRate === 'number' ? u.rates.examinationRate : 0),
               rates: {
                 regularRate: typeof u.regularSessionRate === 'number' ? u.regularSessionRate : 0,
                 scoliosisRate: typeof u.scoliosisRate === 'number' ? u.scoliosisRate : 0,

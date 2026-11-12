@@ -47,9 +47,17 @@ export class AppointmentsWaitingManager {
       const today = getLocalDateStr();
       if (!this.appointments || this.appointments.length === 0) {
         await this.loadAll();
-      } else if (this.appointmentsManager && typeof db.getSessions === 'function') {
+      } else if (this.appointmentsManager) {
         try {
-          this.appointmentsManager.sessions = await db.getSessions(today);
+          if (typeof db.getSessions === 'function') {
+            this.appointmentsManager.sessions = await db.getSessions(today);
+          }
+          if ((!this.doctors || this.doctors.length === 0) && typeof db.getDoctorsList === 'function') {
+            this.appointmentsManager.doctors = await db.getDoctorsList();
+          }
+          if ((!this.patients || this.patients.length === 0) && typeof db.getPatients === 'function') {
+            this.appointmentsManager.patients = await db.getPatients();
+          }
         } catch (_) {}
       }
 
@@ -300,7 +308,13 @@ export class AppointmentsWaitingManager {
     }
   }
 
-  openWalkInModal() {
+  async openWalkInModal() {
+    if ((!this.doctors || this.doctors.length === 0) && this.appointmentsManager && typeof db.getDoctorsList === 'function') {
+      try { this.appointmentsManager.doctors = await db.getDoctorsList(); } catch (_) {}
+    }
+    if ((!this.patients || this.patients.length === 0) && this.appointmentsManager && typeof db.getPatients === 'function') {
+      try { this.appointmentsManager.patients = await db.getPatients(); } catch (_) {}
+    }
     const pIdInput = document.getElementById('walkin-patient-id');
     const pNameInput = document.getElementById('walkin-patient-name');
     const trigger = document.getElementById('walkin-patient-picker-trigger');
@@ -408,7 +422,7 @@ export class AppointmentsWaitingManager {
       };
 
       const savedAppt = await db.addAppointment(walkInAppt);
-      if (savedAppt) {
+      if (savedAppt && !this.appointments.some(a => a.id === savedAppt.id)) {
         this.appointments.push(savedAppt);
       }
 

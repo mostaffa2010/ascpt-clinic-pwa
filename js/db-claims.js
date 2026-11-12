@@ -137,6 +137,22 @@ export class DbClaimsManager {
       // Update scoped letters cache in-place (0 reads)
       this._patchLetterToCaches(payload);
 
+      if (payload.patientId) {
+        try {
+          this.db._suppressNextOwnPatientsVersionEvent = true;
+          await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+            patientsVersion: increment(1),
+            lastChangedPatientId: payload.patientId,
+            lastChangedPatientAction: 'updated',
+            lastSyncTimestamp: new Date().toISOString()
+          }, { merge: true }), 4500);
+          if (typeof this.db._lastSeenPatientsVersion === 'number') {
+            this.db._lastSeenPatientsVersion++;
+            try { await idbCache.set('ascpt_patients_cached_version', this.db._lastSeenPatientsVersion); } catch (_) {}
+          }
+        } catch (_) {}
+      }
+
       return payload;
     } catch (err) {
       // Offline safety net (phase 3: money): queue + show locally, replay on reconnect.
@@ -421,11 +437,18 @@ export class DbClaimsManager {
         this._suppressNextOwnInsuranceSettlementsVersionEvent = true;
         await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
           insuranceSettlementsVersion: increment(1),
+          lastChangedInsuranceSettlementId: null,
+          lastChangedInsuranceSettlementAction: 'handoff_updated',
           lastChangedInsuranceSettlementDate: dateStr,
           lastChangedInsuranceSettlementMonth: dateStr.substring(0, 7),
           lastSyncTimestamp: new Date().toISOString()
         }, { merge: true }), 4500);
       } catch (_) {}
+      this.db?._dispatchInsuranceSettlementsChange?.({
+        action: 'handoff_updated',
+        date: dateStr,
+        month: dateStr.substring(0, 7)
+      });
       return dataToSave;
     } catch (err) {
       // Offline safety net (phase 3: money): queue keyed by date (natural id, merge-safe).

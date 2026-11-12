@@ -835,12 +835,18 @@ export class ClaimsManager {
     this.activeCardItemId = item.claimItemId || item.patient.id;
     this.activeCardPatientId = item.patient.id;
 
-    const p = item.patient;
-    const cardData = this.attendanceCardsStore[this.activeCardItemId]
-      || this.attendanceCardsStore[p.id]
-      || p.attendanceCard
-      || item.cardData
-      || {};
+    const p = (this.app?.patientsManager?.patients || []).find(x => x.id === item.patient?.id) || item.patient;
+    if (p) item.patient = p;
+    const localCard = this.attendanceCardsStore[this.activeCardItemId] || this.attendanceCardsStore[p.id] || null;
+    const remoteCard = p?.attendanceCard || item.cardData || null;
+    let cardData = {};
+    if (localCard && remoteCard) {
+      cardData = (remoteCard.updatedAt && (!localCard.updatedAt || remoteCard.updatedAt > localCard.updatedAt))
+        ? remoteCard
+        : localCard;
+    } else {
+      cardData = remoteCard || localCard || {};
+    }
     item.cardData = cardData;
 
     document.getElementById('card-modal-patient-name').textContent = p.name;

@@ -241,7 +241,7 @@ class App {
                 this.applyClinicBranding();
                 db.invalidateUsersCache?.();
                 this.populateDoctorDropdowns?.();
-                if (this.currentView === 'audit') {
+                if (this.currentView === 'admin' || this.currentView === 'audit') {
                   this.auditManager?.loadUsers?.(true);
                 } else if (this.currentView === 'appointments') {
                   this.appointmentsManager?.render?.();
@@ -1581,6 +1581,28 @@ class App {
     } else if (viewName === 'clinic-settings') {
       if (this.auditManager && typeof this.auditManager.populateClinicSettingsForm === 'function') {
         this.auditManager.populateClinicSettingsForm();
+      }
+    } else if (viewName === 'patient-sheet') {
+      const pid = this.patientsManager?.currentSheetPatient?.id;
+      if (pid && this.patientsManager) {
+        try {
+          const [freshP, freshSheet, freshSessions] = await Promise.all([
+            typeof db.getPatient === 'function' ? db.getPatient(pid) : null,
+            typeof db.getClinicalSheet === 'function' ? db.getClinicalSheet(pid, true) : null,
+            typeof db.getSessionsForPatient === 'function' ? db.getSessionsForPatient(pid, true, this.patientsManager.currentSheetPatient?.name) : null
+          ]);
+          if (freshP) {
+            this.patientsManager.currentSheetPatient = {
+              ...this.patientsManager.currentSheetPatient,
+              ...freshP,
+              ...(freshSheet ? { clinicalSheet: { ...(freshP.clinicalSheet || {}), ...freshSheet } } : {})
+            };
+          }
+          if (Array.isArray(freshSessions)) {
+            this.patientsManager.currentPatientSessions = freshSessions;
+          }
+          this.patientsManager.sheetManager?.refreshOpenSheetFromPatient?.(this.patientsManager.currentSheetPatient);
+        } catch (_) {}
       }
     }
   }

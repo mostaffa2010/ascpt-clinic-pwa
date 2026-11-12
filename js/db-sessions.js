@@ -1932,6 +1932,20 @@ export class DbSessionsManager {
         console.warn('Failed to increment sessionsVersion:', verErr);
       }
 
+      this._dispatchSessionsChange({
+        action: isEdit ? 'updated' : 'created',
+        session: dataToSave,
+        sessionId,
+        doctorUid: sDocUid,
+        doctorName: sDocName,
+        date: sDate,
+        month: sMonth,
+        patientId: dataToSave.patientId || '',
+        patientName: dataToSave.patientName || '',
+        isHomeVisit: Boolean(dataToSave.isHomeVisit || dataToSave.visitType === 'home'),
+        isLocalWrite: true
+      });
+
       return dataToSave;
     } catch (err) {
       // Safety net: when the write fails while offline (e.g. persistent cache
@@ -2046,23 +2060,8 @@ export class DbSessionsManager {
       await withOfflineStallGuard(batch.commit(), 4500);
       this._sessionsLastFetch = Date.now();
       this.invalidateDoctorSessionsCache();
-      try {
-        this._suppressNextOwnSessionsVersionEvent = true;
-        const batchHomeVisits = preparedSessions.filter(s => Boolean(s.isHomeVisit || s.visitType === 'home'));
-        const batchDoctorUids = [...new Set(batchHomeVisits.map(s => s.doctorUid).filter(Boolean))];
-        const batchDoctorNames = [...new Set(batchHomeVisits.map(s => s.doctor).filter(Boolean))];
-        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
-          sessionsVersion: increment(1),
-          lastChangedSessionAction: 'batch_saved',
-          lastChangedSessionIsHomeVisit: batchHomeVisits.length > 0,
-          lastChangedSessionHomeVisitOnly: batchHomeVisits.length === preparedSessions.length && preparedSessions.length > 0,
-          lastChangedSessionDoctorUids: batchDoctorUids,
-          lastChangedSessionDoctorNames: batchDoctorNames,
-          lastChangedSessionTimestamp: Date.now()
-        }, { merge: true }), 3000);
-      } catch (verErr) {
-        console.warn('Failed to increment sessionsVersion for batch:', verErr);
-      }
+      // Patch date and month caches in-place BEFORE syncVersion pulse (0 reads)
+      this._patchBatchDatesToCaches(preparedSessions);
       if (this._homeVisitsCache) {
         try {
           idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache);
@@ -2070,8 +2069,42 @@ export class DbSessionsManager {
         } catch (_) {}
       }
 
-      // Patch date and month caches in-place (0 reads)
-      this._patchBatchDatesToCaches(preparedSessions);
+      const batchHomeVisits = preparedSessions.filter(s => Boolean(s.isHomeVisit || s.visitType === 'home'));
+      const batchDoctorUids = [...new Set(preparedSessions.map(s => s.doctorUid).filter(Boolean))];
+      const batchDoctorNames = [...new Set(preparedSessions.map(s => s.doctor).filter(Boolean))];
+      const batchPatientId = preparedSessions[0]?.patientId || '';
+      const batchPatientName = preparedSessions[0]?.patientName || '';
+      try {
+        this._suppressNextOwnSessionsVersionEvent = true;
+        await withOfflineStallGuard(setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {
+          sessionsVersion: increment(1),
+          lastChangedSessionAction: 'batch_saved',
+          lastChangedSessionPatientId: batchPatientId,
+          lastChangedSessionPatientName: batchPatientName,
+          lastChangedSessionIsHomeVisit: batchHomeVisits.length > 0,
+          lastChangedSessionHomeVisitOnly: batchHomeVisits.length === preparedSessions.length && preparedSessions.length > 0,
+          lastChangedSessionDoctorUids: batchDoctorUids,
+          lastChangedSessionDoctorNames: batchDoctorNames,
+          lastChangedSessionTimestamp: Date.now()
+        }, { merge: true }), 4500);
+        if (typeof this._lastSeenSessionsVersion === 'number') {
+          this._lastSeenSessionsVersion++;
+          try { idbCache.set('ascpt_sessions_cached_version', this._lastSeenSessionsVersion); } catch (_) {}
+        }
+      } catch (verErr) {
+        console.warn('Failed to increment sessionsVersion for batch:', verErr);
+      }
+
+      this._dispatchSessionsChange({
+        action: 'batch_saved',
+        patientId: batchPatientId,
+        patientName: batchPatientName,
+        isHomeVisit: batchHomeVisits.length > 0,
+        homeVisitOnly: batchHomeVisits.length === preparedSessions.length && preparedSessions.length > 0,
+        doctorUids: batchDoctorUids,
+        doctorNames: batchDoctorNames,
+        isLocalWrite: true
+      });
 
       return preparedSessions;
     } catch (err) {
@@ -2236,6 +2269,18 @@ export class DbSessionsManager {
         console.warn('Failed to increment sessionsVersion on delete:', verErr);
       }
       await this._removeSessionFromCaches(sessionId, { sDate, sMonth, patientId });
+      this._dispatchSessionsChange({
+        action: 'deleted',
+        sessionId,
+        doctorUid: sDocUid,
+        doctorName: sDocName,
+        date: sDate,
+        month: sMonth,
+        patientId: patientId || '',
+        patientName: sPatientName || '',
+        isHomeVisit: isHomeVisit,
+        isLocalWrite: true
+      });
       return true;
     } catch (err) {
       // Offline safety net: queue the delete, hide locally, replay on reconnect.
@@ -2321,6 +2366,12 @@ export class DbSessionsManager {
           idbCache.set('ascpt_home_visits_last_sync', new Date().toISOString());
         } catch (_) {}
       }
+      this._dispatchSessionsChange({
+        action: 'batch_deleted',
+        deletedIds: sessionIds,
+        isHomeVisit: true,
+        isLocalWrite: true
+      });
       return true;
     } catch (err) {
       // Offline safety net: queue one delete per id (FIFO keeps create-then-delete order).
@@ -2431,6 +2482,12 @@ export class DbSessionsManager {
       } catch (verErr) {
         console.warn("Failed to increment sessionsVersion on settleBatchSessions:", verErr);
       }
+      this._dispatchSessionsChange({
+        action: 'batch_settled',
+        settledIds: sessionIds,
+        isHomeVisit: true,
+        isLocalWrite: true
+      });
       return true;
     } catch (err) {
       // Offline safety net: queue the settle, mark locally, replay on reconnect.

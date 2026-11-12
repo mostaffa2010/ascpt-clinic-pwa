@@ -52,6 +52,10 @@ export class PatientFormsManager {
     return this.patientsManager?.currentSheetPatient || null;
   }
 
+  get activePatientSheetId() {
+    return this.currentSheetPatient?.id || null;
+  }
+
   get openedFromDocs() {
     return this.patientsManager?.openedFromDocs || false;
   }
@@ -825,20 +829,32 @@ export class PatientFormsManager {
       patientData.lastUpdatedAt = new Date().toISOString();
 
       const existingIdx = this.patients.findIndex(p => p.id === savedId);
+      let mergedPatientRecord;
       if (existingIdx !== -1) {
-        this.patients[existingIdx] = { ...this.patients[existingIdx], ...patientData };
+        mergedPatientRecord = { ...this.patients[existingIdx], ...patientData };
+        this.patients[existingIdx] = mergedPatientRecord;
       } else {
-        this.patients.unshift({ ...patientData });
+        mergedPatientRecord = { ...patientData };
+        this.patients.unshift(mergedPatientRecord);
+      }
+
+      if (this.currentSheetPatient && this.currentSheetPatient.id === savedId) {
+        if (this.patientsManager) {
+          this.patientsManager.currentSheetPatient = { ...this.currentSheetPatient, ...mergedPatientRecord };
+          if (this.app?.currentView === 'patient-sheet' || this.app?.currentView === 'sheet') {
+            this.patientsManager.sheetManager?.refreshOpenSheetFromPatient?.(this.patientsManager.currentSheetPatient);
+          }
+        }
       }
 
       if (this.app?.currentView === 'patients') {
         const mobileContainer = document.getElementById('patients-mobile-cards');
         const existingCard = mobileContainer?.querySelector(`.patient-card[data-patient-id="${savedId}"]`);
         if (existingCard) {
-          const newCardEl = this.createPatientCardElement({ ...patientData });
+          const newCardEl = this.createPatientCardElement(mergedPatientRecord);
           if (newCardEl) existingCard.replaceWith(newCardEl);
         } else if (isNew && mobileContainer && !mobileContainer.querySelector('.empty-state-box')) {
-          const newCardEl = this.createPatientCardElement({ ...patientData });
+          const newCardEl = this.createPatientCardElement(mergedPatientRecord);
           if (newCardEl) {
             newCardEl.classList.add('patient-row-newly-added');
             mobileContainer.insertAdjacentElement('afterbegin', newCardEl);
@@ -1113,12 +1129,16 @@ export class PatientFormsManager {
       if (pIdx !== -1) {
         this.patients[pIdx] = {
           ...this.patients[pIdx],
+          ...updates,
           approvedSessions: newSessions,
           currentApprovalStartDate: renewDate
         };
       }
       this.updateTotalCountBadge();
       this.renderFilterPickerCounts();
+      if (this.app?.currentView === 'patients') {
+        this.renderPatients();
+      }
       if (this.app?.sessionsManager?.loadTodaySessions) {
         await this.app.sessionsManager.loadTodaySessions();
       }
@@ -1269,6 +1289,9 @@ export class PatientFormsManager {
 
       this.updateTotalCountBadge();
       this.renderFilterPickerCounts();
+      if (this.app?.currentView === 'patients') {
+        this.renderPatients();
+      }
 
       if (this.app?.sessionsManager?.loadTodaySessions) {
         await this.app.sessionsManager.loadTodaySessions();

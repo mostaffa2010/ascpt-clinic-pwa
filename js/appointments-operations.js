@@ -314,9 +314,18 @@ export class AppointmentsOperationsManager {
 
     // ================= Shift Coverage Management (v1.4.76) =================
   async openShiftCoverageModal() {
-    const today = getLocalDateStr();
+    const today = this.selectedDate || getLocalDateStr();
     const dateInput = document.getElementById('coverage-date-input');
-    if (dateInput) { dateInput.value = toArabicDate(today); dateInput.dataset.isoDate = today; }
+    if (dateInput) {
+      dateInput.value = toArabicDate(today);
+      dateInput.dataset.isoDate = today;
+      if (!dateInput._coverageChangeBound) {
+        dateInput._coverageChangeBound = true;
+        dateInput.addEventListener('change', () => {
+          this.renderCoverageActiveList();
+        });
+      }
+    }
 
     // Populate Doctor Select
     const docSelect = document.getElementById('coverage-doc-select');
@@ -339,7 +348,8 @@ export class AppointmentsOperationsManager {
   }
 
   async renderCoverageActiveList() {
-    const today = getLocalDateStr();
+    const dateInput = document.getElementById('coverage-date-input');
+    const today = toISODate(dateInput?.dataset?.isoDate || dateInput?.value) || this.selectedDate || getLocalDateStr();
     const listEl = document.getElementById('coverage-active-list');
     const badgeEl = document.getElementById('coverage-active-badge');
     if (!listEl) return;
@@ -385,7 +395,8 @@ export class AppointmentsOperationsManager {
     if (e) e.preventDefault();
     const docSelect = document.getElementById('coverage-doc-select');
     const docUid = docSelect?.value;
-    const dateVal = toISODate(document.getElementById('coverage-date-input')?.value) || getLocalDateStr();
+    const covDateInp = document.getElementById('coverage-date-input');
+    const dateVal = toISODate(covDateInp?.dataset?.isoDate || covDateInp?.value) || this.selectedDate || getLocalDateStr();
     const notesVal = document.getElementById('coverage-notes-input')?.value.trim() || '';
 
     if (!docUid) {
@@ -431,7 +442,9 @@ export class AppointmentsOperationsManager {
   }
 
   async refreshVisibleGrids() {
-    if (document.getElementById('appointments-grid')) await this.render(true);
+    this.appointments = await db.getAppointments(false);
+    if (document.getElementById('appointments-grid')) await this.render();
+    await this.appointmentsManager?.renderReceptionWaitingList?.();
     const myGrid = document.getElementById('my-appointments-grid');
     if (myGrid) {
       const uid = auth.getCurrentUser()?.uid;

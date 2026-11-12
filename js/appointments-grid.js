@@ -38,12 +38,13 @@ export class AppointmentsGridManager {
   set selectedApptForAction(v) { if (this.appointmentsManager) this.appointmentsManager.selectedApptForAction = v; }
   get sessions() { return this.appointmentsManager?.sessions || []; }
 
-  loadAll() { return this.appointmentsManager.loadAll(); }
+  loadAll(targetDate, forceRefresh) { return this.appointmentsManager.loadAll(targetDate, forceRefresh); }
   getAppointmentsForDate(date) { return this.appointmentsManager.getAppointmentsForDate(date); }
   getCompletedAppts(docUid) { return this.appointmentsManager.getCompletedAppts(docUid); }
   openAddModal(docUid, docName, slot, dayIndex) { return this.appointmentsManager.openAddModal(docUid, docName, slot, dayIndex); }
   openEditSlotModal(slotKey, slotLabel) { return this.appointmentsManager.openEditSlotModal(slotKey, slotLabel); }
   openMoveModal(apptId) { return this.appointmentsManager.openMoveModal(apptId); }
+  openCopyModal(apptId) { return this.appointmentsManager.openCopyModal(apptId); }
   render() { return this.appointmentsManager.render(); }
   deleteAppointment(apptId) { return this.appointmentsManager.deleteAppointment(apptId); }
   toggleApptCompleted(apptId, doctorUid, patientName) { return this.appointmentsManager.toggleApptCompleted(apptId, doctorUid, patientName); }
@@ -81,8 +82,7 @@ export class AppointmentsGridManager {
 
           ${workingDays.map(day => {
             const cellAppts = (this.appointments || []).filter(a => {
-              if (a.status === 'cancelled' || a.status === 'discharged') return false;
-              if (a.courseFinished && a.endDate && a.endDate < (this.selectedDate || getLocalDateStr())) return false;
+              if (a.status === 'cancelled' || a.status === 'discharged' || a.courseFinished || (a.status === 'completed' && a.endDate)) return false;
               if (a.timeSlot !== slot.key) return false;
               if (Array.isArray(a.daysOfWeek) && a.daysOfWeek.includes(day.dayIndex)) return true;
               return false;
@@ -407,8 +407,9 @@ export class AppointmentsGridManager {
       });
       this.app.closeModal('modal-appt-actions');
       this.app.showToast(isCurrentlyCancelled ? 'تم إلغاء الاعتذار وإعادة الموعد لليوم' : 'تم تسجيل اعتذار المريض عن جلسة اليوم', 'info');
-      await this.loadAll(this.selectedDate, true);
+      this.appointments = await db.getAppointments(false);
       await this.render();
+      await this.appointmentsManager?.renderReceptionWaitingList?.();
     } catch (e) {
       console.error('Error toggling apology:', e);
       this.app.showAlert('حدث خطأ أثناء حفظ حالة الاعتذار.', 'خطأ', 'danger');
@@ -417,20 +418,23 @@ export class AppointmentsGridManager {
 
   async handleFinishCourse(appt) {
     if (!appt) return;
-    const confirmed = confirm(`هل ترغب في إنهاء الحجز الدوري للمريض (${appt.patientName})؟\nسيتم تفريغ مكانه في جدول المواعيد لكافة الأسابيع القادمة.`);
+    const msg = `هل ترغب في إنهاء الحجز الدوري للمريض (${appt.patientName})؟\nسيتم تفريغ مكانه في جدول المواعيد لكافة الأسابيع القادمة.`;
+    const confirmed = await (this.app?.showConfirm ? this.app.showConfirm(msg, 'إنهاء الحجز الدوري') : confirm(msg));
     if (!confirmed) return;
 
     try {
       await db.updateAppointment(appt.id, {
-        status: 'completed',
+        status: 'discharged',
+        courseFinished: true,
         endDate: this.selectedDate || getLocalDateStr(),
         completedAt: new Date().toISOString(),
         completedBy: auth.getCurrentUser()?.name || 'الاستقبال'
       });
       this.app.closeModal('modal-appt-actions');
       this.app.showToast(`تم إنهاء الحجز الدوري للمريض ${appt.patientName} وتفريغ المكان بنجاح`, 'success');
-      await this.loadAll(this.selectedDate, true);
+      this.appointments = await db.getAppointments(false);
       await this.render();
+      await this.appointmentsManager?.renderReceptionWaitingList?.();
     } catch (e) {
       console.error('Error finishing course:', e);
       this.app.showAlert('حدث خطأ أثناء إنهاء الحجز.', 'خطأ', 'danger');
@@ -568,7 +572,7 @@ export class AppointmentsGridManager {
     const copyBtn = e.target.closest('[data-copy-appt]');
     if (copyBtn) {
       e.stopPropagation();
-      this.openMoveModal(copyBtn.getAttribute('data-copy-appt'));
+      this.openCopyModal(copyBtn.getAttribute('data-copy-appt'));
       return;
     }
 
