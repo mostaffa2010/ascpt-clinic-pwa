@@ -71,6 +71,10 @@ export class PatientsManager {
     if (!totalCountBadge) return;
 
     const rawSearch = document.getElementById('patient-search-input')?.value.trim() || '';
+    const btnClearSearch = document.getElementById('btn-clear-search-patients');
+    if (btnClearSearch) {
+      btnClearSearch.classList.toggle('d-none', !rawSearch);
+    }
     const filterType = document.getElementById('patient-filter-type')?.value || 'all';
 
     if (!rawSearch && filterType === 'all') {
@@ -360,8 +364,20 @@ export class PatientsManager {
     }
 
     const searchInput = document.getElementById('patient-search-input');
+    const btnClearPatientsSearch = document.getElementById('btn-clear-search-patients');
     if (searchInput) {
-      searchInput.addEventListener('input', () => { this.currentPage = 1; this.renderPatients(); });
+      searchInput.addEventListener('input', () => {
+        if (btnClearPatientsSearch) {
+          btnClearPatientsSearch.classList.toggle('d-none', !searchInput.value.trim());
+        }
+        this.currentPage = 1;
+        this.renderPatients();
+      });
+    }
+    if (btnClearPatientsSearch) {
+      btnClearPatientsSearch.addEventListener('click', () => {
+        this.clearPatientSearch();
+      });
     }
 
     const filterType = document.getElementById('patient-filter-type');
@@ -704,10 +720,27 @@ export class PatientsManager {
     }
   }
 
-  resetSearch() {
+  clearPatientSearch() {
     const searchInput = document.getElementById('patient-search-input');
+    const btnClear = document.getElementById('btn-clear-search-patients');
     if (searchInput) {
       searchInput.value = '';
+    }
+    if (btnClear) {
+      btnClear.classList.add('d-none');
+    }
+    this.currentPage = 1;
+    this.renderPatients();
+  }
+
+  resetSearch() {
+    const searchInput = document.getElementById('patient-search-input');
+    const btnClear = document.getElementById('btn-clear-search-patients');
+    if (searchInput) {
+      searchInput.value = '';
+    }
+    if (btnClear) {
+      btnClear.classList.add('d-none');
     }
     const filterType = document.getElementById('patient-filter-type');
     if (filterType && filterType.value !== 'all') {
