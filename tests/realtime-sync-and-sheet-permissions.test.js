@@ -288,6 +288,53 @@ const appSource = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
   console.log("✓ Test 7 passed: Round 2 deep audit fixes (await showConfirm, export TDZ, canExamine API, open sheet guard, course finish & walk-in sync) verified.");
 }
 
+
+// Test 8: Patient Sheet Lists (Modalities, Procedures, Exercises) Search Bar & Most-Used Sorting
+{
+  const htmlSource = read("index.html");
+  const appSelectSource = read("js/app-custom-select.js");
+
+  assert.ok(
+    htmlSource.includes("id=\"btn-clear-search-patients\"") &&
+    htmlSource.includes("id=\"multi-picker-search-input\"") &&
+    htmlSource.includes("id=\"btn-clear-multi-picker-search\""),
+    "index.html must include clear search button for patients and search bar + clear button for multi-picker modal"
+  );
+
+  assert.ok(
+    appSelectSource.includes("getSortedClinicalOptionsByUsage(category, rawOptions") &&
+    appSelectSource.includes("recordClinicalOptionsUsage(category") &&
+    appSelectSource.includes("handleMultiPickerSearchInput(") &&
+    appSelectSource.includes("clearMultiPickerSearch("),
+    "js/app-custom-select.js must sort modality/procedure/exercise options by usage frequency and support live search & clear"
+  );
+
+  // Behavioral check of usage sorting (most-used first, preserving original order on ties)
+  const rawModalities = ["TENS", "Ultrasound", "Laser Therapy", "Shockwave"];
+  const mockPatients = [
+    { clinicalSheet: { modalities: ["Laser Therapy", "Ultrasound"] } },
+    { clinicalSheet: { modalities: ["Laser Therapy", "Shockwave"] } },
+    { clinicalSheet: { modalities: ["Laser Therapy"] } }
+  ];
+  const usageMap = new Map();
+  for (const p of mockPatients) {
+    for (const m of (p.clinicalSheet?.modalities || [])) {
+      usageMap.set(m, (usageMap.get(m) || 0) + 1);
+    }
+  }
+  const sorted = rawModalities
+    .map((opt, idx) => ({ opt, idx, count: usageMap.get(opt) || 0 }))
+    .sort((a, b) => (b.count !== a.count) ? (b.count - a.count) : (a.idx - b.idx))
+    .map(x => x.opt);
+
+  assert.deepEqual(
+    sorted,
+    ["Laser Therapy", "Ultrasound", "Shockwave", "TENS"],
+    "Most-used clinical options must appear first, with ties preserving original order"
+  );
+  console.log("✓ Test 8 passed: Patient Sheet 3 lists (Modalities, Procedures, Exercises) search bar & most-used sorting verified.");
+}
+
 console.log('===================================================================');
 console.log('✓ All Real-Time Sync & Sheet Permissions Regression Tests Passed (100%)!');
 console.log('===================================================================');

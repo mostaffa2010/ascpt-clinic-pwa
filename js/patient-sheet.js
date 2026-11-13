@@ -984,7 +984,10 @@ export class PatientSheetManager {
     const container = document.getElementById(containerId);
     if (!container) return;
 
-    const options = db.getClinicalOptions(category);
+    const rawOptions = db.getClinicalOptions(category);
+    const options = this.app?.customSelectManager?.getSortedClinicalOptionsByUsage
+      ? this.app.customSelectManager.getSortedClinicalOptionsByUsage(category, rawOptions)
+      : rawOptions;
     const iconMap = {
       modality: 'fa-solid fa-bolt-lightning',
       procedure: 'fa-solid fa-hand-holding-hand',

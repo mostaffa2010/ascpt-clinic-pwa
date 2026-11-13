@@ -2664,6 +2664,33 @@
 #modal-multi-picker .modal-header {
   flex-shrink: 0;
 }
+.multi-picker-search-wrap {
+  flex-shrink: 0;
+  padding: 10px 16px 8px 16px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+.multi-picker-search-box {
+  position: relative;
+  width: 100%;
+}
+.multi-picker-search-input {
+  width: 100%;
+  height: 38px;
+  font-size: 0.86rem;
+  padding: 4px 34px 4px 32px;
+  border-radius: 9px;
+  box-sizing: border-box;
+}
+.multi-picker-search-icon {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.84rem;
+  color: var(--text-muted, #64748b);
+  pointer-events: none;
+}
 #modal-multi-picker .modal-body {
   padding: 14px 16px;
   overflow-y: auto;

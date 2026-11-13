@@ -1063,6 +1063,20 @@ class App {
 
 
 
+    // Multi-Picker Search Input & Clear Button
+    const multiPickerSearchInput = document.getElementById('multi-picker-search-input');
+    const btnClearMultiPickerSearch = document.getElementById('btn-clear-multi-picker-search');
+    if (multiPickerSearchInput) {
+      multiPickerSearchInput.addEventListener('input', (e) => {
+        this.customSelectManager?.handleMultiPickerSearchInput(e.target.value);
+      });
+    }
+    if (btnClearMultiPickerSearch) {
+      btnClearMultiPickerSearch.addEventListener('click', () => {
+        this.customSelectManager?.clearMultiPickerSearch();
+      });
+    }
+
     // Multi-Picker Add New Button
     document.getElementById('btn-multi-picker-add-new')?.addEventListener('click', () => {
       this.handleMultiPickerAddNew();

@@ -1,5 +1,5 @@
 import { db } from './db.js';
-import { escapeHTML, toArabicDigits } from './utils.js';
+import { escapeHTML, normalizeArabic, toArabicDigits } from './utils.js';
 
 // =========================================================================
 // ASCPT Clinic PWA — Custom Dropdown Pickers & Multi-Select Module
@@ -11,6 +11,108 @@ export class AppCustomSelectManager {
   constructor(app) {
     this.app = app;
     this.activeMultiPicker = null;
+    this.multiPickerSearchQuery = '';
+  }
+
+  isSheetClinicalCategory(category) {
+    return category === 'modality' || category === 'procedure' || category === 'exercise';
+  }
+
+  getSortedClinicalOptionsByUsage(category, rawOptions = []) {
+    if (!Array.isArray(rawOptions) || rawOptions.length <= 1) return [...(rawOptions || [])];
+    if (!this.isSheetClinicalCategory(category)) return [...rawOptions];
+
+    const sheetFieldMap = {
+      modality: 'modalities',
+      procedure: 'procedures',
+      exercise: 'exercises'
+    };
+    const sheetField = sheetFieldMap[category];
+    const usageMap = new Map();
+
+    // 1. Count actual clinical usage across all cached patient sheets (0 Firestore reads)
+    try {
+      const patients = this.app?.patientsManager?.patients || db._patientsCache || [];
+      if (Array.isArray(patients) && sheetField) {
+        for (const p of patients) {
+          const items = p?.clinicalSheet?.[sheetField];
+          if (Array.isArray(items)) {
+            for (const item of items) {
+              const key = String(item || '').trim();
+              if (key) {
+                usageMap.set(key, (usageMap.get(key) || 0) + 1);
+              }
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 2. Include local usage counters recorded during selections on this device
+    try {
+      const rawLocal = localStorage.getItem('ascpt_clinical_options_usage');
+      if (rawLocal) {
+        const parsed = JSON.parse(rawLocal);
+        const catCounts = parsed && parsed[category];
+        if (catCounts && typeof catCounts === 'object') {
+          for (const [optName, cnt] of Object.entries(catCounts)) {
+            const key = String(optName || '').trim();
+            const num = Number(cnt) || 0;
+            if (key && num > 0) {
+              usageMap.set(key, (usageMap.get(key) || 0) + num);
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    return rawOptions
+      .map((opt, idx) => {
+        const name = String(typeof opt === 'object' ? opt.name : opt).trim();
+        return {
+          opt,
+          idx,
+          count: usageMap.get(name) || 0
+        };
+      })
+      .sort((a, b) => (b.count !== a.count) ? (b.count - a.count) : (a.idx - b.idx))
+      .map(entry => entry.opt);
+  }
+
+  recordClinicalOptionsUsage(category, items = []) {
+    if (!this.isSheetClinicalCategory(category) || !Array.isArray(items) || items.length === 0) return;
+    try {
+      const rawLocal = localStorage.getItem('ascpt_clinical_options_usage');
+      const store = rawLocal ? (JSON.parse(rawLocal) || {}) : {};
+      if (!store[category] || typeof store[category] !== 'object') {
+        store[category] = {};
+      }
+      for (const item of items) {
+        const key = String(item || '').trim();
+        if (key) {
+          store[category][key] = (Number(store[category][key]) || 0) + 1;
+        }
+      }
+      localStorage.setItem('ascpt_clinical_options_usage', JSON.stringify(store));
+    } catch (_) {}
+  }
+
+  handleMultiPickerSearchInput(val = '') {
+    this.multiPickerSearchQuery = String(val || '').trim();
+    const btnClear = document.getElementById('btn-clear-multi-picker-search');
+    if (btnClear) {
+      btnClear.classList.toggle('d-none', !this.multiPickerSearchQuery);
+    }
+    this.renderMultiPickerOptions();
+  }
+
+  clearMultiPickerSearch() {
+    this.multiPickerSearchQuery = '';
+    const searchInp = document.getElementById('multi-picker-search-input');
+    const btnClear = document.getElementById('btn-clear-multi-picker-search');
+    if (searchInp) searchInp.value = '';
+    if (btnClear) btnClear.classList.add('d-none');
+    this.renderMultiPickerOptions();
   }
 
   openModal(modalId) {
@@ -112,17 +214,40 @@ export class AppCustomSelectManager {
 
   // ================= Universal Multi-Select & Option Management Custom Picker =================
   openMultiPicker({ category, title, currentSelected = [], onConfirm, isSingleSelect = false, contractType = null }) {
+    const initialSelected = isSingleSelect ? (currentSelected ? [currentSelected] : []) : [...currentSelected];
     this.activeMultiPicker = {
       category,
       title,
-      selected: isSingleSelect ? (currentSelected ? [currentSelected] : []) : [...currentSelected],
+      initialSelected: [...initialSelected],
+      selected: [...initialSelected],
       onConfirm,
       isSingleSelect,
       contractType
     };
+    this.multiPickerSearchQuery = '';
 
     const titleEl = document.getElementById('multi-picker-title');
     if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-list-check text-primary"></i> ${title}`;
+
+    const searchWrap = document.getElementById('multi-picker-search-wrap');
+    const searchInput = document.getElementById('multi-picker-search-input');
+    const btnClearSearch = document.getElementById('btn-clear-multi-picker-search');
+    const showSearch = this.isSheetClinicalCategory(category);
+    if (searchWrap) {
+      searchWrap.classList.toggle('d-none', !showSearch);
+    }
+    if (searchInput) {
+      searchInput.value = '';
+      const placeholders = {
+        modality: 'ابحث في الأجهزة والوسائل الفيزيائية...',
+        procedure: 'ابحث في الإجراءات والعلاج اليدوي...',
+        exercise: 'ابحث في التمارين العلاجية...'
+      };
+      searchInput.placeholder = placeholders[category] || 'ابحث في القائمة...';
+    }
+    if (btnClearSearch) {
+      btnClearSearch.classList.add('d-none');
+    }
 
     const confirmBtn = document.getElementById('btn-multi-picker-confirm');
     if (confirmBtn) {
@@ -155,15 +280,30 @@ export class AppCustomSelectManager {
       options = (modalities && modalities.length > 0) ? modalities : defaultTreatments;
     } else {
       options = db.getClinicalOptions(category);
+      if (this.isSheetClinicalCategory(category)) {
+        options = this.getSortedClinicalOptionsByUsage(category, options);
+      }
     }
 
-    const filtered = options;
+    let filtered = options;
+    const rawQuery = (this.multiPickerSearchQuery || '').trim();
+    if (rawQuery && this.isSheetClinicalCategory(category)) {
+      const normQuery = normalizeArabic(rawQuery);
+      const lowerQuery = rawQuery.toLowerCase();
+      filtered = options.filter(opt => {
+        const name = String(typeof opt === 'object' ? opt.name : opt);
+        return normalizeArabic(name).includes(normQuery) || name.toLowerCase().includes(lowerQuery);
+      });
+    }
 
     if (filtered.length === 0) {
+      const emptyMsg = (rawQuery && this.isSheetClinicalCategory(category))
+        ? 'لا توجد نتائج مطابقة للبحث. يمكنك إضافته من زر "إضافة خيار" بالأسفل.'
+        : 'لا توجد خيارات مضافة حالياً. اضغط على "إضافة خيار" بالأسفل لإضافة أول عنصر.';
       container.innerHTML = `
         <div style="text-align: center; color: var(--text-muted); padding: 24px; font-size: 0.88rem;">
-          <i class="fa-solid fa-folder-open" style="font-size: 1.5rem; display: block; margin-bottom: 8px; color: var(--text-muted);"></i>
-          لا توجد خيارات مضافة حالياً. اضغط على "إضافة خيار" بالأسفل لإضافة أول عنصر.
+          <i class="fa-solid ${rawQuery ? 'fa-magnifying-glass' : 'fa-folder-open'}" style="font-size: 1.5rem; display: block; margin-bottom: 8px; color: var(--text-muted);"></i>
+          ${emptyMsg}
         </div>
       `;
       this.updateMultiPickerConfirmBtn();
@@ -239,7 +379,13 @@ export class AppCustomSelectManager {
 
   confirmMultiPickerSelection() {
     if (!this.activeMultiPicker) return;
-    const { selected, onConfirm } = this.activeMultiPicker;
+    const { category, initialSelected = [], selected, onConfirm } = this.activeMultiPicker;
+    if (this.isSheetClinicalCategory(category) && Array.isArray(selected)) {
+      const newlyAdded = selected.filter(item => !initialSelected.includes(item));
+      if (newlyAdded.length > 0) {
+        this.recordClinicalOptionsUsage(category, newlyAdded);
+      }
+    }
     if (typeof onConfirm === 'function') {
       onConfirm(selected);
     }
@@ -286,6 +432,10 @@ export class AppCustomSelectManager {
 
       if (!this.activeMultiPicker.selected.includes(cleanVal)) {
         this.activeMultiPicker.selected.push(cleanVal);
+      }
+      if (this.isSheetClinicalCategory(category)) {
+        this.recordClinicalOptionsUsage(category, [cleanVal]);
+        this.clearMultiPickerSearch();
       }
       this.showToast(`تمت إضافة: ${cleanVal}`);
       this.renderMultiPickerOptions();
