@@ -1165,7 +1165,7 @@ export class ClaimsManager {
             <div style="margin-bottom: 20px;">
               <strong style="font-size: 12pt; display: block; color: #000; text-decoration: underline; margin-bottom: 6px;">Plan of P.T. Treatment:</strong>
               <div style="padding-left: 14px; font-weight: 700; color: var(--text-main); line-height: 1.8;">
-                ${treatments.map(t => `<div style="margin-bottom: 4px;">• ${t}</div>`).join('')}
+                ${treatments.map(t => `<div style="margin-bottom: 4px;">• ${escapeHTML(t)}</div>`).join('')}
               </div>
             </div>
           </div>

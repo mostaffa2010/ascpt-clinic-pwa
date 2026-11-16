@@ -1,59 +1,96 @@
-/**
- * bump-version.js — Single source of truth for the app version.
- *
- * Usage:
- *   node scripts/bump-version.js 1.1.3   # set new version everywhere
- *   node scripts/bump-version.js          # re-sync all files to package.json version
- *
- * Propagates the version to: package.json, manifest.json,
- * js/clinic-config.js, sw.js (CACHE_NAME + header), index.html (?v= + label).
- */
+#!/usr/bin/env node
+// ========================================================
+// ASCPT - Atomic Version & Service Worker Cache Synchronizer
+// Keeps package.json, version.json, manifest.json, js/clinic-config.js,
+// index.html (?v= & badge), and sw.js (CACHE_NAME) strictly in sync.
+// Usage: npm run bump -- [newVersion] [optionalNotes]
+// ========================================================
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(__dirname, '..');
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, '..');
 
-const arg = process.argv[2];
-if (arg && !/^\d+\.\d+\.\d+$/.test(arg)) {
-  console.error('Version must be MAJOR.MINOR.PATCH, e.g. 1.1.3');
-  process.exit(1);
+function incrementPatch(ver) {
+  const parts = String(ver || '1.1.11').trim().split('.').map(n => parseInt(n, 10) || 0);
+  while (parts.length < 3) parts.push(0);
+  parts[parts.length - 1] += 1;
+  return parts.join('.');
 }
 
-const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-const write = (f, c) => fs.writeFileSync(path.join(root, f), c);
-
-const pkgPath = path.join(root, 'package.json');
+const pkgPath = path.join(rootDir, 'package.json');
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-const target = arg || pkg.version;
-if (!/^\d+\.\d+\.\d+$/.test(target)) {
-  console.error('Invalid target version: ' + target);
-  process.exit(1);
+const currentVersion = pkg.version || '1.1.11';
+
+const targetVersion = (process.argv[2] && /^\d+\.\d+\.\d+/.test(process.argv[2].trim()))
+  ? process.argv[2].trim()
+  : incrementPatch(currentVersion);
+
+const releaseNotes = process.argv[3]
+  ? process.argv[3].trim()
+  : 'تحديث أمني وتحسينات في الأداء والتزامن اللحظي واستقرار النظام';
+
+const buildTime = new Date().toISOString();
+
+// 1. Update package.json
+pkg.version = targetVersion;
+fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
+
+// 2. Update version.json
+const versionJsonPath = path.join(rootDir, 'version.json');
+const versionPayload = {
+  version: targetVersion,
+  buildTime,
+  notes: releaseNotes
+};
+fs.writeFileSync(versionJsonPath, JSON.stringify(versionPayload, null, 2) + '\n', 'utf8');
+
+// 3. Update manifest.json
+const manifestPath = path.join(rootDir, 'manifest.json');
+if (fs.existsSync(manifestPath)) {
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  manifest.version = targetVersion;
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 }
-const prev = pkg.version;
-pkg.version = target;
-fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
 
-const manifestPath = path.join(root, 'manifest.json');
-const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-manifest.version = target;
-fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+// 4. Update js/clinic-config.js
+const configPath = path.join(rootDir, 'js/clinic-config.js');
+if (fs.existsSync(configPath)) {
+  let configCode = fs.readFileSync(configPath, 'utf8');
+  configCode = configCode.replace(/version:\s*'[^']+'/, `version: '${targetVersion}'`);
+  fs.writeFileSync(configPath, configCode, 'utf8');
+}
 
-let cfg = read('js/clinic-config.js');
-cfg = cfg.replace(/version: '\d+\.\d+\.\d+'/, `version: '${target}'`);
-write('js/clinic-config.js', cfg);
+// 5. Update index.html (?v=... query strings and #admin-system-version-label)
+const htmlPath = path.join(rootDir, 'index.html');
+if (fs.existsSync(htmlPath)) {
+  let html = fs.readFileSync(htmlPath, 'utf8');
+  html = html.replace(/(\.(?:css|js)\?v=)[0-9]+\.[0-9]+\.[0-9]+/g, `$1${targetVersion}`);
+  html = html.replace(
+    /(id="admin-system-version-label"[^>]*>نظام ASCPT — الإصدار\s*)[0-9]+\.[0-9]+\.[0-9]+/,
+    `$1${targetVersion}`
+  );
+  fs.writeFileSync(htmlPath, html, 'utf8');
+}
 
-let sw = read('sw.js');
-sw = sw.replace(/\/\/ Version: \d+\.\d+\.\d+ \(Cache: ascpt-prod-v\d+\.\d+\.\d+\)/,
-  `// Version: ${target} (Cache: ascpt-prod-v${target})`);
-sw = sw.replace(/const CACHE_NAME = 'ascpt-prod-v\d+\.\d+\.\d+'/,
-  `const CACHE_NAME = 'ascpt-prod-v${target}'`);
-write('sw.js', sw);
+// 6. Update sw.js (Version header & CACHE_NAME)
+const swPath = path.join(rootDir, 'sw.js');
+if (fs.existsSync(swPath)) {
+  let swCode = fs.readFileSync(swPath, 'utf8');
+  const cacheMatch = swCode.match(/const CACHE_NAME = 'ascpt-prod-v([0-9]+\.[0-9]+\.[0-9]+)';/);
+  const nextCacheVer = cacheMatch ? incrementPatch(cacheMatch[1]) : targetVersion;
+  swCode = swCode.replace(
+    /\/\/ Version:\s*[^\n]+/,
+    `// Version: ${targetVersion} (Cache: ascpt-prod-v${nextCacheVer})`
+  );
+  swCode = swCode.replace(
+    /const CACHE_NAME = 'ascpt-prod-v[^']+';/,
+    `const CACHE_NAME = 'ascpt-prod-v${nextCacheVer}';`
+  );
+  fs.writeFileSync(swPath, swCode, 'utf8');
+}
 
-let html = read('index.html');
-html = html.replace(/\?v=\d+\.\d+\.\d+/g, `?v=${target}`);
-html = html.replace(/الإصدار \d+\.\d+\.\d+/g, `الإصدار ${target}`);
-write('index.html', html);
-
-console.log(`Version ${prev} -> ${target} synced across package.json, manifest.json, clinic-config.js, sw.js, index.html`);
+process.stdout.write(`✓ Synchronized ASCPT version to v${targetVersion} across all 6 target files.\n`);

@@ -132,7 +132,6 @@ export class DbAuditManager {
         batch.delete(d.ref);
       });
       await batch.commit();
-      console.log(`ASCPT Audit: Automatically purged ${snap.docs.length} audit logs older than 60 days.`);
     } catch (e) {
       console.warn('Audit purge notice:', e.message);
     }

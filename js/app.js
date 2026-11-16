@@ -406,7 +406,6 @@ class App {
       }
     }
 
-    console.log('ASCPT Clinic Management System fully initialized.');
   }
 
   get calendarTargetInputId() { return this.calendarManager?.calendarTargetInputId || null; }

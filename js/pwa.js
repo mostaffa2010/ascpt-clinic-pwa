@@ -115,7 +115,6 @@ export class PWAManager {
   static initInstallPrompt() {
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
-      console.log('PWA install prompt ready.');
     });
   }
 
@@ -357,6 +356,19 @@ export class PWAManager {
     }, 15 * 60 * 1000);
   }
 
+  static compareVersions(vA, vB) {
+    const cleanA = String(vA || '').replace(/^v/i, '').trim().split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+    const cleanB = String(vB || '').replace(/^v/i, '').trim().split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+    const len = Math.max(cleanA.length, cleanB.length);
+    for (let i = 0; i < len; i++) {
+      const a = cleanA[i] || 0;
+      const b = cleanB[i] || 0;
+      if (a > b) return 1;
+      if (a < b) return -1;
+    }
+    return 0;
+  }
+
   static async checkAppUpdate(isManual = false) {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       if (isManual && window.app && typeof window.app.showToast === 'function') {
@@ -374,8 +386,8 @@ export class PWAManager {
         const remoteVersion = data.version;
         const remoteBuild = data.buildTime || '';
 
-        const isNewer = (remoteVersion && remoteVersion !== localVersion) ||
-                        (remoteBuild && localBuild && remoteBuild !== localBuild);
+        const isNewer = (remoteVersion && this.compareVersions(remoteVersion, localVersion) > 0) ||
+                        (remoteVersion === localVersion && remoteBuild && localBuild && remoteBuild > localBuild);
 
         if (isNewer) {
           this.showUpdateBanner(data);
