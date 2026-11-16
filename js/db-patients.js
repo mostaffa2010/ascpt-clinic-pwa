@@ -740,6 +740,12 @@ export class DbPatientsManager {
       lastUpdatedBy: currentUser?.name || 'طاقم المركز'
     };
 
+    // Receptionists are strictly forbidden by firestore.rules from modifying clinicalSheet on update.
+    // Strip clinicalSheet when a receptionist saves demographic/billing/cycle updates so stale cached sheets never cause PERMISSION_DENIED.
+    if (isEdit && currentUser?.role === 'receptionist' && 'clinicalSheet' in rawDataToSave) {
+      delete rawDataToSave.clinicalSheet;
+    }
+
     if (rawDataToSave.doctor) rawDataToSave.doctor = formatDoctorName(rawDataToSave.doctor);
     if (rawDataToSave.examiningDoctor) rawDataToSave.examiningDoctor = formatDoctorName(rawDataToSave.examiningDoctor);
     if (rawDataToSave.lastTreatingDoctor) rawDataToSave.lastTreatingDoctor = formatDoctorName(rawDataToSave.lastTreatingDoctor);

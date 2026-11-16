@@ -1083,7 +1083,8 @@ export class PatientFormsManager {
         updates.insuranceApprovalNo = newApprovalNo;
       }
 
-      await db.savePatient({ ...patient, ...updates }, currentUser);
+      const { clinicalSheet: _omitRenewalSheet, ...patientWithoutSheet } = patient;
+      await db.savePatient({ ...patientWithoutSheet, ...updates }, currentUser);
 
       // Re-sequence existing sessions in Firestore to align with new cycle start date
       try {
@@ -1261,7 +1262,8 @@ export class PatientFormsManager {
       }
 
       // 5. Update patient in Firestore
-      const updatedPatient = { ...patient, ...updates };
+      const { clinicalSheet: _omitRollbackSheet, ...patientBaseForRollback } = patient;
+      const updatedPatient = { ...patientBaseForRollback, ...updates };
       if (!updates.lastRenewalDate) delete updatedPatient.lastRenewalDate;
       if (!updates.lastRenewedBy) delete updatedPatient.lastRenewedBy;
 

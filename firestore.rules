@@ -144,7 +144,12 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ================= 5. Clinical Options & Insurance Companies =================
+    // ================= 5. Clinical Options, Programs & Insurance Companies =================
+    match /clinical_programs/{programId} {
+      allow read: if isUserActive();
+      allow write: if isAdmin() || isReceptionist();
+    }
+
     match /clinical_options/{category} {
       allow read: if isUserActive();
       allow write: if isAdmin() || isReceptionist();
@@ -183,8 +188,9 @@ service cloud.firestore {
         request.resource.data.diagnosis is string &&
         request.resource.data.sessionCount is number;
 
-      // Letters remain immutable after creation.
-      allow update, delete: if false;
+      // Letters remain immutable after creation (except admin backup restoration).
+      allow update: if isAdmin();
+      allow delete: if false;
     }
 
     // ================= 8. Insurance Claim Settlements =================
@@ -213,6 +219,9 @@ service cloud.firestore {
           'appointmentsVersion',
           'lastChangedAppointmentId',
           'lastChangedAppointmentAction',
+          'lastChangedSlotOldKey',
+          'lastChangedSlotNewKey',
+          'lastChangedDeletedSlotKey',
           'expensesVersion',
           'lastChangedExpenseId',
           'lastChangedExpenseAction',

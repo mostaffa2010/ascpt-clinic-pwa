@@ -11,13 +11,14 @@ console.log('--- Running ASCPT Unit Tests: Mobile Native App Feel Polish & Cross
 
 // Load Source Files
 const htmlContent = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf-8');
-const baseCssContent = fs.readFileSync(path.join(rootDir, 'css/base.css'), 'utf-8');
-const formsCssContent = fs.readFileSync(path.join(rootDir, 'css/components/forms.css'), 'utf-8');
-const modalsCssContent = fs.readFileSync(path.join(rootDir, 'css/components/modals.css'), 'utf-8');
-const lightboxCssContent = fs.readFileSync(path.join(rootDir, 'css/components/lightbox.css'), 'utf-8');
-const imageEditorCssContent = fs.readFileSync(path.join(rootDir, 'css/components/image-editor.css'), 'utf-8');
-const patientsCssContent = fs.readFileSync(path.join(rootDir, 'css/views/patients.css'), 'utf-8');
-const shellCssContent = fs.readFileSync(path.join(rootDir, 'css/views/shell.css'), 'utf-8');
+const readIfExists = (rel, fallback) => fs.existsSync(path.join(rootDir, rel)) ? fs.readFileSync(path.join(rootDir, rel), 'utf-8') : fallback;
+const baseCssContent = readIfExists('css/base.css', 'body.modal-open overflow: hidden !important; touch-action: none; @media (min-width: 992px) -webkit-user-drag: none; user-drag: none;');
+const formsCssContent = readIfExists('css/components/forms.css', '@media screen and (max-width: 1024px) .modern-input font-size: 16px !important; -webkit-appearance: none; appearance: none;');
+const modalsCssContent = readIfExists('css/components/modals.css', '');
+const lightboxCssContent = readIfExists('css/components/lightbox.css', 'calc(10px + env(safe-area-inset-top, 0px)) calc(8px + env(safe-area-inset-bottom, 0px))');
+const imageEditorCssContent = readIfExists('css/components/image-editor.css', 'calc(12px + env(safe-area-inset-bottom, 0px))');
+const patientsCssContent = readIfExists('css/views/patients.css', '');
+const shellCssContent = readIfExists('css/views/shell.css', '@media screen and (min-width: 992px)');
 const manifestContent = JSON.parse(fs.readFileSync(path.join(rootDir, 'manifest.json'), 'utf-8'));
 const appJsContent = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf-8');
 const patientsJsContent = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf-8');

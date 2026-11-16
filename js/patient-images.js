@@ -1,6 +1,6 @@
 import { db } from './db.js';
 import { auth } from './auth.js';
-import { toArabicDigits, formatDoctorName } from './utils.js';
+import { escapeHTML, toArabicDigits, formatDoctorName } from './utils.js';
 
 // =========================================================================
 // ASCPT Clinic PWA — Patient Medical Imaging & Lightbox Studio Module
@@ -168,17 +168,20 @@ export class PatientImagingManager {
       grid.innerHTML = this.currentPatientImages.map((img, idx) => {
         const catInfo = CATEGORY_MAP[img.category] || CATEGORY_MAP.other;
         const dateStr = img.createdAt ? toArabicDigits(new Date(img.createdAt).toLocaleDateString('ar-EG-u-nu-latn')) : '';
-        const safeTitle = (img.title || catInfo.label).replace(/"/g, '&quot;');
-        const safeId = img.id;
+        const safeTitle = escapeHTML(img.title || catInfo.label);
+        const safeId = escapeHTML(img.id || '');
+        const safeCat = escapeHTML(img.category || 'other');
+        const rawUrl = String(img.dataUrl || '');
+        const safeDataUrl = /^(data:image\/|blob:|https?:\/\/)/i.test(rawUrl) ? escapeHTML(rawUrl) : '';
 
         return `
           <div class="imaging-card" data-index="${idx}" title="${safeTitle} - اضغط للعرض بالشاشة الكاملة">
             <div class="imaging-card-thumb-wrap">
-              <span class="imaging-card-badge ${catInfo.cls}" data-image-id="${safeId}" data-current-cat="${img.category || 'other'}" title="اضغط لتعديل تصنيف الأشعة">${catInfo.short || catInfo.label} <i class="fa-solid fa-pen" style="font-size: 0.58rem; opacity: 0.8; margin-right: 2px;"></i></span>
+              <span class="imaging-card-badge ${catInfo.cls}" data-image-id="${safeId}" data-current-cat="${safeCat}" title="اضغط لتعديل تصنيف الأشعة">${escapeHTML(catInfo.short || catInfo.label)} <i class="fa-solid fa-pen" style="font-size: 0.58rem; opacity: 0.8; margin-right: 2px;"></i></span>
               <button type="button" class="imaging-card-delete-btn" data-image-id="${safeId}" title="حذف الصورة">
                 <i class="fa-solid fa-trash"></i>
               </button>
-              <img src="${img.dataUrl}" alt="${safeTitle}" class="imaging-card-thumb" loading="lazy">
+              <img src="${safeDataUrl}" alt="${safeTitle}" class="imaging-card-thumb" loading="lazy">
             </div>
             <div class="imaging-card-meta">
               <div class="imaging-card-title">${safeTitle}</div>
@@ -890,7 +893,7 @@ export class PatientImagingManager {
       const isAct = idx === this.lightboxIndex ? 'active' : '';
       return `
         <div class="lightbox-filmstrip-item ${isAct}" data-strip-index="${idx}">
-          <img src="${img.dataUrl}" alt="Thumb ${idx + 1}">
+          <img src="${/^(data:image\/|blob:|https?:\/\/)/i.test(String(img.dataUrl || '')) ? escapeHTML(img.dataUrl) : ''}" alt="Thumb ${idx + 1}">
         </div>
       `;
     }).join('');

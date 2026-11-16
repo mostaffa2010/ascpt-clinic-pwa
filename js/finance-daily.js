@@ -173,7 +173,7 @@ export class FinanceDailyManager {
         if (handoff) {
           const displayNet = handoff.netCash || netCash;
           const displayBy = escapeHTML(handoff.handedBy || 'الاستقبال');
-          statusEl.innerHTML = '<span class="badge badge-success badge-drawer-status"><i class="fa-solid fa-circle-check"></i><span>تم تسليم العهدة: ' + displayNet + ' ج.م بواسطة ' + displayBy + ' (' + handoff.time + ')</span></span>';
+          statusEl.innerHTML = '<span class="badge badge-success badge-drawer-status"><i class="fa-solid fa-circle-check"></i><span>تم تسليم العهدة: ' + displayNet + ' ج.م بواسطة ' + displayBy + ' (' + escapeHTML(handoff.time || '') + ')</span></span>';
           if (btnHandoff) {
             btnHandoff.innerHTML = '<i class="fa-solid fa-check-double"></i> <span>تم التسليم (تحديث)</span>';
           }
@@ -322,7 +322,7 @@ export class FinanceDailyManager {
                     <i class="fa-solid fa-user-doctor"></i>
                   </div>
                   <div>
-                    <div class="doc-stack-doc-name">د. ${cleanDoc}</div>
+                    <div class="doc-stack-doc-name">د. ${safeDoc}</div>
                     <div class="doc-stack-doc-sub">إحصائية اليوم</div>
                   </div>
                 </div>

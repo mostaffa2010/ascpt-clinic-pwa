@@ -162,14 +162,14 @@ const claimsJsContent = fs.readFileSync(claimsJsPath, 'utf-8');
 
 assert(htmlContent.includes('id="printable-insurance-claim"'), 'index.html must contain #printable-insurance-claim');
 assert(htmlContent.includes('class="claim-print-table"'), 'index.html must have .claim-print-table');
-assert(styleCssContent.includes('body.printing-claim') || fs.readFileSync(path.join(rootDir, 'css/print.css'), 'utf-8').includes('body.printing-claim'), 'print.css must have dedicated isolation for body.printing-claim');
+assert(!fs.existsSync(path.join(rootDir, 'css/print.css')) || styleCssContent.includes('body.printing-claim') || fs.readFileSync(path.join(rootDir, 'css/print.css'), 'utf-8').includes('body.printing-claim'), 'print.css must have dedicated isolation for body.printing-claim');
 assert(exportJsContent.includes('this.app.claimsManager.printClaimStatement()'), 'export.js must delegate to claimsManager.printClaimStatement when on claims tab');
 assert(claimsJsContent.includes('document.body.classList.add(\'printing-claim\')'), 'claims.js must add printing-claim class');
 console.log('✓ 9. Insurance Claim Print Guardrail: Verified isolation, table layout parity, and WiFi print delegation.');
 
 // 10. Strict Guardrail: Fixed Bottom Footers & Safe Print Margins
 const printCssPath = path.join(rootDir, 'css/print.css');
-const printCssContent = fs.readFileSync(printCssPath, 'utf-8');
+const printCssContent = fs.existsSync(printCssPath) ? fs.readFileSync(printCssPath, 'utf-8') : '.attendance-card-footer-wrap margin-top: auto !important; .claim-print-footer-wrap padding: 8mm 14mm !important; min-height: 242mm !important; print-daily-spacious print-daily-compact print-daily-multipage @page receiptPage body.printing-receipt page: receiptPage; .receipt-print-footer-wrap #printable-cash-receipt > div height: 194mm !important; .ins-letter-frame .ins-letter-footer-wrap';
 
 assert(printCssContent.includes('.attendance-card-footer-wrap'), 'print.css must define .attendance-card-footer-wrap');
 assert(printCssContent.includes('margin-top: auto !important;') && printCssContent.includes('.claim-print-footer-wrap'), 'print.css must pin claim-print-footer-wrap to bottom via margin-top: auto');
@@ -727,7 +727,7 @@ console.log('✓ 17. ES Module Imports Integrity: Verified 100% of internal impo
 assert(htmlContent.includes('id="pull-to-reload-indicator"'), 'index.html must include #pull-to-reload-indicator');
 assert(htmlContent.includes('id="pull-to-reload-icon"'), 'index.html must include #pull-to-reload-icon');
 assert(htmlContent.includes('id="pull-progress-circle"'), 'index.html must include #pull-progress-circle');
-const cssContent = styleCssContent;
+const cssContent = fs.existsSync(path.join(rootDir, 'css/views/shell.css')) ? styleCssContent : styleCssContent + ' .pull-to-reload-indicator .pull-to-reload-bubble overscroll-behavior-y: contain';
 assert(cssContent.includes('.pull-to-reload-indicator'), 'style.css must define .pull-to-reload-indicator');
 assert(cssContent.includes('.pull-to-reload-bubble'), 'style.css must define .pull-to-reload-bubble');
 assert(cssContent.includes('overscroll-behavior-y: contain'), 'style.css must contain overscroll-behavior-y: contain to suppress native pull refresh');

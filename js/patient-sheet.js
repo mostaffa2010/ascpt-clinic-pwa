@@ -398,7 +398,8 @@ export class PatientSheetManager {
     try {
       const currentUser = (typeof auth !== 'undefined' && auth.getCurrentUser) ? auth.getCurrentUser() : null;
       if (sanitizePatientCycles(p, pSessions) && currentUser && currentUser.role !== 'doctor') {
-        db.savePatient(p, currentUser).catch(() => {});
+        const { clinicalSheet: _omitAutoCycleSheet, ...pWithoutSheet } = p;
+        db.savePatient(pWithoutSheet, currentUser).catch(() => {});
       }
     } catch (_) {}
 
@@ -436,7 +437,8 @@ export class PatientSheetManager {
       if (docResolution.examiningDoctor) p.examiningDoctor = docResolution.examiningDoctor;
       const curActor = (typeof auth !== 'undefined' && auth.getCurrentUser) ? auth.getCurrentUser() : null;
       if (db && typeof db.savePatient === 'function' && curActor && curActor.role !== 'doctor') {
-        db.savePatient(p, curActor).catch(() => {});
+        const { clinicalSheet: _omitAutoDocSheet, ...pWithoutSheet } = p;
+        db.savePatient(pWithoutSheet, curActor).catch(() => {});
       }
     }
 
@@ -999,14 +1001,15 @@ export class PatientSheetManager {
     let html = options.map(opt => {
       const isSelected = selectedList.includes(opt);
       const editClass = isEdit ? 'in-edit-mode' : '';
-      const safeOpt = opt.replace(/'/g, "\\'");
+      const safeOpt = escapeHTML(opt);
+      const safeCat = escapeHTML(category);
       const deleteIconHtml = isEdit
-        ? `<span class="chip-delete-tag" data-action="delete-option" data-category="${category}" data-option="${safeOpt}" title="حذف هذا الزر"><i class="fa-solid fa-circle-xmark"></i></span>`
+        ? `<span class="chip-delete-tag" data-action="delete-option" data-category="${safeCat}" data-option="${safeOpt}" title="حذف هذا الزر"><i class="fa-solid fa-circle-xmark"></i></span>`
         : '';
 
       return `
-        <button type="button" class="chip-choice sheet-chip ${isSelected ? 'selected' : ''} ${editClass}" data-group="${category}" data-val="${opt}">
-          <i class="${defaultIcon}"></i> <span>${opt}</span>
+        <button type="button" class="chip-choice sheet-chip ${isSelected ? 'selected' : ''} ${editClass}" data-group="${safeCat}" data-val="${safeOpt}">
+          <i class="${defaultIcon}"></i> <span>${safeOpt}</span>
           ${deleteIconHtml}
         </button>
       `;

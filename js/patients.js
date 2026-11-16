@@ -564,7 +564,7 @@ export class PatientsManager {
     } else if (progObj) {
       bColor = '#10b981';
     }
-    progHeaderBadge.innerHTML = `<span class="pcm-clean-prog" style="font-size: 0.82rem; font-weight: 700; color: ${bColor}; display: inline-flex; align-items: center; gap: 6px;"><i class="${bIcon}"></i> <span>${bText}</span></span>`;
+    progHeaderBadge.innerHTML = `<span class="pcm-clean-prog" style="font-size: 0.82rem; font-weight: 700; color: ${bColor}; display: inline-flex; align-items: center; gap: 6px;"><i class="${escapeHTML(bIcon)}"></i> <span>${escapeHTML(bText)}</span></span>`;
   }
 
   updatePatientBodyAreaVisibility(programId = 'regular') {

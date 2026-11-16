@@ -335,6 +335,52 @@ const appSource = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
   console.log("✓ Test 8 passed: Patient Sheet 3 lists (Modalities, Procedures, Exercises) search bar & most-used sorting verified.");
 }
 
+
+// ------------------------------------------------------------------------
+// 9. Round 3 Security, Firestore Rules, Role-Scoped Sync & Version Sync Guardrails
+// ------------------------------------------------------------------------
+{
+  const rulesSrc = fs.readFileSync(path.join(rootDir, 'firestore.rules'), 'utf8');
+  const dbPatientsSrc = fs.readFileSync(path.join(rootDir, 'js/db-patients.js'), 'utf8');
+  const dbBackupSrc = fs.readFileSync(path.join(rootDir, 'js/db-backup.js'), 'utf8');
+  const dbMainSrc = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf8');
+  const patImagesSrc = fs.readFileSync(path.join(rootDir, 'js/patient-images.js'), 'utf8');
+  const patSheetSrc = fs.readFileSync(path.join(rootDir, 'js/patient-sheet.js'), 'utf8');
+  const sessionsSrc = fs.readFileSync(path.join(rootDir, 'js/sessions.js'), 'utf8');
+  const pwaSrc = fs.readFileSync(path.join(rootDir, 'js/pwa.js'), 'utf8');
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+  const verJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'version.json'), 'utf8'));
+  const manifestJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'manifest.json'), 'utf8'));
+  const configSrc = fs.readFileSync(path.join(rootDir, 'js/clinic-config.js'), 'utf8');
+
+  // 9a. Firestore rules must allow appointment slot sync metadata & clinical_programs backup/restore
+  assert.ok(rulesSrc.includes("'lastChangedSlotOldKey'") && rulesSrc.includes("'lastChangedSlotNewKey'") && rulesSrc.includes("'lastChangedDeletedSlotKey'"), "firestore.rules allowedSyncFields must include slot sync keys");
+  assert.ok(rulesSrc.includes("match /clinical_programs/{programId}"), "firestore.rules must include match /clinical_programs/{programId}");
+  assert.ok(dbBackupSrc.includes("getDocs(collection(firestoreDb, 'clinical_programs')).catch("), "db-backup.js must resiliently catch clinical_programs read errors");
+
+  // 9b. Receptionist savePatient must strip clinicalSheet on edit to prevent PERMISSION_DENIED
+  assert.ok(dbPatientsSrc.includes("delete rawDataToSave.clinicalSheet;"), "db-patients.js must strip clinicalSheet when receptionist updates a patient");
+
+  // 9c. XSS sanitization in patient-images.js, patient-sheet.js, and sessions.js
+  assert.ok(patImagesSrc.includes("escapeHTML(img.title || catInfo.label)"), "patient-images.js must escapeHTML image titles");
+  assert.ok(patSheetSrc.includes("const safeOpt = escapeHTML(opt);"), "patient-sheet.js must escapeHTML clinical chip options");
+  assert.ok(sessionsSrc.includes("const safeComp = escapeHTML(comp);"), "sessions.js must escapeHTML insurance chip company names");
+
+  // 9d. Role-scoped syncAllDataNow() & programsVersion alignment
+  assert.ok(dbMainSrc.includes("const isDoctorRole = curUser?.role === 'doctor';"), "db.js syncAllDataNow must scope queries by doctor role");
+  assert.ok(!dbMainSrc.includes("this.getInsuranceLetters(null, true)"), "db.js syncAllDataNow must not perform unbounded getInsuranceLetters(null, true) scan");
+  assert.ok(dbMainSrc.includes("this._lastSeenProgramsVersion = verData.programsVersion;"), "db.js syncAllDataNow must align programsVersion counter");
+
+  // 9e. Semver comparison in pwa.js & strict version parity across files
+  assert.ok(pwaSrc.includes("static compareVersions(vA, vB)"), "pwa.js must implement compareVersions semver check");
+  assert.equal(pkgJson.version, verJson.version, "package.json and version.json versions must match");
+  assert.equal(pkgJson.version, manifestJson.version, "package.json and manifest.json versions must match");
+  assert.ok(configSrc.includes(`version: '${pkgJson.version}'`), "clinic-config.js version must match package.json");
+  assert.ok(fs.existsSync(path.join(rootDir, 'scripts/bump-version.js')), "scripts/bump-version.js must exist");
+
+  console.log("✓ Test 9 passed: Security XSS hardening, Firestore rules slot/backup parity, role-scoped sync, and version synchronization verified.");
+}
+
 console.log('===================================================================');
 console.log('✓ All Real-Time Sync & Sheet Permissions Regression Tests Passed (100%)!');
 console.log('===================================================================');

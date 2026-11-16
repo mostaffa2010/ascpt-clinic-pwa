@@ -415,7 +415,6 @@ class FirestoreDatabaseService {
       sessionStorage.removeItem('ascpt_patients_last_sync');
       localStorage.removeItem('ascpt_cached_appointments');
     } catch (_) {}
-    console.log('ASCPT: All in-memory database caches invalidated.');
   }
 
   /**
@@ -449,8 +448,9 @@ class FirestoreDatabaseService {
       if (this.optionsManager) {
         this.optionsManager._optionsLoaded = false;
       }
-      if (this.claimsManager && this.claimsManager._cashHandoffCache) {
-        this.claimsManager._cashHandoffCache.clear();
+      if (this.claimsManager) {
+        if (this.claimsManager._cashHandoffCache) this.claimsManager._cashHandoffCache.clear();
+        if (this.claimsManager._lettersCache) this.claimsManager._lettersCache.clear();
       }
       try {
         await Promise.allSettled([
@@ -469,27 +469,37 @@ class FirestoreDatabaseService {
 
       const todayStr = getLocalTodayDateStr();
       const monthStr = todayStr.substring(0, 7);
+      const curUser = (typeof window !== 'undefined' && window.auth && typeof window.auth.getCurrentUser === 'function')
+        ? window.auth.getCurrentUser()
+        : null;
+      const isDoctorRole = curUser?.role === 'doctor';
 
-      // Step 3: Fetch fresh data across all domains in parallel (using scoped date/month queries for sessions & expenses)
-      const results = await Promise.allSettled([
+      // Step 3: Fetch fresh data across all permitted domains in parallel (role-scoped to avoid forbidden reads & excess quota)
+      const syncTasks = [
         this.getClinicSettings(true),
         this.syncAndSeedCloudOptions(true),
         this.fetchClinicalProgramsFromCloud(),
         this.getUsers(true),
         this.getPatients(true),
         this.getSessions(todayStr, true),
-        this.getSessions(monthStr, true),
+        isDoctorRole
+          ? this.getSessionsForDoctor(curUser.uid, curUser.name || '', monthStr, true)
+          : this.getSessions(monthStr, true),
         this.getHomeVisits(true),
-        this.getExpenses(todayStr, true),
-        this.getExpenses(monthStr, true),
         this.getAppointments(true),
         this.getAppointmentSlots(true),
         this.getShiftOverrides(todayStr, true),
         this.getInsuranceSettlements(todayStr, monthStr, true),
-        this.getInsuranceLetters(null, true),
-        this.getInsuranceClaims(),
-        this.getCashHandoff(todayStr)
-      ]);
+        this.getInsuranceClaims()
+      ];
+      if (!isDoctorRole) {
+        syncTasks.push(
+          this.getExpenses(todayStr, true),
+          this.getExpenses(monthStr, true),
+          this.getCashHandoff(todayStr)
+        );
+      }
+      const results = await Promise.allSettled(syncTasks);
 
       // Step 4: Align meta/syncVersion counters and notify subscribers
       if (this.isCloud) {
@@ -514,6 +524,13 @@ class FirestoreDatabaseService {
               try {
                 await idbCache.set('ascpt_appointments_cached_version', verData.appointmentsVersion);
                 localStorage.setItem('ascpt_appointments_cached_version', String(verData.appointmentsVersion));
+              } catch (_) {}
+            }
+            if (typeof verData.programsVersion === 'number') {
+              this._lastSeenProgramsVersion = verData.programsVersion;
+              try {
+                await idbCache.set('ascpt_programs_cached_version', verData.programsVersion);
+                localStorage.setItem('ascpt_programs_cached_version', String(verData.programsVersion));
               } catch (_) {}
             }
             if (typeof verData.settingsVersion === 'number') {

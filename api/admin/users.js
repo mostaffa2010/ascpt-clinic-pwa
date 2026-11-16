@@ -231,7 +231,6 @@ export default async function handler(req, res) {
         // Rollback: delete the newly created Auth user so no orphaned auth user exists
         try {
           await adminAuth.deleteUser(createdUserRecord.uid);
-          console.log('Rollback successful: Deleted orphaned Auth user UID:', createdUserRecord.uid);
         } catch (rbErr) {
           console.error('CRITICAL ROLLBACK FAILURE: Failed to delete orphaned Auth user UID:', createdUserRecord.uid, rbErr);
         }

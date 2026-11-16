@@ -102,7 +102,7 @@ export class DbBackupManager {
         getDocs(collection(firestoreDb, 'insurance_letters')),
         getDocs(collection(firestoreDb, 'appointments')),
         getDocs(collection(firestoreDb, 'shift_overrides')),
-        getDocs(collection(firestoreDb, 'clinical_programs')),
+        getDocs(collection(firestoreDb, 'clinical_programs')).catch(() => ({ docs: [] })),
         getDocs(collection(firestoreDb, 'clinical_options')),
         getDocs(collection(firestoreDb, 'insurance_companies')),
         getDocs(collection(firestoreDb, 'clinic_settings')),

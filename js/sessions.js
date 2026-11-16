@@ -1712,15 +1712,16 @@ export class SessionsManager {
 
     let html = companies.map(comp => {
       const isSelected = comp === selectedCompany;
-      const safeComp = comp.replace(/'/g, "\\'");
+      const safeComp = escapeHTML(comp);
+      const safeContract = escapeHTML(contractType);
       const editClass = isEdit ? 'in-edit-mode' : '';
       const deleteIconHtml = isEdit
-        ? `<span class="chip-delete-tag" data-action="delete-insurance" data-contract="${contractType}" data-company="${safeComp}" title="حذف الشركة"><i class="fa-solid fa-circle-xmark"></i></span>`
+        ? `<span class="chip-delete-tag" data-action="delete-insurance" data-contract="${safeContract}" data-company="${safeComp}" title="حذف الشركة"><i class="fa-solid fa-circle-xmark"></i></span>`
         : '';
 
       return `
-        <button type="button" class="chip-choice sheet-chip chip-${contractType} ${isSelected ? 'selected' : ''} ${editClass}" data-action="select-insurance" data-contract="${contractType}" data-company="${safeComp}">
-          <i class="${icon}"></i> <span>${comp}</span>
+        <button type="button" class="chip-choice sheet-chip chip-${safeContract} ${isSelected ? 'selected' : ''} ${editClass}" data-action="select-insurance" data-contract="${safeContract}" data-company="${safeComp}">
+          <i class="${icon}"></i> <span>${safeComp}</span>
           ${deleteIconHtml}
         </button>
       `;
