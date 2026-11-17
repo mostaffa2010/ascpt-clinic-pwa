@@ -236,6 +236,14 @@ assert.ok(cardsHTML[0].includes("مصطفى") && cardsHTML[1].includes("أحمد
 
 console.log('✓ Scenario 7 passed: Daily Doctor Stack Deck cleanDoc/safeDoc scope & zero-crash guard verified.');
 
+// Scenario 8: Dashboard Chart Salary Calculation Must Never Double-Count Doctor Name Variants
+assert.ok(
+  finAnalyticsSource.includes('countedSessionKeys') &&
+  finAnalyticsSource.includes('db.getDoctorsList ? db.getDoctorsList(false)'),
+  'finance-analytics.js must deduplicate sessions with countedSessionKeys and use canonical getDoctorsList(false) to match Monthly Report totals'
+);
+console.log('✓ Scenario 8 passed: Dashboard Chart doctor salary calculation prevents name-variant double-counting.');
+
 console.log('===================================================================');
 console.log('✓ All 7 Admin Dashboard Analytics Cockpit Test Scenarios Passed (100%)!');
 console.log('===================================================================');

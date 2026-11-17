@@ -4,6 +4,7 @@ import { CLINIC_CONFIG } from './clinic-config.js';
 import {
   escapeHTML,
   getLocalDateStr,
+  cleanDoctorName,
   formatDoctorName,
   toArabicDigits,
   toISODate,
@@ -351,34 +352,34 @@ export class FinanceAnalyticsManager {
 
   calculateMonthDoctorsSalaries(monthSessions, docList, patientMap, directorName) {
     if (!Array.isArray(monthSessions) || monthSessions.length === 0) return 0;
-    const doctors = Array.from(new Set(
-      monthSessions
-        .map(s => s.doctor)
-        .filter(d => d && d.trim() !== '' && d !== 'طبيب المركز' && d !== 'الكل')
-    ));
 
+    // Deduplicate doctors by canonical UID or cleaned name and never count a session twice
+    const countedSessionKeys = new Set();
     let totalSalaries = 0;
-    doctors.forEach(doc => {
-      const docObj = (docList || []).find(d => isDoctorMatch(d, null, doc));
+
+    monthSessions.forEach((s, idx) => {
+      if (!s) return;
+      const doc = (s.doctor || '').trim();
+      if (!doc || doc === 'طبيب المركز' || doc === 'الكل') return;
+
+      const sessKey = s.id || `idx_${idx}`;
+      if (countedSessionKeys.has(sessKey)) return;
+      countedSessionKeys.add(sessKey);
+
+      const docObj = (docList || []).find(d => isDoctorMatch(d, s.doctorUid, doc));
       const isExaminingDoc = isDoctorExamining(doc, docObj);
-      const docSessions = monthSessions.filter(s => isDoctorMatch(s, docObj?.uid, doc));
 
-      let docTotalSalary = 0;
-      docSessions.forEach(s => {
-        if (s.entryType === 'examination') {
-          if (isExaminingDoc) {
-            const examRate = (docObj && typeof docObj.examinationRate === 'number')
-              ? docObj.examinationRate
-              : (docObj?.rates && typeof docObj.rates.examinationRate === 'number' ? docObj.rates.examinationRate : 0);
-            docTotalSalary += examRate;
-          }
-          return;
+      if (s.entryType === 'examination') {
+        if (isExaminingDoc) {
+          const examRate = (docObj && typeof docObj.examinationRate === 'number')
+            ? docObj.examinationRate
+            : (docObj?.rates && typeof docObj.rates.examinationRate === 'number' ? docObj.rates.examinationRate : 0);
+          totalSalaries += examRate;
         }
-        const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
-        docTotalSalary += db.calculateDoctorSessionDues(docObj, s, patient);
-      });
-
-      totalSalaries += docTotalSalary;
+        return;
+      }
+      const patient = patientMap.get(s.patientId) || patientMap.get((s.patientName || '').trim());
+      totalSalaries += db.calculateDoctorSessionDues(docObj, s, patient);
     });
 
     return totalSalaries;
@@ -512,7 +513,7 @@ export class FinanceAnalyticsManager {
     let patients = [];
     try {
       [docList, patients] = await Promise.all([
-        db.getUsers ? db.getUsers() : [],
+        db.getDoctorsList ? db.getDoctorsList(false) : (db.getUsers ? db.getUsers() : []),
         db.getPatients ? db.getPatients() : []
       ]);
     } catch (_) {}

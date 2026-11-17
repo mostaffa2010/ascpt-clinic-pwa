@@ -781,7 +781,6 @@ export class DoctorDashboardManager {
 
     monthSessions.forEach((s) => {
       if (s.isHomeVisit || s.visitType === 'home') return;
-      if (s.isPreSettled || (s.date && s.date < '2026-09-01')) return;
 
       if (s.entryType === 'examination') {
         if (isExaminingDoc) {

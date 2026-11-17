@@ -444,6 +444,29 @@ const appSource = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
   console.log("✓ Test 10 passed: Receptionist expense deletion, clinical sheet access/save, and real-time sync resurrection prevention verified.");
 }
 
+// ------------------------------------------------------------------------
+// 11. Cross-View Metrics Parity (Home Visits Exclusion, Dashboard Total Isolation & Historical Doctor Salaries)
+// ------------------------------------------------------------------------
+{
+  const finDailySrc = fs.readFileSync(path.join(rootDir, 'js/finance-daily.js'), 'utf8');
+  const finSrc = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf8');
+  const exportSrc = fs.readFileSync(path.join(rootDir, 'js/export.js'), 'utf8');
+  const docDashSrc = fs.readFileSync(path.join(rootDir, 'js/doctor-dashboard.js'), 'utf8');
+
+  assert.ok(
+    finDailySrc.includes("!s.isHomeVisit") &&
+    finDailySrc.includes("totalClinicDrawerCash") &&
+    finSrc.includes("!s.isHomeVisit") &&
+    exportSrc.includes("!s.isHomeVisit"),
+    "Daily report, dashboard cards, and daily Excel export must exclude home visits/cancelled sessions and keep dashboard totals independent of doctor filter"
+  );
+  assert.ok(
+    !docDashSrc.includes("s.date < '2026-09-01'"),
+    "doctor-dashboard.js must include historical months (before 2026-09-01) and pre-settled clinic sessions in salary totals to match Monthly Report"
+  );
+  console.log("✓ Test 11 passed: Cross-view metrics parity (daily home-visit exclusion, dashboard total isolation, and historical doctor salaries) verified.");
+}
+
 console.log('===================================================================');
 console.log('✓ All Real-Time Sync & Sheet Permissions Regression Tests Passed (100%)!');
 console.log('===================================================================');

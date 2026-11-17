@@ -28,7 +28,13 @@ export class FinanceDailyManager {
   initStackDeck(p) { initStackDeck(p); }
   loadAdminDashboardAnalytics() { return this.financeManager.loadAdminDashboardAnalytics(); }
   async loadDailyReport() {
-    const allSessions = await db.getSessions(this.currentDate);
+    const rawSessions = await db.getSessions(this.currentDate);
+    // Exclude home visits and cancelled sessions strictly so Daily Report & Dashboard match Sessions & Monthly Report
+    const allSessions = (rawSessions || []).filter(s =>
+      s.status !== 'cancelled' &&
+      !s.isHomeVisit &&
+      s.visitType !== 'home'
+    );
     const allExpenses = await db.getExpenses(this.currentDate);
     const doctorObjects = await db.getDoctorsList();
 
@@ -68,9 +74,11 @@ export class FinanceDailyManager {
     const todaySettlements = await db.getInsuranceSettlements(this.currentDate, null);
     const totalPatients = filteredSessions.length;
     const totalSessionsCash = filteredSessions.reduce((acc, curr) => acc + (parseFloat(curr.amountPaid) || 0), 0);
+    const totalClinicSessionsCash = allSessions.reduce((acc, curr) => acc + (parseFloat(curr.amountPaid) || 0), 0);
     const cashSettlements = todaySettlements.filter(s => s.paymentMethod === 'cash').reduce((acc, s) => acc + (parseFloat(s.netAmount) || 0), 0);
     const bankSettlements = todaySettlements.filter(s => s.paymentMethod !== 'cash').reduce((acc, s) => acc + (parseFloat(s.netAmount) || 0), 0);
     const totalDrawerCash = totalSessionsCash + cashSettlements;
+    const totalClinicDrawerCash = totalClinicSessionsCash + cashSettlements;
     const totalExpenses = allExpenses.reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
     const netCash = totalDrawerCash - totalExpenses;
 
@@ -614,7 +622,7 @@ export class FinanceDailyManager {
     const dashExpenses = document.getElementById('stat-expenses-today');
 
     if (dashPatients) dashPatients.textContent = toArabicDigits(allSessions.length);
-    if (dashCash) dashCash.textContent = formatCurrencyArabic(totalDrawerCash);
+    if (dashCash) dashCash.textContent = formatCurrencyArabic(totalClinicDrawerCash);
     if (dashInsurance) dashInsurance.textContent = `${toArabicDigits(allSessions.filter(s => s.payType === 'insurance').length)} حالات`;
     if (dashExpenses) dashExpenses.textContent = formatCurrencyArabic(totalExpenses);
 

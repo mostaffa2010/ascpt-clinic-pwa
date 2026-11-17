@@ -39,6 +39,17 @@ const buildTime = new Date().toISOString();
 pkg.version = targetVersion;
 fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
 
+// 1b. Update package-lock.json root version
+const lockPath = path.join(rootDir, 'package-lock.json');
+if (fs.existsSync(lockPath)) {
+  const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+  lock.version = targetVersion;
+  if (lock.packages && lock.packages['']) {
+    lock.packages[''].version = targetVersion;
+  }
+  fs.writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n', 'utf8');
+}
+
 // 2. Update version.json
 const versionJsonPath = path.join(rootDir, 'version.json');
 const versionPayload = {
@@ -81,7 +92,7 @@ const swPath = path.join(rootDir, 'sw.js');
 if (fs.existsSync(swPath)) {
   let swCode = fs.readFileSync(swPath, 'utf8');
   const cacheMatch = swCode.match(/const CACHE_NAME = 'ascpt-prod-v([0-9]+\.[0-9]+\.[0-9]+)';/);
-  const nextCacheVer = cacheMatch ? incrementPatch(cacheMatch[1]) : targetVersion;
+  const nextCacheVer = targetVersion;
   swCode = swCode.replace(
     /\/\/ Version:\s*[^\n]+/,
     `// Version: ${targetVersion} (Cache: ascpt-prod-v${nextCacheVer})`

@@ -119,7 +119,8 @@ export class ExportManager {
   // ================= 1. DAILY EXCEL EXPORT =================
   async exportDailyExcel(dateStr) {
     try {
-      const allSessions = await db.getSessions(dateStr);
+      const rawSessions = await db.getSessions(dateStr);
+      const allSessions = (rawSessions || []).filter(s => s.status !== 'cancelled' && !s.isHomeVisit && s.visitType !== 'home');
       const allExpenses = await db.getExpenses(dateStr);
       const allSettlements = (typeof db.getInsuranceSettlements === 'function') ? await db.getInsuranceSettlements(dateStr, null) : [];
 

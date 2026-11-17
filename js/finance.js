@@ -96,10 +96,11 @@ export class FinanceManager {
   async updateTodaySessionsStats() {
     try {
       const todayStr = getLocalDateStr();
-      const sessions = await db.getSessions(todayStr);
+      const rawSessions = await db.getSessions(todayStr);
+      const sessions = (rawSessions || []).filter(s => s.status !== 'cancelled' && !s.isHomeVisit && s.visitType !== 'home');
       const dashPatients = document.getElementById('stat-patients-today');
       if (dashPatients) {
-        dashPatients.textContent = toArabicDigits((sessions || []).length);
+        dashPatients.textContent = toArabicDigits(sessions.length);
       }
     } catch (_) {}
   }
