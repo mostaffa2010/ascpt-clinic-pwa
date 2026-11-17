@@ -519,7 +519,7 @@ export class FinanceDailyManager {
             <td class="col-expense-meta">${escapeHTML(e.recordedBy)}</td>
             <td class="col-expense-meta">${toArabicDigits(e.time)}</td>
             <td class="no-print">
-              ${RolesManager.canDeleteFinance(auth.getCurrentUser()) ? `
+              ${RolesManager.canDelete(auth.getCurrentUser()) ? `
                 <button type="button" class="btn btn-outline btn-sm btn-delete-record btn-delete-expense" data-expense-id="${e.id}" title="حذف">
                   <i class="fa-solid fa-trash"></i>
                 </button>
@@ -542,7 +542,7 @@ export class FinanceDailyManager {
           </div>
         `;
       } else {
-        const canDel = RolesManager.canDeleteFinance(auth.getCurrentUser());
+        const canDel = RolesManager.canDelete(auth.getCurrentUser());
         const hasMoreExp = allExpenses.length > 5;
         expensesMob.innerHTML = `
           <div class="expenses-compact-list">

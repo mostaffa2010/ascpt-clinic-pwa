@@ -67,7 +67,7 @@ export class SessionsManager {
       }
       this._unsubscribeSyncBus = db.subscribeToSessionsSync((change) => {
         if (!change) return;
-        if (change.isHomeVisit || change.action === 'batch_saved' || change.action === 'batch_deleted' || change.action === 'batch_settled' || change.action === 'retroactive_refresh' || change.action === 'reload') {
+        if (change.isHomeVisit || change.action === 'deleted' || change.action === 'batch_saved' || change.action === 'batch_deleted' || change.action === 'batch_settled' || change.action === 'retroactive_refresh' || change.action === 'reload') {
           this.updateHomeVisitsBadge().catch(() => {});
           if (this.activeSessionsTab === 'home_visits') {
             this.renderHomeVisitsList().catch(() => {});

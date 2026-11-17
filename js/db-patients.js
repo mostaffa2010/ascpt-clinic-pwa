@@ -713,6 +713,7 @@ export class DbPatientsManager {
       if (this._patientsCache) {
         idbCache.set('ascpt_cached_patients', this._patientsCache);
         idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
+        this._dispatchPatientsChange([...this._patientsCache]);
       }
     } catch (_) {}
   }
@@ -724,6 +725,7 @@ export class DbPatientsManager {
       try {
         idbCache.set('ascpt_cached_patients', this._patientsCache);
         idbCache.set('ascpt_patients_last_sync', new Date().toISOString());
+        this._dispatchPatientsChange([...this._patientsCache]);
       } catch (_) {}
     }
   }
@@ -740,9 +742,11 @@ export class DbPatientsManager {
       lastUpdatedBy: currentUser?.name || 'طاقم المركز'
     };
 
-    // Receptionists are strictly forbidden by firestore.rules from modifying clinicalSheet on update.
-    // Strip clinicalSheet when a receptionist saves demographic/billing/cycle updates so stale cached sheets never cause PERMISSION_DENIED.
-    if (isEdit && currentUser?.role === 'receptionist' && 'clinicalSheet' in rawDataToSave) {
+    // Strip stale clinicalSheet when a receptionist saves demographic/billing/cycle updates,
+    // while allowing intentional saves from the clinical sheet (_isClinicalSheetSave).
+    const isIntentionalSheetSave = Boolean(rawDataToSave._isClinicalSheetSave);
+    delete rawDataToSave._isClinicalSheetSave;
+    if (isEdit && currentUser?.role === 'receptionist' && !isIntentionalSheetSave && 'clinicalSheet' in rawDataToSave) {
       delete rawDataToSave.clinicalSheet;
     }
 

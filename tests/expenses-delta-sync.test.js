@@ -453,6 +453,35 @@ assert(finCode.includes('stat-expenses-today'), 'js/finance.js must update stat-
 
 console.log('✓ Scenario 6 passed: All source code contracts and method signatures in js/db.js and js/finance.js verified.');
 
+// -------------------------------------------------------------
+// Scenario 7: Deleting the LAST/ONLY expense of a day leaves [] in IDB and NEVER resurrects from month cache after TTL expiry
+// -------------------------------------------------------------
+const singleDayExpenses = [
+  { id: 'exp_only_today', date: '2026-10-15', category: 'مستلزمات طبية', amount: 120 },
+  { id: 'exp_older_day', date: '2026-10-02', category: 'نظافة', amount: 90 }
+];
+const clientC = new MockExpensesDeltaDb(singleDayExpenses, 20);
+// Populate day cache for 2026-10-15
+const beforeDelDay = await clientC.getExpenses('2026-10-15');
+assert.equal(beforeDelDay.length, 1, 'Initially 1 expense on 2026-10-15');
+
+// Manager deletes exp_only_today on another device
+clientC.remoteStore.expenses.delete('exp_only_today');
+await clientC.handleLiveVersionDoc({
+  expensesVersion: 21,
+  lastChangedExpenseId: 'exp_only_today',
+  lastChangedExpenseAction: 'deleted',
+  lastChangedExpenseDate: '2026-10-15',
+  lastChangedExpenseMonth: '2026-10'
+}, null);
+
+// Simulate in-memory cache expiration / page reload on Receptionist device
+clientC._expensesByDateCache.clear();
+const afterReloadDay = await clientC.getExpenses('2026-10-15');
+assert.equal(afterReloadDay.length, 0, 'Deleted expense must NEVER resurrect after in-memory cache expiry or page reload');
+assert.equal(clientC.rawFetchCount.scopedGetDocs, 0, 'Empty [] day cache in IndexedDB must be served in 0 cloud reads');
+console.log('✓ Scenario 7 passed: Deleting the last expense of the day persists [] in IndexedDB and never resurrects after reload/TTL expiry.');
+
 console.log('===================================================================');
 console.log('✓ All 6 Expenses Real-Time Delta Sync & IndexedDB Guardrail Tests Passed Successfully (100%)!');
 console.log('===================================================================');

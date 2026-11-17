@@ -1038,7 +1038,7 @@ export class PatientsManager {
     }
 
     const currentUser = auth.getCurrentUser();
-    const canAccessSheet = RolesManager.canAccessClinicalSheet(currentUser);
+    const canAccessSheet = Boolean(currentUser && (RolesManager.canAccessClinicalSheet(currentUser) || currentUser.role === 'receptionist'));
     const canDeletePatient = RolesManager.canDeletePatient(currentUser);
     const isDoctor = currentUser?.role === 'doctor';
 
@@ -1121,7 +1121,7 @@ export class PatientsManager {
     const genderText = isFemale ? 'أنثى' : 'ذكر';
 
     const currentUser = auth.getCurrentUser();
-    const canAccessSheet = RolesManager.canAccessClinicalSheet(currentUser);
+    const canAccessSheet = Boolean(currentUser && (RolesManager.canAccessClinicalSheet(currentUser) || currentUser.role === 'receptionist'));
     const canDeletePatient = RolesManager.canDeletePatient(currentUser);
     const isDoctor = currentUser?.role === 'doctor';
 

@@ -1176,7 +1176,7 @@ export class DbSessionsManager {
   async _applySessionDelta(action, targetId, sDate, sMonth, sDocUid, sDocName, isHomeVisit, currentVersion, fullDoc = null, notify = true, sPatientId = null, sPatientName = null) {
     const now = Date.now();
     this._lastSeenSessionsVersion = currentVersion;
-    try { idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
+    try { await idbCache.set('ascpt_sessions_cached_version', currentVersion); } catch (_) {}
 
     if (action === 'deleted') {
       const cachedBeforeDel = this._sessionDocCache.get(targetId);
@@ -1192,14 +1192,14 @@ export class DbSessionsManager {
         if (Array.isArray(dEntry.data)) {
           dEntry.data = dEntry.data.filter(s => s.id !== targetId);
           dEntry.time = now;
-          try { idbCache.set('ascpt_sessions_date_' + sDate, dEntry.data); } catch (_) {}
+          try { await idbCache.set('ascpt_sessions_date_' + sDate, dEntry.data); } catch (_) {}
         }
       } else if (sDate) {
         try {
           const idbDay = await idbCache.get('ascpt_sessions_date_' + sDate);
           if (Array.isArray(idbDay)) {
             const filtered = idbDay.filter(s => s.id !== targetId);
-            idbCache.set('ascpt_sessions_date_' + sDate, filtered);
+            await idbCache.set('ascpt_sessions_date_' + sDate, filtered);
           }
         } catch (_) {}
       }
@@ -1210,14 +1210,14 @@ export class DbSessionsManager {
         if (Array.isArray(mEntry.data)) {
           mEntry.data = mEntry.data.filter(s => s.id !== targetId);
           mEntry.time = now;
-          try { idbCache.set('ascpt_sessions_month_' + sMonth, mEntry.data); } catch (_) {}
+          try { await idbCache.set('ascpt_sessions_month_' + sMonth, mEntry.data); } catch (_) {}
         }
       } else if (sMonth) {
         try {
           const idbMonth = await idbCache.get('ascpt_sessions_month_' + sMonth);
           if (Array.isArray(idbMonth)) {
             const filtered = idbMonth.filter(s => s.id !== targetId);
-            idbCache.set('ascpt_sessions_month_' + sMonth, filtered);
+            await idbCache.set('ascpt_sessions_month_' + sMonth, filtered);
           }
         } catch (_) {}
       }
@@ -1228,9 +1228,9 @@ export class DbSessionsManager {
           entry.data = entry.data.filter(s => s.id !== targetId);
           entry.time = now;
           if (key.length === 10) {
-            try { idbCache.set('ascpt_sessions_date_' + key, entry.data); } catch (_) {}
+            try { await idbCache.set('ascpt_sessions_date_' + key, entry.data); } catch (_) {}
           } else if (key.length === 7) {
-            try { idbCache.set('ascpt_sessions_month_' + key, entry.data); } catch (_) {}
+            try { await idbCache.set('ascpt_sessions_month_' + key, entry.data); } catch (_) {}
           }
         }
       }
@@ -1238,13 +1238,13 @@ export class DbSessionsManager {
       // 4. Evict from Home Visits cache & IDB
       if (this._homeVisitsCache) {
         this._homeVisitsCache = this._homeVisitsCache.filter(s => s.id !== targetId);
-        try { idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache); } catch (_) {}
+        try { await idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache); } catch (_) {}
       } else {
         try {
           const idbHV = await idbCache.get('ascpt_cached_home_visits');
           if (Array.isArray(idbHV) && idbHV.some(s => s.id === targetId)) {
             const filtered = idbHV.filter(s => s.id !== targetId);
-            idbCache.set('ascpt_cached_home_visits', filtered);
+            await idbCache.set('ascpt_cached_home_visits', filtered);
           }
         } catch (_) {}
       }
@@ -1255,7 +1255,7 @@ export class DbSessionsManager {
           if (Array.isArray(entry.data) && entry.data.some(s => s.id === targetId)) {
             entry.data = entry.data.filter(s => s.id !== targetId);
             entry.time = now;
-            try { idbCache.set('ascpt_doc_sessions_' + key, entry.data); } catch (_) {}
+            try { await idbCache.set('ascpt_doc_sessions_' + key, entry.data); } catch (_) {}
           }
         }
       }
@@ -1265,7 +1265,7 @@ export class DbSessionsManager {
           const idbKey = 'doc_' + sDocUid + '_' + mKey;
           const idbData = await idbCache.get('ascpt_doc_sessions_' + idbKey);
           if (Array.isArray(idbData) && idbData.some(s => s.id === targetId)) {
-            idbCache.set('ascpt_doc_sessions_' + idbKey, idbData.filter(s => s.id !== targetId));
+            await idbCache.set('ascpt_doc_sessions_' + idbKey, idbData.filter(s => s.id !== targetId));
           }
         } catch (_) {}
       }
@@ -1276,7 +1276,7 @@ export class DbSessionsManager {
           const idbKey = 'doc_' + cleanN + '_' + mKey;
           const idbData = await idbCache.get('ascpt_doc_sessions_' + idbKey);
           if (Array.isArray(idbData) && idbData.some(s => s.id === targetId)) {
-            idbCache.set('ascpt_doc_sessions_' + idbKey, idbData.filter(s => s.id !== targetId));
+            await idbCache.set('ascpt_doc_sessions_' + idbKey, idbData.filter(s => s.id !== targetId));
           }
         } catch (_) {}
       }
@@ -1287,7 +1287,7 @@ export class DbSessionsManager {
         if (Array.isArray(pEntry.data)) {
           pEntry.data = pEntry.data.filter(s => s.id !== targetId);
           pEntry.time = now;
-          try { idbCache.set('ascpt_patient_sessions_' + delPid, { data: pEntry.data, time: now }); } catch (_) {}
+          try { await idbCache.set('ascpt_patient_sessions_' + delPid, { data: pEntry.data, time: now }); } catch (_) {}
         }
       } else if (delPid) {
         try {
@@ -1295,7 +1295,7 @@ export class DbSessionsManager {
           const idbList = Array.isArray(idbPEntry) ? idbPEntry : idbPEntry?.data;
           if (Array.isArray(idbList)) {
             const filtered = idbList.filter(s => s.id !== targetId);
-            idbCache.set('ascpt_patient_sessions_' + delPid, { data: filtered, time: now });
+            await idbCache.set('ascpt_patient_sessions_' + delPid, { data: filtered, time: now });
           }
         } catch (_) {}
       }
@@ -1303,7 +1303,7 @@ export class DbSessionsManager {
         if (Array.isArray(pEntry.data) && pEntry.data.some(s => s.id === targetId)) {
           pEntry.data = pEntry.data.filter(s => s.id !== targetId);
           pEntry.time = now;
-          try { idbCache.set('ascpt_patient_sessions_' + pKey, { data: pEntry.data, time: now }); } catch (_) {}
+          try { await idbCache.set('ascpt_patient_sessions_' + pKey, { data: pEntry.data, time: now }); } catch (_) {}
         }
       }
 
@@ -1360,7 +1360,7 @@ export class DbSessionsManager {
         const filtered = dEntry.data.filter(s => s.id !== targetId);
         dEntry.data = this._filterAndSortSessions([...filtered, docData], expDate);
         dEntry.time = now;
-        try { idbCache.set('ascpt_sessions_date_' + expDate, dEntry.data); } catch (_) {}
+        try { await idbCache.set('ascpt_sessions_date_' + expDate, dEntry.data); } catch (_) {}
       }
     } else if (expDate) {
       try {
@@ -1368,7 +1368,7 @@ export class DbSessionsManager {
         if (Array.isArray(idbDay)) {
           const filtered = idbDay.filter(s => s.id !== targetId);
           const sorted = this._filterAndSortSessions([...filtered, docData], expDate);
-          idbCache.set('ascpt_sessions_date_' + expDate, sorted);
+          await idbCache.set('ascpt_sessions_date_' + expDate, sorted);
         }
       } catch (_) {}
     }
@@ -1380,7 +1380,7 @@ export class DbSessionsManager {
         const filtered = mEntry.data.filter(s => s.id !== targetId);
         mEntry.data = this._filterAndSortSessions([...filtered, docData], expMonth);
         mEntry.time = now;
-        try { idbCache.set('ascpt_sessions_month_' + expMonth, mEntry.data); } catch (_) {}
+        try { await idbCache.set('ascpt_sessions_month_' + expMonth, mEntry.data); } catch (_) {}
       }
     } else if (expMonth) {
       try {
@@ -1388,7 +1388,7 @@ export class DbSessionsManager {
         if (Array.isArray(idbMonth)) {
           const filtered = idbMonth.filter(s => s.id !== targetId);
           const sorted = this._filterAndSortSessions([...filtered, docData], expMonth);
-          idbCache.set('ascpt_sessions_month_' + expMonth, sorted);
+          await idbCache.set('ascpt_sessions_month_' + expMonth, sorted);
         }
       } catch (_) {}
     }
@@ -1398,14 +1398,14 @@ export class DbSessionsManager {
       if (this._homeVisitsCache) {
         const filtered = this._homeVisitsCache.filter(s => s.id !== targetId);
         this._homeVisitsCache = this._filterAndSortSessions([...filtered, docData], null);
-        try { idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache); } catch (_) {}
+        try { await idbCache.set('ascpt_cached_home_visits', this._homeVisitsCache); } catch (_) {}
       } else {
         try {
           const idbHV = await idbCache.get('ascpt_cached_home_visits');
           if (Array.isArray(idbHV)) {
             const filtered = idbHV.filter(s => s.id !== targetId);
             const sorted = this._filterAndSortSessions([...filtered, docData], null);
-            idbCache.set('ascpt_cached_home_visits', sorted);
+            await idbCache.set('ascpt_cached_home_visits', sorted);
           }
         } catch (_) {}
       }
@@ -1420,7 +1420,7 @@ export class DbSessionsManager {
           const filtered = entry.data.filter(s => s.id !== targetId);
           entry.data = this._filterAndSortSessions([...filtered, docData], null);
           entry.time = now;
-          try { idbCache.set('ascpt_doc_sessions_' + key, entry.data); } catch (_) {}
+          try { await idbCache.set('ascpt_doc_sessions_' + key, entry.data); } catch (_) {}
         }
       }
     }
@@ -1432,7 +1432,7 @@ export class DbSessionsManager {
         if (Array.isArray(idbData)) {
           const filtered = idbData.filter(s => s.id !== targetId);
           const sorted = this._filterAndSortSessions([...filtered, docData], null);
-          idbCache.set('ascpt_doc_sessions_' + idbKey, sorted);
+          await idbCache.set('ascpt_doc_sessions_' + idbKey, sorted);
         }
       } catch (_) {}
     }
@@ -1445,7 +1445,7 @@ export class DbSessionsManager {
         if (Array.isArray(idbData)) {
           const filtered = idbData.filter(s => s.id !== targetId);
           const sorted = this._filterAndSortSessions([...filtered, docData], null);
-          idbCache.set('ascpt_doc_sessions_' + idbKey, sorted);
+          await idbCache.set('ascpt_doc_sessions_' + idbKey, sorted);
         }
       } catch (_) {}
     }
@@ -1458,7 +1458,7 @@ export class DbSessionsManager {
           const filtered = pEntry.data.filter(s => s.id !== targetId);
           pEntry.data = this._filterAndSortSessions([...filtered, docData], null);
           pEntry.time = now;
-          try { idbCache.set('ascpt_patient_sessions_' + expPid, { data: pEntry.data, time: now }); } catch (_) {}
+          try { await idbCache.set('ascpt_patient_sessions_' + expPid, { data: pEntry.data, time: now }); } catch (_) {}
         }
       } else {
         try {
@@ -1467,7 +1467,7 @@ export class DbSessionsManager {
           if (Array.isArray(idbList)) {
             const filtered = idbList.filter(s => s.id !== targetId);
             const sorted = this._filterAndSortSessions([...filtered, docData], null);
-            idbCache.set('ascpt_patient_sessions_' + expPid, { data: sorted, time: now });
+            await idbCache.set('ascpt_patient_sessions_' + expPid, { data: sorted, time: now });
           }
         } catch (_) {}
       }

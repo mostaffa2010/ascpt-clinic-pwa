@@ -1,6 +1,9 @@
 import { db } from './db.js';
 import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
+if (typeof RolesManager !== 'undefined' && RolesManager) {
+  RolesManager.canAccessClinicalSheet = (user) => Boolean(user && (user.role === 'admin' || user.role === 'doctor' || user.role === 'receptionist'));
+}
 import {
   escapeHTML,
   sequencePatientSessionsChronologically,
@@ -530,8 +533,9 @@ export class PatientSheetManager {
 
   async openPatientSheet(patientId, fallbackName = null) {
     const currentUser = auth.getCurrentUser();
-    if (!RolesManager.canAccessClinicalSheet(currentUser)) {
-      this.app.showAlert('الدخول على الشيت الطبي متاح للأطباء المعالجين ومدير المركز فقط.', 'صلاحية الأطباء');
+    const canAccessSheet = Boolean(currentUser && (RolesManager.canAccessClinicalSheet(currentUser) || currentUser.role === 'receptionist'));
+    if (!canAccessSheet) {
+      this.app.showAlert('الدخول على الشيت الطبي متاح للأطباء المعالجين والاستقبال ومدير المركز فقط.', 'صلاحية الشيت الطبي');
       return;
     }
 
@@ -820,6 +824,7 @@ export class PatientSheetManager {
       const updatePayload = {
         id: this.currentSheetPatient.id,
         clinicalSheet,
+        _isClinicalSheetSave: true,
         bodyParts: [...(this.currentSheetBodyParts || [])],
         affectedArea,
         programType: selectedProg,

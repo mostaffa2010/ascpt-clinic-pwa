@@ -667,9 +667,35 @@ class FirestoreDatabaseService {
 
   // ================= Centralized Sync Bus Pulse Engine =================
   ensureSyncBusAlive() {
+    const forcePulseCheck = Boolean(arguments[0]);
     if (!this.isCloud) return;
     if (!this._syncBusUnsubscribe) {
       this._ensureSyncBusStarted();
+      return;
+    }
+    if (forcePulseCheck) {
+      const now = Date.now();
+      if (!this._lastWakeSyncCheckAt || (now - this._lastWakeSyncCheckAt > 15000)) {
+        this._lastWakeSyncCheckAt = now;
+        try {
+          if (typeof this.getOfflineSessionQueueCount === 'function' && this.getOfflineSessionQueueCount() > 0) {
+            this.replayOfflineSessionQueue().catch(() => {});
+          }
+        } catch (_) {}
+        getDoc(doc(firestoreDb, 'meta', 'syncVersion')).then(async (snap) => {
+          const data = snap.exists() ? snap.data() : null;
+          if (!data) return;
+          try { await this._handlePatientsSyncPulse(data); } catch (_) {}
+          try { await this._handleSessionsSyncPulse(data); } catch (_) {}
+          try { await this._handleExpensesSyncPulse(data); } catch (_) {}
+          try { await this._handleInsuranceClaimsSyncPulse(data); } catch (_) {}
+          try { await this._handleInsuranceSettlementsSyncPulse(data); } catch (_) {}
+          try { await this._handleAppointmentsSyncPulse(data); } catch (_) {}
+          try { await this._handleProgramsSyncPulse(data); } catch (_) {}
+          try { await this._handleSettingsSyncPulse(data); } catch (_) {}
+          try { await this._handleOptionsSyncPulse(data); } catch (_) {}
+        }).catch(() => {});
+      }
     }
   }
 
@@ -677,16 +703,16 @@ class FirestoreDatabaseService {
     if (!this.isCloud) return;
     if (this._syncBusUnsubscribe) return;
 
-    // Bind lifecycle recovery listeners once so waking a laptop from sleep or re-authenticating always revives the Sync Bus
+    // Bind lifecycle recovery listeners once so waking a laptop/phone from sleep or re-authenticating always revives the Sync Bus
     if (typeof window !== 'undefined' && !this._syncBusLifecycleBound) {
       this._syncBusLifecycleBound = true;
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
-          this.ensureSyncBusAlive();
+          this.ensureSyncBusAlive(true);
         }
       });
       window.addEventListener('online', () => {
-        this.ensureSyncBusAlive();
+        this.ensureSyncBusAlive(true);
       });
     }
 

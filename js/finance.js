@@ -77,9 +77,9 @@ export class FinanceManager {
   handleSessionsSyncChange(change) {
     if (!change) return;
     const todayStr = getLocalDateStr();
-    if (!change.date || change.date === todayStr || change.date === this.currentDate) {
+    if (!change.date || change.date === todayStr || change.date === this.currentDate || change.action === 'deleted') {
       this.updateTodaySessionsStats();
-      if (this.reportMode === 'daily') {
+      if (this.reportMode === 'daily' || this.app?.currentView === 'dashboard') {
         this.loadDailyReport().catch(() => {});
       }
     }
@@ -117,8 +117,8 @@ export class FinanceManager {
     if (!change) return;
     const todayStr = getLocalDateStr();
 
-    if (!change.date || change.date === todayStr || change.date === this.currentDate) {
-      if (this.reportMode === 'daily') {
+    if (!change.date || change.date === todayStr || change.date === this.currentDate || change.action === 'deleted') {
+      if (this.reportMode === 'daily' || this.app?.currentView === 'dashboard') {
         this.loadDailyReport().catch(() => {});
       }
     }
@@ -155,9 +155,9 @@ export class FinanceManager {
   handleExpensesSyncChange(change) {
     if (!change) return;
     const todayStr = getLocalDateStr();
-    if (!change.date || change.date === todayStr || change.date === this.currentDate) {
+    if (!change.date || change.date === todayStr || change.date === this.currentDate || change.action === 'deleted') {
       this.updateTodayExpensesStat();
-      if (this.reportMode === 'daily') {
+      if (this.reportMode === 'daily' || this.app?.currentView === 'dashboard') {
         this.loadDailyReport().catch(() => {});
       }
     }
@@ -555,8 +555,8 @@ export class FinanceManager {
 
   async deleteExpense(expenseId) {
     const currentUser = auth.getCurrentUser();
-    if (!RolesManager.canDeleteFinance(currentUser)) {
-      this.app.showAlert('عذراً، صلاحية حذف المصروفات مقصورة على مدير المركز فقط.', 'تنبيه الصلاحيات', 'warning');
+    if (!RolesManager.canDelete(currentUser)) {
+      this.app.showAlert('عذراً، صلاحية حذف المصروفات متاحة للإدارة والاستقبال فقط.', 'تنبيه الصلاحيات', 'warning');
       return;
     }
     const confirmed = await this.app.showConfirm('هل أنت متأكد من حذف هذا المصروف نهائياً؟ سيتم خصمه وتحديث إجماليات الحسابات والخزينة فوراً.', 'تأكيد حذف المصروف');

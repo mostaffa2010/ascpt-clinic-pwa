@@ -214,7 +214,13 @@ class App {
     this.bindModalsAndAuth();
     this.bindCustomDialog();
 
-    // 4. تهيئة المصادقة والوحدات بأمان تام (Fault-Tolerant)
+    // 4. تهيئة المصادقة والوحدات والاشتراكات الفورية مبكراً قبل استقبال أول نبضة من السحابة (Fault-Tolerant)
+    try { await this.patientsManager.init(); } catch (e) { console.warn('patientsManager early init notice:', e); }
+    try { await this.sessionsManager.init(); } catch (e) { console.warn('sessionsManager early init notice:', e); }
+    try { await this.financeManager.init(); } catch (e) { console.warn('financeManager early init notice:', e); }
+    try { this.exportManager.init(); } catch (e) { console.warn('exportManager early init notice:', e); }
+    try { await this.appointmentsManager.init(); } catch (e) { console.warn('appointmentsManager early init notice:', e); }
+    try { this.notificationsManager.init(); } catch (e) { console.warn('notificationsManager early init notice:', e); }
     try { await this.claimsManager.init(); } catch (e) { console.warn('claimsManager init notice:', e); }
     try { this.doctorDashboardManager?.init(); } catch (e) { console.warn('doctorDashboardManager init notice:', e); }
     try {
@@ -295,11 +301,7 @@ class App {
       });
     } catch (e) { console.warn('auth init notice:', e); }
 
-    // 5. تحميل الوحدات (Startup Optimization & Role Gating)
-    try { await this.patientsManager.init(); } catch (e) { console.warn('patientsManager init notice:', e); }
-    try { await this.sessionsManager.init(); } catch (e) { console.warn('sessionsManager init notice:', e); }
-    try { await this.financeManager.init(); } catch (e) { console.warn('financeManager init notice:', e); }
-    try { this.exportManager.init(); } catch (e) { console.warn('exportManager init notice:', e); }
+    // 5. تحميل وحدات الإدارة حسب الدور (Role Gating)
     try {
       const curUser = auth.getCurrentUser();
       if (curUser && curUser.role === 'admin') {
@@ -309,10 +311,6 @@ class App {
         }
       }
     } catch (e) { console.warn('auditManager init notice:', e); }
-    try {
-      await this.appointmentsManager.init();
-      this.notificationsManager.init();
-    } catch (e) { console.warn('appointmentsManager init notice:', e); }
 
     // حماية التوافق العكسي للربط العميق مع الشيت الطبي
     if (this.patientsManager && !this.patientsManager.openClinicalSheet) {
@@ -501,7 +499,7 @@ class App {
         if (user?.role === 'doctor' && (savedView !== 'patients' && savedView !== 'patient-sheet' && savedView !== 'notifications' && savedView !== 'profile' && savedView !== 'settings')) {
           return;
         }
-        if (user?.role === 'receptionist' && (savedView === 'admin' || savedView === 'patient-sheet')) {
+        if (user?.role === 'receptionist' && (savedView === 'admin' || savedView === 'clinic-settings')) {
           return;
         }
 
@@ -710,7 +708,7 @@ class App {
         viewName = 'dashboard';
       }
     } else if (user?.role === 'receptionist') {
-      if (viewName === 'admin' || viewName === 'patient-sheet' || viewName === 'clinic-settings') {
+      if (viewName === 'admin' || viewName === 'clinic-settings') {
         viewName = 'dashboard';
       }
     }

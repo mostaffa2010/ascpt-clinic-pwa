@@ -381,6 +381,69 @@ const appSource = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
   console.log("✓ Test 9 passed: Security XSS hardening, Firestore rules slot/backup parity, role-scoped sync, and version synchronization verified.");
 }
 
+// ------------------------------------------------------------------------
+// 10. Receptionist Daily Expense Deletion, Patient Sheet Access & Full Real-Time Sync Parity
+// ------------------------------------------------------------------------
+{
+  const rulesSrc = fs.readFileSync(path.join(rootDir, 'firestore.rules'), 'utf8');
+  const finSrc = fs.readFileSync(path.join(rootDir, 'js/finance.js'), 'utf8');
+  const finDailySrc = fs.readFileSync(path.join(rootDir, 'js/finance-daily.js'), 'utf8');
+  const patientsSrc = fs.readFileSync(path.join(rootDir, 'js/patients.js'), 'utf8');
+  const patSheetSrc = fs.readFileSync(path.join(rootDir, 'js/patient-sheet.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
+  const dbPatientsSrc = fs.readFileSync(path.join(rootDir, 'js/db-patients.js'), 'utf8');
+  const dbExpensesSrc = fs.readFileSync(path.join(rootDir, 'js/db-expenses.js'), 'utf8');
+  const dbMainSrc = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf8');
+
+  // 10a. Receptionist can delete daily expenses in Firestore rules, finance.js, and finance-daily.js
+  assert.ok(
+    rulesSrc.includes("match /expenses/{expenseId}") &&
+    rulesSrc.includes("allow update, delete: if isAdmin() || isReceptionist();"),
+    "firestore.rules must allow receptionist to update and delete daily expenses"
+  );
+  assert.ok(
+    finSrc.includes("if (!RolesManager.canDelete(currentUser))") &&
+    finDailySrc.includes("RolesManager.canDelete(auth.getCurrentUser())"),
+    "finance.js and finance-daily.js must use RolesManager.canDelete for daily expense deletion so receptionist can delete expenses like admin"
+  );
+
+  // 10b. Receptionist can open and save patient clinical sheet like doctors
+  assert.ok(
+    patientsSrc.includes("currentUser.role === 'receptionist'") &&
+    patSheetSrc.includes("currentUser.role === 'receptionist'") &&
+    patSheetSrc.includes("_isClinicalSheetSave: true"),
+    "patients.js and patient-sheet.js must allow receptionist to access and save the patient clinical sheet"
+  );
+  assert.ok(
+    !appSrc.includes("savedView === 'admin' || savedView === 'patient-sheet'") &&
+    !appSrc.includes("viewName === 'admin' || viewName === 'patient-sheet'"),
+    "app.js switchView and restoreActiveView must not redirect receptionist away from patient-sheet"
+  );
+  assert.ok(
+    dbPatientsSrc.includes("const isIntentionalSheetSave = Boolean(rawDataToSave._isClinicalSheetSave);") &&
+    dbPatientsSrc.includes("if (isEdit && currentUser?.role === 'receptionist' && !isIntentionalSheetSave && 'clinicalSheet' in rawDataToSave)"),
+    "db-patients.js must preserve clinicalSheet when receptionist intentionally saves from patient-sheet while stripping stale sheets on demographic edits"
+  );
+
+  // 10c. Real-time sync fixes: empty day array [] cache respect, startup listener order, wake pulse check, and dashboard daily report sync
+  assert.ok(
+    dbExpensesSrc.includes("if (Array.isArray(idbDay))") &&
+    !dbExpensesSrc.includes("if (Array.isArray(idbDay) && idbDay.length > 0)"),
+    "db-expenses.js getExpenses must respect empty [] day cache in IndexedDB so deleting the last expense of the day never resurrects from parent month cache"
+  );
+  assert.ok(
+    finSrc.includes("if (this.reportMode === 'daily' || this.app?.currentView === 'dashboard')"),
+    "finance.js must refresh loadDailyReport on sync changes when currentView is dashboard even if reportMode was switched"
+  );
+  assert.ok(
+    dbMainSrc.includes("const forcePulseCheck = Boolean(arguments[0]);") &&
+    dbMainSrc.includes("this.ensureSyncBusAlive(true);"),
+    "db.js must perform a throttled syncVersion pulse check when waking from background (visibilitychange/online)"
+  );
+
+  console.log("✓ Test 10 passed: Receptionist expense deletion, clinical sheet access/save, and real-time sync resurrection prevention verified.");
+}
+
 console.log('===================================================================');
 console.log('✓ All Real-Time Sync & Sheet Permissions Regression Tests Passed (100%)!');
 console.log('===================================================================');

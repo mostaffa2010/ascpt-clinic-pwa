@@ -234,7 +234,7 @@ export class DbClaimsManager {
     if (!forceRefresh) {
       try {
         const local = await idbCache.get(this._insuranceSettlementIdbKey(cacheKey));
-        if (Array.isArray(local) && local.length > 0) {
+        if (Array.isArray(local)) {
           this._insuranceSettlementsCache.set(cacheKey, { data: local, time: now });
           return [...local];
         }
@@ -327,6 +327,15 @@ export class DbClaimsManager {
         lastSyncTimestamp: new Date().toISOString()
       }, { merge: true }), 4500);
 
+      this.db?._dispatchInsuranceSettlementsChange?.({
+        action: existing?.exists() ? 'updated' : 'created',
+        settlement: dataToSave,
+        settlementId,
+        date: dataToSave.settlementDate || null,
+        month: dataToSave.settlementDate ? dataToSave.settlementDate.substring(0, 7) : null,
+        isLocalWrite: true
+      });
+
       return dataToSave;
     } catch (err) {
       // Offline safety net (phase 3: money): queue + show locally, replay on reconnect.
@@ -371,6 +380,13 @@ export class DbClaimsManager {
         lastChangedInsuranceSettlementMonth: oldMonth,
         lastSyncTimestamp: new Date().toISOString()
       }, { merge: true }), 4500);
+      this.db?._dispatchInsuranceSettlementsChange?.({
+        action: 'deleted',
+        settlementId,
+        date: oldDate,
+        month: oldMonth,
+        isLocalWrite: true
+      });
       return { deleted: true, id: settlementId };
     } catch (err) {
       // Offline safety net (phase 3: money): queue the delete, hide locally, replay on reconnect.

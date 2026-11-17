@@ -70,15 +70,11 @@ service cloud.firestore {
       allow create, delete: if isAdmin() || isReceptionist();
 
       // Updates:
-      // - Admin: full update
-      // - Receptionist: can update patient demographics and billing, strictly forbidden from modifying clinicalSheet
+      // - Admin & Receptionist: full update (including clinical sheet access & updates)
       // - Doctor: can ONLY update clinical sheet, cannot alter patient demographics or billing
       allow update: if isUserActive() && (
         isAdmin() ||
-        (
-          isReceptionist() &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['clinicalSheet'])
-        ) ||
+        isReceptionist() ||
         (
           isDoctor() &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -110,7 +106,7 @@ service cloud.firestore {
     // ================= 4. Expenses & Clinic Financials =================
     match /expenses/{expenseId} {
       allow read, create: if isAdmin() || isReceptionist();
-      allow update, delete: if isAdmin();
+      allow update, delete: if isAdmin() || isReceptionist();
     }
 
     // ================= 4.أ. Weekly Appointments Schedule (fixed recurring template) =================

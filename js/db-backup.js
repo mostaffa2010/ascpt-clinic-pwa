@@ -46,8 +46,14 @@ export class DbBackupManager {
           await idbCache.set('ascpt_cached_patients', this.db._patientsCache);
           await idbCache.set('ascpt_patients_last_sync', nowIso);
         } catch (_) {}
+        try {
+          this.db._dispatchPatientsChange([...this.db._patientsCache]);
+        } catch (_) {}
       }
     }
+    try {
+      await updateDoc(doc(firestoreDb, 'patients', patientId), { lastUpdatedAt: nowIso });
+    } catch (_) {}
     try {
       this.db._suppressNextOwnPatientsVersionEvent = true;
       await setDoc(doc(firestoreDb, 'meta', 'syncVersion'), {

@@ -605,6 +605,9 @@ export class DbAppointmentsManager {
       idbCache.set('ascpt_appointments_last_sync', String(Date.now()));
       localStorage.setItem('ascpt_cached_appointments', JSON.stringify(this._appointmentsCache || []));
       localStorage.setItem('ascpt_appointments_last_sync', String(Date.now()));
+      if (Array.isArray(this._appointmentsCache)) {
+        this._dispatchAppointmentsChange([...this._appointmentsCache]);
+      }
     } catch (_) {}
   }
 
