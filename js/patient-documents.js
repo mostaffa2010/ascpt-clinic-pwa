@@ -142,7 +142,8 @@ export class PatientDocumentsManager {
     const companyInp = document.getElementById('ins-letter-company');
     if (companyInp) companyInp.value = defaultRecipient;
     document.getElementById('ins-letter-diagnosis').value = sheet.diagnosis || p.diagnosis || '';
-    document.getElementById('ins-letter-sessions').value = '';
+    const needVerb = p.gender === 'male' ? 'يحتاج' : (p.gender === 'female' ? 'تحتاج' : 'يحتاج/تحتاج');
+    document.getElementById('ins-letter-sessions').value = `وبناءً عليه، ${needVerb} الحالة إلى  جلسات علاج طبيعي.`;
     const notesInp = document.getElementById('ins-letter-notes');
     if (notesInp) notesInp.value = '';
 
@@ -157,8 +158,10 @@ export class PatientDocumentsManager {
 
     const recipientTitle = document.getElementById('ins-letter-company')?.value.trim() || (p.insuranceCompany ? `السادة شركة / ${p.insuranceCompany}` : 'السادة شركة / -');
     const diagnosis = document.getElementById('ins-letter-diagnosis')?.value.trim();
-    const sessionsRaw = document.getElementById('ins-letter-sessions')?.value.trim();
-    const sessionCount = parseInt(sessionsRaw, 10);
+    const sessionsText = document.getElementById('ins-letter-sessions')?.value.trim() || '';
+    const normalizedDigits = sessionsText.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    const countMatch = normalizedDigits.match(/\d+/);
+    const sessionCount = countMatch ? parseInt(countMatch[0], 10) : null;
     const notes = document.getElementById('ins-letter-notes')?.value.trim() || '';
 
     if (!recipientTitle) {
@@ -169,8 +172,8 @@ export class PatientDocumentsManager {
       this.app.showAlert('يرجى كتابة التشخيص.', 'بيانات مطلوبة', 'warning');
       return;
     }
-    if (!sessionCount || sessionCount <= 0) {
-      this.app.showAlert('يرجى كتابة عدد جلسات صحيح.', 'بيانات مطلوبة', 'warning');
+    if (!sessionsText) {
+      this.app.showAlert('يرجى كتابة نص الجلسات المطلوبة في الجواب.', 'بيانات مطلوبة', 'warning');
       return;
     }
 
@@ -187,6 +190,7 @@ export class PatientDocumentsManager {
         patientName: p.name,
         insuranceCompany: p.insuranceCompany || '',
         diagnosis,
+        sessionsText,
         sessionCount,
         notes,
         issuedBy: currentUser?.name || '',
@@ -197,7 +201,7 @@ export class PatientDocumentsManager {
       document.getElementById('ins-print-company').textContent = recipientTitle;
       document.getElementById('ins-print-patient-name').textContent = p.name || '';
       document.getElementById('ins-print-diagnosis').textContent = diagnosis || '-';
-      document.getElementById('ins-print-sessions').textContent = toArabicDigits(sessionCount || '1');
+      document.getElementById('ins-print-sessions').textContent = toArabicDigits(sessionsText);
       document.getElementById('ins-print-date').textContent = `تحريراً في: ${toArabicDigits(todayLabel)}`;
 
       const notesContainer = document.getElementById('ins-print-notes-container');
@@ -216,19 +220,15 @@ export class PatientDocumentsManager {
       // slash form for older patient records saved before this field existed.
       const honorificEl = document.getElementById('ins-print-honorific');
       const sufferVerbEl = document.getElementById('ins-print-verb-suffer');
-      const needVerbEl = document.getElementById('ins-print-verb-need');
       if (p.gender === 'male') {
         honorificEl.textContent = 'السيد';
         sufferVerbEl.textContent = 'يعاني';
-        needVerbEl.textContent = 'يحتاج';
       } else if (p.gender === 'female') {
         honorificEl.textContent = 'السيدة';
         sufferVerbEl.textContent = 'تعاني';
-        needVerbEl.textContent = 'تحتاج';
       } else {
         honorificEl.textContent = 'السيد/ة';
         sufferVerbEl.textContent = 'يعاني/تعاني';
-        needVerbEl.textContent = 'يحتاج/تحتاج';
       }
 
       this.app.closeModal('modal-insurance-letter');

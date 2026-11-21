@@ -489,7 +489,6 @@
 - #ins-print-notes [موجود في index.html]
 - #ins-print-patient-name [موجود في index.html]
 - #ins-print-sessions [موجود في index.html]
-- #ins-print-verb-need [موجود في index.html]
 - #ins-print-verb-suffer [موجود في index.html]
 - #p-docs-modal-badge [موجود في index.html]
 - #p-docs-modal-info [موجود في index.html]
