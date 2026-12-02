@@ -592,6 +592,8 @@
 
   body:not(.printing-sheet) #finance-report-table td {
     font-size: 6.8pt !important;
+    font-weight: 700 !important;
+    color: #000000 !important;
   }
 
   /* 5. Daily Expenses Table (Ultra-Compact) */
