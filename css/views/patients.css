@@ -2326,7 +2326,47 @@ body.view-is-patient-sheet .bottom-nav {
    ========================================================================== */
 
 .patients-sticky-toolbar.hdr2 {
-  padding: 12px 16px 14px;
+  /* page surface, inner content aligned with the card edges */
+  background-color: var(--bg-app);
+  border-bottom-color: transparent;
+  box-shadow: none;
+  padding: 12px 18px 14px;              /* 16px shell + 2px card inset */
+}
+
+/* 12px fade in the page colour under the bar, so a card passing under it does not read as cut */
+.patients-sticky-toolbar.hdr2::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 12px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--bg-app), rgba(248, 250, 252, 0));
+}
+
+@media screen and (min-width: 992px) {
+  .patients-sticky-toolbar.hdr2 {
+    padding: 14px 44px 16px;            /* 32px shell + 12px card inset */
+  }
+}
+
+[data-theme="dark"] .patients-sticky-toolbar.hdr2 {
+  background-color: #090d16;
+  background-image: radial-gradient(circle at 10% 15%, rgba(2, 132, 199, 0.12) 0%, transparent 45%),
+                    radial-gradient(circle at 90% 85%, rgba(67, 56, 202, 0.12) 0%, transparent 45%);
+  background-attachment: fixed;
+  border-bottom-color: transparent;
+  box-shadow: none;
+}
+
+[data-theme="dark"] .patients-sticky-toolbar.hdr2::after {
+  background: linear-gradient(to bottom, #090d16, rgba(9, 13, 22, 0));
+}
+
+/* the empty view-mode switcher drew a 1.5px pill once the surface became the page colour */
+.hdr2 .view-mode-toggle-group {
+  display: none !important;
 }
 
 .hdr2-top {
