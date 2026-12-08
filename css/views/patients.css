@@ -465,7 +465,7 @@
 
 /* Dark Mode Base (Clean Flat Matte Surface) */
 [data-theme="dark"] .hero-patient-card {
-  background: #0d1424;
+  background: var(--bg-surface);
   border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
   box-shadow: none;
 }
