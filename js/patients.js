@@ -19,7 +19,6 @@ export class PatientsManager {
     this.patients = [];
     this._hasLoadedOnce = false;
     window.patientsManager = this;
-    this.sortBy = localStorage.getItem('ascpt_patient_sort') || 'recent';
     this.currentPage = 1;
 
     // Real-time zero-overhead delta sync state
@@ -51,19 +50,11 @@ export class PatientsManager {
 
   sortPatientList(list) {
     if (!Array.isArray(list)) return;
-    if (this.sortBy === 'alphabetical') {
-      list.sort((a, b) => {
-        const nameA = this.normalizeArabic(a.name || '');
-        const nameB = this.normalizeArabic(b.name || '');
-        return nameA.localeCompare(nameB, 'ar');
-      });
-    } else {
-      list.sort((a, b) => {
-        const timeA = a.createdAt || a.lastUpdatedAt || '';
-        const timeB = b.createdAt || b.lastUpdatedAt || '';
-        return timeB.localeCompare(timeA);
-      });
-    }
+    list.sort((a, b) => {
+      const timeA = a.createdAt || a.lastUpdatedAt || '';
+      const timeB = b.createdAt || b.lastUpdatedAt || '';
+      return timeB.localeCompare(timeA);
+    });
   }
 
   updateTotalCountBadge() {
@@ -402,10 +393,6 @@ export class PatientsManager {
       }
     });
 
-    // Sort Toggle Buttons (Recent vs Alphabetical)
-    document.getElementById('btn-sort-recent')?.addEventListener('click', () => this.setSort('recent'));
-    document.getElementById('btn-sort-alphabetical')?.addEventListener('click', () => this.setSort('alphabetical'));
-
     // View Mode Toggle (Cards vs Table v1.4.57)
     document.getElementById('patients-view-mode-toggle')?.addEventListener('click', (e) => {
       const btn = e.target.closest('.btn-view-mode');
@@ -703,23 +690,6 @@ export class PatientsManager {
     return -1;
   }
 
-  setSort(type) {
-    this.sortBy = type === 'alphabetical' ? 'alphabetical' : 'recent';
-    this.currentPage = 1;
-    localStorage.setItem('ascpt_patient_sort', this.sortBy);
-    this.updateSortUI();
-    this.renderPatients();
-  }
-
-  updateSortUI() {
-    const btnRecent = document.getElementById('btn-sort-recent');
-    const btnAlpha = document.getElementById('btn-sort-alphabetical');
-    if (btnRecent && btnAlpha) {
-      btnRecent.classList.toggle('active', this.sortBy === 'recent');
-      btnAlpha.classList.toggle('active', this.sortBy === 'alphabetical');
-    }
-  }
-
   clearPatientSearch() {
     const searchInput = document.getElementById('patient-search-input');
     const btnClear = document.getElementById('btn-clear-search-patients');
@@ -880,14 +850,13 @@ export class PatientsManager {
       return true;
     });
 
-    this.updateSortUI();
     const totalCountBadge = document.getElementById('patients-total-count-badge');
     if (totalCountBadge) {
       totalCountBadge.textContent = `${toArabicDigits(filtered.length)} مريض`;
     }
     this.renderFilterPickerCounts();
 
-    // 3. Smart Sorting (Search Relevance OR User Toggle: Recent / Alphabetical)
+    // 3. Smart Sorting (Search Relevance, otherwise newest first)
     if (rawSearch) {
       filtered.sort((a, b) => {
         const scoreA = this.getPatientSearchScore(a, rawSearch);
@@ -898,19 +867,11 @@ export class PatientsManager {
         return (a.name || '').localeCompare(b.name || '', 'ar');
       });
     } else {
-      if (this.sortBy === 'alphabetical') {
-        filtered.sort((a, b) => {
-          const nameA = this.normalizeArabic(a.name || '');
-          const nameB = this.normalizeArabic(b.name || '');
-          return nameA.localeCompare(nameB, 'ar');
-        });
-      } else {
-        filtered.sort((a, b) => {
-          const timeA = a.createdAt || a.lastUpdatedAt || '';
-          const timeB = b.createdAt || b.lastUpdatedAt || '';
-          return timeB.localeCompare(timeA);
-        });
-      }
+      filtered.sort((a, b) => {
+        const timeA = a.createdAt || a.lastUpdatedAt || '';
+        const timeB = b.createdAt || b.lastUpdatedAt || '';
+        return timeB.localeCompare(timeA);
+      });
     }
 
     if (filtered.length === 0) {
