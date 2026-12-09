@@ -1046,7 +1046,6 @@
 - #new-ins-type-direct [موجود في index.html]
 - #new-ins-type-indirect [موجود في index.html]
 - #patient-picker-trigger [موجود في index.html]
-- #selected-parts-count [موجود في index.html]
 - #selected-patient-box [موجود في index.html]
 - #selected-patient-name [موجود في index.html]
 - #selected-patient-sub [موجود في index.html]
