@@ -192,7 +192,8 @@ export class SessionsManager {
       this.setEntryMode('examination');
       const docSelect = document.getElementById('session-doctor-select');
       const val = docSelect?.value;
-      if (val && !isDoctorExamining(val)) {
+      const selDocOpt = docSelect?.options[docSelect.selectedIndex];
+      if (val && !isDoctorExamining(val, { canExamine: selDocOpt?.dataset?.canExamine === '1' })) {
         if (typeof this.app?.showToast === 'function') {
           this.app.showToast(`⚠️ تنبيه: الطبيب المختار (${val}) ليس لديه صلاحية إجراء كشف، يرجى اختيار طبيب له حق الكشف`, 'warning');
         }
@@ -201,7 +202,8 @@ export class SessionsManager {
 
     document.getElementById('session-doctor-select')?.addEventListener('change', (e) => {
       const docVal = e.target.value;
-      if (this.entryMode === 'examination' && docVal && !isDoctorExamining(docVal)) {
+      const selDocOpt = e.target.options[e.target.selectedIndex];
+      if (this.entryMode === 'examination' && docVal && !isDoctorExamining(docVal, { canExamine: selDocOpt?.dataset?.canExamine === '1' })) {
         if (typeof this.app?.showToast === 'function') {
           this.app.showToast(`⚠️ تنبيه: الطبيب (${docVal}) ليس لديه صلاحية إجراء كشف، يرجى اختيار طبيب له حق الكشف`, 'warning');
         }
@@ -972,7 +974,8 @@ export class SessionsManager {
     }
     if (this.entryMode === 'examination' && (match?.value || targetName)) {
       const chosen = match?.value || targetName;
-      if (!isDoctorExamining(chosen)) {
+      const chosenOpt = docSelect.options[docSelect.selectedIndex];
+      if (!isDoctorExamining(chosen, { canExamine: chosenOpt?.dataset?.canExamine === '1' })) {
         if (typeof this.app?.showToast === 'function') {
           this.app.showToast(`⚠️ تنبيه: الطبيب (${chosen}) ليس لديه صلاحية إجراء كشف، يرجى اختيار طبيب له حق الكشف`, 'warning');
         }

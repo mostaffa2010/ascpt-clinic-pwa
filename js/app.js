@@ -1448,7 +1448,7 @@ class App {
       const prev = sessDoc.value;
       sessDoc.innerHTML = `<option value="">-- اضغط لاختيار الطبيب المعالج --</option>` + doctorObjects.map(d => {
         const fName = formatDoctorName(d.name);
-        return `<option value="${escapeHTML(fName)}" data-uid="${escapeHTML(d.uid)}">${escapeHTML(fName)}</option>`;
+        return `<option value="${escapeHTML(fName)}" data-uid="${escapeHTML(d.uid)}" data-can-examine="${d.canExamine ? '1' : '0'}">${escapeHTML(fName)}</option>`;
       }).join('');
       sessDoc.value = (prev && doctorObjects.some(d => d.name === prev || formatDoctorName(d.name) === prev))
         ? formatDoctorName(prev)
