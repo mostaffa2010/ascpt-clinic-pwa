@@ -192,36 +192,53 @@
 
     <!-- Stylesheets (Standardized Cascade Hierarchy v3.0.0) -->
     <!-- 1. Tokens & Design System Foundation -->
-  <link rel="stylesheet" href="css/design-tokens.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/base.css?v=1.1.31" media="screen">
+  <link rel="stylesheet" href="css/design-tokens.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/base.css?v=1.1.32" media="screen">
 
     <!-- 2. Reusable Modular Components -->
-  <link rel="stylesheet" href="css/components/skeletons.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/components/buttons.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/components/chips-badges.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/components/cards.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/components/forms.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/components/modals.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/components/tables.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/components/notifications.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/components/lightbox.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/components/image-editor.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/components/header.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/components/nav.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/views/shell.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/views/reception.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/views/patients.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/views/doctor.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/views/sessions.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/views/admin.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/views/finance.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/views/claims.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/views/appointments.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/views/notifications.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/views/profile.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/theme/dark.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/media-queries.css?v=1.1.31" media="screen">
-  <link rel="stylesheet" href="css/print.css?v=1.1.31" media="print">
+  <link rel="stylesheet" href="css/components/skeletons.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/components/buttons.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/components/chips-badges.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/components/cards.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/components/forms.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/components/modals.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/components/tables.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/components/notifications.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/components/lightbox.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/components/image-editor.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/components/header.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/components/nav.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/views/shell.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/views/reception.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/views/patients.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/views/doctor.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/views/sessions.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/views/admin.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/views/finance.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/views/claims.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/views/appointments.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/views/notifications.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/views/profile.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/theme/dark.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/media-queries.css?v=1.1.32" media="screen">
+  <link rel="stylesheet" href="css/print.css?v=1.1.32" media="print">
+  <style>
+    /* Print-only daily totals (v1.1.32).
+       Hidden on screen; shown only inside the daily printed report so the printed
+       page carries its totals without altering any existing element on the page. */
+    #finance-expenses-tfoot,
+    #print-daily-totals-table {
+      display: none;
+    }
+    @media print {
+      body.printing-daily #finance-expenses-tfoot {
+        display: table-footer-group;
+      }
+      body.printing-daily #print-daily-totals-table {
+        display: table;
+      }
+    }
+  </style>
 </head>
 <body>
   <!-- ==========================================================================
@@ -257,6 +274,27 @@
       </svg>
       <div class="pull-to-reload-icon-wrap" id="pull-to-reload-icon-wrap">
         <i class="fa-solid fa-chart-pie pull-to-reload-icon" id="pull-to-reload-icon"></i>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive PWA Update Notification Banner (restored in v1.1.32) -->
+  <div id="pwa-update-banner" class="pwa-update-banner no-print" aria-live="polite" aria-hidden="true">
+    <div class="pwa-update-card">
+      <div class="pwa-update-icon-box">
+        <i class="fa-solid fa-cloud-arrow-down"></i>
+      </div>
+      <div class="pwa-update-content">
+        <div class="pwa-update-title" id="pwa-update-title">تحديث جديد متوفر للمركز</div>
+        <div class="pwa-update-desc" id="pwa-update-desc">تم إطلاق تحسينات جديدة للنظام. اضغط للتحديث فوراً.</div>
+      </div>
+      <div class="pwa-update-actions">
+        <button type="button" class="btn-pwa-update-now" id="btn-pwa-update-now">
+          <i class="fa-solid fa-arrows-rotate"></i> <span>تحديث الآن</span>
+        </button>
+        <button type="button" class="btn-pwa-update-dismiss" id="btn-pwa-update-dismiss" title="إغلاق والتحديث لاحقاً" aria-label="إغلاق والتحديث لاحقاً">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
       </div>
     </div>
   </div>
@@ -1672,6 +1710,9 @@
                 <tbody id="finance-expenses-tbody">
                   <!-- Rendered dynamically -->
                 </tbody>
+                <tfoot id="finance-expenses-tfoot">
+                  <!-- Print-only total row (filled by js/finance-daily.js) -->
+                </tfoot>
               </table>
             </div>
             <div id="finance-expenses-mobile-cards" class="mobile-only-cards-container"></div>
@@ -1897,6 +1938,24 @@
             <div id="monthly-expenses-mobile-cards" class="mobile-only-cards-container"></div>
           </div>
         </div>
+
+        <!-- Print-only daily totals line (v1.1.32) - sits directly above the signature block -->
+        <table id="print-daily-totals-table" dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0; background: #ffffff;">
+          <thead>
+            <tr>
+              <th style="border: 1px solid #333333; padding: 2px 3px; font-size: 8pt; font-weight: 800; color: #000000; background-color: #e2e8f0; text-align: center;">إجمالي المقبوضات النقدية</th>
+              <th style="border: 1px solid #333333; padding: 2px 3px; font-size: 8pt; font-weight: 800; color: #000000; background-color: #e2e8f0; text-align: center;">إجمالي المصروفات</th>
+              <th style="border: 1px solid #333333; padding: 2px 3px; font-size: 8pt; font-weight: 800; color: #000000; background-color: #e2e8f0; text-align: center;">صافي النقدية بالدرج</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td id="print-daily-totals-income" style="border: 1px solid #333333; padding: 3.5px 3px; font-size: 8pt; font-weight: 700; color: #000000; text-align: center;">0 ج.م</td>
+              <td id="print-daily-totals-expenses" style="border: 1px solid #333333; padding: 3.5px 3px; font-size: 8pt; font-weight: 700; color: #000000; text-align: center;">0 ج.م</td>
+              <td id="print-daily-totals-net" style="border: 1px solid #333333; padding: 3.5px 3px; font-size: 8pt; font-weight: 700; color: #000000; text-align: center;">0 ج.م</td>
+            </tr>
+          </tbody>
+        </table>
 
         <!-- Printable Footer (Visible only in print) -->
         <div class="print-footer">
@@ -6010,7 +6069,7 @@
      Coupled Modules: js/app.js | sw.js
      ========================================================================== -->
   <!-- Main Application Script (ES Module) -->
-  <script type="module" src="js/app.js?v=1.1.31"></script>
+  <script type="module" src="js/app.js?v=1.1.32"></script>
   <script>
     if ('serviceWorker' in navigator) {
       const hadPreviousController = Boolean(navigator.serviceWorker.controller);
