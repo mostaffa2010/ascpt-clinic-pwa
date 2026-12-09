@@ -635,7 +635,7 @@ export class SessionsManager {
     if (payTypeInput) payTypeInput.value = isContract ? 'insurance' : 'cash';
 
     if (amountLabel) {
-      amountLabel.textContent = isContract ? 'مبلغ التحمل المسدد بالجنيه (إن وجد) *' : 'سعر الكشف المسدد بالدرج (ج.م) *';
+      amountLabel.textContent = 'سعر الكشف *';
     }
     if (amountHelp) {
       amountHelp.textContent = isContract ? 'في حالة كشف التعاقد، ضع مبلغ نسبة التحمل النقدي إن وُجد، أو ٠.' : 'اكتب المبلغ المسدد بالدرج للكشف النقدي.';
@@ -771,7 +771,7 @@ export class SessionsManager {
             </div>
           </div>
         `;
-        if (amountLabel) amountLabel.textContent = 'تحمل المريض بالجنيه (ج.م) *';
+        if (amountLabel) amountLabel.textContent = 'سعر الجلسة *';
         if (amountInput && !this.editingSessionId) { amountInput.value = ''; amountInput.placeholder = '٠'; }
       } else {
         paymentContainer.innerHTML = `
@@ -791,7 +791,7 @@ export class SessionsManager {
             </div>
           </div>
         `;
-        if (amountLabel) amountLabel.textContent = 'المبلغ المدفوع بالجنيه (ج.م) *';
+        if (amountLabel) amountLabel.textContent = 'سعر الجلسة *';
       }
     }
   }
@@ -1211,7 +1211,7 @@ export class SessionsManager {
       `;
     }
     const amountLabel = document.getElementById('session-amount-label');
-    if (amountLabel) amountLabel.textContent = 'المبلغ المدفوع بالجنيه (ج.م) *';
+    if (amountLabel) amountLabel.textContent = 'سعر الجلسة *';
     const payTypeInput = document.getElementById('session-pay-type-hidden');
     if (payTypeInput) payTypeInput.value = 'cash';
     const insNameInput = document.getElementById('session-insurance-name');
