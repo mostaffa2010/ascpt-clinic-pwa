@@ -137,7 +137,7 @@ const aliasMap = {
 const rawArg = (process.argv[2] || '').trim().toLowerCase();
 
 console.log(`${colors.bold}${colors.cyan}======================================================${colors.reset}`);
-console.log(`${colors.bold}${colors.cyan}     ASCPT Smart DOM Coupling Checker (v1.1.10)       ${colors.reset}`);
+console.log(`${colors.bold}${colors.cyan}     ASCPT Smart DOM Coupling Checker (v1.1.23)       ${colors.reset}`);
 console.log(`${colors.bold}${colors.cyan}======================================================${colors.reset}\n`);
 
 if (!rawArg || rawArg === '--help' || rawArg === '-h') {

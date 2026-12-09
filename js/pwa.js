@@ -381,7 +381,7 @@ export class PWAManager {
       const res = await fetch(`./version.json?_t=${Date.now()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        const localVersion = CLINIC_CONFIG?.version || '1.1.10';
+        const localVersion = CLINIC_CONFIG?.version || '1.1.23';
         const localBuild = CLINIC_CONFIG?.buildTime || '';
         const remoteVersion = data.version;
         const remoteBuild = data.buildTime || '';
