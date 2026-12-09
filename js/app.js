@@ -166,7 +166,7 @@ class App {
         if (this._lastActiveDateStr && this._lastActiveDateStr !== nowDateStr) {
           this._lastActiveDateStr = nowDateStr;
           const nowObj = new Date();
-          const fmtDate = toArabicDigits(nowObj.toLocaleDateString('ar-EG', {
+          const fmtDate = toArabicDigits(nowObj.toLocaleDateString('ar-EG-u-nu-latn', {
             weekday: 'long',
             year: 'numeric',
             month: 'long',
@@ -189,7 +189,7 @@ class App {
       });
     }
     const today = new Date();
-    const formattedDate = toArabicDigits(today.toLocaleDateString('ar-EG', {
+    const formattedDate = toArabicDigits(today.toLocaleDateString('ar-EG-u-nu-latn', {
       weekday: 'long',
       year: 'numeric',
       month: 'long',
