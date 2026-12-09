@@ -15,11 +15,11 @@ import { AppointmentsOperationsManager } from './appointments-operations.js';
 import { AppointmentsGridManager } from './appointments-grid.js';
 
 export const DEFAULT_APPT_SLOTS = [
-  { key: '15:30', label: '٣:٣٠ م' },
-  { key: '16:30', label: '٤:٣٠ م' },
-  { key: '17:30', label: '٥:٣٠ م' },
-  { key: '18:30', label: '٦:٣٠ م' },
-  { key: '19:00', label: '٧:٠٠ م' }
+  { key: '15:30', label: '3:30 م' },
+  { key: '16:30', label: '4:30 م' },
+  { key: '17:30', label: '5:30 م' },
+  { key: '18:30', label: '6:30 م' },
+  { key: '19:00', label: '7:00 م' }
 ];
 
 export const MAX_BEDS_PER_SLOT = 6;
@@ -33,15 +33,11 @@ export const DAYS_CONFIG = [
   { dayIndex: 4, name: 'الخميس', short: 'خميس', key: 'thu' }
 ];
 
-const ARABIC_DIGITS = { '0': '٠', '1': '١', '2': '٢', '3': '٣', '4': '٤', '5': '٥', '6': '٦', '7': '٧', '8': '٨', '9': '٩' };
-
 export function formatTimeSlotLabel(hour, minute, period) {
   const hStr = String(hour);
   const mStr = String(minute).padStart(2, '0');
-  const hAr = hStr.split('').map(c => ARABIC_DIGITS[c] || c).join('');
-  const mAr = mStr.split('').map(c => ARABIC_DIGITS[c] || c).join('');
   const pAr = period === 'PM' ? 'م' : 'ص';
-  return `${hAr}:${mAr} ${pAr}`;
+  return `${hStr}:${mStr} ${pAr}`;
 }
 
 export function buildSlotKey(hour, minute, period) {
