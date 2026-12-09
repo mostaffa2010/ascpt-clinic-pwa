@@ -1435,3 +1435,9 @@ button.btn-settle-hv {
     margin: 10px 0 4px 0;
   }
 }
+
+/* v1.1.28: the amount label is two words now (سعر الجلسة / سعر الكشف); a step
+   down in size so it reads lighter than the payment-method label beside it. */
+#session-amount-label {
+  font-size: 0.75rem;
+}
