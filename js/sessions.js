@@ -150,10 +150,20 @@ export class SessionsManager {
       this.switchHomeVisitsStatusTab("settled");
     });
 
-    // Session Form Manual Expand / Collapse Toggle
+    // Session Form Manual Expand / Collapse Toggle (mobile only: desktop stays open)
     document.getElementById("btn-toggle-session-form")?.addEventListener("click", () => {
       this.toggleSessionForm();
     });
+    if (!this.isFormCollapseAllowed()) this.expandSessionForm();
+    const formCollapseMq = window.matchMedia("(min-width: 992px)");
+    const onFormCollapseMq = () => {
+      if (!this.isFormCollapseAllowed()) this.expandSessionForm();
+    };
+    if (typeof formCollapseMq.addEventListener === "function") {
+      formCollapseMq.addEventListener("change", onFormCollapseMq);
+    } else if (typeof formCollapseMq.addListener === "function") {
+      formCollapseMq.addListener(onFormCollapseMq);
+    }
 
     document.getElementById('input-search-home-visits')?.addEventListener('input', (e) => {
       this.homeVisitsSearchQuery = e.target.value.trim();
@@ -336,11 +346,6 @@ export class SessionsManager {
 
   updateBodyPartsCount() {
     const selected = document.querySelectorAll('#body-parts-container .chip-choice.selected');
-    const countDisplay = document.getElementById('selected-parts-count');
-    if (countDisplay) {
-      countDisplay.textContent = selected.length;
-    }
-
     const hintEl = document.getElementById('body-parts-cash-hint');
     if (hintEl) {
       const isCashPatient = Boolean(this.selectedPatient && this.selectedPatient.billing === 'cash');
@@ -809,7 +814,12 @@ export class SessionsManager {
     }
   }
 
+  isFormCollapseAllowed() {
+    return !window.matchMedia("(min-width: 992px)").matches;
+  }
+
   collapseSessionForm() {
+    if (!this.isFormCollapseAllowed()) return;
     const collEl = document.getElementById("session-form-collapsible-body");
     const toggleBtn = document.getElementById("btn-toggle-session-form");
     const toggleLabel = document.getElementById("label-toggle-session-form");
@@ -1619,14 +1629,11 @@ export class SessionsManager {
     this.selectedBodyParts = Array.isArray(selectedParts) ? [...selectedParts] : [];
     const previewEl = document.getElementById('session-body-parts-preview');
     const badgeEl = document.getElementById('session-body-parts-badge');
-    const countEl = document.getElementById('selected-parts-count');
-
     if (badgeEl) badgeEl.textContent = `${toArabicDigits(this.selectedBodyParts.length)} أعضاء`;
-    if (countEl) countEl.textContent = this.selectedBodyParts.length;
 
     if (previewEl) {
       if (this.selectedBodyParts.length === 0) {
-        previewEl.innerHTML = `<span style="color: var(--text-muted); font-size: 0.88rem;">-- اضغط لاختيار وتحديد الأعضاء المعالجة --</span>`;
+        previewEl.innerHTML = `<span style="color: var(--text-muted); font-size: 0.88rem;">اختر الأعضاء المعالجة</span>`;
       } else {
         previewEl.innerHTML = this.selectedBodyParts.map(part => `
           <span class="clinical-selected-chip">
@@ -2056,8 +2063,6 @@ export class SessionsManager {
     if (chkSpecial) chkSpecial.checked = false;
     const amtInput = document.getElementById('session-amount-paid');
     if (amtInput) amtInput.value = '';
-    const countEl = document.getElementById('selected-parts-count');
-    if (countEl) countEl.textContent = '0';
     const insF = document.getElementById('session-insurance-fields');
     if (insF) insF.style.display = 'none';
     this.resetPatientSelection();
