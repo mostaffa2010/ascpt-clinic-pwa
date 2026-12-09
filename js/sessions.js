@@ -655,7 +655,6 @@ export class SessionsManager {
               <div class="pay-sub">يتم تحصيل سعر الكشف نقداً وتوريده لخزينة المركز</div>
             </div>
           </div>
-          <span class="badge badge-cash" style="font-size: 0.76rem; padding: 4px 10px; border-radius: 9999px;">كشف نقدي</span>
         </div>
       `;
     } else {
@@ -689,9 +688,6 @@ export class SessionsManager {
                 </div>
               </div>
             </div>
-            <span class="badge badge-direct" style="font-weight: 700; font-size: 0.76rem; padding: 4px 10px; border-radius: 9999px;">
-              كشف تعاقد
-            </span>
           </div>
           <div style="border-top: 1px dashed var(--border-color); padding-top: 8px; width: 100%;">
             <label style="font-size: 0.82rem; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">اختيار / تغيير شركة التعاقد للكشف:</label>
@@ -795,7 +791,7 @@ export class SessionsManager {
             </div>
           </div>
         `;
-        if (amountLabel) amountLabel.textContent = 'المبلغ المدفوع بالدرج (ج.م) *';
+        if (amountLabel) amountLabel.textContent = 'المبلغ المدفوع بالجنيه (ج.م) *';
       }
     }
   }
@@ -1215,7 +1211,7 @@ export class SessionsManager {
       `;
     }
     const amountLabel = document.getElementById('session-amount-label');
-    if (amountLabel) amountLabel.textContent = 'المبلغ المدفوع بالدرج (ج.م) *';
+    if (amountLabel) amountLabel.textContent = 'المبلغ المدفوع بالجنيه (ج.م) *';
     const payTypeInput = document.getElementById('session-pay-type-hidden');
     if (payTypeInput) payTypeInput.value = 'cash';
     const insNameInput = document.getElementById('session-insurance-name');
