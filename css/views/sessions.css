@@ -1386,3 +1386,52 @@ button.btn-settle-hv {
 .hero-patient-card.pc-g > :nth-last-child(2) {
   margin-bottom: 10px;
 }
+
+
+/* ============================================================================
+   Session form polish (v1.1.24)
+   1) Desktop (>=992px): the form is always open. The collapse toggle is
+      mobile-only, and the body cannot stay hidden even if the JS collapsed it.
+   2) The payment box keeps the row height stable once a patient is chosen
+      (same content, tighter box).
+   ============================================================================ */
+@media screen and (min-width: 992px) {
+  /* Desktop has no collapse at all: the toggle is gone and the body is always
+     open (expandSessionForm() on init keeps the d-none class off). */
+  .session-form-toggle-wrap {
+    display: none;
+  }
+}
+
+#session-payment-method-container .payment-info-box-cash,
+#session-payment-method-container .payment-info-box-contract {
+  padding: 7px 10px;
+  gap: 6px;
+  min-height: 44px;
+}
+
+#session-payment-method-container .payment-info-box-cash .pay-icon,
+#session-payment-method-container .payment-info-box-contract .pay-icon {
+  width: 28px;
+  height: 28px;
+  font-size: 0.9rem;
+}
+
+#session-payment-method-container .payment-info-box-cash .pay-title,
+#session-payment-method-container .payment-info-box-contract .pay-title {
+  font-size: 0.84rem;
+  line-height: 1.35;
+}
+
+#session-payment-method-container .payment-info-box-cash .pay-sub,
+#session-payment-method-container .payment-info-box-contract .pay-sub {
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+
+/* The toggle now sits at the end of the form, so it needs its own breathing room */
+@media screen and (max-width: 991.98px) {
+  .session-form-toggle-wrap {
+    margin: 10px 0 4px 0;
+  }
+}
