@@ -340,6 +340,8 @@ export class PWAManager {
         e.preventDefault();
         if (banner) {
           banner.classList.remove('active');
+          // Keep the banner out of the accessibility tree once it is hidden again.
+          banner.setAttribute('aria-hidden', 'true');
           try { sessionStorage.setItem('ascpt_update_dismissed', String(Date.now())); } catch (_) {}
         }
       });
@@ -428,6 +430,9 @@ export class PWAManager {
     }
 
     banner.classList.add('active');
+    // The markup ships with aria-hidden="true"; without clearing it the banner is visible
+    // but still hidden from screen readers.
+    banner.setAttribute('aria-hidden', 'false');
     triggerHaptic('success');
   }
 
