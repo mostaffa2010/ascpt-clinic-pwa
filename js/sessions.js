@@ -773,9 +773,6 @@ export class SessionsManager {
                 </div>
               </div>
             </div>
-            <span class="badge badge-cash" style="font-size: 0.76rem; padding: 4px 10px; border-radius: 9999px;">
-              تأمين
-            </span>
           </div>
         `;
         if (amountLabel) amountLabel.textContent = 'تحمل المريض بالجنيه (ج.م) *';
@@ -796,9 +793,6 @@ export class SessionsManager {
                 </div>
               </div>
             </div>
-            <span class="badge badge-cash" style="font-size: 0.76rem; padding: 4px 10px; border-radius: 9999px;">
-              نقدي
-            </span>
           </div>
         `;
         if (amountLabel) amountLabel.textContent = 'المبلغ المدفوع بالدرج (ج.م) *';
