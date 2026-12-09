@@ -1333,3 +1333,56 @@ button.btn-settle-hv {
 .batch-letter-ref-group {
   margin-bottom: 4px;
 }
+
+/* ==========================================================================
+   16. Session & home-visit cards on the patient card (design G) shell
+   The cards carry .hero-patient-card.pc-g, so the surface, the radius, the
+   action bar and the dark-mode behaviour come from the approved patient card.
+   The rows inside are the ones the sessions tab already had, in the order it
+   already had; they only take the card's rhythm.
+   ========================================================================== */
+
+.sessions-grid-container .hero-patient-card.pc-g {
+  padding: 0;
+  gap: 0;
+  contain-intrinsic-size: auto 150px;
+}
+
+/* identity row: the amount and the billing chip stay together, at the end of
+   the name line, exactly where they have always been */
+.hero-patient-card.pc-g .pc-row-name-company {
+  padding: 12px 7px 0;
+}
+
+.hero-patient-card.pc-g .pc-billing-wrap {
+  max-width: none;
+  gap: 8px;
+}
+
+/* the name may take the second line when it needs it, as it always could */
+.hero-patient-card.pc-g.session-card .pc-name-title,
+.hero-patient-card.pc-g.home-visit-group-card .pc-name-title {
+  flex: 1 1 auto;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.hero-patient-card.pc-g .pc-demographics-line {
+  padding: 6px 7px 0;
+}
+
+/* the treated-area and note strips keep their own surface, set into the card */
+.hero-patient-card.pc-g .pc-condition-strip {
+  margin: 6px 7px 0;
+}
+
+.hero-patient-card.pc-g .pc-primary-actions {
+  padding: 0 7px;
+  margin-top: 8px;
+}
+
+/* one quiet gap between the last content row and the action bar */
+.hero-patient-card.pc-g > :nth-last-child(2) {
+  margin-bottom: 10px;
+}
