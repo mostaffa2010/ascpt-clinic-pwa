@@ -308,7 +308,7 @@ export class AuditAndAdminManager {
     }
 
     if (!password || password.length < 6) {
-      await this.app.showAlert('كلمة المرور يجب ألا تقل عن ٦ خانات/أحرف لضمان الأمان.', 'كلمة المرور قصيرة', 'warning');
+      await this.app.showAlert('كلمة المرور يجب ألا تقل عن 6 خانات/أحرف لضمان الأمان.', 'كلمة المرور قصيرة', 'warning');
       passwordInput?.focus();
       return;
     }
@@ -371,14 +371,14 @@ export class AuditAndAdminManager {
 
   async resetUserPassword(userId, userName) {
     const newPass = await this.app.showPrompt(
-      `أدخل كلمة المرور الجديدة للموظف (${userName}):\n(يجب ألا تقل عن ٦ خانات)`,
+      `أدخل كلمة المرور الجديدة للموظف (${userName}):\n(يجب ألا تقل عن 6 خانات)`,
       'تعيين كلمة مرور جديدة',
-      '٦ أحرف على الأقل',
+      '6 أحرف على الأقل',
       true
     );
     if (!newPass) return;
     if (newPass.length < 6) {
-      await this.app.showAlert('كلمة المرور يجب ألا تقل عن ٦ خانات/أحرف.', 'خطأ', 'warning');
+      await this.app.showAlert('كلمة المرور يجب ألا تقل عن 6 خانات/أحرف.', 'خطأ', 'warning');
       return;
     }
 
@@ -831,7 +831,7 @@ export class AuditAndAdminManager {
               </span>
               <div style="display: flex; align-items: center; gap: 8px;">
                 ${users.length > 1 ? `
-                  <span id="admin-stack-counter" style="font-size: 0.78rem; font-weight: 800; color: var(--primary); background: rgba(2, 132, 199, 0.12); padding: 2px 10px; border-radius: 999px;">١ من ${toArabicDigits(users.length)}</span>
+                  <span id="admin-stack-counter" style="font-size: 0.78rem; font-weight: 800; color: var(--primary); background: rgba(2, 132, 199, 0.12); padding: 2px 10px; border-radius: 999px;">1 من ${toArabicDigits(users.length)}</span>
                   <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-admin-stack" style="font-size: 0.75rem; padding: 3px 9px; border-radius: 8px; height: 28px;" title="تبديل بين التراكم والقائمة">
                     <i class="fa-solid fa-list" id="icon-admin-stack-toggle"></i>
                   </button>
@@ -889,7 +889,7 @@ export class AuditAndAdminManager {
       const defaultRate = seniorityLevel === 'senior'
         ? (p.seniorDoctorRate || p.defaultDoctorRate || 0)
         : (p.juniorDoctorRate || p.defaultDoctorRate || 0);
-      const placeholder = defaultRate > 0 ? toArabicDigits(defaultRate) : '٠';
+      const placeholder = defaultRate > 0 ? toArabicDigits(defaultRate) : '0';
       const existingVal = existingValues[pid] ? escapeHTML(existingValues[pid]) : '';
 
       let inputId = `newuser-rate-${safeId}`;
@@ -955,7 +955,7 @@ export class AuditAndAdminManager {
       const defaultRate = seniorityLevel === 'senior'
         ? (p.seniorDoctorRate || p.defaultDoctorRate || 0)
         : (p.juniorDoctorRate || p.defaultDoctorRate || 0);
-      const placeholder = defaultRate > 0 ? toArabicDigits(defaultRate) : '٠';
+      const placeholder = defaultRate > 0 ? toArabicDigits(defaultRate) : '0';
 
       let rateVal = 0;
       if (isSeniorityToggle) {
@@ -1414,7 +1414,7 @@ export class AuditAndAdminManager {
       if (this.currentAuditDate) {
         badgeInfo.textContent = `تصفية: ${toArabicDate(this.currentAuditDate)}`;
       } else {
-        badgeInfo.textContent = `أحدث الحركات • تنظيف تلقائي ٦٠ يوم`;
+        badgeInfo.textContent = `أحدث الحركات • تنظيف تلقائي 60 يوم`;
       }
     }
 
@@ -1470,9 +1470,9 @@ export class AuditAndAdminManager {
     }).join('');
 
     const moreButtonHtml = this.hasMoreAudit ? `
-      <button type="button" id="btn-load-more-audit" class="btn-load-more-audit" aria-label="تحميل ١٠ حركات أقدم">
+      <button type="button" id="btn-load-more-audit" class="btn-load-more-audit" aria-label="تحميل 10 حركات أقدم">
         <i class="fa-solid fa-clock-rotate-left"></i>
-        <span>تحميل ١٠ حركات أقدم</span>
+        <span>تحميل 10 حركات أقدم</span>
       </button>
     ` : (this.auditLogs.length > 0 ? `
       <div class="audit-all-loaded-notice">

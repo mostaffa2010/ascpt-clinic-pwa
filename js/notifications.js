@@ -262,7 +262,7 @@ export class NotificationsManager {
     if (!badge) return;
     const num = Number(count) || 0;
     if (num > 0) {
-      badge.textContent = num > 99 ? '٩٩+' : toArabicDigits(num);
+      badge.textContent = num > 99 ? '99+' : toArabicDigits(num);
       badge.classList.add('is-open');
       badge.hidden = false;
       badge.style.removeProperty('display');

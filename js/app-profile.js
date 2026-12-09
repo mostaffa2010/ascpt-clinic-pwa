@@ -421,7 +421,7 @@ export class AppProfileManager {
         }
 
         if (!newPass || newPass.length < 6) {
-          showErr('كلمة المرور الجديدة يجب ألا تقل عن ٦ أحرف أو أرقام.');
+          showErr('كلمة المرور الجديدة يجب ألا تقل عن 6 أحرف أو أرقام.');
           document.getElementById('change-pwd-new')?.focus();
           return;
         }

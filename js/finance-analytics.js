@@ -175,7 +175,7 @@ export class FinanceAnalyticsManager {
     }
 
     if (countDisplay) {
-      countDisplay.textContent = `تم اختيار ${toArabicDigits(this._tempAdminIncomeMonths.length)} من ٦`;
+      countDisplay.textContent = `تم اختيار ${toArabicDigits(this._tempAdminIncomeMonths.length)} من 6`;
     }
 
     container.innerHTML = availableMonths.map(m => {
@@ -201,7 +201,7 @@ export class FinanceAnalyticsManager {
           this._tempAdminIncomeMonths.splice(idx, 1);
         } else {
           if (this._tempAdminIncomeMonths.length >= 6) {
-            this.app?.showToast?.('الحد الأقصى للمقارنة هو ٦ شهور', 'warning');
+            this.app?.showToast?.('الحد الأقصى للمقارنة هو 6 شهور', 'warning');
             return;
           }
           this._tempAdminIncomeMonths.push(key);
@@ -230,9 +230,9 @@ export class FinanceAnalyticsManager {
       const span = badgeIncome.querySelector('span');
       if (span) {
         if (this.adminIncomeSelectedMonths.length === 6) {
-          span.textContent = 'آخر ٦ شهور';
+          span.textContent = 'آخر 6 شهور';
         } else if (this.adminIncomeSelectedMonths.length === 3) {
-          span.textContent = 'آخر ٣ شهور';
+          span.textContent = 'آخر 3 شهور';
         } else if (this.adminIncomeSelectedMonths.length === 1) {
           span.textContent = this.formatMonthArabicLabel(this.adminIncomeSelectedMonths[0]);
         } else {

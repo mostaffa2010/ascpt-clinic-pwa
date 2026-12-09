@@ -11,6 +11,15 @@ import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
 import { withOfflineStallGuard, isStallError } from './offline-queue.js';
 
+// Arabic count label for approved body parts (1 = عضو واحد, 2 = عضوان, 3-10 = أعضاء, 11+ = عضوًا)
+function partsCountLabel(count) {
+  const n = parseInt(count, 10) || 0;
+  if (n === 1) return `${toArabicDigits(n)} عضو`;
+  if (n === 2) return 'عضوان';
+  if (n >= 3 && n <= 10) return `${toArabicDigits(n)} أعضاء`;
+  return `${toArabicDigits(n)} عضوًا`;
+}
+
 export class SessionsManager {
   get todayDateStr() {
     return getLocalDateStr();
@@ -150,10 +159,20 @@ export class SessionsManager {
       this.switchHomeVisitsStatusTab("settled");
     });
 
-    // Session Form Manual Expand / Collapse Toggle
+    // Session Form Manual Expand / Collapse Toggle (mobile only: desktop stays open)
     document.getElementById("btn-toggle-session-form")?.addEventListener("click", () => {
       this.toggleSessionForm();
     });
+    if (!this.isFormCollapseAllowed()) this.expandSessionForm();
+    const formCollapseMq = window.matchMedia("(min-width: 992px)");
+    const onFormCollapseMq = () => {
+      if (!this.isFormCollapseAllowed()) this.expandSessionForm();
+    };
+    if (typeof formCollapseMq.addEventListener === "function") {
+      formCollapseMq.addEventListener("change", onFormCollapseMq);
+    } else if (typeof formCollapseMq.addListener === "function") {
+      formCollapseMq.addListener(onFormCollapseMq);
+    }
 
     document.getElementById('input-search-home-visits')?.addEventListener('input', (e) => {
       this.homeVisitsSearchQuery = e.target.value.trim();
@@ -336,11 +355,6 @@ export class SessionsManager {
 
   updateBodyPartsCount() {
     const selected = document.querySelectorAll('#body-parts-container .chip-choice.selected');
-    const countDisplay = document.getElementById('selected-parts-count');
-    if (countDisplay) {
-      countDisplay.textContent = selected.length;
-    }
-
     const hintEl = document.getElementById('body-parts-cash-hint');
     if (hintEl) {
       const isCashPatient = Boolean(this.selectedPatient && this.selectedPatient.billing === 'cash');
@@ -621,10 +635,10 @@ export class SessionsManager {
     if (payTypeInput) payTypeInput.value = isContract ? 'insurance' : 'cash';
 
     if (amountLabel) {
-      amountLabel.textContent = isContract ? 'مبلغ التحمل المسدد بالدرج (إن وجد) *' : 'سعر الكشف المسدد بالدرج (ج.م) *';
+      amountLabel.textContent = 'سعر الكشف *';
     }
     if (amountHelp) {
-      amountHelp.textContent = isContract ? 'في حالة كشف التعاقد، ضع مبلغ نسبة التحمل النقدي إن وُجد، أو ٠.' : 'اكتب المبلغ المسدد بالدرج للكشف النقدي.';
+      amountHelp.textContent = isContract ? 'في حالة كشف التعاقد، ضع مبلغ نسبة التحمل النقدي إن وُجد، أو 0.' : 'اكتب المبلغ المسدد بالدرج للكشف النقدي.';
     }
 
     if (!paymentContainer) return;
@@ -641,7 +655,6 @@ export class SessionsManager {
               <div class="pay-sub">يتم تحصيل سعر الكشف نقداً وتوريده لخزينة المركز</div>
             </div>
           </div>
-          <span class="badge badge-cash" style="font-size: 0.76rem; padding: 4px 10px; border-radius: 9999px;">كشف نقدي</span>
         </div>
       `;
     } else {
@@ -675,9 +688,6 @@ export class SessionsManager {
                 </div>
               </div>
             </div>
-            <span class="badge badge-direct" style="font-weight: 700; font-size: 0.76rem; padding: 4px 10px; border-radius: 9999px;">
-              كشف تعاقد
-            </span>
           </div>
           <div style="border-top: 1px dashed var(--border-color); padding-top: 8px; width: 100%;">
             <label style="font-size: 0.82rem; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">اختيار / تغيير شركة التعاقد للكشف:</label>
@@ -740,7 +750,7 @@ export class SessionsManager {
 
     if (paymentContainer) {
       if (isInsurance) {
-        const cTypeLabel = patient.contractType === 'direct' ? 'تعاقد مباشر' : 'تعاقد غير مباشر';
+        const cTypeLabel = patient.contractType === 'direct' ? 'مباشر' : 'غير مباشر';
         const safeCompName = escapeHTML(patient.insuranceCompany || 'شركة تأمين');
         const approvedVisits = patient.approvedSessions || 12;
         const approvedParts = patient.approvedBodyParts || 1;
@@ -752,20 +762,17 @@ export class SessionsManager {
               </div>
               <div>
                 <div class="pay-title">
-                  ${safeCompName} • رصيد ${toArabicDigits(approvedVisits)} زيارة معتمدة (${toArabicDigits(approvedParts)} أعضاء)
+                  ${safeCompName} • ${toArabicDigits(approvedVisits)} زيارة معتمدة (${partsCountLabel(approvedParts)})
                 </div>
                 <div class="pay-sub">
-                  تأمين المريض التلقائي • <span class="badge badge-direct" style="font-size: 0.7rem; padding: 1px 6px;">${cTypeLabel}</span> • حضور اليوم يُحتسب زيارة واحدة للمريض
+                  تأمين تلقائي • <span class="badge badge-direct" style="font-size: 0.7rem; padding: 1px 6px;">${cTypeLabel}</span> • الحضور يُحتسب زيارة واحدة
                 </div>
               </div>
             </div>
-            <span class="badge badge-cash" style="font-size: 0.76rem; padding: 4px 10px; border-radius: 9999px;">
-              حالة تأمين
-            </span>
           </div>
         `;
-        if (amountLabel) amountLabel.textContent = 'نسبة التحمل المدفوعة بالدرج (ج.م) *';
-        if (amountInput && !this.editingSessionId) { amountInput.value = ''; amountInput.placeholder = '٠'; }
+        if (amountLabel) amountLabel.textContent = 'سعر الجلسة *';
+        if (amountInput && !this.editingSessionId) { amountInput.value = ''; amountInput.placeholder = '0'; }
       } else {
         paymentContainer.innerHTML = `
           <div class="payment-info-box-cash">
@@ -782,12 +789,9 @@ export class SessionsManager {
                 </div>
               </div>
             </div>
-            <span class="badge badge-cash" style="font-size: 0.76rem; padding: 4px 10px; border-radius: 9999px;">
-              نقدي
-            </span>
           </div>
         `;
-        if (amountLabel) amountLabel.textContent = 'المبلغ المدفوع بالدرج (ج.م) *';
+        if (amountLabel) amountLabel.textContent = 'سعر الجلسة *';
       }
     }
   }
@@ -809,7 +813,12 @@ export class SessionsManager {
     }
   }
 
+  isFormCollapseAllowed() {
+    return !window.matchMedia("(min-width: 992px)").matches;
+  }
+
   collapseSessionForm() {
+    if (!this.isFormCollapseAllowed()) return;
     const collEl = document.getElementById("session-form-collapsible-body");
     const toggleBtn = document.getElementById("btn-toggle-session-form");
     const toggleLabel = document.getElementById("label-toggle-session-form");
@@ -878,7 +887,7 @@ export class SessionsManager {
         const cTypeLabel = patient.contractType === 'direct' ? 'مباشر' : 'غير مباشر';
         const visits = patient.approvedSessions || 12;
         const parts = patient.approvedBodyParts || 1;
-        billingTxt = `تأمين: ${patient.insuranceCompany || 'شركة'} (${cTypeLabel}) • رصيد الجواب: ${visits} زيارة (${parts} أعضاء)`;
+        billingTxt = `تأمين: ${patient.insuranceCompany || 'شركة'} (${cTypeLabel}) • رصيد الجواب: ${visits} زيارة (${partsCountLabel(parts)})`;
       }
       subEl.textContent = `الهاتف: ${patient.phone} | الطبيب: ${formatDoctorName(patient.doctor)} | ${billingTxt}`;
     }
@@ -1158,7 +1167,7 @@ export class SessionsManager {
         if (amountInput) {
           if (patient.billing === 'insurance') {
             amountInput.value = '';
-            amountInput.placeholder = '٠';
+            amountInput.placeholder = '0';
           } else {
             const pProg = patient.programId || patient.programType || patient.clinicalSheet?.programId || patient.clinicalSheet?.programType || 'regular';
             const progObj = (typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(pProg) : null;
@@ -1202,7 +1211,7 @@ export class SessionsManager {
       `;
     }
     const amountLabel = document.getElementById('session-amount-label');
-    if (amountLabel) amountLabel.textContent = 'المبلغ المدفوع بالدرج (ج.م) *';
+    if (amountLabel) amountLabel.textContent = 'سعر الجلسة *';
     const payTypeInput = document.getElementById('session-pay-type-hidden');
     if (payTypeInput) payTypeInput.value = 'cash';
     const insNameInput = document.getElementById('session-insurance-name');
@@ -1619,14 +1628,11 @@ export class SessionsManager {
     this.selectedBodyParts = Array.isArray(selectedParts) ? [...selectedParts] : [];
     const previewEl = document.getElementById('session-body-parts-preview');
     const badgeEl = document.getElementById('session-body-parts-badge');
-    const countEl = document.getElementById('selected-parts-count');
-
     if (badgeEl) badgeEl.textContent = `${toArabicDigits(this.selectedBodyParts.length)} أعضاء`;
-    if (countEl) countEl.textContent = this.selectedBodyParts.length;
 
     if (previewEl) {
       if (this.selectedBodyParts.length === 0) {
-        previewEl.innerHTML = `<span style="color: var(--text-muted); font-size: 0.88rem;">-- اضغط لاختيار وتحديد الأعضاء المعالجة --</span>`;
+        previewEl.innerHTML = `<span style="color: var(--text-muted); font-size: 0.88rem;">اختر الأعضاء المعالجة</span>`;
       } else {
         previewEl.innerHTML = this.selectedBodyParts.map(part => `
           <span class="clinical-selected-chip">
@@ -2056,8 +2062,6 @@ export class SessionsManager {
     if (chkSpecial) chkSpecial.checked = false;
     const amtInput = document.getElementById('session-amount-paid');
     if (amtInput) amtInput.value = '';
-    const countEl = document.getElementById('selected-parts-count');
-    if (countEl) countEl.textContent = '0';
     const insF = document.getElementById('session-insurance-fields');
     if (insF) insF.style.display = 'none';
     this.resetPatientSelection();

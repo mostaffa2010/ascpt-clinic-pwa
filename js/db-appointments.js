@@ -143,11 +143,11 @@ export class DbAppointmentsManager {
       console.warn('getAppointmentSlots notice:', e.message);
     }
     const defaults = [
-      { key: '15:30', label: '٣:٣٠ م' },
-      { key: '16:30', label: '٤:٣٠ م' },
-      { key: '17:30', label: '٥:٣٠ م' },
-      { key: '18:30', label: '٦:٣٠ م' },
-      { key: '19:00', label: '٧:٠٠ م' }
+      { key: '15:30', label: '3:30 م' },
+      { key: '16:30', label: '4:30 م' },
+      { key: '17:30', label: '5:30 م' },
+      { key: '18:30', label: '6:30 م' },
+      { key: '19:00', label: '7:00 م' }
     ];
     try { localStorage.setItem('ascpt_cached_appointment_slots', JSON.stringify(defaults)); } catch (_) {}
     return defaults;

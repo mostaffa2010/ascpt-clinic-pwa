@@ -1680,17 +1680,17 @@ assert.equal(matchDoctorOption(mockDocOptions, '', 'uid_2')?.value, 'حسني أ
 assert.equal(matchDoctorOption(mockDocOptions, 'د. حسني')?.value, 'حسني أحمد الجويلي', 'Should match partial name');
 console.log('✓ All 22 Doctor Name Normalization & Dropdown Matching assertions passed successfully!');
 
-// --- Running Tests: Eastern Arabic Digits & Number Normalization Engine ---
-console.log('--- Running Tests: Eastern Arabic Digits & Number Normalization Engine ---');
+// --- Running Tests: Digit Formatting & Number Normalization Engine ---
+console.log('--- Running Tests: Digit Formatting & Number Normalization Engine ---');
 const { toArabicDigits, toEnglishDigits, formatArabicNumber, formatCurrencyArabic } = await import('../js/utils.js');
 
 // 1. toArabicDigits assertions
-assert.equal(toArabicDigits('0123456789'), '٠١٢٣٤٥٦٧٨٩');
-assert.equal(toArabicDigits(42), '٤٢');
-assert.equal(toArabicDigits(0), '٠');
-assert.equal(toArabicDigits('2026-09-28'), '٢٠٢٦-٠٩-٢٨');
-assert.equal(toArabicDigits('جلسة 1 من 12'), 'جلسة ١ من ١٢');
-assert.equal(toArabicDigits('1,500 ج.م'), '١,٥٠٠ ج.م');
+assert.equal(toArabicDigits('0123456789'), '0123456789');
+assert.equal(toArabicDigits(42), '42');
+assert.equal(toArabicDigits(0), '0');
+assert.equal(toArabicDigits('2026-09-28'), '2026-09-28');
+assert.equal(toArabicDigits('جلسة 1 من 12'), 'جلسة 1 من 12');
+assert.equal(toArabicDigits('1,500 ج.م'), '1,500 ج.م');
 assert.equal(toArabicDigits(null), '');
 assert.equal(toArabicDigits(undefined), '');
 
@@ -1703,17 +1703,17 @@ assert.equal(toEnglishDigits(null), '');
 assert.equal(toEnglishDigits(undefined), '');
 
 // 3. formatArabicNumber assertions
-assert.equal(formatArabicNumber(1500), '١,٥٠٠');
-assert.equal(formatArabicNumber('1500'), '١,٥٠٠');
-assert.equal(formatArabicNumber('١٥٠٠'), '١,٥٠٠');
-assert.equal(formatArabicNumber(0), '٠');
-assert.equal(formatArabicNumber(1250.5, { minimumFractionDigits: 1 }), '١,٢٥٠.٥');
+assert.equal(formatArabicNumber(1500), '1,500');
+assert.equal(formatArabicNumber('1500'), '1,500');
+assert.equal(formatArabicNumber('١٥٠٠'), '1,500');
+assert.equal(formatArabicNumber(0), '0');
+assert.equal(formatArabicNumber(1250.5, { minimumFractionDigits: 1 }), '1,250.5');
 
 // 4. formatCurrencyArabic assertions
-assert.equal(formatCurrencyArabic(1500), '١,٥٠٠ ج.م');
-assert.equal(formatCurrencyArabic(0), '٠ ج.م');
-assert.equal(formatCurrencyArabic('١٥٠٠'), '١,٥٠٠ ج.م');
-assert.equal(formatCurrencyArabic(250, false), '٢٥٠');
+assert.equal(formatCurrencyArabic(1500), '1,500 ج.م');
+assert.equal(formatCurrencyArabic(0), '0 ج.م');
+assert.equal(formatCurrencyArabic('١٥٠٠'), '1,500 ج.م');
+assert.equal(formatCurrencyArabic(250, false), '250');
 
 // 5. normalizeArabic with digits assertions
 const { normalizeArabic } = await import('../js/utils.js');
@@ -1722,8 +1722,8 @@ assert.equal(normalizeArabic('أحمد ٠١٠١٢٣'), normalizeArabic('احمد
 
 console.log('✓ All 25 Eastern Arabic Digits & Number Normalization assertions passed successfully!');
 
-// --- Running Tests: Print Templates Eastern Arabic Digits Engine ---
-console.log('--- Running Tests: Print Templates Eastern Arabic Digits Engine ---');
+// --- Running Tests: Print Templates Digit Formatting Engine ---
+console.log('--- Running Tests: Print Templates Digit Formatting Engine ---');
 const { toArabicDigits: toAr, formatArabicNumber: fmtArNum, formatCurrencyArabic: fmtArCurr } = await import('../js/utils.js');
 
 // 1. Official Insurance Claim Statement Print Formatting
@@ -1731,40 +1731,40 @@ const sampleEvalFee = 50;
 const sampleSessionRate = 100;
 const sampleCount = 12;
 const sampleTotal = 1250;
-assert.equal(fmtArNum(sampleEvalFee), '٥٠', 'Eval fee must format in Arabic digits');
-assert.equal(toAr(sampleCount), '١٢', 'Session count must format in Arabic digits');
-assert.equal(fmtArNum(sampleSessionRate), '١٠٠', 'Session rate must format in Arabic digits');
-assert.equal(fmtArNum(sampleTotal), '١,٢٥٠', 'Total amount must format in Arabic digits with comma grouping');
-assert.equal(fmtArCurr(12500), '١٢,٥٠٠ ج.م', 'Grand total must format in Arabic currency string');
-assert.equal(toAr('123456789'), '١٢٣٤٥٦٧٨٩', 'Tax card number must format in Arabic digits');
+assert.equal(fmtArNum(sampleEvalFee), '50', 'Eval fee must format in Latin digits');
+assert.equal(toAr(sampleCount), '12', 'Session count must format in Latin digits');
+assert.equal(fmtArNum(sampleSessionRate), '100', 'Session rate must format in Latin digits');
+assert.equal(fmtArNum(sampleTotal), '1,250', 'Total amount must format in Latin digits with comma grouping');
+assert.equal(fmtArCurr(12500), '12,500 ج.م', 'Grand total must format in Latin currency string');
+assert.equal(toAr('123456789'), '123456789', 'Tax card number must format in Latin digits');
 
 // 2. Cash Receipt Print Formatting
 const receiptAmount = '400';
 const receiptDate = '2026-09-28';
-assert.equal(fmtArCurr(receiptAmount), '٤٠٠ ج.م', 'Cash receipt amount must format in Arabic currency');
-assert.equal(toAr(receiptDate), '٢٠٢٦-٠٩-٢٨', 'Cash receipt date must format in Arabic digits');
+assert.equal(fmtArCurr(receiptAmount), '400 ج.م', 'Cash receipt amount must format in Latin currency');
+assert.equal(toAr(receiptDate), '2026-09-28', 'Cash receipt date must format in Latin digits');
 
 // 3. Insurance Letter & Medical Statement Print Formatting
 const letterSessions = 12;
 const letterDate = '28 سبتمبر 2026';
-assert.equal(toAr(letterSessions), '١٢', 'Insurance letter session count must format in Arabic digits');
-assert.equal(toAr(letterDate), '٢٨ سبتمبر ٢٠٢٦', 'Insurance letter date must format in Arabic digits');
+assert.equal(toAr(letterSessions), '12', 'Insurance letter session count must format in Latin digits');
+assert.equal(toAr(letterDate), '28 سبتمبر 2026', 'Insurance letter date must format in Latin digits');
 
 // 4. Clinical Patient Sheet Print Formatting
 const patientAge = 35;
 const patientPhone = '01012345678';
 const doctorPlan = 'الخطة: 12 جلسة بمعدل 3 جلسات أسبوعياً';
-assert.equal(toAr(patientAge), '٣٥', 'Clinical sheet age must format in Arabic digits');
-assert.equal(toAr(patientPhone), '٠١٠١٢٣٤٥٦٧٨', 'Clinical sheet phone must format in Arabic digits');
-assert.equal(toAr(doctorPlan), 'الخطة: ١٢ جلسة بمعدل ٣ جلسات أسبوعياً', 'Clinical sheet plan must convert all embedded numbers');
+assert.equal(toAr(patientAge), '35', 'Clinical sheet age must format in Latin digits');
+assert.equal(toAr(patientPhone), '01012345678', 'Clinical sheet phone must format in Latin digits');
+assert.equal(toAr(doctorPlan), 'الخطة: 12 جلسة بمعدل 3 جلسات أسبوعياً', 'Clinical sheet plan must convert all embedded numbers');
 
 // 5. Daily Sessions & Expenses Print Table Formatting
 const dailyRowIdx = 7;
 const dailyExpenseAmount = 150.5;
 const dailyExpenseTime = '14:30';
-assert.equal(toAr(dailyRowIdx), '٧', 'Daily print sheet row index must format in Arabic digits');
-assert.equal(fmtArNum(dailyExpenseAmount), '١٥٠.٥', 'Daily print expense amount must format in Arabic digits');
-assert.equal(toAr(dailyExpenseTime), '١٤:٣٠', 'Daily print expense time must format in Arabic digits');
+assert.equal(toAr(dailyRowIdx), '7', 'Daily print sheet row index must format in Latin digits');
+assert.equal(fmtArNum(dailyExpenseAmount), '150.5', 'Daily print expense amount must format in Latin digits');
+assert.equal(toAr(dailyExpenseTime), '14:30', 'Daily print expense time must format in Latin digits');
 
 console.log('✓ All 14 Print Templates Eastern Arabic Digits assertions passed successfully!');
 
@@ -1776,18 +1776,18 @@ const samplePatientsToday = 14;
 const sampleDrawerCash = 2850;
 const sampleInsuranceToday = 5;
 const sampleExpensesToday = 420;
-assert.equal(toAr(samplePatientsToday), '١٤', 'Reception patients today must format in Arabic digits');
-assert.equal(fmtArCurr(sampleDrawerCash), '٢,٨٥٠ ج.م', 'Reception drawer cash must format in Arabic currency');
-assert.equal(toAr(sampleInsuranceToday), '٥', 'Reception insurance count must format in Arabic digits');
-assert.equal(fmtArCurr(sampleExpensesToday), '٤٢٠ ج.م', 'Reception expenses today must format in Arabic currency');
+assert.equal(toAr(samplePatientsToday), '14', 'Reception patients today must format in Latin digits');
+assert.equal(fmtArCurr(sampleDrawerCash), '2,850 ج.م', 'Reception drawer cash must format in Latin currency');
+assert.equal(toAr(sampleInsuranceToday), '5', 'Reception insurance count must format in Latin digits');
+assert.equal(fmtArCurr(sampleExpensesToday), '420 ج.م', 'Reception expenses today must format in Latin currency');
 
 // 2. Reception Waiting List Badge & Select Filter
 const sampleWaitingBadge = 3;
 const sampleClinicallyDoneBadge = 2;
 const sampleTotalDocAppointments = 8;
-assert.equal(toAr(sampleWaitingBadge), '٣', 'Waiting badge counter must format in Arabic digits');
-assert.equal(toAr(sampleClinicallyDoneBadge), '٢', 'Clinically completed badge must format in Arabic digits');
-assert.equal(toAr(sampleTotalDocAppointments), '٨', 'Doctor filter options count must format in Arabic digits');
+assert.equal(toAr(sampleWaitingBadge), '3', 'Waiting badge counter must format in Latin digits');
+assert.equal(toAr(sampleClinicallyDoneBadge), '2', 'Clinically completed badge must format in Latin digits');
+assert.equal(toAr(sampleTotalDocAppointments), '8', 'Doctor filter options count must format in Latin digits');
 
 // 3. Doctor Personal KPI Cards
 const sampleDocTodayCredited = 16;
@@ -1798,13 +1798,13 @@ const sampleDocLifetimePatients = 64;
 const sampleDocActiveCases = 22;
 const sampleDocActiveGen = 14;
 const sampleDocActiveSpec = 8;
-assert.equal(toAr(sampleDocTodayCredited), '١٦', 'Doctor today sessions credited must format in Arabic digits');
-assert.equal(toAr(sampleDocTodayVisits), '١١', 'Doctor today visits count must format in Arabic digits');
-assert.equal(toAr(sampleDocMonthCredited), '١٤٢', 'Doctor month sessions credited must format in Arabic digits');
-assert.equal(toAr(sampleDocMonthVisits), '٩٨', 'Doctor month visits count must format in Arabic digits');
-assert.equal(toAr(sampleDocLifetimePatients), '٦٤', 'Doctor lifetime patients count must format in Arabic digits');
-assert.equal(toAr(sampleDocActiveCases), '٢٢', 'Doctor active cases must format in Arabic digits');
-assert.equal(`${toAr(sampleDocActiveGen)} عام • ${toAr(sampleDocActiveSpec)} تخصصي`, '١٤ عام • ٨ تخصصي', 'Doctor active breakdown must format in Arabic digits');
+assert.equal(toAr(sampleDocTodayCredited), '16', 'Doctor today sessions credited must format in Latin digits');
+assert.equal(toAr(sampleDocTodayVisits), '11', 'Doctor today visits count must format in Latin digits');
+assert.equal(toAr(sampleDocMonthCredited), '142', 'Doctor month sessions credited must format in Latin digits');
+assert.equal(toAr(sampleDocMonthVisits), '98', 'Doctor month visits count must format in Latin digits');
+assert.equal(toAr(sampleDocLifetimePatients), '64', 'Doctor lifetime patients count must format in Latin digits');
+assert.equal(toAr(sampleDocActiveCases), '22', 'Doctor active cases must format in Latin digits');
+assert.equal(`${toAr(sampleDocActiveGen)} عام • ${toAr(sampleDocActiveSpec)} تخصصي`, '14 عام • 8 تخصصي', 'Doctor active breakdown must format in Latin digits');
 
 // 4. Doctor Monthly Earnings & Programs Chips
 const sampleDocEarnings = 7450;
@@ -1813,17 +1813,17 @@ const sampleRegularProgCount = 65;
 const sampleRegularProgDues = 3250;
 const sampleScoliosisProgCount = 30;
 const sampleScoliosisProgDues = 2700;
-assert.equal(fmtArCurr(sampleDocEarnings), '٧,٤٥٠ ج.م', 'Doctor total earnings must format in Arabic currency');
-assert.equal(toAr(sampleDocMonthSessions), '١١٥', 'Doctor total month sessions must format in Arabic digits');
-assert.equal(toAr(sampleRegularProgCount), '٦٥', 'Doctor regular program sessions must format in Arabic digits');
-assert.equal(fmtArCurr(sampleRegularProgDues), '٣,٢٥٠ ج.م', 'Doctor regular program dues must format in Arabic currency');
-assert.equal(toAr(sampleScoliosisProgCount), '٣٠', 'Doctor scoliosis program sessions must format in Arabic digits');
-assert.equal(fmtArCurr(sampleScoliosisProgDues), '٢,٧٠٠ ج.م', 'Doctor scoliosis program dues must format in Arabic currency');
+assert.equal(fmtArCurr(sampleDocEarnings), '7,450 ج.م', 'Doctor total earnings must format in Latin currency');
+assert.equal(toAr(sampleDocMonthSessions), '115', 'Doctor total month sessions must format in Latin digits');
+assert.equal(toAr(sampleRegularProgCount), '65', 'Doctor regular program sessions must format in Latin digits');
+assert.equal(fmtArCurr(sampleRegularProgDues), '3,250 ج.م', 'Doctor regular program dues must format in Latin currency');
+assert.equal(toAr(sampleScoliosisProgCount), '30', 'Doctor scoliosis program sessions must format in Latin digits');
+assert.equal(fmtArCurr(sampleScoliosisProgDues), '2,700 ج.م', 'Doctor scoliosis program dues must format in Latin currency');
 
 // 5. Doctor Schedule Stack Deck Navigation Counter
 const sampleCurrentIndex = 2; // 0-indexed -> 3rd card
 const sampleTotalSlots = 7;
-assert.equal(`${toAr(sampleCurrentIndex + 1)} من ${toAr(sampleTotalSlots)}`, '٣ من ٧', 'Stack deck counter must format in Arabic digits');
+assert.equal(`${toAr(sampleCurrentIndex + 1)} من ${toAr(sampleTotalSlots)}`, '3 من 7', 'Stack deck counter must format in Latin digits');
 
 console.log('✓ All 18 Dashboard & KPI Cards Eastern Arabic Digits assertions passed successfully!');
 
@@ -1836,26 +1836,26 @@ const testApprovedVisits = 12;
 const testCurPage = 3;
 const testTotalPages = 15;
 const testTotalPatients = 148;
-assert.equal(toAr(testPatientAge), '٤٢', 'Patient age must format in Arabic digits');
-assert.equal(toAr(testApprovedVisits), '١٢', 'Approved visits must format in Arabic digits');
-assert.equal(`صفحة ${toAr(testCurPage)} من ${toAr(testTotalPages)}`, 'صفحة ٣ من ١٥', 'Directory pagination must format in Arabic digits');
-assert.equal(`${toAr(testTotalPatients)} مريض`, '١٤٨ مريض', 'Total patient count badge must format in Arabic digits');
+assert.equal(toAr(testPatientAge), '42', 'Patient age must format in Latin digits');
+assert.equal(toAr(testApprovedVisits), '12', 'Approved visits must format in Latin digits');
+assert.equal(`صفحة ${toAr(testCurPage)} من ${toAr(testTotalPages)}`, 'صفحة 3 من 15', 'Directory pagination must format in Latin digits');
+assert.equal(`${toAr(testTotalPatients)} مريض`, '148 مريض', 'Total patient count badge must format in Latin digits');
 
 // 2. Clinical Sheet History & Cycle Badges
 const testTherapyCount = 8;
 const testExamCount = 1;
 const testCycleNum = 2;
-assert.equal(`${toAr(testTherapyCount)} جلسة • ${toAr(testExamCount)} كشف`, '٨ جلسة • ١ كشف', 'Sheet session count badge must format in Arabic digits');
-assert.equal(`زيارة ${toAr(testTherapyCount)} من ${toAr(testApprovedVisits)} (دورة ${toAr(testCycleNum)})`, 'زيارة ٨ من ١٢ (دورة ٢)', 'Insurance cycle and session numbers must format in Arabic digits');
+assert.equal(`${toAr(testTherapyCount)} جلسة • ${toAr(testExamCount)} كشف`, '8 جلسة • 1 كشف', 'Sheet session count badge must format in Latin digits');
+assert.equal(`زيارة ${toAr(testTherapyCount)} من ${toAr(testApprovedVisits)} (دورة ${toAr(testCycleNum)})`, 'زيارة 8 من 12 (دورة 2)', 'Insurance cycle and session numbers must format in Latin digits');
 
 // 3. Appointments Register: Weekly & Daily Grid
 const testSlotKey = '01:00';
 const testSlotLabel = '01:00 م';
 const testSlotOccupancy = 4;
 const testMaxBeds = 4;
-assert.equal(toAr(testSlotLabel), '٠١:٠٠ م', 'Appointment slot label must format in Arabic digits');
-assert.equal(`${toAr(testSlotOccupancy)}/${toAr(testMaxBeds)}`, '٤/٤', 'Bed occupancy ratio must format in Arabic digits');
-assert.equal(`${toAr(3)} من ${toAr(testMaxBeds)} أسرة`, '٣ من ٤ أسرة', 'Active beds count must format in Arabic digits');
+assert.equal(toAr(testSlotLabel), '01:00 م', 'Appointment slot label must format in Latin digits');
+assert.equal(`${toAr(testSlotOccupancy)}/${toAr(testMaxBeds)}`, '4/4', 'Bed occupancy ratio must format in Latin digits');
+assert.equal(`${toAr(3)} من ${toAr(testMaxBeds)} أسرة`, '3 من 4 أسرة', 'Active beds count must format in Latin digits');
 
 // 4. Financial Transactions Tables & Mobile Cards
 const testExpenseAmount = 250;
@@ -1866,14 +1866,14 @@ const testSettlementPeriod = '2026-08';
 const testExpCatTotal = 1200;
 const testExpCatCount = 6;
 const testExpCatPct = 24.5;
-assert.equal(fmtArNum(testExpenseAmount), '٢٥٠', 'Expense table amount must format in Arabic digits');
-assert.equal(toAr(testExpenseTime), '١٣:٤٥', 'Expense table time must format in Arabic digits');
-assert.equal(fmtArCurr(testGrossSettlement), '١٥,٠٠٠ ج.م', 'Settlement gross must format in Arabic currency');
-assert.equal(fmtArCurr(testNetSettlement), '١٣,٥٠٠ ج.م', 'Settlement net must format in Arabic currency');
-assert.equal(toAr(testSettlementPeriod), '٢٠٢٦-٠٨', 'Settlement period must format in Arabic digits');
-assert.equal(fmtArCurr(testExpCatTotal), '١,٢٠٠ ج.م', 'Expense category total must format in Arabic currency');
-assert.equal(`${toAr(testExpCatCount)} حركات`, '٦ حركات', 'Expense category count must format in Arabic digits');
-assert.equal(`${toAr(testExpCatPct)}%`, '٢٤.٥%', 'Expense category percentage must format in Arabic digits');
+assert.equal(fmtArNum(testExpenseAmount), '250', 'Expense table amount must format in Latin digits');
+assert.equal(toAr(testExpenseTime), '13:45', 'Expense table time must format in Latin digits');
+assert.equal(fmtArCurr(testGrossSettlement), '15,000 ج.م', 'Settlement gross must format in Latin currency');
+assert.equal(fmtArCurr(testNetSettlement), '13,500 ج.م', 'Settlement net must format in Latin currency');
+assert.equal(toAr(testSettlementPeriod), '2026-08', 'Settlement period must format in Latin digits');
+assert.equal(fmtArCurr(testExpCatTotal), '1,200 ج.م', 'Expense category total must format in Latin currency');
+assert.equal(`${toAr(testExpCatCount)} حركات`, '6 حركات', 'Expense category count must format in Latin digits');
+assert.equal(`${toAr(testExpCatPct)}%`, '24.5%', 'Expense category percentage must format in Latin digits');
 
 // 5. Sessions Screen & Home Visits Register
 const testSessionPaid = 120;
@@ -1883,12 +1883,12 @@ const testPendingHV = 19;
 const testSettledHV = 9;
 const testHvFirstDate = '2026-09-01';
 const testHvLastDate = '2026-09-24';
-assert.equal(fmtArNum(testSessionPaid), '١٢٠', 'Session amount paid must format in Arabic digits');
-assert.equal(toAr(testSessionTime), '١١:١٥', 'Session time must format in Arabic digits');
-assert.equal(toAr(testTotalHV), '٢٨', 'Total home visits badge must format in Arabic digits');
-assert.equal(toAr(testPendingHV), '١٩', 'Pending home visits badge must format in Arabic digits');
-assert.equal(toAr(testSettledHV), '٩', 'Settled home visits badge must format in Arabic digits');
-assert.equal(`من ${toAr(testHvFirstDate)} إلى ${toAr(testHvLastDate)}`, 'من ٢٠٢٦-٠٩-٠١ إلى ٢٠٢٦-٠٩-٢٤', 'Home visits date range must format in Arabic digits');
+assert.equal(fmtArNum(testSessionPaid), '120', 'Session amount paid must format in Latin digits');
+assert.equal(toAr(testSessionTime), '11:15', 'Session time must format in Latin digits');
+assert.equal(toAr(testTotalHV), '28', 'Total home visits badge must format in Latin digits');
+assert.equal(toAr(testPendingHV), '19', 'Pending home visits badge must format in Latin digits');
+assert.equal(toAr(testSettledHV), '9', 'Settled home visits badge must format in Latin digits');
+assert.equal(`من ${toAr(testHvFirstDate)} إلى ${toAr(testHvLastDate)}`, 'من 2026-09-01 إلى 2026-09-24', 'Home visits date range must format in Latin digits');
 
 console.log('✓ All 22 Main Tables & Data Registers Eastern Arabic Digits assertions passed successfully!');
 
@@ -1901,20 +1901,20 @@ const testDiffHours = 4;
 const testDiffDays = 5;
 const testNotifCount = 12;
 const testOverflowNotif = 105;
-assert.equal(`منذ ${toAr(testDiffMin)} دقيقة`, 'منذ ١٥ دقيقة', 'Notification minutes must format in Arabic digits');
-assert.equal(`منذ ${toAr(testDiffHours)} ساعات`, 'منذ ٤ ساعات', 'Notification hours must format in Arabic digits');
-assert.equal(`منذ ${toAr(testDiffDays)} أيام`, 'منذ ٥ أيام', 'Notification days must format in Arabic digits');
-assert.equal(testNotifCount > 99 ? '٩٩+' : toAr(testNotifCount), '١٢', 'Notification badge count must format in Arabic digits');
-assert.equal(testOverflowNotif > 99 ? '٩٩+' : toAr(testOverflowNotif), '٩٩+', 'Overflow notification badge must format in Arabic digits');
+assert.equal(`منذ ${toAr(testDiffMin)} دقيقة`, 'منذ 15 دقيقة', 'Notification minutes must format in Latin digits');
+assert.equal(`منذ ${toAr(testDiffHours)} ساعات`, 'منذ 4 ساعات', 'Notification hours must format in Latin digits');
+assert.equal(`منذ ${toAr(testDiffDays)} أيام`, 'منذ 5 أيام', 'Notification days must format in Latin digits');
+assert.equal(testNotifCount > 99 ? '99+' : toAr(testNotifCount), '12', 'Notification badge count must format in Latin digits');
+assert.equal(testOverflowNotif > 99 ? '99+' : toAr(testOverflowNotif), '99+', 'Overflow notification badge must format in Latin digits');
 
 // 2. Custom Calendar & Month Picker
 const testCalYear = 2026;
 const testCalDay = 18;
 const testMonthIndex = 8; // September
 const testMonthNumStr = toAr(String(testMonthIndex + 1).padStart(2, '0'));
-assert.equal(toAr(testCalYear), '٢٠٢٦', 'Calendar year header must format in Arabic digits');
-assert.equal(toAr(testCalDay), '١٨', 'Calendar day button must format in Arabic digits');
-assert.equal(testMonthNumStr, '٠٩', 'Month picker month code must format in Arabic digits');
+assert.equal(toAr(testCalYear), '2026', 'Calendar year header must format in Latin digits');
+assert.equal(toAr(testCalDay), '18', 'Calendar day button must format in Latin digits');
+assert.equal(testMonthNumStr, '09', 'Month picker month code must format in Latin digits');
 
 // 3. Claims Ledger & Calculation Card
 const testClaimPatientsCount = 14;
@@ -1922,30 +1922,30 @@ const testClaimSessionsCount = 168;
 const testClaimGrandTotal = 25200;
 const testClaimDeductions = 1200;
 const testClaimNetSettled = 24000;
-assert.equal(`${toAr(testClaimPatientsCount)} مريض`, '١٤ مريض', 'Claim total patients badge must format in Arabic digits');
-assert.equal(`${toAr(testClaimSessionsCount)} جلسة`, '١٦٨ جلسة', 'Claim total sessions badge must format in Arabic digits');
-assert.equal(fmtArCurr(testClaimGrandTotal), '٢٥,٢٠٠ ج.م', 'Claim grand total must format in Arabic currency');
-assert.equal(fmtArNum(testClaimDeductions), '١,٢٠٠', 'Claim deductions must format in Arabic digits');
-assert.equal(fmtArNum(testClaimNetSettled), '٢٤,٠٠٠', 'Claim settled amount must format in Arabic digits');
+assert.equal(`${toAr(testClaimPatientsCount)} مريض`, '14 مريض', 'Claim total patients badge must format in Latin digits');
+assert.equal(`${toAr(testClaimSessionsCount)} جلسة`, '168 جلسة', 'Claim total sessions badge must format in Latin digits');
+assert.equal(fmtArCurr(testClaimGrandTotal), '25,200 ج.م', 'Claim grand total must format in Latin currency');
+assert.equal(fmtArNum(testClaimDeductions), '1,200', 'Claim deductions must format in Latin digits');
+assert.equal(fmtArNum(testClaimNetSettled), '24,000', 'Claim settled amount must format in Latin digits');
 
 // 4. Staff Stack Deck Counter & Admin Logs
 const testStaffCount = 5;
 const testCurStaffIndex = 0;
 const testRemainingLogs = 18;
-assert.equal(`${toAr(testCurStaffIndex + 1)} من ${toAr(testStaffCount)}`, '١ من ٥', 'Staff stack counter must format in Arabic digits');
-assert.equal(`عرض باقي الحركات (${toAr(testRemainingLogs)}+)`, 'عرض باقي الحركات (١٨+)', 'Audit logs expand button must format in Arabic digits');
+assert.equal(`${toAr(testCurStaffIndex + 1)} من ${toAr(testStaffCount)}`, '1 من 5', 'Staff stack counter must format in Latin digits');
+assert.equal(`عرض باقي الحركات (${toAr(testRemainingLogs)}+)`, 'عرض باقي الحركات (18+)', 'Audit logs expand button must format in Latin digits');
 
 // 5. Daily Cash Drawer & Net Profit Breakdown
 const testTotalDrawerCash = 4850;
 const testTotalDailyExpenses = 650;
 const testNetDrawerCash = 4200;
-assert.equal(fmtArCurr(testTotalDrawerCash), '٤,٨٥٠ ج.م', 'Drawer total cash must format in Arabic currency');
-assert.equal(fmtArCurr(testTotalDailyExpenses), '٦٥٠ ج.م', 'Drawer total expenses must format in Arabic currency');
-assert.equal(fmtArCurr(testNetDrawerCash), '٤,٢٠٠ ج.م', 'Drawer net cash must format in Arabic currency');
+assert.equal(fmtArCurr(testTotalDrawerCash), '4,850 ج.م', 'Drawer total cash must format in Latin currency');
+assert.equal(fmtArCurr(testTotalDailyExpenses), '650 ج.م', 'Drawer total expenses must format in Latin currency');
+assert.equal(fmtArCurr(testNetDrawerCash), '4,200 ج.م', 'Drawer net cash must format in Latin currency');
 assert.equal(
   `المقبوضات النقدية (${fmtArCurr(testTotalDrawerCash)}) − المصروفات (${fmtArCurr(testTotalDailyExpenses)})`,
-  'المقبوضات النقدية (٤,٨٥٠ ج.م) − المصروفات (٦٥٠ ج.م)',
-  'Drawer formula breakdown must format in Arabic digits and currency'
+  'المقبوضات النقدية (4,850 ج.م) − المصروفات (650 ج.م)',
+  'Drawer formula breakdown must format in Latin digits and currency'
 );
 
 console.log('✓ All 17 System-Wide Exhaustive Audit Eastern Arabic Digits assertions passed successfully!');
@@ -1959,8 +1959,8 @@ const testIsoDate = '2026-09-28';
 const testIsoMonth = '2026-09';
 const testArabicDate = toArabicDate(testIsoDate);
 const testArabicMonth = toArabicDate(testIsoMonth);
-assert.equal(testArabicDate, '٢٨-٠٩-٢٠٢٦', 'Date picker input must display in natural Arabic DD-MM-YYYY format');
-assert.equal(testArabicMonth, '٠٩-٢٠٢٦', 'Month picker input must display in natural Arabic MM-YYYY format');
+assert.equal(testArabicDate, '28-09-2026', 'Date picker input must display in natural Arabic DD-MM-YYYY format');
+assert.equal(testArabicMonth, '09-2026', 'Month picker input must display in natural Arabic MM-YYYY format');
 assert.equal(toISODate(testArabicDate), testIsoDate, 'Reading date input must safely restore standard ISO date');
 assert.equal(toISODate(testArabicMonth), testIsoMonth, 'Reading month input must safely restore standard ISO month');
 
@@ -1969,8 +1969,8 @@ const testRegularRate = 22;
 const testScoliosisRate = 55;
 const testArabicRegularRate = toAr(testRegularRate);
 const testArabicScoliosisRate = toAr(testScoliosisRate);
-assert.equal(testArabicRegularRate, '٢٢', 'Regular doctor rate must display in Arabic digits');
-assert.equal(testArabicScoliosisRate, '٥٥', 'Scoliosis doctor rate must display in Arabic digits');
+assert.equal(testArabicRegularRate, '22', 'Regular doctor rate must display in Arabic digits');
+assert.equal(testArabicScoliosisRate, '55', 'Scoliosis doctor rate must display in Arabic digits');
 assert.equal(parseFloat(toEnglishDigits(testArabicRegularRate)), testRegularRate, 'Parsing regular rate must restore standard number');
 assert.equal(parseFloat(toEnglishDigits(testArabicScoliosisRate)), testScoliosisRate, 'Parsing scoliosis rate must restore standard number');
 
@@ -1979,14 +1979,14 @@ const testAdminTotalUsers = 8;
 const testAdminDoctorsCount = 6;
 const testAdminStaffCount = 2;
 const testAdminAuditCount = 50;
-assert.equal(toAr(testAdminTotalUsers), '٨', 'Admin total users stat box must format in Arabic digits');
-assert.equal(toAr(testAdminDoctorsCount), '٦', 'Admin doctors count stat box must format in Arabic digits');
-assert.equal(toAr(testAdminStaffCount), '٢', 'Admin staff count stat box must format in Arabic digits');
-assert.equal(toAr(testAdminAuditCount), '٥٠', 'Admin audit logs stat box must format in Arabic digits');
+assert.equal(toAr(testAdminTotalUsers), '8', 'Admin total users stat box must format in Latin digits');
+assert.equal(toAr(testAdminDoctorsCount), '6', 'Admin doctors count stat box must format in Latin digits');
+assert.equal(toAr(testAdminStaffCount), '2', 'Admin staff count stat box must format in Latin digits');
+assert.equal(toAr(testAdminAuditCount), '50', 'Admin audit logs stat box must format in Latin digits');
 
 // 4. Daily Report Patients Metric
 const testDailyPatientsCount = 0;
-assert.equal(toAr(testDailyPatientsCount), '٠', 'Daily report patients count metric must format in Arabic digits');
+assert.equal(toAr(testDailyPatientsCount), '0', 'Daily report patients count metric must format in Latin digits');
 
 console.log('✓ All 11 Screenshot Findings & Input Fields Eastern Arabic Digits assertions passed successfully!');
 
@@ -2141,28 +2141,28 @@ assert.ok(examHtml.includes('كشف'), 'Examination must include Arabic text ك�
 // 2. Normal insurance visit (e.g. Visit 2 of 12)
 const v2Html = formatSessionNumTextTest({ entryType: 'session', payType: 'insurance', sessionNumber: 2, approvedSessionsTotal: 12 }, null);
 assert.ok(v2Html.includes('text-primary'), 'Visit 2 of 12 must use primary blue icon');
-assert.ok(v2Html.includes('زيارة ٢ من ١٢'), 'Visit 2 of 12 text must match');
+assert.ok(v2Html.includes('زيارة 2 من 12'), 'Visit 2 of 12 text must match');
 
 // 3. Near-end insurance visit (Visit 11 of 12) -> Golden warning
 const v11Html = formatSessionNumTextTest({ entryType: 'session', payType: 'insurance', sessionNumber: 11, approvedSessionsTotal: 12 }, null);
 assert.ok(v11Html.includes('color: var(--warning)'), 'Visit 11 of 12 must use golden/warning color');
 assert.ok(!v11Html.includes('text-primary'), 'Visit 11 of 12 must not force blue text-primary on icon');
-assert.ok(v11Html.includes('زيارة ١١ من ١٢'), 'Visit 11 of 12 text must match');
+assert.ok(v11Html.includes('زيارة 11 من 12'), 'Visit 11 of 12 text must match');
 
 // 4. Final insurance visit (Visit 12 of 12) -> Red danger
 const v12Html = formatSessionNumTextTest({ entryType: 'session', payType: 'insurance', sessionNumber: 12, approvedSessionsTotal: 12 }, null);
 assert.ok(v12Html.includes('color: var(--danger)'), 'Visit 12 of 12 must use red/danger color');
 assert.ok(!v12Html.includes('text-primary'), 'Visit 12 of 12 must not force blue text-primary on icon');
-assert.ok(v12Html.includes('زيارة ١٢ من ١٢'), 'Visit 12 of 12 text must match');
+assert.ok(v12Html.includes('زيارة 12 من 12'), 'Visit 12 of 12 text must match');
 
 // 5. Cycle 2 final insurance visit (Visit 12 of 12, Cycle 2)
 const v12Cycle2Html = formatSessionNumTextTest({ entryType: 'session', payType: 'insurance', sessionNumber: 12, cycleNumber: 2, approvedSessionsTotal: 12 }, null);
 assert.ok(v12Cycle2Html.includes('color: var(--danger)'), 'Cycle 2 final visit must use red color');
-assert.ok(v12Cycle2Html.includes('زيارة ١٢ من ١٢ (دورة ٢)'), 'Cycle 2 final visit text must include cycle suffix');
+assert.ok(v12Cycle2Html.includes('زيارة 12 من 12 (دورة 2)'), 'Cycle 2 final visit text must include cycle suffix');
 
 // 6. Cash session
 const cashHtml = formatSessionNumTextTest({ entryType: 'session', payType: 'cash', sessionNumber: 2 }, null);
-assert.ok(cashHtml.includes('الجلسة ٢'), 'Cash session must display الجلسة');
+assert.ok(cashHtml.includes('الجلسة 2'), 'Cash session must display الجلسة');
 assert.ok(cashHtml.includes('text-primary'), 'Cash session icon must be blue');
 
 console.log('✓ All Sessions Card Examination & Visit Indicators Styling assertions passed successfully!');

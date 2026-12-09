@@ -451,6 +451,9 @@
   font-weight: var(--fw-extrabold);
   color: var(--text-main);
   line-height: 1.2;
+  /* Latin digits made "21,000 ج.م" wrap onto two lines; keep the amount and its
+     currency suffix on one line so the KPI cards keep a single-line value. */
+  white-space: nowrap;
 }
 
 .stat-info .stat-label {
@@ -1179,7 +1182,9 @@ button.ins-quick-chip.selected {
   }
 
   .stat-info .stat-value {
-    font-size: 1.15rem;
+    /* Smaller step on phones so the nowrap value (amount + "ج.م") still fits
+       inside the same card width without touching the card size or the grid. */
+    font-size: 1rem;
   }
 
   .stat-info .stat-label {

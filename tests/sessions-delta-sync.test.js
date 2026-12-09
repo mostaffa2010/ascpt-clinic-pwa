@@ -723,8 +723,8 @@ async function testScenario9() {
   assert.equal(toISODate('2026/10/15'), '2026-10-15', 'YYYY/MM/DD must normalize to 2026-10-15');
   assert.equal(toISODate('10/2026'), '2026-10', 'MM/YYYY must normalize to 2026-10');
   assert.equal(toISODate('2026/10'), '2026-10', 'YYYY/MM must normalize to 2026-10');
-  assert.equal(toArabicDate('2026/10/15'), '١٥-١٠-٢٠٢٦', 'toArabicDate must format YYYY/MM/DD');
-  assert.equal(toArabicDate('15/10/2026'), '١٥-١٠-٢٠٢٦', 'toArabicDate must format DD/MM/YYYY');
+  assert.equal(toArabicDate('2026/10/15'), '15-10-2026', 'toArabicDate must format YYYY/MM/DD');
+  assert.equal(toArabicDate('15/10/2026'), '15-10-2026', 'toArabicDate must format DD/MM/YYYY');
 
   // 2. Verify guards against stale in-memory month cache hiding today's sessions
   const sFileToCheck = fs.existsSync(path.join(rootDir, 'js/db-sessions.js')) ? fs.readFileSync(path.join(rootDir, 'js/db-sessions.js'), 'utf-8') : dbCode;

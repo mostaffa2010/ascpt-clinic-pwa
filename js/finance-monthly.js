@@ -674,7 +674,7 @@ export class FinanceMonthlyManager {
           <tr class="fin-summary-row-income">
             <td colspan="3" class="fin-summary-td-label" style="text-align: right; font-weight: 800;">إجمالي مقبوضات وتحصيلات المركز (الدخل العام)</td>
             <td class="fin-summary-td-amount text-success" style="text-align: center; font-weight: 900;">${formatCurrencyArabic(totalIncome)}</td>
-            <td class="fin-summary-td-pct" style="text-align: center; font-weight: 800;">١٠٠%</td>
+            <td class="fin-summary-td-pct" style="text-align: center; font-weight: 800;">100%</td>
           </tr>
           <tr class="fin-summary-row-expense">
             <td colspan="3" class="fin-summary-td-label text-danger" style="text-align: right; font-weight: 800;">إجمالي المصروفات التشغيلية للشهر</td>

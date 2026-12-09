@@ -412,7 +412,7 @@ export class AppointmentsWaitingManager {
         doctorUid,
         date: today,
         timeSlot: slotKey,
-        time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+        time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
         status: 'waiting',
         dailyStatuses: { [today]: 'waiting' },
         isWalkIn: true,

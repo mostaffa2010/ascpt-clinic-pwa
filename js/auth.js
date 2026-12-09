@@ -358,7 +358,7 @@ class AuthService {
       throw new Error('يرجى إدخال كلمة المرور الحالية.');
     }
     if (!newPassword || newPassword.length < 6) {
-      throw new Error('كلمة المرور الجديدة يجب ألا تقل عن ٦ أحرف أو أرقام.');
+      throw new Error('كلمة المرور الجديدة يجب ألا تقل عن 6 أحرف أو أرقام.');
     }
     if (currentPassword === newPassword) {
       throw new Error('كلمة المرور الجديدة مطابقة للقديمة، يرجى اختيار كلمة مرور مختلفة.');
@@ -400,7 +400,7 @@ class AuthService {
     } catch (updateErr) {
       console.error('Update password error:', updateErr);
       if (updateErr.code === 'auth/weak-password') {
-        throw new Error('كلمة المرور الجديدة ضعيفة (يجب ألا تقل عن ٦ خانات).');
+        throw new Error('كلمة المرور الجديدة ضعيفة (يجب ألا تقل عن 6 خانات).');
       } else if (updateErr.code === 'auth/requires-recent-login') {
         throw new Error('انتهت صلاحية الجلسة، يرجى تسجيل الخروج وتسجيل الدخول مرة أخرى والمحاولة.');
       }

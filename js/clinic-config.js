@@ -27,13 +27,13 @@ export const CLINIC_CONFIG = {
  englishName: 'Alexandria Specialized Center for Physical Therapy',
  abbreviation: 'ASCPT',
  tagline: 'نظام إدارة مراكز وعيادات العلاج الطبيعي',
- version: '1.1.23',
+ version: '1.1.30',
  director: {
   name: 'د. حسني أحمد الجويلي',
   title: 'إستشاري العلاج الطبيعي والتقويم الحركي للعمود الفقري'
  },
  contact: {
-  address: '١٧ شارع حسين شيرين - لوران - الإسكندرية',
+  address: '17 شارع حسين شيرين - لوران - الإسكندرية',
   city: 'الإسكندرية',
   phone: '03-5702356',
   email: 'algewelyspinecare@yahoo.com'

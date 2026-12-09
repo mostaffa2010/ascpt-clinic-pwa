@@ -368,7 +368,7 @@ export class FinanceDailyManager {
               </span>
               <div class="doc-stack-header-actions">
                 ${doctors.length > 1 ? `
-                  <span id="daily-doc-stack-counter" class="doc-stack-counter">١ من ${toArabicDigits(doctors.length)}</span>
+                  <span id="daily-doc-stack-counter" class="doc-stack-counter">1 من ${toArabicDigits(doctors.length)}</span>
                   <button type="button" class="btn btn-outline btn-sm btn-doc-stack-toggle" id="btn-toggle-daily-doc-stack" title="تبديل بين التراكم والقائمة">
                     <i class="fa-solid fa-list" id="icon-daily-doc-stack-toggle"></i>
                   </button>
@@ -479,7 +479,7 @@ export class FinanceDailyManager {
 
           // Total Amount Paid (numeric only without "ج.م")
           const totalPaid = items.reduce((acc, curr) => acc + (parseFloat(curr.amountPaid) || 0), 0);
-          const amountDisplay = totalPaid === 0 ? '٠' : formatArabicNumber(totalPaid);
+          const amountDisplay = totalPaid === 0 ? '0' : formatArabicNumber(totalPaid);
 
           rowsHTML.push(
             '<tr>' +
