@@ -120,6 +120,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  row-gap: 6px;
   gap: 10px;
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
@@ -137,7 +139,10 @@
   align-items: center;
   gap: 8px;
   flex: 1;
-  min-width: 0;
+  /* Keep the label + date field at their content width so the row wraps the
+     quick-date pills onto a second line instead of letting the field slide
+     under them on narrow phones. */
+  min-width: auto;
 }
 
 .scd-label {
@@ -156,10 +161,16 @@
   display: inline-flex;
   align-items: center;
   flex: 1;
-  max-width: 140px;
+  /* Latin dates (09-12-2026) need ~74px of glyphs plus the 36px icon/padding;
+     the old 40px box clipped the value. Give the field the width it needs and
+     let the row wrap instead of shrinking the font. */
+  min-width: 122px;
+  max-width: 160px;
 }
 
 .scd-input {
+  width: 100%;
+  min-width: 0;
   height: 32px;
   font-size: 0.82rem;
   font-weight: var(--fw-extrabold);
