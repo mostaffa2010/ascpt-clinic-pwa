@@ -11,7 +11,7 @@ import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
 import { withOfflineStallGuard, isStallError } from './offline-queue.js';
 
-// Arabic count label for approved body parts (1 = ١ عضو, 2 = عضوان, 3-10 = أعضاء, 11+ = عضوًا)
+// Arabic count label for approved body parts (1 = عضو واحد, 2 = عضوان, 3-10 = أعضاء, 11+ = عضوًا)
 function partsCountLabel(count) {
   const n = parseInt(count, 10) || 0;
   if (n === 1) return `${toArabicDigits(n)} عضو`;
@@ -638,7 +638,7 @@ export class SessionsManager {
       amountLabel.textContent = 'سعر الكشف *';
     }
     if (amountHelp) {
-      amountHelp.textContent = isContract ? 'في حالة كشف التعاقد، ضع مبلغ نسبة التحمل النقدي إن وُجد، أو ٠.' : 'اكتب المبلغ المسدد بالدرج للكشف النقدي.';
+      amountHelp.textContent = isContract ? 'في حالة كشف التعاقد، ضع مبلغ نسبة التحمل النقدي إن وُجد، أو 0.' : 'اكتب المبلغ المسدد بالدرج للكشف النقدي.';
     }
 
     if (!paymentContainer) return;
@@ -772,7 +772,7 @@ export class SessionsManager {
           </div>
         `;
         if (amountLabel) amountLabel.textContent = 'سعر الجلسة *';
-        if (amountInput && !this.editingSessionId) { amountInput.value = ''; amountInput.placeholder = '٠'; }
+        if (amountInput && !this.editingSessionId) { amountInput.value = ''; amountInput.placeholder = '0'; }
       } else {
         paymentContainer.innerHTML = `
           <div class="payment-info-box-cash">
@@ -1167,7 +1167,7 @@ export class SessionsManager {
         if (amountInput) {
           if (patient.billing === 'insurance') {
             amountInput.value = '';
-            amountInput.placeholder = '٠';
+            amountInput.placeholder = '0';
           } else {
             const pProg = patient.programId || patient.programType || patient.clinicalSheet?.programId || patient.clinicalSheet?.programType || 'regular';
             const progObj = (typeof db.getClinicalProgramById === 'function') ? db.getClinicalProgramById(pProg) : null;
