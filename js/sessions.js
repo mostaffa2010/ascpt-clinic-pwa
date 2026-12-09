@@ -11,6 +11,15 @@ import { auth } from './auth.js';
 import { RolesManager } from './roles.js';
 import { withOfflineStallGuard, isStallError } from './offline-queue.js';
 
+// Arabic count label for approved body parts (1 = ١ عضو, 2 = عضوان, 3-10 = أعضاء, 11+ = عضوًا)
+function partsCountLabel(count) {
+  const n = parseInt(count, 10) || 0;
+  if (n === 1) return `${toArabicDigits(n)} عضو`;
+  if (n === 2) return 'عضوان';
+  if (n >= 3 && n <= 10) return `${toArabicDigits(n)} أعضاء`;
+  return `${toArabicDigits(n)} عضوًا`;
+}
+
 export class SessionsManager {
   get todayDateStr() {
     return getLocalDateStr();
@@ -626,7 +635,7 @@ export class SessionsManager {
     if (payTypeInput) payTypeInput.value = isContract ? 'insurance' : 'cash';
 
     if (amountLabel) {
-      amountLabel.textContent = isContract ? 'مبلغ التحمل المسدد بالدرج (إن وجد) *' : 'سعر الكشف المسدد بالدرج (ج.م) *';
+      amountLabel.textContent = isContract ? 'مبلغ التحمل المسدد بالجنيه (إن وجد) *' : 'سعر الكشف المسدد بالدرج (ج.م) *';
     }
     if (amountHelp) {
       amountHelp.textContent = isContract ? 'في حالة كشف التعاقد، ضع مبلغ نسبة التحمل النقدي إن وُجد، أو ٠.' : 'اكتب المبلغ المسدد بالدرج للكشف النقدي.';
@@ -745,7 +754,7 @@ export class SessionsManager {
 
     if (paymentContainer) {
       if (isInsurance) {
-        const cTypeLabel = patient.contractType === 'direct' ? 'تعاقد مباشر' : 'تعاقد غير مباشر';
+        const cTypeLabel = patient.contractType === 'direct' ? 'مباشر' : 'غير مباشر';
         const safeCompName = escapeHTML(patient.insuranceCompany || 'شركة تأمين');
         const approvedVisits = patient.approvedSessions || 12;
         const approvedParts = patient.approvedBodyParts || 1;
@@ -757,19 +766,19 @@ export class SessionsManager {
               </div>
               <div>
                 <div class="pay-title">
-                  ${safeCompName} • رصيد ${toArabicDigits(approvedVisits)} زيارة معتمدة (${toArabicDigits(approvedParts)} أعضاء)
+                  ${safeCompName} • ${toArabicDigits(approvedVisits)} زيارة معتمدة (${partsCountLabel(approvedParts)})
                 </div>
                 <div class="pay-sub">
-                  تأمين المريض التلقائي • <span class="badge badge-direct" style="font-size: 0.7rem; padding: 1px 6px;">${cTypeLabel}</span> • حضور اليوم يُحتسب زيارة واحدة للمريض
+                  تأمين تلقائي • <span class="badge badge-direct" style="font-size: 0.7rem; padding: 1px 6px;">${cTypeLabel}</span> • الحضور يُحتسب زيارة واحدة
                 </div>
               </div>
             </div>
             <span class="badge badge-cash" style="font-size: 0.76rem; padding: 4px 10px; border-radius: 9999px;">
-              حالة تأمين
+              تأمين
             </span>
           </div>
         `;
-        if (amountLabel) amountLabel.textContent = 'نسبة التحمل المدفوعة بالدرج (ج.م) *';
+        if (amountLabel) amountLabel.textContent = 'تحمل المريض بالجنيه (ج.م) *';
         if (amountInput && !this.editingSessionId) { amountInput.value = ''; amountInput.placeholder = '٠'; }
       } else {
         paymentContainer.innerHTML = `
@@ -888,7 +897,7 @@ export class SessionsManager {
         const cTypeLabel = patient.contractType === 'direct' ? 'مباشر' : 'غير مباشر';
         const visits = patient.approvedSessions || 12;
         const parts = patient.approvedBodyParts || 1;
-        billingTxt = `تأمين: ${patient.insuranceCompany || 'شركة'} (${cTypeLabel}) • رصيد الجواب: ${visits} زيارة (${parts} أعضاء)`;
+        billingTxt = `تأمين: ${patient.insuranceCompany || 'شركة'} (${cTypeLabel}) • رصيد الجواب: ${visits} زيارة (${partsCountLabel(parts)})`;
       }
       subEl.textContent = `الهاتف: ${patient.phone} | الطبيب: ${formatDoctorName(patient.doctor)} | ${billingTxt}`;
     }
