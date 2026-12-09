@@ -38,19 +38,19 @@ export function getLocalDateStr(date = new Date()) {
  * @param {string} text
  * @returns {string} normalized string
  */
-const ARABIC_DIGITS_MAP = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 const EASTERN_ARABIC_REGEX = /[٠-٩]/g;
 const PERSIAN_DIGITS_REGEX = /[۰-۹]/g;
 
 /**
- * Converts English/ASCII digits (0-9) in any string or number to Eastern Arabic digits (٠-٩).
- * Preserves all surrounding text, punctuation, and decimals.
+ * Legacy formatting shim kept for its 300+ call sites: it now returns the value as a plain
+ * string with Western/Latin digits (0-9). The clinic displays Latin numerals everywhere, so
+ * this is an identity conversion; use toEnglishDigits() to normalize Arabic input for parsing.
  * @param {string|number|null|undefined} val
  * @returns {string}
  */
 export function toArabicDigits(val) {
   if (val === null || val === undefined) return '';
-  return String(val).replace(/[0-9]/g, d => ARABIC_DIGITS_MAP[d]);
+  return String(val);
 }
 
 /**
@@ -68,7 +68,7 @@ export function toEnglishDigits(val) {
 
 /**
  * Formats a number with standard thousand grouping and optional decimal places,
- * rendered in Eastern Arabic numerals (٠-٩).
+ * rendered in Western/Latin numerals (0-9).
  * @param {number|string} val
  * @param {Object} [options]
  * @param {number} [options.minimumFractionDigits=0]
@@ -84,11 +84,11 @@ export function formatArabicNumber(val, options = {}) {
     maximumFractionDigits: options.maximumFractionDigits ?? 2,
     useGrouping: options.useGrouping ?? true
   });
-  return toArabicDigits(formatted);
+  return formatted;
 }
 
 /**
- * Formats a currency amount in Egyptian Pounds with Eastern Arabic numerals (e.g. "١,٥٠٠ ج.م").
+ * Formats a currency amount in Egyptian Pounds with Western/Latin numerals (e.g. "1,500 ج.م").
  * @param {number|string} amount
  * @param {boolean} [showCurrency=true]
  * @returns {string}
@@ -96,8 +96,8 @@ export function formatArabicNumber(val, options = {}) {
 export function formatCurrencyArabic(amount, showCurrency = true) {
   const num = typeof amount === 'number' ? amount : parseFloat(toEnglishDigits(amount));
   const curr = CLINIC_CONFIG?.settings?.defaultCurrency || 'ج.م';
-  if (isNaN(num)) return showCurrency ? `٠ ${curr}` : '٠';
-  const formatted = toArabicDigits(num.toLocaleString('en-US'));
+  if (isNaN(num)) return showCurrency ? `0 ${curr}` : '0';
+  const formatted = num.toLocaleString('en-US');
   return showCurrency ? `${formatted} ${curr}` : formatted;
 }
 
@@ -904,7 +904,7 @@ export function formatDoctorName(name, fallback = "طبيب المركز") {
 
 /**
  * Formats a date string (YYYY-MM-DD or YYYY-MM) to natural Arabic calendar order:
- * Day-Month-Year (DD-MM-YYYY) or Month-Year (MM-YYYY) in Eastern Arabic digits (٠-٩).
+ * Day-Month-Year (DD-MM-YYYY) or Month-Year (MM-YYYY) in Western/Latin digits (0-9).
  * @param {string} str
  * @returns {string}
  */
