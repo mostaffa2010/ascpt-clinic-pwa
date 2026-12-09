@@ -19,7 +19,6 @@ export class PatientsManager {
     this.patients = [];
     this._hasLoadedOnce = false;
     window.patientsManager = this;
-    this.sortBy = localStorage.getItem('ascpt_patient_sort') || 'recent';
     this.currentPage = 1;
 
     // Real-time zero-overhead delta sync state
@@ -51,19 +50,11 @@ export class PatientsManager {
 
   sortPatientList(list) {
     if (!Array.isArray(list)) return;
-    if (this.sortBy === 'alphabetical') {
-      list.sort((a, b) => {
-        const nameA = this.normalizeArabic(a.name || '');
-        const nameB = this.normalizeArabic(b.name || '');
-        return nameA.localeCompare(nameB, 'ar');
-      });
-    } else {
-      list.sort((a, b) => {
-        const timeA = a.createdAt || a.lastUpdatedAt || '';
-        const timeB = b.createdAt || b.lastUpdatedAt || '';
-        return timeB.localeCompare(timeA);
-      });
-    }
+    list.sort((a, b) => {
+      const timeA = a.createdAt || a.lastUpdatedAt || '';
+      const timeB = b.createdAt || b.lastUpdatedAt || '';
+      return timeB.localeCompare(timeA);
+    });
   }
 
   updateTotalCountBadge() {
@@ -402,10 +393,6 @@ export class PatientsManager {
       }
     });
 
-    // Sort Toggle Buttons (Recent vs Alphabetical)
-    document.getElementById('btn-sort-recent')?.addEventListener('click', () => this.setSort('recent'));
-    document.getElementById('btn-sort-alphabetical')?.addEventListener('click', () => this.setSort('alphabetical'));
-
     // View Mode Toggle (Cards vs Table v1.4.57)
     document.getElementById('patients-view-mode-toggle')?.addEventListener('click', (e) => {
       const btn = e.target.closest('.btn-view-mode');
@@ -703,23 +690,6 @@ export class PatientsManager {
     return -1;
   }
 
-  setSort(type) {
-    this.sortBy = type === 'alphabetical' ? 'alphabetical' : 'recent';
-    this.currentPage = 1;
-    localStorage.setItem('ascpt_patient_sort', this.sortBy);
-    this.updateSortUI();
-    this.renderPatients();
-  }
-
-  updateSortUI() {
-    const btnRecent = document.getElementById('btn-sort-recent');
-    const btnAlpha = document.getElementById('btn-sort-alphabetical');
-    if (btnRecent && btnAlpha) {
-      btnRecent.classList.toggle('active', this.sortBy === 'recent');
-      btnAlpha.classList.toggle('active', this.sortBy === 'alphabetical');
-    }
-  }
-
   clearPatientSearch() {
     const searchInput = document.getElementById('patient-search-input');
     const btnClear = document.getElementById('btn-clear-search-patients');
@@ -880,14 +850,13 @@ export class PatientsManager {
       return true;
     });
 
-    this.updateSortUI();
     const totalCountBadge = document.getElementById('patients-total-count-badge');
     if (totalCountBadge) {
       totalCountBadge.textContent = `${toArabicDigits(filtered.length)} مريض`;
     }
     this.renderFilterPickerCounts();
 
-    // 3. Smart Sorting (Search Relevance OR User Toggle: Recent / Alphabetical)
+    // 3. Smart Sorting (Search Relevance, otherwise newest first)
     if (rawSearch) {
       filtered.sort((a, b) => {
         const scoreA = this.getPatientSearchScore(a, rawSearch);
@@ -898,19 +867,11 @@ export class PatientsManager {
         return (a.name || '').localeCompare(b.name || '', 'ar');
       });
     } else {
-      if (this.sortBy === 'alphabetical') {
-        filtered.sort((a, b) => {
-          const nameA = this.normalizeArabic(a.name || '');
-          const nameB = this.normalizeArabic(b.name || '');
-          return nameA.localeCompare(nameB, 'ar');
-        });
-      } else {
-        filtered.sort((a, b) => {
-          const timeA = a.createdAt || a.lastUpdatedAt || '';
-          const timeB = b.createdAt || b.lastUpdatedAt || '';
-          return timeB.localeCompare(timeA);
-        });
-      }
+      filtered.sort((a, b) => {
+        const timeA = a.createdAt || a.lastUpdatedAt || '';
+        const timeB = b.createdAt || b.lastUpdatedAt || '';
+        return timeB.localeCompare(timeA);
+      });
     }
 
     if (filtered.length === 0) {
@@ -1118,87 +1079,70 @@ export class PatientsManager {
     const isFemale = (p.gender === 'female');
     const genderClass = isFemale ? 'gender-female' : 'gender-male';
     const genderIcon = isFemale ? 'fa-solid fa-venus' : 'fa-solid fa-mars';
-    const genderText = isFemale ? 'أنثى' : 'ذكر';
 
     const currentUser = auth.getCurrentUser();
     const canAccessSheet = Boolean(currentUser && (RolesManager.canAccessClinicalSheet(currentUser) || currentUser.role === 'receptionist'));
     const canDeletePatient = RolesManager.canDeletePatient(currentUser);
     const isDoctor = currentUser?.role === 'doctor';
 
+    // Design G: the diagnosis joins the facts line instead of taking a strip of its own.
+    const safeDiagnosis = escapeHTML((mobileAreaInfo.text || '').replace(/ • /g, ' ▪ '));
+    const diagnosisFact = safeDiagnosis
+      ? `<span class="pc-fact-sep">•</span><span class="pc-fact pc-fact-diag ${mobileAreaInfo.badgeClass || ''}" title="${safeDiagnosis}"><i class="${mobileAreaInfo.icon}"></i> <span>${safeDiagnosis}</span></span>`
+      : '';
+
     return `
-      <div class="hero-styled-card hero-patient-card patient-card ${genderClass} ${rowHighlightClass}" data-patient-id="${safeId}">
-        <!-- 1. Header: Patient Name & Gender Icon on Right, Payment Capsule on Left -->
-        <div class="pc-row-name-company">
-          <div class="pc-name-avatar-wrap">
-            <span class="pc-avatar-icon ${isFemale ? 'female' : 'male'}">
-              <i class="${genderIcon}"></i>
-            </span>
-            <span class="pc-name-title" onclick="patientsManager.openPatientSheet('${safeId}')" title="اضغط لفتح الشيت الطبي">${safeName}</span>
-          </div>
-          <div class="pc-billing-wrap">
-            ${billingBadge}
-          </div>
+      <div class="hero-styled-card hero-patient-card patient-card pc-g ${genderClass} ${rowHighlightClass}" data-patient-id="${safeId}">
+        <!-- 1. Identity: gender circle as it is, the name as the headline, billing tag at the far end -->
+        <div class="pc-id">
+          <span class="pc-avatar-icon ${isFemale ? 'female' : 'male'}">
+            <i class="${genderIcon}"></i>
+          </span>
+          <span class="pc-name-title" onclick="patientsManager.openPatientSheet('${safeId}')" title="اضغط لفتح الشيت الطبي">${safeName}</span>
+          <span class="pc-billing-wrap">${billingBadge}</span>
         </div>
 
-        <!-- 2. Demographics Line: Gender, Age, City in Calm Muted Typography -->
-        <div class="pc-demographics-line">
-          <span class="pc-demo-item"><i class="${genderIcon}"></i> <span>${genderText}</span></span>
-          <span class="pc-demo-sep">•</span>
-          <span class="pc-demo-item"><span>${safeAge} سنة</span></span>
-          <span class="pc-demo-sep">•</span>
-          <span class="pc-demo-item pc-demo-city" title="${safeCity}"><i class="fa-solid fa-location-dot"></i> <span>${safeCity}</span></span>
+        <!-- 2. Facts: one muted line, no labels, no gender word -->
+        <div class="pc-facts">
+          <span class="pc-fact">${safeAge} سنة</span>
+          <span class="pc-fact-sep">•</span>
+          <span class="pc-fact pc-fact-city" title="${safeCity}"><i class="fa-solid fa-location-dot"></i> <span>${safeCity}</span></span>
+          ${diagnosisFact}
         </div>
 
-        <!-- 3. Diagnosis Presentation: Clean & Natural with Diagnosis/Bone Icon -->
-        <div class="pc-condition-strip ${mobileAreaInfo.badgeClass || ''}">
-          <i class="${mobileAreaInfo.icon}"></i>
-          <span class="pc-condition-text">${escapeHTML((mobileAreaInfo.text || '').replace(/ • /g, ' ▪ '))}</span>
-        </div>
-
-        <!-- 4. Primary Action Buttons: جلسة and الشيت with Uniform Height and Balanced Contrast -->
-        <div class="pc-pill-actions pc-primary-actions">
+        <!-- 3. One bar: every action visible with its icon and its word -->
+        <div class="pc-bar">
           ${!isDoctor ? `
-            <button type="button" class="btn-pc-pill btn-pc-session btn-quick-attend" onclick="patientsManager.quickLogSession('${safeId}')" title="تسجيل جلسة سريعة لهذا المريض">
-              <i class="fa-solid fa-bolt"></i> <span>جلسة</span>
+            <button type="button" class="pc-act pc-act-primary btn-quick-attend" onclick="patientsManager.quickLogSession('${safeId}')" title="تسجيل جلسة سريعة لهذا المريض">
+              <i class="fa-solid fa-bolt"></i> <span class="lbl">جلسة</span>
             </button>
           ` : ''}
           ${canAccessSheet ? `
-            <button type="button" class="btn-pc-pill btn-pc-sheet btn-hero-sheet btn-patient-sheet-action" onclick="patientsManager.openPatientSheet('${safeId}')" title="فتح الشيت الطبي">
-              <i class="fa-solid fa-file-lines"></i> <span>الشيت</span>
+            <button type="button" class="pc-act pc-act-sheet btn-hero-sheet btn-patient-sheet-action" onclick="patientsManager.openPatientSheet('${safeId}')" title="فتح الشيت الطبي">
+              <i class="fa-solid fa-file-lines"></i> <span class="lbl">الشيت</span>
             </button>
           ` : ''}
-        </div>
-
-        <!-- 5. Utility Actions Row: WhatsApp, Docs, Edit, Delete (Understated Action Strip) -->
-        <div class="pc-footer-row pc-utility-row">
-          <div class="pc-squircle-actions pc-utility-actions">
-            <button type="button" class="btn-pc-squircle btn-pc-wa btn-whatsapp-action" onclick="patientsManager.openWhatsAppTemplates('${escapeHTML(p.phone || '')}', '${safeName}', '${safeDoctor}')" aria-label="خيارات واتساب الذكية" title="واتساب">
-              <i class="fa-brands fa-whatsapp"></i>
+          <button type="button" class="pc-act btn-whatsapp-action" onclick="patientsManager.openWhatsAppTemplates('${escapeHTML(p.phone || '')}', '${safeName}', '${safeDoctor}')" aria-label="خيارات واتساب الذكية" title="واتساب">
+            <i class="fa-brands fa-whatsapp"></i> <span class="lbl">واتساب</span>
+          </button>
+          ${!isDoctor ? `
+            <button type="button" class="pc-act btn-patient-docs" onclick="event.stopPropagation(); patientsManager.openPatientDocsModal('${safeId}')" aria-label="المستندات والتقارير الطبية" title="المستندات">
+              <i class="fa-solid fa-file-circle-plus"></i> <span class="lbl">مستندات</span>
             </button>
-            ${!isDoctor ? `
-              <button type="button" class="btn-pc-squircle btn-pc-docs btn-patient-docs" onclick="event.stopPropagation(); patientsManager.openPatientDocsModal('${safeId}')" aria-label="المستندات والتقارير الطبية" title="المستندات">
-                <i class="fa-solid fa-file-circle-plus"></i>
-              </button>
-              <button type="button" class="btn-pc-squircle btn-pc-edit btn-edit-patient" onclick="patientsManager.openEditModal('${safeId}')" aria-label="تعديل بيانات المريض" title="تعديل">
-                <i class="fa-solid fa-pen-to-square"></i>
-              </button>
-            ` : ''}
-          </div>
-
+            <button type="button" class="pc-act btn-edit-patient" onclick="patientsManager.openEditModal('${safeId}')" aria-label="تعديل بيانات المريض" title="تعديل">
+              <i class="fa-solid fa-pen-to-square"></i> <span class="lbl">تعديل</span>
+            </button>
+          ` : ''}
           ${!isDoctor && canDeletePatient ? `
-            <div class="pc-utility-danger">
-              <button type="button" class="btn-pc-squircle btn-pc-del btn-delete-patient" onclick="patientsManager.confirmDelete('${safeId}')" aria-label="حذف المريض" title="حذف">
-                <i class="fa-solid fa-trash-can"></i>
-              </button>
-            </div>
+            <button type="button" class="pc-act pc-act-danger btn-delete-patient" onclick="patientsManager.confirmDelete('${safeId}')" aria-label="حذف المريض" title="حذف">
+              <i class="fa-solid fa-trash-can"></i> <span class="lbl">حذف</span>
+            </button>
           ` : ''}
         </div>
       </div>
     `;
   }
 
-
-  // ================= Dynamic Patient Body Parts Resolution (Two-Way Session Sync) =================
   getPatientTreatedAreaDisplay(p) {
     if (!p) return { text: 'لم تحدد الأعضاء بعد', icon: 'fa-solid fa-bone', badgeClass: 'prog-regular' };
 

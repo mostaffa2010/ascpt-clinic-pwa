@@ -352,7 +352,7 @@ export class HomeVisitsManager {
           const cTypeLabel = group.contractType === "indirect" ? "غير مباشر" : "مباشر";
 
           return `
-            <div class="hero-styled-card hero-patient-card home-visit-group-card" data-group-id="${escapeHTML(group.groupId || "")}">
+            <div class="hero-styled-card hero-patient-card home-visit-group-card pc-g" data-group-id="${escapeHTML(group.groupId || "")}">
               <!-- 1. Header: Patient Name & Home Avatar on Right, Insurance Capsule on Left -->
               <div class="pc-row-name-company">
                 <div class="pc-name-avatar-wrap">
@@ -392,23 +392,18 @@ export class HomeVisitsManager {
                 </div>
               ` : ""}
 
-              <!-- 5. Utility Actions Row: Sheet, Docs on Right, Delete on Left -->
-              <div class="pc-footer-row pc-utility-row">
-                <div class="pc-squircle-actions pc-utility-actions">
-                  <button type="button" class="btn-pc-squircle btn-pc-sheet" onclick="app.openPatientClinicalSheet('${safePid}')" title="فتح الشيت الطبي وسجل الجلسات">
-                    <i class="fa-solid fa-file-waveform"></i>
-                  </button>
-                  <button type="button" class="btn-pc-squircle btn-pc-docs" onclick="patientsManager.openPatientDocsModal('${safePid}')" title="مستندات وتقارير المريض">
-                    <i class="fa-solid fa-file-invoice"></i>
-                  </button>
-                </div>
-
+              <!-- 5. One bar, every action with its icon and its word (patient card G) -->
+              <div class="pc-bar">
+                <button type="button" class="pc-act btn-pc-sheet" onclick="app.openPatientClinicalSheet('${safePid}')" title="فتح الشيت الطبي وسجل الجلسات">
+                  <i class="fa-solid fa-file-waveform"></i> <span class="lbl">الشيت</span>
+                </button>
+                <button type="button" class="pc-act btn-pc-docs" onclick="patientsManager.openPatientDocsModal('${safePid}')" title="مستندات وتقارير المريض">
+                  <i class="fa-solid fa-file-invoice"></i> <span class="lbl">مستندات</span>
+                </button>
                 ${canDelete ? `
-                  <div class="pc-utility-danger">
-                    <button type="button" class="btn-pc-squircle btn-pc-del btn-delete-hv" onclick="sessionsManager.deleteHomeVisitsGroup('${escapeHTML(group.groupId || "")}', '${safePid}', '${escapeHTML(group.letterRef || "")}', '${safeName}')" title="حذف جواب الزيارات بالكامل">
-                      <i class="fa-solid fa-trash-can"></i>
-                    </button>
-                  </div>
+                  <button type="button" class="pc-act pc-act-danger btn-delete-hv" onclick="sessionsManager.deleteHomeVisitsGroup('${escapeHTML(group.groupId || "")}', '${safePid}', '${escapeHTML(group.letterRef || "")}', '${safeName}')" title="حذف جواب الزيارات بالكامل">
+                    <i class="fa-solid fa-trash-can"></i> <span class="lbl">حذف</span>
+                  </button>
                 ` : ""}
               </div>
             </div>

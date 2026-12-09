@@ -773,33 +773,12 @@
       <!-- ================= View 2: Patients Directory ================= -->
       <section id="view-patients" class="view-section">
         <div id="patients-view" class="patients-view-wrapper">
-        <div class="patients-header-bar">
-          <div class="patients-title-row">
-            <h2 class="patients-title">
-              <span>سجل المرضى</span>
-            </h2>
-            <span class="patients-total-count" id="patients-total-count-badge">٠ مريض</span>
-          </div>
-        </div>
-
-        <!-- Sticky Edge-to-Edge Toolbar -->
-        <div class="patients-sticky-toolbar" id="patients-sticky-header">
+        <!-- Sticky Header: title + count + filter, then search + new patient -->
+        <div class="patients-sticky-toolbar hdr2" id="patients-sticky-header">
           <div class="patients-toolbar-inner" id="patients-sticky-controls">
-            <!-- Row 1: Search Box -->
-            <div class="patients-search-box">
-              <input type="text" id="patient-search-input" class="form-control" placeholder="ابحث بالاسم، رقم الموبايل، أو جهة التأمين...">
-              <i class="fa-solid fa-magnifying-glass input-icon-end"></i>
-              <button type="button" class="btn-clear-search-pill d-none" id="btn-clear-search-patients" title="مسح البحث" aria-label="مسح البحث">&times;</button>
-            </div>
-
-            <!-- Row 2: Single Compact Controls Row (Equal Height & Full Width) -->
-            <div class="patients-controls-row">
-              <!-- Right side (Start in RTL): New Patient CTA -->
-              <button type="button" class="btn btn-primary" id="btn-open-add-patient">
-                <i class="fa-solid fa-user-plus"></i> <span>مريض جديد</span>
-              </button>
-
-              <!-- Middle: Filter Dropdown -->
+            <div class="hdr2-top">
+              <h2 class="hdr2-title">سجل المرضى</h2>
+              <span class="patients-total-count" id="patients-total-count-badge">٠ مريض</span>
               <div class="patient-filter-type-wrap">
                 <div class="custom-select-wrapper">
                   <select id="patient-filter-type" class="form-control d-none">
@@ -814,16 +793,17 @@
                   </button>
                 </div>
               </div>
+            </div>
 
-              <!-- Left side (End in RTL): Sort Toggle -->
-              <div class="patients-sort-segmented">
-                <button type="button" class="sort-seg-btn active" id="btn-sort-recent" data-sort="recent" title="ترتيب زمني: أحدث من تم تسجيلهم أولاً">
-                  <i class="fa-solid fa-clock-rotate-left"></i> <span>الأحدث</span>
-                </button>
-                <button type="button" class="sort-seg-btn" id="btn-sort-alphabetical" data-sort="alphabetical" title="ترتيب أبجدي من الألف إلى الياء">
-                  <i class="fa-solid fa-arrow-down-a-z"></i> <span>أبجدياً</span>
-                </button>
+            <div class="hdr2-main">
+              <div class="hdr2-search">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="patient-search-input" class="form-control" placeholder="ابحث بالاسم، رقم الموبايل، أو جهة التأمين...">
+                <button type="button" class="btn-clear-search-pill d-none" id="btn-clear-search-patients" title="مسح البحث" aria-label="مسح البحث">&times;</button>
               </div>
+              <button type="button" class="btn btn-primary" id="btn-open-add-patient">
+                <i class="fa-solid fa-user-plus"></i> <span>مريض جديد</span>
+              </button>
             </div>
 
             <!-- View Mode Switcher hidden (Cards Grid enforced v1.4.80) -->

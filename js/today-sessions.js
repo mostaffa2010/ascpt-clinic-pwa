@@ -339,7 +339,7 @@ export class TodaySessionsManager {
         : escapeHTML((s.bodyParts || "").replace(/ • /g, " ▪ ").replace(/، /g, " ▪ "));
 
       return `
-        <div class="hero-styled-card hero-patient-card session-card ${rowHighlightClass}" data-session-id="${safeId}">
+        <div class="hero-styled-card hero-patient-card session-card pc-g ${rowHighlightClass}" data-session-id="${safeId}">
           <!-- 1. Header: Patient Name & Avatar on Right, Amount & Billing Capsule on Left -->
           <div class="pc-row-name-company">
             <div class="pc-name-avatar-wrap">
@@ -379,28 +379,23 @@ export class TodaySessionsManager {
             </div>
           ` : ""}
 
-          <!-- 4. Utility Actions Row: Edit, Sheet, WhatsApp on Right, Safe Delete on Left -->
-          <div class="pc-footer-row pc-utility-row">
-            <div class="pc-squircle-actions pc-utility-actions">
-              <button type="button" class="btn-pc-squircle btn-pc-edit btn-edit-session" data-session-id="${safeId}" onclick="sessionsManager.scrollToFormTop(); sessionsManager.editSession('${safeId}')" title="${isExam ? "تعديل بيانات الكشف" : "تعديل بيانات الجلسة"}">
-                <i class="fa-solid fa-pen-to-square"></i>
+          <!-- 4. One bar, every action with its icon and its word (patient card G) -->
+          <div class="pc-bar">
+            <button type="button" class="pc-act btn-edit-session" data-session-id="${safeId}" onclick="sessionsManager.scrollToFormTop(); sessionsManager.editSession('${safeId}')" title="${isExam ? "تعديل بيانات الكشف" : "تعديل بيانات الجلسة"}">
+              <i class="fa-solid fa-pen-to-square"></i> <span class="lbl">تعديل</span>
+            </button>
+            <button type="button" class="pc-act btn-pc-sheet" onclick="app.openPatientClinicalSheet('${safePid}')" title="فتح الشيت الطبي">
+              <i class="fa-solid fa-file-waveform"></i> <span class="lbl">الشيت</span>
+            </button>
+            ${pObj?.phone ? `
+              <button type="button" class="pc-act btn-pc-wa" onclick="patientsManager.openWhatsAppTemplates('${escapeHTML(pObj.phone)}', '${safePatient}', '${safeDoc}')" title="مراسلة واتساب">
+                <i class="fa-brands fa-whatsapp"></i> <span class="lbl">واتساب</span>
               </button>
-              <button type="button" class="btn-pc-squircle btn-pc-sheet" onclick="app.openPatientClinicalSheet('${safePid}')" title="فتح الشيت الطبي">
-                <i class="fa-solid fa-file-waveform"></i>
-              </button>
-              ${pObj?.phone ? `
-                <button type="button" class="btn-pc-squircle btn-pc-wa" onclick="patientsManager.openWhatsAppTemplates('${escapeHTML(pObj.phone)}', '${safePatient}', '${safeDoc}')" title="مراسلة واتساب">
-                  <i class="fa-brands fa-whatsapp"></i>
-                </button>
-              ` : ""}
-            </div>
-
+            ` : ""}
             ${canDelete ? `
-              <div class="pc-utility-danger">
-                <button type="button" class="btn-pc-squircle btn-pc-del btn-delete-session" data-session-id="${safeId}" onclick="sessionsManager.deleteSession('${safeId}')" title="${isExam ? "حذف الكشف" : "حذف الجلسة"}">
-                  <i class="fa-solid fa-trash-can"></i>
-                </button>
-              </div>
+              <button type="button" class="pc-act pc-act-danger btn-delete-session" data-session-id="${safeId}" onclick="sessionsManager.deleteSession('${safeId}')" title="${isExam ? "حذف الكشف" : "حذف الجلسة"}">
+                <i class="fa-solid fa-trash-can"></i> <span class="lbl">حذف</span>
+              </button>
             ` : ""}
           </div>
         </div>
