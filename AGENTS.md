@@ -259,3 +259,13 @@ write)، أو أي حاجة ممكن تغيّر أو تمسح بيانات مر�
 - **نسخة احتياطية خفيفة قبل الكتابة (Scoped Backup):** قبل أي migration أو bulk write: سحب المستندات المتأثرة فقط (`where` + `limit` صارم، يوم/مريض واحد) وحفظها JSON محلياً. ممنوع export شامل على باقات محدودة. التكلفة المستهدفة: قراءة واحدة صغيرة.
 - **مراقبة خفيفة (Lightweight Observability):** أي خطأ إنتاجي يُسجل محلياً مع (الشاشة + الإجراء + الوقت) بدون بيانات مرضى. مراجعة تبويب Usage أسبوعياً. أي query/listener جديد يذكر تقدير قراءاته اليومية في التقرير النهائي.
 
+
+---
+
+## 14. تغيير رقم الإصدار مع كل تعديل (Version Bump Rule)
+
+**Every change to the app ships with a service worker version bump, so installed clients pick it up.**
+
+- أي تعديل في التطبيق (CSS / JS / HTML / أي أصل) بيتعمل معاه `npm run bump` قبل الـ PR، فيتغير الرقم في كل مكان: `package.json`، `package-lock.json`، `version.json`، `manifest.json`، `js/clinic-config.js`، `sw.js` (`CACHE_NAME`)، و`index.html` (روابط `?v=` ولافتة «نظام ASCPT — الإصدار»).
+- من غير الـ bump، الأجهزة اللي التطبيق متثبت عليها بتفضل تخدم الملفات القديمة من الكاش، والتعديل يبان كأنه ما اتنشرش.
+- رقم الإصدار واحد في كل مكان. مفيش أرقام إصدار قديمة مكتوبة بالإيد في الكود.

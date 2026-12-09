@@ -153,7 +153,7 @@ class App {
     this.applyClinicBranding();
     const adminVerEl = document.getElementById('admin-system-version-label');
     if (adminVerEl) {
-      adminVerEl.textContent = 'نظام ' + (CLINIC_CONFIG.abbreviation || 'المركز') + ' — الإصدار ' + (CLINIC_CONFIG.version || '1.0.4');
+      adminVerEl.textContent = 'نظام ' + (CLINIC_CONFIG.abbreviation || 'المركز') + ' — الإصدار ' + (CLINIC_CONFIG.version || '1.1.23');
     }
 
     // 2. ضبط عرض التاريخ والترحيب الذكي الديناميكي
@@ -642,7 +642,7 @@ class App {
     document.querySelectorAll('[data-clinic="phone"]').forEach(el => el.textContent = phone);
     document.querySelectorAll('[data-clinic="tagline"]').forEach(el => el.textContent = CLINIC_CONFIG.tagline || '');
     document.querySelectorAll('[data-clinic="version-badge"]').forEach(el => {
-      el.textContent = `نظام ${abbreviation || 'المركز'} — الإصدار ${CLINIC_CONFIG.version || '1.0.4'}`;
+      el.textContent = `نظام ${abbreviation || 'المركز'} — الإصدار ${CLINIC_CONFIG.version || '1.1.23'}`;
     });
 
     if (CLINIC_CONFIG.logoUrl) {

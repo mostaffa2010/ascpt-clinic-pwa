@@ -1,6 +1,6 @@
 # ASCPT Clinic PWA — مركز الإسكندرية التخصصي للعلاج الطبيعي
 
-[![Version](https://img.shields.io/badge/version-1.1.9-0284c7.svg?style=flat-square)](package.json)
+[![Version](https://img.shields.io/badge/version-1.1.23-0284c7.svg?style=flat-square)](package.json)
 [![Architecture](https://img.shields.io/badge/architecture-Clean%20%26%20Modular-059669.svg?style=flat-square)](docs/ARCHITECTURE_AND_RULES.md)
 [![PWA](https://img.shields.io/badge/PWA-Offline--First-f59e0b.svg?style=flat-square)](sw.js)
 [![Cloud](https://img.shields.io/badge/cloud-Cloud%20Firestore-ea580c.svg?style=flat-square)](firestore.rules)
@@ -336,13 +336,13 @@ node scripts/bump-version.js
 يلتزم فريق التطوير بالبروتوكول الهندسي الصارم لتسليم التحديثات لبيئة تشغيل الهاتف عبر Termux:
 
 1. **حزم الترقية الفارقة (Lightweight Delta-Patch Archives):**
-   - يتم تجميع الملفات المعدلة فقط في حزمة مضغوطة (`ascpt-patch-v1.1.9-<desc>.tar.gz`) بحجم خفيف (~20-100KB) لحماية استهلاك باقة الإنترنت.
+   - يتم تجميع الملفات المعدلة فقط في حزمة مضغوطة (`ascpt-patch-v1.1.23-<desc>.tar.gz`) بحجم خفيف (~20-100KB) لحماية استهلاك باقة الإنترنت.
 2. **الرفع إلى مجلد Google Drive المخصص (`ASCPT`):**
    - تُرفع الحزمة تلقائياً إلى مجلد `ASCPT` المحدد في حساب Drive.
 3. **أمر التحديث والرفع المباشر في Termux بضغطة واحدة:**
 
 ```bash
-rclone cat gdrive:ASCPT/ascpt-patch-v1.1.9.tar.gz | tar -xz && git add . && git commit -m "update: sync to v1.1.9 latest standards" && git push
+rclone cat gdrive:ASCPT/ascpt-patch-v1.1.23.tar.gz | tar -xz && git add . && git commit -m "update: sync to v1.1.23 latest standards" && git push
 ```
 
 ---
