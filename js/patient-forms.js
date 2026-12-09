@@ -438,23 +438,23 @@ export class PatientFormsManager {
       if (feedback) {
         feedback.className = 'form-feedback-msg success';
         feedback.style.display = 'flex';
-        feedback.innerHTML = '<i class="fa-solid fa-circle-check" style="margin-top: 2px;"></i> <span>رقم موبايل مصري صحيح ومكتمل (١١ رقماً).</span>';
+        feedback.innerHTML = '<i class="fa-solid fa-circle-check" style="margin-top: 2px;"></i> <span>رقم موبايل مصري صحيح ومكتمل (11 رقماً).</span>';
       }
       return true;
     } else {
       phoneInput.classList.remove('input-success');
       phoneInput.classList.add('input-error');
       let whatIsWrong = '';
-      let whatToDo = 'اكتب ١١ رقماً يبدأ بأحد شبكات المحمول المصرية (٠١٠، ٠١١، ٠١٢، ٠١٥).';
+      let whatToDo = 'اكتب 11 رقماً يبدأ بأحد شبكات المحمول المصرية (010، 011، 012، 015).';
 
       if (!val.startsWith('01')) {
-        whatIsWrong = 'الرقم لا يبدأ بـ ٠١.';
+        whatIsWrong = 'الرقم لا يبدأ بـ 01.';
       } else if (val.length >= 3 && !/^01[0125]/.test(val)) {
         whatIsWrong = `كود الشبكة (${toArabicDigits(val.slice(0, 3))}) غير معروف.`;
       } else if (val.length < 11) {
-        whatIsWrong = `الرقم ناقص (${toArabicDigits(val.length)} أرقام فقط من ١١).`;
+        whatIsWrong = `الرقم ناقص (${toArabicDigits(val.length)} أرقام فقط من 11).`;
       } else if (val.length > 11) {
-        whatIsWrong = `الرقم زائد عن ١١ رقماً (${toArabicDigits(val.length)} رقماً).`;
+        whatIsWrong = `الرقم زائد عن 11 رقماً (${toArabicDigits(val.length)} رقماً).`;
       } else {
         whatIsWrong = 'صيغة الرقم غير صحيحة.';
       }
@@ -673,7 +673,7 @@ export class PatientFormsManager {
     // 2. Age Validation (must be between 1 and 120)
     if (isNaN(age) || age < 1 || age > 120) {
       if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = 'حفظ المريض'; }
-      await this.app.showAlert('يرجى إدخال سن صحيح للمريض (بين ١ و ١٢٠ سنة).', 'خطأ في السن', 'warning');
+      await this.app.showAlert('يرجى إدخال سن صحيح للمريض (بين 1 و 120 سنة).', 'خطأ في السن', 'warning');
       document.getElementById('p-age')?.focus();
       return;
     }
@@ -699,9 +699,9 @@ export class PatientFormsManager {
 
       let whatIsWrong = '';
       if (!cleanPhone.startsWith('01')) {
-        whatIsWrong = `الرقم المدخل (${toArabicDigits(cleanPhone)}) لا يبدأ بـ ٠١.`;
+        whatIsWrong = `الرقم المدخل (${toArabicDigits(cleanPhone)}) لا يبدأ بـ 01.`;
       } else if (cleanPhone.length !== 11) {
-        whatIsWrong = `عدد أرقام الهاتف الحالي (${toArabicDigits(cleanPhone.length)} أرقام) والمطلوب ١١ رقماً.`;
+        whatIsWrong = `عدد أرقام الهاتف الحالي (${toArabicDigits(cleanPhone.length)} أرقام) والمطلوب 11 رقماً.`;
       } else {
         whatIsWrong = `كود الشبكة (${toArabicDigits(cleanPhone.slice(0, 3))}) غير معتمد في شبكات مصر.`;
       }
@@ -1010,7 +1010,7 @@ export class PatientFormsManager {
 
     // Safeguard 2: Explicit confirmation modal prompt
     const confirmed = await this.app.showConfirm(
-      `هل أنت متأكد من بدء دورة جديدة للمريض (${patient.name})؟\n\nسيتم إنهاء الدورة السابقة واحتساب الجلسات القادمة من الجلسة رقم ١ لهذا الجواب الجديد.`,
+      `هل أنت متأكد من بدء دورة جديدة للمريض (${patient.name})؟\n\nسيتم إنهاء الدورة السابقة واحتساب الجلسات القادمة من الجلسة رقم 1 لهذا الجواب الجديد.`,
       'تأكيد بدء دورة جديدة',
       'نعم، ابدأ الدورة الجديدة',
       'إلغاء',
