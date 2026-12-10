@@ -1068,55 +1068,48 @@ export class AuditAndAdminManager {
       const seniorRate = typeof p.seniorDoctorRate === 'number' ? p.seniorDoctorRate : (typeof p.defaultDoctorRate === 'number' ? p.defaultDoctorRate : 0);
 
       return `
-        <div class="admin-program-card ${isAct ? '' : 'is-inactive'}" id="admin-prog-card-${safeId}">
-          <div>
-            <div class="admin-prog-card-top">
-              <div class="admin-prog-icon-title">
-                <div class="admin-prog-avatar-icon">
-                  <i class="${safeIcon}"></i>
-                </div>
-                <div class="admin-prog-names">
-                  <span class="admin-prog-title">${safeName}</span>
-                </div>
-              </div>
-              <div class="admin-prog-badges">
-                ${isCore ? '<span class="badge" style="background: rgba(14, 165, 233, 0.12); color: var(--primary); font-size: 0.68rem; font-weight: 800; border-radius: 6px; padding: 2px 6px;">أساسي</span>' : '<span class="badge" style="background: rgba(139, 92, 246, 0.12); color: #8b5cf6; font-size: 0.68rem; font-weight: 800; border-radius: 6px; padding: 2px 6px;">مخصص</span>'}
-                <span class="badge ${isAct ? 'badge-direct' : 'badge-danger'}" style="font-size: 0.68rem; font-weight: 800; border-radius: 6px; padding: 2px 6px;">
-                  ${isAct ? 'مفعّل' : 'معطل'}
-                </span>
-              </div>
-            </div>
-
-            <div class="admin-prog-pricing-box">
-              <div class="admin-prog-price-item">
-                <span class="admin-prog-price-label">سعر المريض:</span>
-                <span class="admin-prog-price-val">${patPrice > 0 ? `${formatArabicNumber(patPrice)} ج.م` : 'تلقائي / غير محدد'}</span>
-              </div>
-              <div class="admin-prog-price-item">
-                <span class="admin-prog-price-label">ممارس (Junior):</span>
-                <span class="admin-prog-price-val">${juniorRate > 0 ? `${formatArabicNumber(juniorRate)} ج.م` : 'غير محدد'}</span>
-              </div>
-              <div class="admin-prog-price-item">
-                <span class="admin-prog-price-label">أخصائي (Senior):</span>
-                <span class="admin-prog-price-val">${seniorRate > 0 ? `${formatArabicNumber(seniorRate)} ج.م` : 'غير محدد'}</span>
-              </div>
-            </div>
+        <div class="admin-program-card apg ${isAct ? '' : 'is-inactive'}" id="admin-prog-card-${safeId}">
+          <!-- 1. Identity: icon tile, the program name as the headline, badges at the far end -->
+          <div class="apg-id">
+            <span class="apg-icon ${isCore ? 'is-core' : 'is-custom'}"><i class="${safeIcon}"></i></span>
+            <span class="apg-name" title="${safeName}">${safeName}</span>
+            <span class="apg-badges">
+              <span class="apg-badge ${isCore ? 'apg-badge-core' : 'apg-badge-custom'}">${isCore ? 'أساسي' : 'مخصص'}</span>
+              <span class="apg-badge ${isAct ? 'apg-badge-on' : 'apg-badge-off'}">${isAct ? 'مفعّل' : 'معطل'}</span>
+            </span>
           </div>
 
-          <div class="admin-prog-actions-row">
-            <button type="button" class="btn btn-outline btn-sm btn-edit-program" data-prog-id="${safeId}" style="border-radius: 6px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; color: var(--primary);" title="تعديل البرنامج وسعره">
-              <i class="fa-solid fa-pencil"></i> تعديل
+          <!-- 2. Prices: one quiet strip, a small label over a bold value -->
+          <div class="apg-prices">
+            <span class="apg-price">
+              <span class="apg-price-k" title="سعر المريض">المريض</span>
+              <span class="apg-price-v ${patPrice > 0 ? '' : 'is-auto'}">${patPrice > 0 ? `${formatArabicNumber(patPrice)} ج.م` : 'تلقائي'}</span>
+            </span>
+            <span class="apg-price">
+              <span class="apg-price-k" title="مستحق جلسة الممارس (Junior)">ممارس</span>
+              <span class="apg-price-v ${juniorRate > 0 ? '' : 'is-auto'}">${juniorRate > 0 ? `${formatArabicNumber(juniorRate)} ج.م` : 'غير محدد'}</span>
+            </span>
+            <span class="apg-price">
+              <span class="apg-price-k" title="مستحق جلسة الأخصائي (Senior)">أخصائي</span>
+              <span class="apg-price-v ${seniorRate > 0 ? '' : 'is-auto'}">${seniorRate > 0 ? `${formatArabicNumber(seniorRate)} ج.م` : 'غير محدد'}</span>
+            </span>
+          </div>
+
+          <!-- 3. One bar: every action visible with its icon and its word -->
+          <div class="apg-bar">
+            <button type="button" class="apg-act apg-act-edit btn-edit-program" data-prog-id="${safeId}" title="تعديل البرنامج وسعره">
+              <i class="fa-solid fa-pen"></i> <span class="lbl">تعديل</span>
             </button>
             ${!isCore ? `
-              <button type="button" class="btn btn-outline btn-sm btn-toggle-program-status" data-prog-id="${safeId}" data-current-active="${isAct}" style="border-radius: 6px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; color: ${isAct ? 'var(--warning, #f59e0b)' : 'var(--success)'};" title="${isAct ? 'تعطيل البرنامج مؤقتاً' : 'إعادة تفعيل البرنامج'}">
-                <i class="fa-solid ${isAct ? 'fa-ban' : 'fa-check'}"></i> ${isAct ? 'تعطيل' : 'تفعيل'}
+              <button type="button" class="apg-act apg-act-warn btn-toggle-program-status" data-prog-id="${safeId}" data-current-active="${isAct}" title="${isAct ? 'تعطيل البرنامج مؤقتاً' : 'إعادة تفعيل البرنامج'}">
+                <i class="fa-solid ${isAct ? 'fa-ban' : 'fa-check'}"></i> <span class="lbl">${isAct ? 'تعطيل' : 'تفعيل'}</span>
               </button>
-              <button type="button" class="btn btn-outline btn-sm btn-delete-program" data-prog-id="${safeId}" style="border-radius: 6px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; color: var(--danger); border-color: rgba(239, 68, 68, 0.35);" title="حذف البرنامج نهائياً">
-                <i class="fa-solid fa-trash-can"></i> مسح
+              <button type="button" class="apg-act apg-act-danger btn-delete-program" data-prog-id="${safeId}" title="حذف البرنامج نهائياً">
+                <i class="fa-solid fa-trash-can"></i> <span class="lbl">مسح</span>
               </button>
             ` : `
-              <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700; padding: 4px 6px;">
-                <i class="fa-solid fa-lock" style="font-size: 0.65rem;"></i> رئيسي
+              <span class="apg-locked" title="البرنامج الأساسي لا يُعطَّل ولا يُمسح">
+                <i class="fa-solid fa-lock"></i> <span class="lbl">رئيسي</span>
               </span>
             `}
           </div>

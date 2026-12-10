@@ -1802,3 +1802,231 @@
   padding: 0 16px;
   height: 36px;
 }
+
+/* ==========================================================================
+   CLINICAL PROGRAM CARD — DESIGN G (headline + one action bar)
+   .apg sits next to .admin-program-card; every rule is scoped to it, so the
+   older .admin-prog-* card rules stay untouched and unused.
+   Mirrors the patient card (.hero-patient-card.pc-g): identity row, one quiet
+   facts line, one full-width action bar. Height at 360px: ~130px.
+   ========================================================================== */
+.admin-program-card.apg {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  justify-content: flex-start;
+}
+
+/* 1 — identity row */
+.admin-program-card.apg .apg-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 0;
+}
+
+.admin-program-card.apg .apg-icon {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  line-height: 1;
+  flex-shrink: 0;
+  background: var(--primary-tint);
+  color: var(--primary);
+}
+
+.admin-program-card.apg .apg-icon.is-custom {
+  background: rgba(139, 92, 246, 0.12);
+  color: #8b5cf6;
+}
+
+.admin-program-card.apg .apg-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: var(--fw-bold, 700);
+  line-height: 1.25;
+  color: var(--text-main);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.admin-program-card.apg .apg-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.admin-program-card.apg .apg-badge {
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.5;
+  border-radius: 6px;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+
+.admin-program-card.apg .apg-badge-core {
+  background: var(--primary-tint);
+  color: var(--primary);
+}
+
+.admin-program-card.apg .apg-badge-custom {
+  background: rgba(139, 92, 246, 0.12);
+  color: #8b5cf6;
+}
+
+.admin-program-card.apg .apg-badge-on {
+  background: var(--badge-success-bg);
+  color: var(--badge-success-text);
+}
+
+.admin-program-card.apg .apg-badge-off {
+  background: var(--badge-danger-bg);
+  color: var(--badge-danger-text);
+}
+
+/* 2 — prices: one quiet strip, a small label over a bold value */
+.admin-program-card.apg .apg-prices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 10px 12px 12px;
+}
+
+.admin-program-card.apg .apg-price {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-inline: 8px;
+  border-inline-start: 1px dashed var(--border-color);
+}
+
+.admin-program-card.apg .apg-price:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+.admin-program-card.apg .apg-price:last-child {
+  padding-inline-end: 0;
+}
+
+.admin-program-card.apg .apg-price-k {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-program-card.apg .apg-price-v {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.admin-program-card.apg .apg-price-v.is-auto {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-faint);
+}
+
+/* 3 — one bar, every action visible with its icon and its word */
+.admin-program-card.apg .apg-bar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  margin-top: auto;
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+
+.admin-program-card.apg .apg-act,
+.admin-program-card.apg .apg-locked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 50px;
+  padding: 7px 2px;
+  border: 0;
+  border-inline-start: 1px solid var(--border-color);
+  border-radius: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.admin-program-card.apg .apg-act:first-child,
+.admin-program-card.apg .apg-locked:first-child {
+  border-inline-start: 0;
+}
+
+.admin-program-card.apg .apg-act .lbl,
+.admin-program-card.apg .apg-locked .lbl {
+  white-space: nowrap;
+}
+
+.admin-program-card.apg .apg-act:hover {
+  color: var(--text-main);
+}
+
+.admin-program-card.apg .apg-act-edit {
+  background: var(--primary-alpha-10);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.admin-program-card.apg .apg-act-edit:hover {
+  background: var(--primary-alpha-20);
+  color: var(--primary);
+}
+
+.admin-program-card.apg .apg-act-warn {
+  color: var(--warning);
+}
+
+.admin-program-card.apg .apg-act-warn:hover {
+  color: var(--warning);
+  background: var(--amber-tint);
+}
+
+.admin-program-card.apg .apg-act-danger {
+  color: var(--danger);
+}
+
+.admin-program-card.apg .apg-act-danger:hover {
+  color: var(--danger);
+  background: var(--rose-tint);
+}
+
+.admin-program-card.apg .apg-locked {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+/* Inactive programs: the old dashed card is gone, the "معطل" badge and the
+   dimmed surface carry the state instead. */
+.admin-program-card.apg.is-inactive {
+  border-style: solid;
+}
+
+[data-theme="dark"] .admin-program-card.apg.is-inactive {
+  background: #172033;
+}

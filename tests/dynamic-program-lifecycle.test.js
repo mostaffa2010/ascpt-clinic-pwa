@@ -245,7 +245,7 @@ assert.ok(db.includes("const isCore = p.id === 'regular';"), 'Only regular progr
 assert.ok(db.includes("active: (id === 'regular') ? true"), 'The core regular program must always remain active');
 assert.ok(db.includes("isBuiltIn: id === 'regular'"), 'Only the core regular program may be marked as built-in');
 assert.ok(audit.includes("const isCore = (p.id === 'regular');"), 'Admin UI must determine core program behavior from regular identity');
-assert.ok(audit.includes("isCore ? '<span class=\"badge\""), 'Admin UI must show the basic badge only for the core program');
+assert.ok(audit.includes("isCore ? 'apg-badge-core' : 'apg-badge-custom'"), 'Admin UI must show the basic badge only for the core program');
 assert.ok(finance.includes('getClinicalProgramsReportLabel'), 'Printed reports must resolve program names dynamically');
 assert.ok(finance.includes("daily-report-programs-header"), 'Daily printed report must use the dynamic program header');
 assert.ok(finance.includes("monthly-report-programs-header"), 'Monthly printed report must use the dynamic program header');
