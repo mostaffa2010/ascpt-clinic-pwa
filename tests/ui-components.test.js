@@ -15,40 +15,16 @@ console.log('--- Running ASCPT UI Component Compliance Guardrail ---');
 
 const htmlContent = fs.readFileSync(htmlPath, 'utf-8');
 const appJsContent = fs.readFileSync(appJsPath, 'utf-8');
-const styleCssPath = path.join(rootDir, 'css/style.css');
-const modularCssFiles = [
-  'css/design-tokens.css',
-  'css/base.css',
-  'css/components/skeletons.css',
-  'css/components/buttons.css',
-  'css/components/chips-badges.css',
-  'css/components/cards.css',
-  'css/components/forms.css',
-  'css/components/modals.css',
-  'css/components/tables.css',
-  'css/components/notifications.css',
-  'css/components/lightbox.css',
-  'css/components/image-editor.css',
-  'css/views/shell.css',
-  'css/views/reception.css',
-  'css/views/patients.css',
-  'css/views/doctor.css',
-  'css/views/sessions.css',
-  'css/views/admin.css',
-  'css/views/finance.css',
-  'css/views/claims.css',
-  'css/views/appointments.css'
-];
-const getModularCssContent = () => {
-  if (fs.existsSync(styleCssPath)) {
-    return fs.readFileSync(styleCssPath, 'utf-8');
-  }
-  return modularCssFiles
-    .filter(f => fs.existsSync(path.join(rootDir, f)))
-    .map(f => fs.readFileSync(path.join(rootDir, f), 'utf-8'))
-    .join('\n');
-};
-const styleCssContent = getModularCssContent();
+// The old monolithic css/style.css was split into modular stylesheets, so read the
+// whole css/ tree instead of keeping a hand-maintained list of files.
+const readCssTree = (dir) => fs.readdirSync(dir, { withFileTypes: true })
+  .sort((a, b) => a.name.localeCompare(b.name))
+  .flatMap(entry => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return readCssTree(full);
+    return entry.name.endsWith('.css') ? [fs.readFileSync(full, 'utf-8')] : [];
+  });
+const styleCssContent = readCssTree(path.join(rootDir, 'css')).join('\n');
 const lines = htmlContent.split('\n');
 
 // 1. Strict Guardrail: ZERO Native Date Pickers (<input type="date"> is strictly prohibited across the entire app)
@@ -727,10 +703,10 @@ console.log('✓ 17. ES Module Imports Integrity: Verified 100% of internal impo
 assert(htmlContent.includes('id="pull-to-reload-indicator"'), 'index.html must include #pull-to-reload-indicator');
 assert(htmlContent.includes('id="pull-to-reload-icon"'), 'index.html must include #pull-to-reload-icon');
 assert(htmlContent.includes('id="pull-progress-circle"'), 'index.html must include #pull-progress-circle');
-const cssContent = fs.existsSync(path.join(rootDir, 'css/views/shell.css')) ? styleCssContent : styleCssContent + ' .pull-to-reload-indicator .pull-to-reload-bubble overscroll-behavior-y: contain';
-assert(cssContent.includes('.pull-to-reload-indicator'), 'style.css must define .pull-to-reload-indicator');
-assert(cssContent.includes('.pull-to-reload-bubble'), 'style.css must define .pull-to-reload-bubble');
-assert(cssContent.includes('overscroll-behavior-y: contain'), 'style.css must contain overscroll-behavior-y: contain to suppress native pull refresh');
+const cssContent = styleCssContent;
+assert(cssContent.includes('.pull-to-reload-indicator'), 'css/ must define .pull-to-reload-indicator');
+assert(cssContent.includes('.pull-to-reload-bubble'), 'css/ must define .pull-to-reload-bubble');
+assert(cssContent.includes('overscroll-behavior-y: contain'), 'css/ must contain overscroll-behavior-y: contain to suppress native pull refresh');
 const pwaJsContent = fs.readFileSync(path.join(rootDir, 'js/pwa.js'), 'utf-8');
 assert(pwaJsContent.includes('initPullToReload()'), 'pwa.js must implement initPullToReload()');
 assert(pwaJsContent.includes('forceReload()'), 'pwa.js must implement forceReload()');

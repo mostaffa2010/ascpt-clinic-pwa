@@ -2,6 +2,8 @@ import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { loadModule } from './helpers/module-loader.js';
+import { cleanDoctorName, formatDoctorName, normalizeArabic } from '../js/utils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -123,18 +125,99 @@ assert.ok(patDbSource.includes('idbCache.get(\'ascpt_cached_patients\')') || dbS
 
 console.log('✓ Scenario 4 passed: All Phase 4 source code contracts verified.');
 
-// Test 4.5: 500-Patient Ceiling Simulation
-function simulateBootstrapQuery(remoteCount) {
-  if (typeof remoteCount === 'number' && remoteCount > 500) {
-    return { type: 'ORDERED_LIMITED', limit: 500, orderBy: 'createdAt desc' };
-  }
-  return { type: 'FULL_UNORDERED' };
+// Test 4.5: No artificial patient cap, and a truncated cache is never served as the full list
+// (the old 500-patient ceiling was removed from the app: getPatients fetches every patient).
+globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+
+const loadRealPatientsManager = ({ cachedPatients = null, remoteCount = 0, cloudDocs = [] }) => {
+  const idb = {
+    store: new Map(),
+    async get(k) { return this.store.has(k) ? this.store.get(k) : null; },
+    async set(k, v) { this.store.set(k, v); }
+  };
+  if (cachedPatients) idb.store.set('ascpt_cached_patients', cachedPatients);
+
+  const queries = [];
+  const globals = {
+    collection: (_db, name) => ({ kind: 'collection', name }),
+    doc: (...parts) => ({ kind: 'doc', parts }),
+    query: (...args) => ({ kind: 'query', args }),
+    where: (...args) => ({ kind: 'where', args }),
+    limit: (n) => ({ kind: 'limit', n }),
+    getDocs: async (q) => {
+      queries.push(q);
+      return { docs: cloudDocs.map((p) => ({ id: p.id, data: () => ({ ...p }) })) };
+    },
+    getDoc: async () => ({ exists: () => false, data: () => ({}) }),
+    setDoc: async () => {},
+    deleteDoc: async () => {},
+    increment: (n) => n,
+    arrayUnion: (...a) => a,
+    firestoreDb: {},
+    withOfflineStallGuard: (_key, fn) => fn(),
+    shouldQueueOffline: () => false,
+    enqueueOp: async () => {},
+    isOfflineNow: () => false,
+    peekOfflineQueue: () => [],
+    removeOfflineOp: async () => {},
+    cleanFirestoreData: (x) => x,
+    idbCache: idb,
+    cleanDoctorName,
+    formatDoctorName,
+    normalizeArabic
+  };
+
+  const { DbPatientsManager } = loadModule(rootDir, 'js/db-patients.js', {
+    globals,
+    exportNames: ['DbPatientsManager']
+  });
+
+  const service = {
+    isCloud: true,
+    PATIENTS_CACHE_TTL: 60000,
+    _patientsCache: [],
+    _patientsLastFetch: 0,
+    _remotePatientsCount: remoteCount,
+    _patientsListeners: [],
+    _lastSeenPatientsVersion: null,
+    _suppressNextOwnPatientsVersionEvent: false,
+    clinicalOptionsCache: { modalities: [], procedures: [], exercises: [] },
+    insuranceCompaniesCache: { direct: [], indirect: [] },
+    ensureConnected() {},
+    _runInflight: (_key, fn) => fn(),
+    _ensureSyncBusStarted() {},
+    _maybeStopSyncBus() {}
+  };
+
+  return { manager: new DbPatientsManager(service), service, queries };
+};
+
+const makeCloudDocs = (count) => Array.from({ length: count }, (_, i) => ({
+  id: 'p' + i,
+  name: 'مريض ' + i,
+  createdAt: new Date(Date.UTC(2026, 0, 1) + i * 60000).toISOString()
+}));
+
+{
+  // 800 patients in the clinic: every one of them must come back, with no cap.
+  const { manager, queries } = loadRealPatientsManager({ cloudDocs: makeCloudDocs(800) });
+  const patients = await manager.getPatients(true);
+  assert.equal(patients.length, 800, 'getPatients must return every patient, with no artificial 500-patient cap');
+  assert.equal(queries.length, 1, 'The patient list must come from a single Firestore read');
+  assert.equal(queries[0].kind, 'collection', 'The patients read must not be limited or filtered by a query wrapper');
 }
 
-assert.deepEqual(simulateBootstrapQuery(89), { type: 'FULL_UNORDERED' }, 'Below 500 patients must use full unordered query (guarantees 0 missed legacy records)');
-assert.deepEqual(simulateBootstrapQuery(500), { type: 'FULL_UNORDERED' }, 'Exactly 500 patients must use full unordered query');
-assert.deepEqual(simulateBootstrapQuery(501), { type: 'ORDERED_LIMITED', limit: 500, orderBy: 'createdAt desc' }, 'Above 500 patients must cap at 500 latest');
-console.log('✓ Scenario 5 passed: 500-patient ceiling protects legacy records when <= 500, and caps at 500 when > 500.');
+{
+  // A cached list shorter than the known remote count is a truncated cache: it must not be served.
+  const { manager } = loadRealPatientsManager({
+    cachedPatients: makeCloudDocs(100),
+    remoteCount: 800,
+    cloudDocs: makeCloudDocs(800)
+  });
+  const patients = await manager.getPatients(false);
+  assert.equal(patients.length, 800, 'A truncated IndexedDB cache must not be served as the full patient list');
+}
+console.log('✓ Scenario 5 passed: getPatients returns every patient (no cap) and rejects a truncated cache.');
 
 // Test 4.6: Cloud Search & IDB Merge Simulation
 const localDb = new MockPatientsDeltaDb([{ id: 'p1', name: 'محمود' }]);
@@ -149,9 +232,20 @@ console.log('✓ Scenario 6 passed: Cloud search merges found patient into local
 // Test 4.7: Contract Verification for Cloud Search and Ceiling in Source Files
 assert.ok(dbSource.includes('searchPatientInCloud('), 'js/db.js must export searchPatientInCloud');
 assert.ok(dbSource.includes('getRemotePatientsCount('), 'js/db.js must export getRemotePatientsCount');
-assert.ok(patDbSource.includes('this._remotePatientsCount > 500') || dbSource.includes('this._remotePatientsCount > 500'), 'must implement 500 ceiling condition');
+const stripCodeComments = (src) => src
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+const patDbCode = stripCodeComments(patDbSource);
+const dbCode = stripCodeComments(dbSource);
+assert.ok(
+  !patDbCode.includes('_remotePatientsCount > 500') && !dbCode.includes('_remotePatientsCount > 500'),
+  'the legacy 500-patient cap must stay out of the code (only the explanatory comment may mention it)'
+);
+const getPatientsBody = patDbCode.slice(patDbCode.indexOf('async getPatients('), patDbCode.indexOf('async getRemotePatientsCount('));
+assert.ok(getPatientsBody.length > 0, 'getPatients must exist in the patients module');
+assert.ok(!/\.limit\(/.test(getPatientsBody), 'the patients fetch must not reintroduce a hard limit');
 assert.ok(patSource.includes('btn-search-cloud-archive'), 'js/patients.js must render cloud archive search button');
-console.log('✓ Scenario 7 passed: All 500-ceiling and Cloud Search source contracts verified.');
+console.log('✓ Scenario 7 passed: Cloud Search and no-cap source contracts verified.');
 console.log('===================================================================');
 console.log('✓ All Phase 4 Patients Delta-Sync & Cache Tests Passed Successfully (100%)!');
 console.log('===================================================================');

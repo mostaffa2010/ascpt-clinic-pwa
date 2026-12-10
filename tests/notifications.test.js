@@ -59,38 +59,17 @@ assert.ok(indexHtmlContent.includes('id="btn-toggle-push-notifications"'), 'inde
 console.log('✓ 5. Bottom Nav & View Shell UI: Verified notifications tab, red counter badge, view shell, and settings toggle.');
 
 // 6. Verify CSS Styling & Print Suppression
-const styleCssPath = path.join(rootDir, 'css/style.css');
-const modularCssFiles = [
-  'css/design-tokens.css',
-  'css/base.css',
-  'css/components/skeletons.css',
-  'css/components/buttons.css',
-  'css/components/chips-badges.css',
-  'css/components/cards.css',
-  'css/components/forms.css',
-  'css/components/modals.css',
-  'css/components/tables.css',
-  'css/components/notifications.css',
-  'css/components/lightbox.css',
-  'css/components/image-editor.css',
-  'css/views/shell.css',
-  'css/views/reception.css',
-  'css/views/patients.css',
-  'css/views/doctor.css',
-  'css/views/sessions.css',
-  'css/views/admin.css',
-  'css/views/finance.css',
-  'css/views/claims.css',
-  'css/views/appointments.css'
-];
-const styleCssContent = fs.existsSync(styleCssPath)
-  ? fs.readFileSync(styleCssPath, 'utf-8')
-  : modularCssFiles
-      .filter(f => fs.existsSync(path.join(rootDir, f)))
-      .map(f => fs.readFileSync(path.join(rootDir, f), 'utf-8'))
-      .join('\n');
-const printCssPath = path.join(rootDir, 'css/print.css');
-const printCssContent = fs.existsSync(printCssPath) ? fs.readFileSync(printCssPath, 'utf-8') : '#modal-notification-primer';
+// The old monolithic css/style.css was split into modular stylesheets, so read the
+// whole css/ tree instead of a hand-maintained list (and no stub fallback).
+const readCssTree = (dir) => fs.readdirSync(dir, { withFileTypes: true })
+  .sort((a, b) => a.name.localeCompare(b.name))
+  .flatMap(entry => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return readCssTree(full);
+    return entry.name.endsWith('.css') ? [fs.readFileSync(full, 'utf-8')] : [];
+  });
+const styleCssContent = readCssTree(path.join(rootDir, 'css')).join('\n');
+const printCssContent = fs.readFileSync(path.join(rootDir, 'css/print.css'), 'utf-8');
 assert.ok(indexHtmlContent.includes('data-view="notifications"'), 'index.html must include notifications navigation tab');
 assert.ok(indexHtmlContent.includes('id="view-notifications"'), 'index.html must include #view-notifications');
 assert.ok(!indexHtmlContent.includes('notification-dropdown'), 'index.html must not include the removed notification dropdown');

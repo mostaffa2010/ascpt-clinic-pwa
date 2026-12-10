@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertVersionFacts } from './helpers/version-facts.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,66 +26,14 @@ const vercelPath = path.join(rootDir, 'vercel.json');
 const vercelContent = fs.readFileSync(vercelPath, 'utf-8');
 const vercelJson = JSON.parse(vercelContent);
 
-const pkgPath = path.join(rootDir, 'package.json');
-const pkgJson = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
-
-const clinicConfigPath = path.join(rootDir, 'js/clinic-config.js');
-const clinicConfigContent = fs.readFileSync(clinicConfigPath, 'utf-8');
-
-const manifestPath = path.join(rootDir, 'manifest.json');
-const manifestJson = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
-
 // -------------------------------------------------------------------------
-// Scenario 1: Version Synchronization & Cache Naming Integrity
+// Scenario 1: Release version & cache namespace integrity
+// The checks live in tests/helpers/version-facts.js, shared with
+// version-sync.test.js, so the version facts are implemented once and cannot
+// drift between the two suites.
 // -------------------------------------------------------------------------
-const targetVersion = pkgJson.version;
-assert.ok(targetVersion, 'package.json must specify an application version');
-assert.ok(
-  clinicConfigContent.includes(`version: '${targetVersion}'`),
-  `js/clinic-config.js must match package.json version (${targetVersion})`
-);
-assert.equal(
-  manifestJson.version,
-  targetVersion,
-  `manifest.json version must match package.json version (${targetVersion})`
-);
-
-const expectedCacheName = `ascpt-prod-v${targetVersion}`;
-assert.ok(
-  swContent.includes(`const CACHE_NAME = '${expectedCacheName}';`),
-  `sw.js CACHE_NAME must be explicitly versioned as ${expectedCacheName}`
-);
-const staleBusters = [...htmlContent.matchAll(/\?v=(\d+\.\d+\.\d+)/g)]
-  .map((m) => m[1])
-  .filter((v) => v !== targetVersion);
-assert.equal(
-  staleBusters.length,
-  0,
-  `index.html must not retain stale ?v= versions (found: ${[...new Set(staleBusters)].join(', ') || 'none'})`
-);
-// The version label used to be a literal inside index.html. It now lives in the
-// settings screen and is rendered from CLINIC_CONFIG.version by js/app.js, so the
-// literal check was asserting a location that no longer exists. Guard the real
-// contract instead: index.html must not hardcode a version, and app.js must
-// render the label from the config so a bump can never leave it stale.
-const appJsPath = path.join(rootDir, 'js/app.js');
-const appJsContent = fs.readFileSync(appJsPath, 'utf-8');
-const hardcodedVersionLabel = htmlContent.match(/الإصدار\s+\d+\.\d+\.\d+/);
-assert.equal(
-  hardcodedVersionLabel,
-  null,
-  `index.html must not hardcode a version label (found: ${hardcodedVersionLabel ? hardcodedVersionLabel[0] : 'none'})`
-);
-assert.ok(
-  appJsContent.includes("getElementById('admin-system-version-label')") &&
-  appJsContent.includes('CLINIC_CONFIG.version'),
-  'js/app.js must render the settings version label from CLINIC_CONFIG.version'
-);
-assert.ok(
-  htmlContent.includes('id="admin-system-version-label"'),
-  'index.html must keep the empty settings label span that js/app.js fills'
-);
-console.log(`✓ Scenario 1 passed: Version synchronized across package.json, clinic-config, manifest, and sw.js (${expectedCacheName}).`);
+const { version: targetVersion, cacheName: expectedCacheName } = assertVersionFacts(rootDir);
+console.log(`✓ Scenario 1 passed: Release version ${targetVersion} is consistent across package.json, version.json, manifest, clinic-config and sw.js, and the cache namespace is ${expectedCacheName}.`);
 
 // -------------------------------------------------------------------------
 // Scenario 2: Vercel HTTP Cache-Control Headers for Reliable Propagation
