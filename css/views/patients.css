@@ -2364,9 +2364,10 @@ body.view-is-patient-sheet .bottom-nav {
   background: linear-gradient(to bottom, #090d16, rgba(9, 13, 22, 0));
 }
 
-/* the empty view-mode switcher drew a 1.5px pill once the surface became the page colour */
+/* the empty view-mode switcher drew a 1.5px pill once the surface became the page colour;
+   base.css no longer forces display, so plain specificity is enough here */
 .hdr2 .view-mode-toggle-group {
-  display: none !important;
+  display: none;
 }
 
 .hdr2-top {

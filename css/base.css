@@ -611,7 +611,8 @@ body.role-receptionist #dashboard-admin-view {
    VIEW MODE TOGGLE GROUP (Cards vs Table v1.4.58)
    ========================================================================== */
 .view-mode-toggle-group {
-  display: inline-flex !important;
+  /* no !important on display: .d-none / [hidden] must be able to hide the group */
+  display: inline-flex;
   align-items: center !important;
   background: var(--bg-subtle) !important;
   padding: 3px !important;

@@ -62,9 +62,27 @@ assert.equal(
   0,
   `index.html must not retain stale ?v= versions (found: ${[...new Set(staleBusters)].join(', ') || 'none'})`
 );
+// The version label used to be a literal inside index.html. It now lives in the
+// settings screen and is rendered from CLINIC_CONFIG.version by js/app.js, so the
+// literal check was asserting a location that no longer exists. Guard the real
+// contract instead: index.html must not hardcode a version, and app.js must
+// render the label from the config so a bump can never leave it stale.
+const appJsPath = path.join(rootDir, 'js/app.js');
+const appJsContent = fs.readFileSync(appJsPath, 'utf-8');
+const hardcodedVersionLabel = htmlContent.match(/الإصدار\s+\d+\.\d+\.\d+/);
+assert.equal(
+  hardcodedVersionLabel,
+  null,
+  `index.html must not hardcode a version label (found: ${hardcodedVersionLabel ? hardcodedVersionLabel[0] : 'none'})`
+);
 assert.ok(
-  htmlContent.includes(`الإصدار ${targetVersion}`),
-  `index.html fallback version label must match package.json version (${targetVersion})`
+  appJsContent.includes("getElementById('admin-system-version-label')") &&
+  appJsContent.includes('CLINIC_CONFIG.version'),
+  'js/app.js must render the settings version label from CLINIC_CONFIG.version'
+);
+assert.ok(
+  htmlContent.includes('id="admin-system-version-label"'),
+  'index.html must keep the empty settings label span that js/app.js fills'
 );
 console.log(`✓ Scenario 1 passed: Version synchronized across package.json, clinic-config, manifest, and sw.js (${expectedCacheName}).`);
 
