@@ -302,7 +302,7 @@ export class DbProgramsManager {
     }
 
     // Ensure core 'regular' program is always present
-    if (!list.some(p => p.id === 'regular' || p.code === 'regular')) {
+    if (!list.some(p => p.id === 'regular')) {
       const regDef = defaultPrograms.find(p => p.id === 'regular') || {
         id: 'regular',
         code: 'regular',

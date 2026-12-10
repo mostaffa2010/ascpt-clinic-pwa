@@ -165,6 +165,28 @@ const makeProgramsService = (programs = null) => ({
     !list.some(p => p.isBuiltIn === true && p.id !== 'regular'),
     'No program other than the real regular program may be flagged as built-in'
   );
+
+  // A legacy record that claims the regular code under another id must not stop the
+  // real core program from being added, and must not capture regular lookups.
+  const core = list.find(p => p.id === 'regular');
+  assert.ok(core, 'The real regular program must still be present when a legacy record claims the regular code');
+  assert.equal(core.active, true, 'The real regular program must stay active');
+  assert.equal(core.isBuiltIn, true, 'The real regular program must stay built-in');
+  assert.equal(
+    manager.getClinicalProgramById('regular').id,
+    'regular',
+    'Looking up regular must return the real regular program, not a legacy record'
+  );
+  assert.equal(
+    manager.resolveSessionProgram({ programId: 'regular' }, {}),
+    'regular',
+    'A session stored as regular must stay regular'
+  );
+  assert.equal(
+    manager.resolveSessionProgram({ programId: 'custom-legacy' }, {}),
+    'custom-legacy',
+    'A session stored on the legacy program must keep that program'
+  );
 }
 
 // --- Behaviour 4: the clinical-sheet program selector is built from the live catalog ---
