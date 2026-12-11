@@ -309,8 +309,7 @@ export class AppProfileManager {
     });
 
     document.getElementById('btn-profile-to-claims')?.addEventListener('click', () => {
-      this.app.switchView('finance');
-      this.app.financeManager?.setReportMode?.('claims');
+      this.app.switchView('claims');
     });
 
     document.getElementById('btn-view-toggle-push')?.addEventListener('click', () => {
