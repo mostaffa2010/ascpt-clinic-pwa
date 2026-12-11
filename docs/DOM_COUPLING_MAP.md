@@ -909,7 +909,6 @@
 - #btn-add-settlement [ديناميكي في JS]
 - #btn-admin-income-period-cancel [موجود في index.html]
 - #btn-manage-expense-categories [موجود في index.html]
-- #btn-mode-claims [موجود في index.html]
 - #btn-mode-daily [موجود في index.html]
 - #btn-mode-monthly [موجود في index.html]
 - #btn-quick-fin-today [موجود في index.html]
