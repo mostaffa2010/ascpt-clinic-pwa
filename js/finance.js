@@ -132,7 +132,7 @@ export class FinanceManager {
 
     // The claims view also displays settlement-linked claim state.
     // Refresh it when an insurance settlement changes on another device.
-    if (this.reportMode === 'claims') {
+    if (this.app?.currentView === 'claims') {
       const claimsManager = this.app?.claimsManager;
       if (claimsManager && typeof claimsManager.loadClaims === 'function') {
         claimsManager.loadClaims().catch(() => {});
@@ -228,7 +228,6 @@ export class FinanceManager {
     // Mode Buttons
     document.getElementById('btn-mode-daily')?.addEventListener('click', () => this.setReportMode('daily'));
     document.getElementById('btn-mode-monthly')?.addEventListener('click', () => this.setReportMode('monthly'));
-    document.getElementById('btn-mode-claims')?.addEventListener('click', () => this.setReportMode('claims'));
 
     // Quick Date Buttons
     document.getElementById('btn-quick-fin-today')?.addEventListener('click', () => this.setDateQuick('today'));
@@ -576,26 +575,27 @@ export class FinanceManager {
   }
 
   setReportMode(mode) {
+    if (mode !== 'monthly') mode = 'daily';
     this.reportMode = mode;
-    
+
     const btnDaily = document.getElementById('btn-mode-daily');
     const btnMonthly = document.getElementById('btn-mode-monthly');
-    const btnClaims = document.getElementById('btn-mode-claims');
     const filterDaily = document.getElementById('filter-group-daily');
     const filterMonthly = document.getElementById('filter-group-monthly');
     const contentDaily = document.getElementById('finance-daily-content');
     const contentMonthly = document.getElementById('finance-monthly-content');
-    const contentClaims = document.getElementById('finance-claims-content');
     const labelPatients = document.getElementById('rep-total-patients-label');
     const drawerCard = document.getElementById('card-cash-drawer-glance');
+    const viewFinance = document.getElementById('view-finance');
+    const title = document.getElementById('finance-header-title');
+    const sub = document.getElementById('finance-header-sub');
 
     if (mode === 'daily') {
       if (btnDaily) btnDaily.className = 'btn btn-primary btn-sm';
       if (btnMonthly) btnMonthly.className = 'btn btn-outline btn-sm';
-      if (btnClaims) btnClaims.className = 'btn btn-outline btn-sm';
-
       if (filterDaily) filterDaily.style.display = 'flex';
       if (filterMonthly) filterMonthly.style.display = 'none';
+
       const topActions = document.getElementById('finance-top-actions');
       const filterCard = document.getElementById('finance-filter-bar-card');
       const kpiCards = document.getElementById('finance-kpi-stats-grid');
@@ -604,85 +604,37 @@ export class FinanceManager {
       if (kpiCards) kpiCards.style.display = 'grid';
       if (contentDaily) contentDaily.style.display = 'block';
       if (contentMonthly) contentMonthly.style.display = 'none';
-      if (contentClaims) contentClaims.style.display = 'none';
       if (drawerCard) drawerCard.style.display = 'block';
 
       if (labelPatients) labelPatients.textContent = 'إجمالي مرضى اليوم';
-      const title = document.getElementById('finance-header-title');
-      const sub = document.getElementById('finance-header-sub');
       if (title) title.innerHTML = '<i class="fa-solid fa-calculator text-primary"></i> الحسابات والتقرير اليومي';
       if (sub) sub.style.display = 'none';
-      const viewFinance = document.getElementById('view-finance');
       if (viewFinance) {
-        viewFinance.classList.toggle('mode-monthly', mode === 'monthly');
-        viewFinance.classList.toggle('mode-daily', mode === 'daily');
-        viewFinance.classList.toggle('mode-claims', mode === 'claims');
+        viewFinance.classList.remove('mode-monthly');
+        viewFinance.classList.add('mode-daily');
       }
-      document.body.classList.toggle('finance-monthly-mode', mode === 'monthly');
-      document.body.classList.toggle('finance-daily-mode', mode === 'daily');
-      document.body.classList.toggle('finance-claims-mode', mode === 'claims');
+      document.body.classList.remove('finance-monthly-mode');
+      document.body.classList.add('finance-daily-mode');
       this.loadDailyReport();
-    } else if (mode === 'monthly') {
+    } else {
       if (btnDaily) btnDaily.className = 'btn btn-outline btn-sm';
       if (btnMonthly) btnMonthly.className = 'btn btn-primary btn-sm';
-      if (btnClaims) btnClaims.className = 'btn btn-outline btn-sm';
-
       if (filterDaily) filterDaily.style.display = 'none';
       if (filterMonthly) filterMonthly.style.display = 'flex';
       if (contentDaily) contentDaily.style.display = 'none';
       if (contentMonthly) contentMonthly.style.display = 'block';
-      if (contentClaims) contentClaims.style.display = 'none';
       if (drawerCard) drawerCard.style.display = 'none';
 
       if (labelPatients) labelPatients.textContent = 'إجمالي مرضى الشهر';
-      const title = document.getElementById('finance-header-title');
-      const sub = document.getElementById('finance-header-sub');
       if (title) title.innerHTML = '<i class="fa-solid fa-chart-pie text-primary"></i> التقرير الشهري الشامل';
       if (sub) sub.style.display = 'none';
-      const viewFinance = document.getElementById('view-finance');
       if (viewFinance) {
-        viewFinance.classList.toggle('mode-monthly', mode === 'monthly');
-        viewFinance.classList.toggle('mode-daily', mode === 'daily');
-        viewFinance.classList.toggle('mode-claims', mode === 'claims');
+        viewFinance.classList.remove('mode-daily');
+        viewFinance.classList.add('mode-monthly');
       }
-      document.body.classList.toggle('finance-monthly-mode', mode === 'monthly');
-      document.body.classList.toggle('finance-daily-mode', mode === 'daily');
-      document.body.classList.toggle('finance-claims-mode', mode === 'claims');
+      document.body.classList.remove('finance-daily-mode');
+      document.body.classList.add('finance-monthly-mode');
       this.loadMonthlyReport();
-    } else if (mode === 'claims') {
-      if (btnDaily) btnDaily.className = 'btn btn-outline btn-sm';
-      if (btnMonthly) btnMonthly.className = 'btn btn-outline btn-sm';
-      if (btnClaims) btnClaims.className = 'btn btn-primary btn-sm';
-
-      if (filterDaily) filterDaily.style.display = 'none';
-      if (filterMonthly) filterMonthly.style.display = 'none';
-      if (contentDaily) contentDaily.style.display = 'none';
-      if (contentMonthly) contentMonthly.style.display = 'none';
-      if (contentClaims) contentClaims.style.display = 'block';
-      if (drawerCard) drawerCard.style.display = 'none';
-
-      // Hide top actions, filter bar card, and 4 KPI cards when in claims mode
-      const topActions = document.getElementById('finance-top-actions');
-      const filterCard = document.getElementById('finance-filter-bar-card');
-      const kpiCards = document.getElementById('finance-kpi-stats-grid');
-      if (topActions) topActions.style.display = 'none';
-      if (filterCard) filterCard.style.display = 'none';
-      if (kpiCards) kpiCards.style.display = 'none';
-
-      const title = document.getElementById('finance-header-title');
-      const sub = document.getElementById('finance-header-sub');
-      if (title) title.innerHTML = '<i class="fa-solid fa-file-invoice-dollar text-primary"></i> مطالبات شركات التأمين وبطاقات التردد';
-      if (sub) sub.style.display = 'none';
-
-      // Mode switched to claims cleanly without premature alert
-      setTimeout(() => {
-        if (this.app.claimsManager) {
-          this.app.claimsManager.setupScrollSync();
-          if (typeof this.app.claimsManager.loadClaims === 'function') {
-            this.app.claimsManager.loadClaims();
-          }
-        }
-      }, 100);
     }
   }
 

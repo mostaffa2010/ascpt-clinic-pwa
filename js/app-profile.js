@@ -212,6 +212,12 @@ export class AppProfileManager {
       accountsCard.classList.toggle('d-none', !canAccessFinance);
     }
 
+    const claimsCard = document.getElementById('card-profile-claims');
+    if (claimsCard) {
+      const canAccessClaims = user && (user.role === 'admin' || user.role === 'receptionist');
+      claimsCard.classList.toggle('d-none', !canAccessClaims);
+    }
+
     this.renderAvatarPhoto(null, user);
     this.updateViewPushStatus();
   }
@@ -300,6 +306,10 @@ export class AppProfileManager {
 
     document.getElementById('btn-profile-to-accounts')?.addEventListener('click', () => {
       this.app.switchView('finance');
+    });
+
+    document.getElementById('btn-profile-to-claims')?.addEventListener('click', () => {
+      this.app.switchView('claims');
     });
 
     document.getElementById('btn-view-toggle-push')?.addEventListener('click', () => {
