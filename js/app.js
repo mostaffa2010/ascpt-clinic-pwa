@@ -831,8 +831,9 @@ class App {
       }
     }
     if (viewName === 'claims') {
-      if (this.claimsManager && typeof this.claimsManager.loadClaims === 'function') {
-        this.claimsManager.loadClaims();
+      if (this.claimsManager) {
+        if (typeof this.claimsManager.setupScrollSync === 'function') this.claimsManager.setupScrollSync();
+        if (typeof this.claimsManager.loadClaims === 'function') this.claimsManager.loadClaims();
       }
     }
     if (viewName === 'appointments') this.appointmentsManager.render();
