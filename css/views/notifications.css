@@ -170,3 +170,15 @@
   text-align: center;
   color: var(--text-muted);
 }
+
+/* ----------------------------------------------------------------------------
+   Large system text on narrow phones (<=389.98px)
+   The header bar is nowrap and the "mark all read" button is flex-shrink:0, so
+   the button went off screen. Let the bar wrap. Nothing above 390px changes.
+   ---------------------------------------------------------------------------- */
+@media screen and (max-width: 389.98px) {
+  .notifications-header-bar {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}

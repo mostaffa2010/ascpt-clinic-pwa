@@ -519,3 +519,19 @@ body.role-receptionist .reception-only {
     background-color: rgba(56, 189, 248, 0.4);
   }
 }
+
+/* ----------------------------------------------------------------------------
+   Large system text on narrow phones (<=389.98px)
+   Four fixed quick-action columns with nowrap labels pushed the last button off
+   the left of the screen. Let the labels wrap. Nothing above 390px changes.
+   ---------------------------------------------------------------------------- */
+@media screen and (max-width: 389.98px) {
+  .quick-action-btn {
+    min-width: 0;
+  }
+
+  .quick-action-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

@@ -1452,3 +1452,20 @@ button.btn-settle-hv {
 #session-amount-label {
   font-size: 0.75rem;
 }
+
+/* ----------------------------------------------------------------------------
+   Large system text on narrow phones (<=389.98px)
+   The segmented tabs are flex:1 items that could not shrink below their nowrap
+   label, so the second tab was sliced by #card-sessions-today. Let them shrink
+   and wrap. Nothing above 390px changes.
+   ---------------------------------------------------------------------------- */
+@media screen and (max-width: 389.98px) {
+  .session-tab-segmented {
+    flex-wrap: wrap;
+  }
+
+  .session-view-tab-btn {
+    min-width: 0;
+    white-space: normal;
+  }
+}

@@ -2509,3 +2509,20 @@ body.view-is-patient-sheet .bottom-nav {
   font-weight: 700;
   white-space: nowrap;
 }
+
+/* ----------------------------------------------------------------------------
+   Large system text on narrow phones (<=389.98px)
+   The fixed sheet bar holds two 48px buttons plus a nowrap save button that
+   could not shrink, so the print button was pushed off screen. Let the save
+   label wrap. Nothing above 390px changes.
+   ---------------------------------------------------------------------------- */
+@media screen and (max-width: 389.98px) {
+  .sheet-bottom-bar-fixed .btn-save-sheet-hero,
+  #btn-save-sheet {
+    min-width: 0;
+    height: auto;
+    min-height: 46px;
+    white-space: normal;
+    text-align: center;
+  }
+}
