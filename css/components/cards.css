@@ -451,9 +451,11 @@
   font-weight: var(--fw-extrabold);
   color: var(--text-main);
   line-height: 1.2;
-  /* Latin digits made "21,000 ج.م" wrap onto two lines; keep the amount and its
-     currency suffix on one line so the KPI cards keep a single-line value. */
-  white-space: nowrap;
+  /* The value used to be nowrap so the amount and its "ج.م" suffix stayed on one
+     line, but with very large system text it escaped the card. Let it wrap only
+     when it no longer fits, and break long amounts rather than overflow. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .stat-info .stat-label {
@@ -461,6 +463,7 @@
   color: var(--text-muted);
   font-weight: var(--fw-semibold);
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 .desktop-only-table {
   display: none !important;

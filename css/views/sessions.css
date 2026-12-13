@@ -136,6 +136,7 @@
 
 .scd-date-part {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   flex: 1;
@@ -163,8 +164,9 @@
   flex: 1;
   /* Latin dates (09-12-2026) need ~74px of glyphs plus the 36px icon/padding;
      the old 40px box clipped the value. Give the field the width it needs and
-     let the row wrap instead of shrinking the font. */
-  min-width: 122px;
+     let the row wrap instead of shrinking the font, but never wider than the
+     row itself (with very large system text the 122px floor pushed it out). */
+  min-width: min(122px, 100%);
   max-width: 160px;
 }
 
@@ -1454,18 +1456,16 @@ button.btn-settle-hv {
 }
 
 /* ----------------------------------------------------------------------------
-   Large system text on narrow phones (<=389.98px)
-   The segmented tabs are flex:1 items that could not shrink below their nowrap
-   label, so the second tab was sliced by #card-sessions-today. Let them shrink
-   and wrap. Nothing above 390px changes.
+   Segmented tabs must be able to shrink
+   The tabs are flex:1 items that could not shrink below their nowrap label, so
+   with large system text the second tab was sliced by #card-sessions-today.
+   Let them shrink and wrap.
    ---------------------------------------------------------------------------- */
-@media screen and (max-width: 389.98px) {
-  .session-tab-segmented {
-    flex-wrap: wrap;
-  }
+.session-tab-segmented {
+  flex-wrap: wrap;
+}
 
-  .session-view-tab-btn {
-    min-width: 0;
-    white-space: normal;
-  }
+.session-view-tab-btn {
+  min-width: 0;
+  white-space: normal;
 }

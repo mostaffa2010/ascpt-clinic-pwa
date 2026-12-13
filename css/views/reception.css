@@ -521,17 +521,22 @@ body.role-receptionist .reception-only {
 }
 
 /* ----------------------------------------------------------------------------
-   Large system text on narrow phones (<=389.98px)
-   Four fixed quick-action columns with nowrap labels pushed the last button off
-   the left of the screen. Let the labels wrap. Nothing above 390px changes.
+   Quick actions: a nowrap label could not shrink inside the four fixed columns,
+   so with large system text the last button was pushed off the left of the
+   screen. Let the labels wrap, and on phones narrower than 390px use a 2x2 grid
+   so the words stay whole instead of breaking mid-word.
    ---------------------------------------------------------------------------- */
-@media screen and (max-width: 389.98px) {
-  .quick-action-btn {
-    min-width: 0;
-  }
+.quick-action-btn {
+  min-width: 0;
+}
 
-  .quick-action-label {
-    white-space: normal;
-    overflow-wrap: anywhere;
+.quick-action-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media screen and (max-width: 389.98px) {
+  .quick-access-items {
+    grid-template-columns: repeat(2, 1fr);
   }
 }

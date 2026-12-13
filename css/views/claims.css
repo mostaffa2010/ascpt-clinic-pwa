@@ -59,7 +59,10 @@
   font-weight: var(--fw-extrabold);
   color: var(--text-main);
   margin: 0;
-  white-space: nowrap;
+  min-width: 0;
+  /* Was nowrap; with very large system text the title escaped its header row. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .btn-toggle-claim-settings {
@@ -1008,23 +1011,21 @@
 }
 
 /* ----------------------------------------------------------------------------
-   Large system text on narrow phones (<=389.98px)
-   The two-column action grid cannot shrink below its nowrap labels, so the last
-   button was pushed out of #card-claim-actions-hub (overflow:hidden) and sliced.
-   Let the labels wrap and the buttons grow. Nothing above 390px changes.
+   Action buttons must be able to shrink
+   The two-column action grid could not shrink below its nowrap labels, so with
+   large system text the last button was pushed out of #card-claim-actions-hub
+   (overflow:hidden) and sliced. Let the labels wrap and the buttons grow.
    ---------------------------------------------------------------------------- */
-@media screen and (max-width: 389.98px) {
-  .claim-actions-toolbar .btn {
-    height: auto;
-    min-height: 38px;
-    min-width: 0;
-    padding: 4px 8px;
-    white-space: normal;
-    text-align: center;
-  }
+.claim-actions-toolbar .btn {
+  height: auto;
+  min-height: 38px;
+  min-width: 0;
+  padding: 4px 8px;
+  white-space: normal;
+  text-align: center;
+}
 
-  .claim-actions-toolbar #btn-print-claim-statement {
-    height: auto;
-    min-height: 42px;
-  }
+.claim-actions-toolbar #btn-print-claim-statement {
+  height: auto;
+  min-height: 42px;
 }

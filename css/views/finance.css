@@ -1982,29 +1982,27 @@
 }
 
 /* ----------------------------------------------------------------------------
-   Large system text on narrow phones (<=389.98px)
+   Action buttons and the date filter row must be able to shrink
    #finance-top-actions is three equal columns whose nowrap labels pushed the
-   print button off screen, and the date filter row could not shrink below the
-   quick-date strip. Let both wrap. Nothing above 390px changes.
+   print button off screen with large system text, and the date filter row could
+   not shrink below the quick-date strip. Let both wrap.
    ---------------------------------------------------------------------------- */
-@media screen and (max-width: 389.98px) {
-  #finance-top-actions .btn,
-  #finance-top-actions .btn-fin-action {
-    height: auto;
-    min-height: 40px;
-    min-width: 0;
-    padding: 4px 6px;
-    white-space: normal;
-    text-align: center;
-  }
+#finance-top-actions .btn,
+#finance-top-actions .btn-fin-action {
+  height: auto;
+  min-height: 40px;
+  min-width: 0;
+  padding: 4px 6px;
+  white-space: normal;
+  text-align: center;
+}
 
-  .fin-filter-top-row {
-    flex-wrap: wrap;
-  }
+.fin-filter-top-row {
+  flex-wrap: wrap;
+}
 
-  .fin-quick-strip {
-    flex-wrap: wrap;
-    flex-shrink: 1;
-    min-width: 0;
-  }
+.fin-quick-strip {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+  min-width: 0;
 }
