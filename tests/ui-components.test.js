@@ -876,6 +876,31 @@ sessionsAst.body.forEach(node => {
   }
 });
 
+// Module scope: every top-level binding is visible inside the class methods and helpers below it.
+// Seeding the walker with these names keeps the guardrail honest (a name used but never declared
+// anywhere still fails) while stopping it flagging real module-level declarations as undeclared.
+const moduleScope = new Set();
+sessionsAst.body.forEach(node => {
+  const decl = (node.type === "ExportNamedDeclaration" || node.type === "ExportDefaultDeclaration") ? node.declaration : node;
+  if (!decl) return;
+  if (decl.type === "FunctionDeclaration" && decl.id) moduleScope.add(decl.id.name);
+  if (decl.type === "ClassDeclaration" && decl.id) moduleScope.add(decl.id.name);
+  if (decl.type === "VariableDeclaration") {
+    decl.declarations.forEach(d => {
+      if (d.id.type === "Identifier") moduleScope.add(d.id.name);
+      else if (d.id.type === "ObjectPattern") {
+        d.id.properties.forEach(pr => {
+          if (pr.value && pr.value.type === "Identifier") moduleScope.add(pr.value.name);
+        });
+      } else if (d.id.type === "ArrayPattern") {
+        d.id.elements.forEach(el => {
+          if (el && el.type === "Identifier") moduleScope.add(el.name);
+        });
+      }
+    });
+  }
+});
+
 const undeclaredInSessions = [];
 function checkScopeSafety(node, scope) {
   if (!node) return;
@@ -939,7 +964,7 @@ function checkScopeSafety(node, scope) {
     }
   }
 }
-checkScopeSafety(sessionsAst, new Set());
+checkScopeSafety(sessionsAst, moduleScope);
 assert(undeclaredInSessions.length === 0, `[SCOPE SAFETY FAILURE] Undeclared variables found in sessions.js: ${undeclaredInSessions.join(", ")}`);
 console.log("✓ 28. AST Scope Safety Guardrail: Verified zero undeclared variables in js/sessions.js.");
 
