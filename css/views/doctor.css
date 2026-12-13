@@ -927,7 +927,11 @@
   justify-content: center;
   gap: 6px;
   cursor: pointer;
-  white-space: nowrap;
+  /* Grid items default to min-width:auto, so a nowrap label could not shrink below its
+     min-content width and pushed the whole row out of the card. Allow wrapping. */
+  white-space: normal;
+  min-width: 0;
+  text-align: center;
   transition: all var(--transition-spring);
   color: var(--text-muted);
   background: transparent;
@@ -977,6 +981,22 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* Large system text: let the name row push the count badge to a second line instead of
+   squeezing it against the card edge, and let the diagnosis strip use two lines before
+   it truncates. Scoped to the doctor's cards. */
+#doctor-personal-mobile-cards .pc-row-name-company {
+  flex-wrap: wrap;
+}
+
+#doctor-personal-mobile-cards .pc-condition-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .doc-skeleton-card-top {
@@ -1287,8 +1307,10 @@
 /* Card Footer & Action Row */
 .doc-card-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 6px 10px;
   width: 100%;
   margin-top: 3px;
   padding-top: 6px;
@@ -1308,8 +1330,11 @@
 
 .doc-time-tag {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--text-muted);

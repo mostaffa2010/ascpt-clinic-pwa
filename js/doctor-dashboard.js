@@ -296,7 +296,7 @@ export class DoctorDashboardManager {
 
           <div class="doc-card-footer">
             <span class="doc-time-tag">
-              <i class="fa-regular fa-calendar-check"></i> <bdi dir="rtl">${escapeHTML(toArabicDate(s.date || '-'))}</bdi>${timeDisplay ? ` • ${escapeHTML(toArabicDigits(timeDisplay))}` : ''}
+              <i class="fa-regular fa-calendar-check"></i> <bdi dir="rtl">${escapeHTML(toArabicDate(s.date || '-'))}</bdi>${timeDisplay ? ` <span class="doc-time-val">• ${escapeHTML(toArabicDigits(timeDisplay))}</span>` : ''}
             </span>
             <button type="button" class="btn-doc-sheet" onclick="patientsManager.openPatientSheet('${safePatientId}', '${safeName}')" title="فتح الشيت الطبي" aria-label="فتح الشيت الطبي">
               <i class="fa-solid fa-file-lines"></i> <span>الشيت</span>

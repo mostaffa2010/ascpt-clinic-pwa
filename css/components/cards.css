@@ -486,6 +486,18 @@
   }
 }
 
+/* Doctor session cards: the 320px minimum column above cannot fit inside
+   #card-doctor-personal-sessions (a .card with 20px padding and overflow:hidden) on
+   phones narrower than ~378px, so the grid overflows left and the card's left edge is
+   sliced. Below that width only, let the track shrink to the available space. The
+   rendering at 378px and above is unchanged, and every other list keeps the shared
+   rule. */
+@media screen and (max-width: 377.98px) {
+  #doctor-personal-mobile-cards {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
 @media screen and (max-width: 767.98px) {
   #card-dashboard-recent,
   #card-sessions-today,
