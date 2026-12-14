@@ -192,36 +192,36 @@
 
     <!-- Stylesheets (Standardized Cascade Hierarchy v3.0.0) -->
     <!-- 1. Tokens & Design System Foundation -->
-  <link rel="stylesheet" href="css/design-tokens.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/base.css?v=1.1.35" media="screen">
+  <link rel="stylesheet" href="css/design-tokens.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/base.css?v=1.1.36" media="screen">
 
     <!-- 2. Reusable Modular Components -->
-  <link rel="stylesheet" href="css/components/skeletons.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/components/buttons.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/components/chips-badges.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/components/cards.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/components/forms.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/components/modals.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/components/tables.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/components/notifications.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/components/lightbox.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/components/image-editor.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/components/header.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/components/nav.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/views/shell.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/views/reception.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/views/patients.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/views/doctor.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/views/sessions.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/views/admin.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/views/finance.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/views/claims.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/views/appointments.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/views/notifications.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/views/profile.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/theme/dark.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/media-queries.css?v=1.1.35" media="screen">
-  <link rel="stylesheet" href="css/print.css?v=1.1.35" media="print">
+  <link rel="stylesheet" href="css/components/skeletons.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/components/buttons.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/components/chips-badges.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/components/cards.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/components/forms.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/components/modals.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/components/tables.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/components/notifications.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/components/lightbox.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/components/image-editor.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/components/header.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/components/nav.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/views/shell.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/views/reception.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/views/patients.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/views/doctor.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/views/sessions.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/views/admin.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/views/finance.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/views/claims.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/views/appointments.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/views/notifications.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/views/profile.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/theme/dark.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/media-queries.css?v=1.1.36" media="screen">
+  <link rel="stylesheet" href="css/print.css?v=1.1.36" media="print">
   <style>
     /* Print-only daily totals (v1.1.32).
        Hidden on screen; shown only inside the daily printed report so the printed
@@ -1646,6 +1646,45 @@
           </div>
           <!-- Doctors Breakdown (Daily Stack Deck) (Mobile Only) -->
           <div id="daily-doctors-mobile-deck" class="mobile-only-cards-container fin-card-mb"></div>
+
+          <!-- Daily Sessions Statement on Desktop Screens -->
+          <!-- SHARED DATA SOURCE: this is the same statement as the printed report table below
+               (#finance-report-table). Both are filled by buildDailyReportRowsHTML() in
+               js/finance-daily.js, so the columns and the data can never drift apart.
+               This copy shows on screens from 992px up only (css/views/finance.css), is never
+               displayed on phones, and never prints (.no-print). -->
+          <div class="card no-print fin-card-spaced fin-card-mb" id="card-finance-report-sessions-screen">
+            <div class="card-header">
+              <span class="card-title"><i class="fa-solid fa-list-check"></i> بيان وحركات جلسات وكشوفات اليوم</span>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table" id="finance-report-screen-table">
+                <colgroup>
+                  <col class="col-screen-idx">
+                  <col class="col-screen-patient">
+                  <col class="col-screen-treated">
+                  <col class="col-screen-doctor">
+                  <col class="col-screen-company">
+                  <col class="col-screen-action">
+                  <col class="col-screen-amount">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th class="th-center">م</th>
+                    <th>اسم الحالة</th>
+                    <th>الأعضاء المعالجة</th>
+                    <th>الطبيب المعالج</th>
+                    <th class="th-center">جهة التأمين / الشركة</th>
+                    <th class="th-center">نوع الإجراء</th>
+                    <th class="th-center">المبلغ</th>
+                  </tr>
+                </thead>
+                <tbody id="finance-report-screen-tbody">
+                  <!-- Rendered dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
 
           <!-- Daily Sessions Print Table (Visible ONLY during print, hidden on screen) -->
           <div class="card print-only-card fin-card-spaced fin-card-mb" id="card-finance-report-sessions">
@@ -6094,7 +6133,7 @@
      Coupled Modules: js/app.js | sw.js
      ========================================================================== -->
   <!-- Main Application Script (ES Module) -->
-  <script type="module" src="js/app.js?v=1.1.35"></script>
+  <script type="module" src="js/app.js?v=1.1.36"></script>
   <script>
     if ('serviceWorker' in navigator) {
       const hadPreviousController = Boolean(navigator.serviceWorker.controller);

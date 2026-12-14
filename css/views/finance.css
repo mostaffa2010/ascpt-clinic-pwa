@@ -2006,3 +2006,41 @@
   flex-shrink: 1;
   min-width: 0;
 }
+
+/* ----------------------------------------------------------------------------
+   Daily sessions statement on desktop screens
+   The same rows the A4 daily report prints: js/finance-daily.js fills this table
+   and the printed one from the same function (buildDailyReportRowsHTML), so the
+   columns and the data stay identical. It sits right under the doctors cards,
+   shows from 992px up (the app's desktop scope, see css/media-queries.css) and
+   is display:none at every other width — phones get no empty box and no
+   horizontal scrolling. js/finance-daily.js adds .is-visible only when the day
+   has rows, so an empty day shows nothing at all.
+   ---------------------------------------------------------------------------- */
+#card-finance-report-sessions-screen {
+  display: none;
+}
+
+@media screen and (min-width: 992px) {
+  #card-finance-report-sessions-screen.is-visible {
+    display: block;
+  }
+}
+
+#finance-report-screen-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+#finance-report-screen-table td {
+  white-space: normal;
+  word-break: break-word;
+}
+
+#finance-report-screen-table .col-screen-idx { width: 4%; }
+#finance-report-screen-table .col-screen-patient { width: 26%; }
+#finance-report-screen-table .col-screen-treated { width: 20%; }
+#finance-report-screen-table .col-screen-doctor { width: 16%; }
+#finance-report-screen-table .col-screen-company { width: 12%; }
+#finance-report-screen-table .col-screen-action { width: 12%; }
+#finance-report-screen-table .col-screen-amount { width: 10%; }

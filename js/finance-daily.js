@@ -17,6 +17,112 @@ import {
   getCleanSessionNotes
 } from './utils.js';
 
+/**
+ * Builds the rows of the daily sessions & examinations statement (one merged row per
+ * patient). This is the single source of truth for both places that show the statement:
+ * the A4 printed daily report (#finance-report-tbody) and the desktop-only copy under the
+ * doctors cards (#finance-report-screen-tbody). Columns, merging rules and the ordering
+ * must never be duplicated outside this function.
+ * @param {Array<Object>} sessions Sessions of the report day, already filtered.
+ * @returns {string} The <tr> rows HTML, or an empty string when there is nothing to show.
+ */
+export function buildDailyReportRowsHTML(sessions) {
+  const list = Array.isArray(sessions) ? sessions : [];
+  if (list.length === 0) return '';
+
+  // Group sessions and examinations by patient to merge if patient had both on the same day
+  const patientSessionsMap = new Map();
+  list.forEach(s => {
+    if (s.status === 'cancelled') return;
+    const key = s.patientId ? ('id_' + String(s.patientId).trim()) : ('name_' + (s.patientName || '').trim());
+    if (!patientSessionsMap.has(key)) {
+      patientSessionsMap.set(key, []);
+    }
+    patientSessionsMap.get(key).push(s);
+  });
+
+  // Sort patients chronologically by arrival time (earliest arrival first)
+  const sortedPatientEntries = Array.from(patientSessionsMap.values()).sort((itemsA, itemsB) => {
+    const timeA = itemsA.reduce((min, s) => {
+      const t = s.createdAt || s.recordedAt || s.time || '';
+      return (!min || (t && t < min)) ? t : min;
+    }, '');
+    const timeB = itemsB.reduce((min, s) => {
+      const t = s.createdAt || s.recordedAt || s.time || '';
+      return (!min || (t && t < min)) ? t : min;
+    }, '');
+    return timeA.localeCompare(timeB);
+  });
+
+  const rowsHTML = [];
+  let rowIdx = 1;
+
+  sortedPatientEntries.forEach((items) => {
+    const first = items[0];
+    const patientName = first.patientName || 'مريض';
+
+    // Doctors
+    const docNames = Array.from(new Set(items.map(s => s.doctor).filter(Boolean)));
+    const doctorText = docNames.join(' • ') || 'طبيب المركز';
+
+    // Body parts treated
+    const partsSet = new Set();
+    items.forEach(s => {
+      if (Array.isArray(s.bodyParts)) {
+        s.bodyParts.forEach(p => { if (p) partsSet.add(p.trim()); });
+      } else if (typeof s.bodyParts === 'string' && s.bodyParts.trim()) {
+        s.bodyParts.split(/[,،]/).forEach(p => { if (p.trim()) partsSet.add(p.trim()); });
+      } else if (s.affectedArea) {
+        s.affectedArea.split(/[,،]/).forEach(p => { if (p.trim()) partsSet.add(p.trim()); });
+      }
+    });
+
+    // Action Type: session, examination, or merged "جلسة وكشف"
+    const hasExam = items.some(s => s.entryType === 'examination');
+    const hasSession = items.some(s => s.entryType === 'session' || !s.entryType);
+    let actionType = 'جلسة';
+    if (hasSession && hasExam) {
+      actionType = 'جلسة وكشف';
+    } else if (hasExam) {
+      actionType = 'كشف';
+    } else if (items.length > 1) {
+      actionType = 'جلسة (' + toArabicDigits(items.length) + ')';
+    } else {
+      actionType = 'جلسة';
+    }
+
+    const treatedBodyParts = partsSet.size > 0
+      ? Array.from(partsSet).join('، ')
+      : (hasExam && !hasSession ? 'فحص سريري' : 'عام');
+
+    // Insurance Company (company name or "-" for cash)
+    const isInsurance = items.some(s => s.payType === 'insurance' || s.contractType === 'direct' || s.contractType === 'indirect');
+    let companyName = '-';
+    if (isInsurance) {
+      const matchedItem = items.find(s => s.insuranceName);
+      companyName = (matchedItem && matchedItem.insuranceName) ? matchedItem.insuranceName : 'تأمين';
+    }
+
+    // Total Amount Paid (numeric only without "ج.م")
+    const totalPaid = items.reduce((acc, curr) => acc + (parseFloat(curr.amountPaid) || 0), 0);
+    const amountDisplay = totalPaid === 0 ? '0' : formatArabicNumber(totalPaid);
+
+    rowsHTML.push(
+      '<tr>' +
+        '<td class="col-session-idx" style="text-align: center;">' + toArabicDigits(rowIdx++) + '</td>' +
+        '<td class="col-session-patient">' + escapeHTML(patientName) + '</td>' +
+        '<td class="col-session-treated">' + escapeHTML(treatedBodyParts) + '</td>' +
+        '<td class="col-session-doctor">' + escapeHTML(doctorText) + '</td>' +
+        '<td class="col-session-company" style="text-align: center;">' + escapeHTML(companyName) + '</td>' +
+        '<td class="col-session-action" style="text-align: center;">' + escapeHTML(actionType) + '</td>' +
+        '<td class="col-session-amount" style="text-align: center; font-weight: 900; font-size: 10.5pt;">' + amountDisplay + '</td>' +
+      '</tr>'
+    );
+  });
+
+  return rowsHTML.join('');
+}
+
 export class FinanceDailyManager {
   constructor(financeManager) {
     this.financeManager = financeManager;
@@ -427,98 +533,19 @@ export class FinanceDailyManager {
       if (allSessions.length === 0) {
         reportTbody.innerHTML = '<tr><td colspan="7" class="daily-sessions-empty-cell">لا توجد جلسات أو كشوفات مسجلة لهذا اليوم.</td></tr>';
       } else {
-        // Group sessions and examinations by patient to merge if patient had both on the same day
-        const patientSessionsMap = new Map();
-        allSessions.forEach(s => {
-          if (s.status === 'cancelled') return;
-          const key = s.patientId ? ('id_' + String(s.patientId).trim()) : ('name_' + (s.patientName || '').trim());
-          if (!patientSessionsMap.has(key)) {
-            patientSessionsMap.set(key, []);
-          }
-          patientSessionsMap.get(key).push(s);
-        });
-
-        // Sort patients chronologically by arrival time (earliest arrival first)
-        const sortedPatientEntries = Array.from(patientSessionsMap.values()).sort((itemsA, itemsB) => {
-          const timeA = itemsA.reduce((min, s) => {
-            const t = s.createdAt || s.recordedAt || s.time || '';
-            return (!min || (t && t < min)) ? t : min;
-          }, '');
-          const timeB = itemsB.reduce((min, s) => {
-            const t = s.createdAt || s.recordedAt || s.time || '';
-            return (!min || (t && t < min)) ? t : min;
-          }, '');
-          return timeA.localeCompare(timeB);
-        });
-
-        const rowsHTML = [];
-        let rowIdx = 1;
-
-        sortedPatientEntries.forEach((items) => {
-          const first = items[0];
-          const patientName = first.patientName || 'مريض';
-
-          // Doctors
-          const docNames = Array.from(new Set(items.map(s => s.doctor).filter(Boolean)));
-          const doctorText = docNames.join(' • ') || 'طبيب المركز';
-
-          // Body parts treated
-          const partsSet = new Set();
-          items.forEach(s => {
-            if (Array.isArray(s.bodyParts)) {
-              s.bodyParts.forEach(p => { if (p) partsSet.add(p.trim()); });
-            } else if (typeof s.bodyParts === 'string' && s.bodyParts.trim()) {
-              s.bodyParts.split(/[,،]/).forEach(p => { if (p.trim()) partsSet.add(p.trim()); });
-            } else if (s.affectedArea) {
-              s.affectedArea.split(/[,،]/).forEach(p => { if (p.trim()) partsSet.add(p.trim()); });
-            }
-          });
-
-          // Action Type: session, examination, or merged "جلسة وكشف"
-          const hasExam = items.some(s => s.entryType === 'examination');
-          const hasSession = items.some(s => s.entryType === 'session' || !s.entryType);
-          let actionType = 'جلسة';
-          if (hasSession && hasExam) {
-            actionType = 'جلسة وكشف';
-          } else if (hasExam) {
-            actionType = 'كشف';
-          } else if (items.length > 1) {
-            actionType = 'جلسة (' + toArabicDigits(items.length) + ')';
-          } else {
-            actionType = 'جلسة';
-          }
-
-          const treatedBodyParts = partsSet.size > 0
-            ? Array.from(partsSet).join('، ')
-            : (hasExam && !hasSession ? 'فحص سريري' : 'عام');
-
-          // Insurance Company (company name or "-" for cash)
-          const isInsurance = items.some(s => s.payType === 'insurance' || s.contractType === 'direct' || s.contractType === 'indirect');
-          let companyName = '-';
-          if (isInsurance) {
-            const matchedItem = items.find(s => s.insuranceName);
-            companyName = (matchedItem && matchedItem.insuranceName) ? matchedItem.insuranceName : 'تأمين';
-          }
-
-          // Total Amount Paid (numeric only without "ج.م")
-          const totalPaid = items.reduce((acc, curr) => acc + (parseFloat(curr.amountPaid) || 0), 0);
-          const amountDisplay = totalPaid === 0 ? '0' : formatArabicNumber(totalPaid);
-
-          rowsHTML.push(
-            '<tr>' +
-              '<td class="col-session-idx" style="text-align: center;">' + toArabicDigits(rowIdx++) + '</td>' +
-              '<td class="col-session-patient">' + escapeHTML(patientName) + '</td>' +
-              '<td class="col-session-treated">' + escapeHTML(treatedBodyParts) + '</td>' +
-              '<td class="col-session-doctor">' + escapeHTML(doctorText) + '</td>' +
-              '<td class="col-session-company" style="text-align: center;">' + escapeHTML(companyName) + '</td>' +
-              '<td class="col-session-action" style="text-align: center;">' + escapeHTML(actionType) + '</td>' +
-              '<td class="col-session-amount" style="text-align: center; font-weight: 900; font-size: 10.5pt;">' + amountDisplay + '</td>' +
-            '</tr>'
-          );
-        });
-
-        reportTbody.innerHTML = rowsHTML.join('');
+        reportTbody.innerHTML = buildDailyReportRowsHTML(allSessions);
       }
+    }
+
+    // Same statement on the desktop screen (css/views/finance.css shows it from 992px up).
+    // Built by the same function, but from the doctor-filtered sessions so it follows the
+    // daily report filters. Hidden whenever the day has no rows.
+    const reportScreenCard = document.getElementById('card-finance-report-sessions-screen');
+    const reportScreenTbody = document.getElementById('finance-report-screen-tbody');
+    if (reportScreenCard && reportScreenTbody) {
+      const screenRowsHTML = buildDailyReportRowsHTML(filteredSessions);
+      reportScreenTbody.innerHTML = screenRowsHTML;
+      reportScreenCard.classList.toggle('is-visible', screenRowsHTML !== '');
     }
 
     // Daily Expenses Table (Desktop & Print)
