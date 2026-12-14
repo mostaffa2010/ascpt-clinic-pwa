@@ -9,7 +9,9 @@ import {
   toArabicDate,
   toISODate,
   formatCurrencyArabic,
-  formatDoctorName
+  formatDoctorName,
+  buildInsuranceLetterSessionsText,
+  resolveInsuranceLetterSessionsText
 } from './utils.js';
 
 // =========================================================================
@@ -142,12 +144,34 @@ export class PatientDocumentsManager {
     const companyInp = document.getElementById('ins-letter-company');
     if (companyInp) companyInp.value = defaultRecipient;
     document.getElementById('ins-letter-diagnosis').value = sheet.diagnosis || p.diagnosis || '';
-    const needVerb = p.gender === 'male' ? 'يحتاج' : (p.gender === 'female' ? 'تحتاج' : 'يحتاج/تحتاج');
-    document.getElementById('ins-letter-sessions').value = `وبناءً عليه، ${needVerb} الحالة إلى  جلسات علاج طبيعي.`;
+    const defaultSessionsText = buildInsuranceLetterSessionsText(p);
+    this._insLetterDefaultSessionsText = defaultSessionsText;
+    const sessionsInp = document.getElementById('ins-letter-sessions');
+    if (sessionsInp) sessionsInp.value = defaultSessionsText;
     const notesInp = document.getElementById('ins-letter-notes');
     if (notesInp) notesInp.value = '';
 
     this.app.openModal('modal-insurance-letter', { noSlide, alreadyInHistory: fromDocs });
+
+    // Show the sentence this case's user customised last time (if any) instead of the default.
+    this._restoreCustomSessionsText(p, defaultSessionsText);
+  }
+
+  async _restoreCustomSessionsText(p, defaultSessionsText) {
+    const sessionsInp = document.getElementById('ins-letter-sessions');
+    if (!sessionsInp || !p || !p.id) return;
+    try {
+      const letters = await Promise.race([
+        db.getInsuranceLetters(p.id),
+        new Promise((resolve) => setTimeout(() => resolve([]), 2500))
+      ]);
+      const active = this.currentSheetPatient || (this.activeDocsPatientId ? this.patients.find((x) => x.id === this.activeDocsPatientId) : null);
+      // Never overwrite what the user already typed, or a different patient's form.
+      if (!active || active.id !== p.id || sessionsInp.value !== defaultSessionsText) return;
+      sessionsInp.value = resolveInsuranceLetterSessionsText(defaultSessionsText, letters);
+    } catch (err) {
+      // Falls back silently to the default sentence already shown.
+    }
   }
 
   async submitInsuranceLetter() {
@@ -191,6 +215,7 @@ export class PatientDocumentsManager {
         insuranceCompany: p.insuranceCompany || '',
         diagnosis,
         sessionsText,
+        sessionsTextCustomized: sessionsText !== (this._insLetterDefaultSessionsText || ''),
         sessionCount,
         notes,
         issuedBy: currentUser?.name || '',
