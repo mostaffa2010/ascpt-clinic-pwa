@@ -53,6 +53,49 @@ export function toArabicDigits(val) {
   return String(val);
 }
 
+/** Treated body parts of the case, from its clinical sheet (same priority the sheet uses). */
+export function getInsuranceLetterBodyParts(patient) {
+  const p = patient || {};
+  const sheet = p.clinicalSheet || {};
+  let parts = [];
+  if (Array.isArray(sheet.bodyParts) && sheet.bodyParts.length > 0) parts = sheet.bodyParts;
+  else if (Array.isArray(p.bodyParts) && p.bodyParts.length > 0) parts = p.bodyParts;
+  else if (sheet.affectedArea) parts = String(sheet.affectedArea).split(/[,،]/);
+  else if (p.affectedArea) parts = String(p.affectedArea).split(/[,،]/);
+  return parts.map((s) => String(s).trim()).filter(Boolean);
+}
+
+/** Default sentence: gender-aware verb, an editable fixed session count, the case's body parts. */
+export function buildInsuranceLetterSessionsText(patient, sessionCount = 12) {
+  const gender = patient && patient.gender;
+  const verb = gender === 'female' ? 'وتحتاج' : (gender === 'male' ? 'ويحتاج' : 'ويحتاج/وتحتاج');
+  const parts = getInsuranceLetterBodyParts(patient);
+  let organs = '';
+  if (parts.length === 1) organs = parts[0];
+  else if (parts.length === 2) organs = `${parts[0]} و${parts[1]}`;
+  else if (parts.length > 2) organs = `${parts.slice(0, -1).join('، ')} و${parts[parts.length - 1]}`;
+  return `${verb} إلى ${sessionCount} جلسة علاج طبيعي${organs ? ` على ${organs}` : ''}`;
+}
+
+/**
+ * Picks the sentence to show when the letter form opens: the sentence the user customised
+ * on this patient's latest saved letter, otherwise the default. Letters saved before this
+ * feature carry no flag and are ignored so they never override the default.
+ * @param {string} defaultText
+ * @param {Array<object>} letters Saved letters of ONE patient.
+ * @returns {string}
+ */
+export function resolveInsuranceLetterSessionsText(defaultText, letters) {
+  const flagged = (Array.isArray(letters) ? letters : [])
+    .filter((l) => l && typeof l.sessionsTextCustomized === 'boolean')
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  const latest = flagged[0];
+  if (latest && latest.sessionsTextCustomized && String(latest.sessionsText || '').trim()) {
+    return String(latest.sessionsText);
+  }
+  return defaultText;
+}
+
 /**
  * Converts Eastern Arabic (٠-٩) and Persian (۰-۹) digits to standard ASCII digits (0-9).
  * Crucial for input sanitization before calculations or database queries.
