@@ -1647,6 +1647,45 @@
           <!-- Doctors Breakdown (Daily Stack Deck) (Mobile Only) -->
           <div id="daily-doctors-mobile-deck" class="mobile-only-cards-container fin-card-mb"></div>
 
+          <!-- Daily Sessions Statement on Desktop Screens -->
+          <!-- SHARED DATA SOURCE: this is the same statement as the printed report table below
+               (#finance-report-table). Both are filled by buildDailyReportRowsHTML() in
+               js/finance-daily.js, so the columns and the data can never drift apart.
+               This copy shows on screens from 992px up only (css/views/finance.css), is never
+               displayed on phones, and never prints (.no-print). -->
+          <div class="card no-print fin-card-spaced fin-card-mb" id="card-finance-report-sessions-screen">
+            <div class="card-header">
+              <span class="card-title"><i class="fa-solid fa-list-check"></i> بيان وحركات جلسات وكشوفات اليوم</span>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table" id="finance-report-screen-table">
+                <colgroup>
+                  <col class="col-screen-idx">
+                  <col class="col-screen-patient">
+                  <col class="col-screen-treated">
+                  <col class="col-screen-doctor">
+                  <col class="col-screen-company">
+                  <col class="col-screen-action">
+                  <col class="col-screen-amount">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th class="th-center">م</th>
+                    <th>اسم الحالة</th>
+                    <th>الأعضاء المعالجة</th>
+                    <th>الطبيب المعالج</th>
+                    <th class="th-center">جهة التأمين / الشركة</th>
+                    <th class="th-center">نوع الإجراء</th>
+                    <th class="th-center">المبلغ</th>
+                  </tr>
+                </thead>
+                <tbody id="finance-report-screen-tbody">
+                  <!-- Rendered dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <!-- Daily Sessions Print Table (Visible ONLY during print, hidden on screen) -->
           <div class="card print-only-card fin-card-spaced fin-card-mb" id="card-finance-report-sessions">
             <div class="card-header">
