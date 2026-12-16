@@ -351,3 +351,4 @@ rclone cat gdrive:ASCPT/ascpt-patch-v1.1.23.tar.gz | tar -xz && git add . && git
   <b>مركز الإسكندرية التخصصي للعلاج الطبيعي (ASCPT)</b><br>
   جميع الحقوق محفوظة © 2026 — تم البناء والتطوير بأعلى معايير الجودة البرمجية النظيفة.
 </p>
+<!-- redeploy trigger: 2026-12-16 -->
