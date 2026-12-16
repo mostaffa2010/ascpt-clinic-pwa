@@ -296,8 +296,12 @@ class App {
           if (!sessionStorage.getItem('ascpt_active_view')) {
             this.resetToDashboard();
           }
+        } else {
+          // لا يوجد مستخدم مسجل: شاشة الدخول تظهر فوراً ولا يجوز أن تحجبها شاشة التحميل
+          try { window.ASCPT_BOOT?.dismiss?.(); } catch (_) {}
         }
         await this.refreshAll();
+        if (user) this.finishBootScreen();
       });
     } catch (e) { console.warn('auth init notice:', e); }
 
@@ -875,8 +879,13 @@ class App {
           errMsg.style.removeProperty('display');
         }
 
+        // شاشة التحميل تغطي أول دفعة بيانات بعد الدخول اليدوي، فلا تظهر أصفار مؤقتة
+        try { window.ASCPT_BOOT?.show?.(); } catch (_) {}
+
         await auth.login(email, password);
       } catch (err) {
+        // فشل الدخول: نرجع شاشة الدخول بدون شاشة تحميل
+        try { window.ASCPT_BOOT?.dismiss?.(); } catch (_) {}
         if (errMsg) {
           errMsg.textContent = err.message || 'فشل تسجيل الدخول، يرجى مراجعة البيانات.';
           errMsg.classList.remove('d-none');
@@ -1498,6 +1507,16 @@ class App {
 
     // 2. High-performance Lazy Loading: Refresh ONLY the active view
     await this.refreshCurrentView();
+  }
+
+  /**
+   * Startup boot screen hand-off (v1.1.38).
+   * Called right after the first authenticated data pass has rendered, so the app
+   * is revealed with today's real numbers instead of placeholder zeros.
+   * Display only: it reads and writes no data, no listeners and no cache.
+   */
+  finishBootScreen() {
+    try { window.ASCPT_BOOT?.ready?.(); } catch (_) {}
   }
 
   async syncAllNow() {
