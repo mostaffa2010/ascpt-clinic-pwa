@@ -146,7 +146,191 @@
         display: block !important;
       }
     </style>
-    
+
+    <style>
+      /* ==========================================================================
+         Startup Boot Screen (v1.1.39)
+         Keeps the splash logo and a thin progress bar on screen until the first
+         real data batch is rendered, so the dashboard never flashes placeholder
+         zeros while login and today's numbers are still on their way.
+         Inline on purpose: it must paint before the external stylesheets arrive,
+         and it must still work if a module script fails to load.
+         ========================================================================== */
+      #ascpt-boot-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #f8fafc;
+        color: #0f172a;
+        font-family: "IBM Plex Sans Arabic", "Segoe UI", system-ui, -apple-system, sans-serif;
+        opacity: 1;
+        visibility: visible;
+        transition: opacity 180ms ease, visibility 180ms ease;
+      }
+
+      html[data-theme="dark"] #ascpt-boot-screen {
+        background: #0b1120;
+        color: #e2e8f0;
+      }
+
+      #ascpt-boot-screen.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+
+      #ascpt-boot-screen .boot-screen-inner {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 20px;
+        max-width: 320px;
+        text-align: center;
+      }
+
+      #ascpt-boot-screen .boot-screen-logo {
+        display: block;
+        width: 96px;
+        height: 96px;
+        border-radius: 18px;
+      }
+
+      #ascpt-boot-screen .boot-screen-track {
+        position: relative;
+        width: 136px;
+        height: 3px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(2, 132, 199, 0.16);
+      }
+
+      #ascpt-boot-screen .boot-screen-bar {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 40%;
+        border-radius: 999px;
+        background: #0284c7;
+        animation: ascpt-boot-progress 1.2s ease-in-out infinite;
+      }
+
+      @keyframes ascpt-boot-progress {
+        0% { transform: translateX(-105%); }
+        100% { transform: translateX(255%); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #ascpt-boot-screen .boot-screen-bar {
+          width: 100%;
+          animation: ascpt-boot-pulse 1.6s ease-in-out infinite;
+        }
+        @keyframes ascpt-boot-pulse {
+          0%, 100% { opacity: 0.35; }
+          50% { opacity: 1; }
+        }
+      }
+
+      #ascpt-boot-screen .boot-screen-status {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.7;
+        color: #64748b;
+      }
+
+      html[data-theme="dark"] #ascpt-boot-screen .boot-screen-status {
+        color: #94a3b8;
+      }
+
+      #ascpt-boot-screen .boot-screen-error {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+      }
+
+      #ascpt-boot-screen .boot-screen-error[hidden] {
+        display: none;
+      }
+
+      #ascpt-boot-screen .boot-screen-error-text {
+        margin: 0;
+        max-width: 260px;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.7;
+      }
+
+      #ascpt-boot-screen .boot-screen-retry {
+        min-height: 40px;
+        padding: 9px 20px;
+        border: 1px solid #0284c7;
+        border-radius: 999px;
+        background: #0284c7;
+        color: #ffffff;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      #ascpt-boot-screen .boot-screen-retry:active {
+        transform: scale(0.98);
+      }
+
+      #ascpt-boot-screen .boot-screen-retry:focus-visible {
+        outline: 2px solid #0284c7;
+        outline-offset: 3px;
+      }
+
+      #ascpt-boot-screen.is-error .boot-screen-track,
+      #ascpt-boot-screen.is-error .boot-screen-status {
+        display: none;
+      }
+
+      /* Offline / stale-data bar shown while the app runs on saved data */
+      .offline-cache-bar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin: 0 0 12px;
+        padding: 7px 12px;
+        border: 1px solid #fed7aa;
+        border-radius: 10px;
+        background: #fff7ed;
+        color: #9a3412;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.5;
+        text-align: center;
+      }
+
+      .offline-cache-bar[hidden] {
+        display: none;
+      }
+
+      html[data-theme="dark"] .offline-cache-bar {
+        border-color: #7c4a12;
+        background: #2a1c0b;
+        color: #fbbf24;
+      }
+
+      @media print {
+        #ascpt-boot-screen {
+          display: none;
+        }
+      }
+    </style>
+
     <title>مركز العلاج الطبيعي والتأهيل السريري</title>
 
     <!-- PWA Icons & Manifest Configuration (Adaptive Maskable & iOS Standard) -->
@@ -177,13 +361,12 @@
     <link rel="apple-touch-startup-image" href="./icons/splash/splash-1620x2160.png" media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
     <link rel="apple-touch-startup-image" href="./icons/splash/splash-1170x2532.png">
 
-  <!-- Google Fonts: IBM Plex Sans Arabic -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
-
-  <!-- Font Awesome Icons -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- Self-hosted fonts (v1.1.39): IBM Plex Sans Arabic (400/500/600/700) and the
+       Font Awesome 6.5.1 icons this app actually uses, served from this domain.
+       Nothing is fetched from a third-party font or icon CDN any more, so the app
+       renders identically offline and behind networks that block those hosts. -->
+  <link rel="stylesheet" href="css/fonts/ibm-plex-sans-arabic.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/fonts/fontawesome.css?v=1.1.39" media="screen">
 
   <!-- SheetJS for Excel Export (Direct & Safe for iOS WebKit) -->
   <script src="assets/vendor/xlsx/xlsx.full.min.js"></script>
@@ -192,36 +375,36 @@
 
     <!-- Stylesheets (Standardized Cascade Hierarchy v3.0.0) -->
     <!-- 1. Tokens & Design System Foundation -->
-  <link rel="stylesheet" href="css/design-tokens.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/base.css?v=1.1.37" media="screen">
+  <link rel="stylesheet" href="css/design-tokens.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/base.css?v=1.1.39" media="screen">
 
     <!-- 2. Reusable Modular Components -->
-  <link rel="stylesheet" href="css/components/skeletons.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/components/buttons.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/components/chips-badges.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/components/cards.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/components/forms.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/components/modals.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/components/tables.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/components/notifications.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/components/lightbox.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/components/image-editor.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/components/header.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/components/nav.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/views/shell.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/views/reception.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/views/patients.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/views/doctor.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/views/sessions.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/views/admin.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/views/finance.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/views/claims.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/views/appointments.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/views/notifications.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/views/profile.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/theme/dark.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/media-queries.css?v=1.1.37" media="screen">
-  <link rel="stylesheet" href="css/print.css?v=1.1.37" media="print">
+  <link rel="stylesheet" href="css/components/skeletons.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/buttons.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/chips-badges.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/cards.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/forms.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/modals.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/tables.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/notifications.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/lightbox.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/image-editor.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/header.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/nav.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/shell.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/reception.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/patients.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/doctor.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/sessions.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/admin.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/finance.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/claims.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/appointments.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/notifications.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/profile.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/theme/dark.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/media-queries.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/print.css?v=1.1.39" media="print">
   <style>
     /* Print-only daily totals (v1.1.32).
        Hidden on screen; shown only inside the daily printed report so the printed
@@ -241,6 +424,219 @@
   </style>
 </head>
 <body>
+  <!-- ==========================================================================
+       ZONE 2A: STARTUP BOOT SCREEN (v1.1.39)
+       First element in the body so it paints before the app shell. It stays up
+       until the first real data batch is rendered (window.ASCPT_BOOT.ready()
+       from js/app.js), with a 10s cap that offers a retry instead of hanging.
+       Display only: it reads and writes no data.
+       ========================================================================== -->
+  <div id="ascpt-boot-screen" class="boot-screen no-print" aria-busy="true" aria-label="جارٍ تحميل بيانات المركز">
+    <div class="boot-screen-inner">
+      <img src="./icons/icon-192.png" alt="" class="boot-screen-logo" width="96" height="96" decoding="async" fetchpriority="high">
+      <div class="boot-screen-track" aria-hidden="true"><span class="boot-screen-bar"></span></div>
+      <p class="boot-screen-status" id="ascpt-boot-status" role="status" aria-live="polite">جارٍ تحميل بيانات المركز...</p>
+      <div class="boot-screen-error" id="ascpt-boot-error" role="alert" hidden>
+        <p class="boot-screen-error-text" id="ascpt-boot-error-text">تعذر تحميل بيانات المركز. تأكد من اتصال الإنترنت ثم أعد المحاولة.</p>
+        <button type="button" class="boot-screen-retry" id="ascpt-boot-retry">إعادة المحاولة</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    /* Startup boot screen controller (v1.1.39).
+       - Shown while the app loads its first data batch.
+       - Hidden by js/app.js as soon as that batch is on screen (ASCPT_BOOT.ready()),
+         or as soon as the app knows nobody is signed in (ASCPT_BOOT.dismiss()).
+       - Offline first: the app runs on saved data (Firestore persistentLocalCache plus
+         the local caches), so when the device has no network and has already loaded
+         clinic data before, the app opens immediately behind a clear offline bar
+         instead of waiting on the network.
+       - Without any saved data the wait is capped at 10s, then it says the connection
+         is the problem and offers a retry.
+       Display only: this controller never reads or writes clinic data. */
+    (function () {
+      var bootEl = document.getElementById('ascpt-boot-screen');
+      if (!bootEl) return;
+
+      var statusEl = document.getElementById('ascpt-boot-status');
+      var errorEl = document.getElementById('ascpt-boot-error');
+      var errorTextEl = document.getElementById('ascpt-boot-error-text');
+      var retryBtn = document.getElementById('ascpt-boot-retry');
+
+      // The offline bar lives further down the page, inside the app content, so it is
+      // looked up when needed instead of at parse time.
+      function barElement() { return document.getElementById('offline-cache-bar'); }
+      function barTextElement() { return document.getElementById('offline-cache-bar-text'); }
+
+      var WATCHDOG_MS = 10000;
+      var LAST_DATA_KEY = 'ascpt_boot_last_data_at';
+      var watchdogTimer = null;
+      var waiting = false;
+      var revealed = false;
+
+      function isOffline() {
+        return typeof navigator !== 'undefined' && navigator.onLine === false;
+      }
+
+      function readLastDataAt() {
+        try { return localStorage.getItem(LAST_DATA_KEY) || ''; } catch (_) { return ''; }
+      }
+
+      function rememberDataLoaded() {
+        try { localStorage.setItem(LAST_DATA_KEY, new Date().toISOString()); } catch (_) {}
+      }
+
+      function clearWatchdog() {
+        if (watchdogTimer) {
+          clearTimeout(watchdogTimer);
+          watchdogTimer = null;
+        }
+      }
+
+      function armWatchdog() {
+        clearWatchdog();
+        watchdogTimer = setTimeout(function () {
+          watchdogTimer = null;
+          if (!waiting) return;
+          if (readLastDataAt()) {
+            // This device already has clinic data saved. Opening on that data with a
+            // clear banner beats holding the clinic on a blank screen.
+            hideOverlay();
+            revealed = true;
+            showBar(isOffline() ? 'offline' : 'slow');
+            return;
+          }
+          showConnectionError();
+        }, WATCHDOG_MS);
+      }
+
+      function hideOverlay() {
+        waiting = false;
+        bootEl.classList.remove('is-error');
+        bootEl.classList.add('is-hidden');
+        bootEl.setAttribute('aria-hidden', 'true');
+        bootEl.setAttribute('aria-busy', 'false');
+      }
+
+      var pendingBarKind = null;
+
+      function showBar(kind) {
+        var barEl = barElement();
+        if (!barEl) {
+          // Boot can reveal the app before the bar's markup is parsed; finish the job
+          // as soon as the document is ready.
+          pendingBarKind = kind;
+          document.addEventListener('DOMContentLoaded', function () {
+            if (pendingBarKind) showBar(pendingBarKind);
+          }, { once: true });
+          return;
+        }
+        pendingBarKind = null;
+        var barTextEl = barTextElement();
+        if (barTextEl) {
+          var stamp = '';
+          var last = readLastDataAt();
+          if (last) {
+            var when = new Date(last);
+            if (!isNaN(when.getTime())) {
+              stamp = ' · آخر تحديث ' + when.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+            }
+          }
+          barTextEl.textContent = (kind === 'offline'
+            ? 'بدون اتصال — بتشوف آخر بيانات محفوظة'
+            : 'الاتصال بطيء — بتشوف آخر بيانات محفوظة') + stamp;
+        }
+        barEl.hidden = false;
+      }
+
+      function hideBar() {
+        pendingBarKind = null;
+        var barEl = barElement();
+        if (barEl) barEl.hidden = true;
+      }
+
+      function syncBar() {
+        if (!revealed) {
+          hideBar();
+          return;
+        }
+        if (isOffline()) showBar('offline');
+        else hideBar();
+      }
+
+      function showConnectionError() {
+        bootEl.classList.add('is-error');
+        if (errorTextEl) {
+          errorTextEl.textContent = isOffline()
+            ? 'مفيش اتصال بالإنترنت، ومفيش بيانات محفوظة على الجهاز ده. وصّل النت ثم أعد المحاولة.'
+            : 'تحميل البيانات بياخد وقت أطول من المعتاد. تأكد من اتصال الإنترنت ثم أعد المحاولة.';
+        }
+        if (errorEl) errorEl.hidden = false;
+        if (retryBtn) retryBtn.focus({ preventScroll: true });
+      }
+
+      function ready() {
+        clearWatchdog();
+        rememberDataLoaded();
+        hideOverlay();
+        revealed = true;
+        syncBar();
+      }
+
+      function dismiss() {
+        clearWatchdog();
+        hideOverlay();
+        revealed = false;
+        hideBar();
+      }
+
+      function show() {
+        bootEl.classList.remove('is-hidden');
+        bootEl.classList.remove('is-error');
+        bootEl.removeAttribute('aria-hidden');
+        bootEl.setAttribute('aria-busy', 'true');
+        if (errorEl) errorEl.hidden = true;
+        hideBar();
+        revealed = false;
+        waiting = true;
+        armWatchdog();
+      }
+
+      window.ASCPT_BOOT = {
+        ready: ready,
+        dismiss: dismiss,
+        show: show,
+        fail: showConnectionError
+      };
+
+      if (retryBtn) {
+        retryBtn.addEventListener('click', function () {
+          window.location.reload();
+        });
+      }
+
+      window.addEventListener('online', syncBar);
+      window.addEventListener('offline', syncBar);
+
+      // A returning user has a session to restore, so their first data batch is worth
+      // waiting for. Without one the login screen appears immediately (no fake loader).
+      var hasSession = false;
+      try { hasSession = localStorage.getItem('ascpt_has_session') === 'true'; } catch (_) {}
+
+      if (!hasSession) {
+        dismiss();
+      } else if (isOffline()) {
+        // No network: open on the saved data at once, or say plainly that this device
+        // has nothing saved yet instead of pretending to load.
+        if (readLastDataAt()) ready();
+        else showConnectionError();
+      } else {
+        waiting = true;
+        armWatchdog();
+      }
+    })();
+  </script>
+
   <!-- ==========================================================================
        ZONE 2: PRE-PAINT GUARDS, UNIVERSAL PRINT HEADER & PULL-TO-RELOAD
        Coupled Modules: js/auth.js | js/roles.js | js/export.js | js/pwa.js
@@ -385,6 +781,13 @@
          Coupled Modules: js/*.js | css/views/*.css
          ========================================================================== -->
     <main class="main-content">
+
+      <!-- Offline / stale-data bar (v1.1.39). Shown only while the app is running on
+           saved data with no (or a very slow) connection; hidden again on reconnect. -->
+      <div id="offline-cache-bar" class="offline-cache-bar no-print" role="status" aria-live="polite" hidden>
+        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+        <span id="offline-cache-bar-text">بدون اتصال — بتشوف آخر بيانات محفوظة</span>
+      </div>
 
       <!-- ================= View 1: Dashboard ================= -->
       <section id="view-dashboard" class="view-section active">
@@ -4839,9 +5242,13 @@
           <!-- Error message container -->
           <div id="login-error-msg" class="login-error-msg" style="display: none;"></div>
 
-          <button type="submit" id="btn-do-login" class="btn btn-primary login-submit-btn">
+          <!-- Starts disabled (v1.1.39): the login screen is painted by CSS before
+               js/app.js has bound its handlers, and a click in that window used to be a
+               native form post that reloaded the whole app. js/app.js enables it the
+               moment the login form is wired. -->
+          <button type="submit" id="btn-do-login" class="btn btn-primary login-submit-btn" disabled aria-busy="true">
             <i class="fa-solid fa-right-to-bracket"></i>
-            <span id="btn-login-text">تسجيل الدخول</span>
+            <span id="btn-login-text">جاري التجهيز...</span>
           </button>
         </form>
       </div>
@@ -6133,7 +6540,24 @@
      Coupled Modules: js/app.js | sw.js
      ========================================================================== -->
   <!-- Main Application Script (ES Module) -->
-  <script type="module" src="js/app.js?v=1.1.37"></script>
+  <!-- Login submit guard (v1.1.39). The login modal is visible from the first paint
+       (body.not-authenticated), but the real handler only exists after js/app.js and its
+       modules have loaded. Until then this blocks the native submit — including Enter in
+       a field — so no click can reload the app. It steps aside as soon as js/app.js sets
+       window.__ascptAuthReady, and it never touches the login logic itself. -->
+  <script>
+    (function () {
+      var form = document.getElementById('form-login');
+      if (!form) return;
+      form.addEventListener('submit', function (event) {
+        if (window.__ascptAuthReady) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }, true);
+    })();
+  </script>
+
+  <script type="module" src="js/app.js?v=1.1.39"></script>
   <script>
     if ('serviceWorker' in navigator) {
       const hadPreviousController = Boolean(navigator.serviceWorker.controller);

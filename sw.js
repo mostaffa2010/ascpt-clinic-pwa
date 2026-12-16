@@ -1,11 +1,11 @@
 // ========================================================
 // ASCPT - Service Worker & Offline PWA Cache Engine
 // Alexandria Specialized Center for Physical Therapy
-// Version: 1.1.37 (Cache: ascpt-prod-v1.1.37)
+// Version: 1.1.39 (Cache: ascpt-prod-v1.1.39)
 // Deterministic Update Detection & Fault-Tolerant Cache Architecture
 // ========================================================
 
-const CACHE_NAME = 'ascpt-prod-v1.1.37';
+const CACHE_NAME = 'ascpt-prod-v1.1.39';
 
 // Core App Shell assets required for offline rendering
 const APP_SHELL_ASSETS = [
@@ -40,6 +40,27 @@ const APP_SHELL_ASSETS = [
   '/css/views/claims.css',
   '/css/views/appointments.css',
   '/css/print.css',
+  '/css/fonts/ibm-plex-sans-arabic.css',
+  '/css/fonts/fontawesome.css',
+  '/css/fonts/files/fa-solid-900.woff2',
+  '/css/fonts/files/fa-regular-400.woff2',
+  '/css/fonts/files/fa-brands-400.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-400-arabic.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-400-latin.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-400-latin-ext.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-400-cyrillic-ext.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-500-arabic.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-500-latin.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-500-latin-ext.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-500-cyrillic-ext.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-600-arabic.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-600-latin.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-600-latin-ext.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-600-cyrillic-ext.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-700-arabic.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-700-latin.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-700-latin-ext.woff2',
+  '/css/fonts/files/ibm-plex-sans-arabic-700-cyrillic-ext.woff2',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
@@ -96,8 +117,6 @@ const APP_SHELL_ASSETS = [
   'https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js',
   'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js',
   'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css',
-  'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap'
 ];
 
 // Helper: Network fetch with configurable timeout for fast offline fallback
