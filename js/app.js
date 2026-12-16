@@ -851,6 +851,15 @@ class App {
     const errMsg = document.getElementById('login-error-msg');
     const btnText = document.getElementById('btn-login-text');
 
+    // The form is wired from here on, so the button may leave its "preparing" state and
+    // the inline submit guard can step aside. Display only: login logic is untouched.
+    if (btnLogin) {
+      btnLogin.disabled = false;
+      btnLogin.removeAttribute('aria-busy');
+    }
+    if (btnText) btnText.textContent = 'تسجيل الدخول';
+    window.__ascptAuthReady = true;
+
     const handleLoginAction = async (e) => {
       if (e) {
         try { e.preventDefault(); } catch (_) {}
@@ -1510,7 +1519,7 @@ class App {
   }
 
   /**
-   * Startup boot screen hand-off (v1.1.38).
+   * Startup boot screen hand-off (v1.1.39).
    * Called right after the first authenticated data pass has rendered, so the app
    * is revealed with today's real numbers instead of placeholder zeros.
    * Display only: it reads and writes no data, no listeners and no cache.

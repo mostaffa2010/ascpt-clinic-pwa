@@ -149,7 +149,7 @@
 
     <style>
       /* ==========================================================================
-         Startup Boot Screen (v1.1.38)
+         Startup Boot Screen (v1.1.39)
          Keeps the splash logo and a thin progress bar on screen until the first
          real data batch is rendered, so the dashboard never flashes placeholder
          zeros while login and today's numbers are still on their way.
@@ -361,13 +361,12 @@
     <link rel="apple-touch-startup-image" href="./icons/splash/splash-1620x2160.png" media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
     <link rel="apple-touch-startup-image" href="./icons/splash/splash-1170x2532.png">
 
-  <!-- Google Fonts: IBM Plex Sans Arabic -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
-
-  <!-- Font Awesome Icons -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- Self-hosted fonts (v1.1.39): IBM Plex Sans Arabic (400/500/600/700) and the
+       Font Awesome 6.5.1 icons this app actually uses, served from this domain.
+       Nothing is fetched from a third-party font or icon CDN any more, so the app
+       renders identically offline and behind networks that block those hosts. -->
+  <link rel="stylesheet" href="css/fonts/ibm-plex-sans-arabic.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/fonts/fontawesome.css?v=1.1.39" media="screen">
 
   <!-- SheetJS for Excel Export (Direct & Safe for iOS WebKit) -->
   <script src="assets/vendor/xlsx/xlsx.full.min.js"></script>
@@ -376,36 +375,36 @@
 
     <!-- Stylesheets (Standardized Cascade Hierarchy v3.0.0) -->
     <!-- 1. Tokens & Design System Foundation -->
-  <link rel="stylesheet" href="css/design-tokens.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/base.css?v=1.1.38" media="screen">
+  <link rel="stylesheet" href="css/design-tokens.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/base.css?v=1.1.39" media="screen">
 
     <!-- 2. Reusable Modular Components -->
-  <link rel="stylesheet" href="css/components/skeletons.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/components/buttons.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/components/chips-badges.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/components/cards.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/components/forms.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/components/modals.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/components/tables.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/components/notifications.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/components/lightbox.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/components/image-editor.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/components/header.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/components/nav.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/views/shell.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/views/reception.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/views/patients.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/views/doctor.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/views/sessions.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/views/admin.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/views/finance.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/views/claims.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/views/appointments.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/views/notifications.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/views/profile.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/theme/dark.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/media-queries.css?v=1.1.38" media="screen">
-  <link rel="stylesheet" href="css/print.css?v=1.1.38" media="print">
+  <link rel="stylesheet" href="css/components/skeletons.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/buttons.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/chips-badges.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/cards.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/forms.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/modals.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/tables.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/notifications.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/lightbox.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/image-editor.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/header.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/components/nav.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/shell.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/reception.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/patients.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/doctor.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/sessions.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/admin.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/finance.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/claims.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/appointments.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/notifications.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/views/profile.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/theme/dark.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/media-queries.css?v=1.1.39" media="screen">
+  <link rel="stylesheet" href="css/print.css?v=1.1.39" media="print">
   <style>
     /* Print-only daily totals (v1.1.32).
        Hidden on screen; shown only inside the daily printed report so the printed
@@ -426,7 +425,7 @@
 </head>
 <body>
   <!-- ==========================================================================
-       ZONE 2A: STARTUP BOOT SCREEN (v1.1.38)
+       ZONE 2A: STARTUP BOOT SCREEN (v1.1.39)
        First element in the body so it paints before the app shell. It stays up
        until the first real data batch is rendered (window.ASCPT_BOOT.ready()
        from js/app.js), with a 10s cap that offers a retry instead of hanging.
@@ -444,7 +443,7 @@
     </div>
   </div>
   <script>
-    /* Startup boot screen controller (v1.1.38).
+    /* Startup boot screen controller (v1.1.39).
        - Shown while the app loads its first data batch.
        - Hidden by js/app.js as soon as that batch is on screen (ASCPT_BOOT.ready()),
          or as soon as the app knows nobody is signed in (ASCPT_BOOT.dismiss()).
@@ -783,7 +782,7 @@
          ========================================================================== -->
     <main class="main-content">
 
-      <!-- Offline / stale-data bar (v1.1.38). Shown only while the app is running on
+      <!-- Offline / stale-data bar (v1.1.39). Shown only while the app is running on
            saved data with no (or a very slow) connection; hidden again on reconnect. -->
       <div id="offline-cache-bar" class="offline-cache-bar no-print" role="status" aria-live="polite" hidden>
         <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
@@ -5243,9 +5242,13 @@
           <!-- Error message container -->
           <div id="login-error-msg" class="login-error-msg" style="display: none;"></div>
 
-          <button type="submit" id="btn-do-login" class="btn btn-primary login-submit-btn">
+          <!-- Starts disabled (v1.1.39): the login screen is painted by CSS before
+               js/app.js has bound its handlers, and a click in that window used to be a
+               native form post that reloaded the whole app. js/app.js enables it the
+               moment the login form is wired. -->
+          <button type="submit" id="btn-do-login" class="btn btn-primary login-submit-btn" disabled aria-busy="true">
             <i class="fa-solid fa-right-to-bracket"></i>
-            <span id="btn-login-text">تسجيل الدخول</span>
+            <span id="btn-login-text">جاري التجهيز...</span>
           </button>
         </form>
       </div>
@@ -6537,7 +6540,24 @@
      Coupled Modules: js/app.js | sw.js
      ========================================================================== -->
   <!-- Main Application Script (ES Module) -->
-  <script type="module" src="js/app.js?v=1.1.38"></script>
+  <!-- Login submit guard (v1.1.39). The login modal is visible from the first paint
+       (body.not-authenticated), but the real handler only exists after js/app.js and its
+       modules have loaded. Until then this blocks the native submit — including Enter in
+       a field — so no click can reload the app. It steps aside as soon as js/app.js sets
+       window.__ascptAuthReady, and it never touches the login logic itself. -->
+  <script>
+    (function () {
+      var form = document.getElementById('form-login');
+      if (!form) return;
+      form.addEventListener('submit', function (event) {
+        if (window.__ascptAuthReady) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }, true);
+    })();
+  </script>
+
+  <script type="module" src="js/app.js?v=1.1.39"></script>
   <script>
     if ('serviceWorker' in navigator) {
       const hadPreviousController = Boolean(navigator.serviceWorker.controller);

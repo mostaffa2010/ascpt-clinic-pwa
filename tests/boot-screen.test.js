@@ -1,5 +1,5 @@
 // =========================================================================
-// ASCPT Clinic PWA — Startup Boot Screen Guardrail Tests (v1.1.38)
+// ASCPT Clinic PWA — Startup Boot Screen Guardrail Tests (v1.1.39)
 // The app must never show the dashboard with placeholder zeros while the
 // first data batch is still on its way, must open at once on saved data when
 // the device is offline, and must never hang on the boot screen either:
