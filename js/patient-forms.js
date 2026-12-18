@@ -100,6 +100,10 @@ export class PatientFormsManager {
     return this.patientsManager?.updatePatientBodyAreaVisibility(prog);
   }
 
+  applyPatientProgramDefaultBodyParts(prog) {
+    return this.patientsManager?.applyPatientProgramDefaultBodyParts(prog);
+  }
+
   updatePatientBodyPartsPreview(parts) {
     return this.patientsManager?.updatePatientBodyPartsPreview(parts);
   }
@@ -172,6 +176,8 @@ export class PatientFormsManager {
       patientProgramContainer.addEventListener('change', (e) => {
         if (e.target?.name === 'p-program-type') {
           this.updatePatientBodyAreaVisibility(e.target.value);
+          // Changing the program replaces the parts with its defaults (cleared when it has none).
+          this.applyPatientProgramDefaultBodyParts(e.target.value);
         }
       });
     }
@@ -555,6 +561,7 @@ export class PatientFormsManager {
     if (directRadio) directRadio.checked = true;
     this.renderPatientModalProgramsList('regular');
     this.updatePatientBodyAreaVisibility('regular');
+    this.applyPatientProgramDefaultBodyParts('regular');
     this.app.openModal('modal-patient');
   }
 
@@ -600,6 +607,9 @@ export class PatientFormsManager {
     const pProg = p.programId || ((p.programType === 'pediatric') ? 'quadriplegia' : (p.programType || 'regular'));
     this.renderPatientModalProgramsList(pProg);
     this.updatePatientBodyAreaVisibility(pProg);
+    if (initialParts.length === 0) {
+      this.applyPatientProgramDefaultBodyParts(pProg);
+    }
     const isIns = (p.billing === 'insurance') || (!p.billing && Boolean(p.insuranceCompany && String(p.insuranceCompany).trim().length > 0)) || (p.payType === 'insurance');
     const effectiveBilling = isIns ? 'insurance' : 'cash';
     const billingRadios = document.querySelectorAll('input[name="p-billing"]');

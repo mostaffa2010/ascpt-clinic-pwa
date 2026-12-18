@@ -1441,7 +1441,7 @@
               <div class="form-group form-group-modern" id="sheet-sec-body-parts">
                 <div class="patient-body-parts-label-wrap flex-between-mb6">
                   <label class="modern-field-label m-0">
-                    <i class="fa-solid fa-bone text-primary"></i> المنطقة أو العضو المصاب <span class="required-star">*</span>
+                    <i class="fa-solid fa-bone text-primary"></i> المنطقة أو العضو المصاب <span class="required-star" id="sheet-body-parts-required-star">*</span>
                   </label>
                   <span id="sheet-body-parts-badge" class="badge badge-primary">0 أعضاء</span>
                 </div>
@@ -1657,7 +1657,7 @@
                   <div class="form-group form-group-compact" id="form-group-body-parts">
                     <div class="session-body-parts-header">
                       <label class="compact-label">
-                        <i class="fa-solid fa-bone text-primary"></i> الأعضاء المعالجة في الجلسة <span class="required-star">*</span>
+                        <i class="fa-solid fa-bone text-primary"></i> الأعضاء المعالجة في الجلسة <span class="required-star" id="session-body-parts-required-star">*</span>
                       </label>
                       <span id="session-body-parts-badge" class="badge badge-primary session-parts-badge">0 أعضاء</span>
                     </div>
@@ -3585,7 +3585,7 @@
               <div class="form-group form-group-modern">
                 <div class="patient-body-parts-label-wrap">
                   <label class="modern-field-label m-0">
-                    <i class="fa-solid fa-bone text-primary"></i> المنطقة أو الأعضاء المعالجة <span class="required-star">*</span>
+                    <i class="fa-solid fa-bone text-primary"></i> المنطقة أو الأعضاء المعالجة <span class="required-star" id="patient-body-parts-required-star">*</span>
                   </label>
                   <span id="patient-body-parts-badge" class="badge badge-primary">0 أعضاء</span>
                 </div>
@@ -5659,6 +5659,21 @@
           </div>
         </div>
         <input type="hidden" id="admin-prog-doctor-rate">
+        <small class="admin-prog-input-hint" id="admin-prog-doctor-rate-hint">مطلوب: يجب تحديد أجر الممارس أو الأخصائي على الأقل قبل حفظ البرنامج.</small>
+
+        <div class="form-group mb-12">
+          <label class="label-sub-bold mb-6">
+            الأعضاء الافتراضية (اختياري):
+          </label>
+          <button type="button" class="custom-select-btn" id="btn-open-admin-prog-body-parts">
+            <div id="admin-prog-body-parts-preview" class="multi-select-preview">
+              <span class="text-muted">-- اختر الأعضاء الافتراضية للبرنامج --</span>
+            </div>
+            <i class="fa-solid fa-chevron-down custom-select-arrow"></i>
+          </button>
+          <input type="hidden" id="admin-prog-default-parts" value="">
+          <small class="admin-prog-input-hint">تُحدَّد تلقائياً عند اختيار البرنامج في الجلسة والشيت، ويمكن تعديلها لكل مريض. اتركها فارغة لو البرنامج ليس له عضو ثابت.</small>
+        </div>
 
         <div class="form-group mb-8">
           <label class="label-sub-bold mb-6">

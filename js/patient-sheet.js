@@ -136,6 +136,15 @@ export class PatientSheetManager {
     return this.patientsManager?.updateSheetAffectedAreaVisibility(val);
   }
 
+  applySheetProgramDefaultBodyParts(programId) {
+    let defaults = [];
+    try {
+      if (typeof db.getProgramDefaultBodyParts === 'function') defaults = db.getProgramDefaultBodyParts(programId) || [];
+    } catch (_) {}
+    this.updateSheetBodyPartsPreview(defaults);
+    return defaults;
+  }
+
   handleLocalSessionChange(action, id, data) {
     return this.patientsManager?.handleLocalSessionChange(action, id, data);
   }
@@ -252,6 +261,8 @@ export class PatientSheetManager {
           this.updateSheetProgramHint(e.target.value);
           this.updateSheetProgramHeaderBadge(e.target.value);
           this.updateSheetAffectedAreaVisibility(e.target.value);
+          // Changing the program replaces the parts with its defaults (cleared when it has none).
+          this.applySheetProgramDefaultBodyParts(e.target.value);
         }
       });
     }

@@ -309,9 +309,9 @@ export class DbProgramsManager {
         name: 'تأهيل عام / عظام',
         shortName: 'تأهيل عام / عظام',
         defaultPatientPrice: 0,
-        juniorDoctorRate: 40,
-        seniorDoctorRate: 50,
-        defaultDoctorRate: 40,
+        juniorDoctorRate: 0,
+        seniorDoctorRate: 0,
+        defaultDoctorRate: 0,
         icon: 'fa-solid fa-bone',
         active: true,
         isBuiltIn: true,
@@ -379,9 +379,6 @@ export class DbProgramsManager {
         code: 'regular',
         name: 'تأهيل عام / عظام',
         shortName: 'تأهيل عام',
-        defaultDoctorRate: 40,
-        juniorDoctorRate: 40,
-        seniorDoctorRate: 50,
         isBuiltIn: true
       };
     }
@@ -390,10 +387,7 @@ export class DbProgramsManager {
         id: 'scoliosis',
         code: 'scoliosis',
         name: 'برنامج اعوجاج العمود الفقري (Scoliosis)',
-        shortName: 'Scoliosis',
-        defaultDoctorRate: 80,
-        juniorDoctorRate: 80,
-        seniorDoctorRate: 80
+        shortName: 'Scoliosis'
       };
     }
     if (clean === 'شلل نصفي' || clean === 'تأهيل عصبي' || clean.includes('hemiplegia') || clean.includes('شلل نصفي') || clean.includes('جلطة')) {
@@ -401,10 +395,7 @@ export class DbProgramsManager {
         id: 'hemiplegia',
         code: 'hemiplegia',
         name: 'برنامج الشلل النصفي والجلطات (Hemiplegia)',
-        shortName: 'Hemiplegia',
-        defaultDoctorRate: 80,
-        juniorDoctorRate: 80,
-        seniorDoctorRate: 80
+        shortName: 'Hemiplegia'
       };
     }
     if (clean === 'شلل رباعي' || clean.includes('quadriplegia')) {
@@ -427,6 +418,9 @@ export class DbProgramsManager {
    * Resolves the effective rate for a doctor for a given program.
    * Priority 1: Explicit custom rate > 0 in doctor's profile.
    * Priority 2: Fallback to program catalog rate based on doctor's seniority (junior vs senior).
+   * Returns 0 when neither the doctor nor the program defines a rate.
+   * There is deliberately NO hardcoded last-resort rate: a missing price must stay
+   * visible as 0 instead of silently paying a number nobody configured.
    * @param {Object} docObj - Doctor profile/user object
    * @param {string} programIdOrCode - e.g. 'regular', 'scoliosis', 'hemiplegia', 'quadriplegia', 'special'
    * @returns {number} Session rate in EGP
@@ -516,16 +510,9 @@ export class DbProgramsManager {
       }
     }
 
-    // 5. Ultimate Fallback for known built-in programs if catalog didn't specify rates
-    const isSenior = (docObj.seniorityLevel === 'senior' || docObj.seniority === 'senior');
-    if (canonicalId === 'regular') return isSenior ? 50 : 40;
-    if (canonicalId === 'scoliosis') return 80;
-    if (canonicalId === 'hemiplegia') return 60;
-    if (canonicalId === 'quadriplegia' || canonicalId === 'pediatric') return 60;
-    if (canonicalId === 'special' || canonicalId === 'custom_special') {
-      return (typeof docObj.specialSessionRate === 'number' && docObj.specialSessionRate > 0) ? docObj.specialSessionRate : 0;
-    }
-
+    // 5. No hardcoded last-resort rate.
+    // If neither the doctor profile nor the program catalog defines a rate, the dues
+    // are 0 and the missing price stays visible instead of being invented by the code.
     return 0;
   }
 
@@ -616,6 +603,30 @@ export class DbProgramsManager {
     return count * rate;
   }
 
+  /**
+   * Body-part rule, single source of truth for the session form, the patient sheet
+   * and the patient form: the field is visible for every program, but only the
+   * orthopedic program ('regular') requires a part.
+   * @param {string} programIdOrCode
+   * @returns {boolean}
+   */
+  isBodyPartsRequired(programIdOrCode) {
+    const prog = this.getClinicalProgramById(programIdOrCode);
+    const canonical = String((prog && (prog.id || prog.code)) || programIdOrCode || 'regular').trim().toLowerCase();
+    return canonical === 'regular';
+  }
+
+  /**
+   * The default body parts configured on a program (empty when none are set).
+   * @param {string} programIdOrCode
+   * @returns {string[]}
+   */
+  getProgramDefaultBodyParts(programIdOrCode) {
+    const prog = this.getClinicalProgramById(programIdOrCode);
+    if (!prog || !Array.isArray(prog.defaultBodyParts)) return [];
+    return prog.defaultBodyParts.map(part => String(part == null ? '' : part).trim()).filter(Boolean);
+  }
+
   async saveClinicalProgram(programData) {
     this.ensureConnected();
     if (!programData || typeof programData !== 'object') {
@@ -658,12 +669,37 @@ export class DbProgramsManager {
     const juniorDoctorRate = Math.max(0, rawJunior > 0 ? rawJunior : rawSenior);
     const seniorDoctorRate = Math.max(0, rawSenior > 0 ? rawSenior : rawJunior);
 
+    // Doctor price is required: without it the program would pay 0 and the mistake
+    // would only surface later in the doctor's monthly report.
+    if (juniorDoctorRate <= 0 && seniorDoctorRate <= 0) {
+      throw new Error('سعر البرنامج للطبيب مطلوب: يجب كتابة أجر الجلسة للممارس أو للأخصائي قبل حفظ البرنامج العلاجي.');
+    }
+
+    // Default body parts applied automatically when this program is selected.
+    // Sending an explicit empty list clears them; omitting the field keeps the stored ones.
+    let defaultBodyParts;
+    if (programData.defaultBodyParts !== undefined) {
+      const rawParts = Array.isArray(programData.defaultBodyParts) ? programData.defaultBodyParts : [];
+      const seenParts = new Set();
+      defaultBodyParts = [];
+      rawParts.forEach(part => {
+        const cleanPart = String(part == null ? '' : part).trim();
+        if (cleanPart && !seenParts.has(cleanPart)) {
+          seenParts.add(cleanPart);
+          defaultBodyParts.push(cleanPart);
+        }
+      });
+    } else {
+      defaultBodyParts = Array.isArray(existing?.defaultBodyParts) ? [...existing.defaultBodyParts] : [];
+    }
+
     const updatedProgram = {
       id,
       code: existing?.code || id,
       name,
       shortName: (programData.shortName || name).trim(),
       defaultPatientPrice: Math.max(0, parseFloat(programData.defaultPatientPrice) || 0),
+      defaultBodyParts,
       juniorDoctorRate,
       seniorDoctorRate,
       defaultDoctorRate: juniorDoctorRate || seniorDoctorRate,

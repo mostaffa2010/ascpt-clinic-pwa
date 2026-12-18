@@ -10,9 +10,10 @@ export const DEFAULT_CLINICAL_PROGRAMS = [
     name: 'تأهيل عام / عظام',
     shortName: 'تأهيل عام / عظام',
     defaultPatientPrice: 0,
-    juniorDoctorRate: 40,
-    seniorDoctorRate: 50,
-    defaultDoctorRate: 40,
+    // No hardcoded doctor rate: the admin must set it when the program is created.
+    juniorDoctorRate: 0,
+    seniorDoctorRate: 0,
+    defaultDoctorRate: 0,
     icon: 'fa-solid fa-bone',
     active: true,
     isBuiltIn: true,

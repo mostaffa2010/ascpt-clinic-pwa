@@ -518,10 +518,14 @@ export class PatientsManager {
     const areaInput = document.getElementById('sheet-affected-area');
     const pickerBtn = document.getElementById('btn-sheet-picker-body-parts');
     if (!areaGroup || !areaInput) return;
-    const isRegular = currentProg === 'regular';
-    areaGroup.style.display = isRegular ? '' : 'none';
+    const isRegular = this.isBodyPartsRequired(currentProg);
+
+    // Visible for every program; required only for the orthopedic program.
+    areaGroup.style.display = '';
     areaInput.required = isRegular;
-    if (pickerBtn) pickerBtn.disabled = !isRegular;
+    if (pickerBtn) pickerBtn.disabled = false;
+    const star = document.getElementById('sheet-body-parts-required-star');
+    if (star) star.classList.toggle('d-none', !isRegular);
   }
 
   updateSheetProgramHeaderBadge(progVal) {
@@ -554,17 +558,40 @@ export class PatientsManager {
     progHeaderBadge.innerHTML = `<span class="pcm-clean-prog" style="font-size: 0.82rem; font-weight: 700; color: ${bColor}; display: inline-flex; align-items: center; gap: 6px;"><i class="${escapeHTML(bIcon)}"></i> <span>${escapeHTML(bText)}</span></span>`;
   }
 
+  /**
+   * Single body-part rule (shared with the session form and the clinical sheet):
+   * the field is visible for every program and required only for orthopedic ('regular').
+   */
+  isBodyPartsRequired(programId) {
+    try {
+      if (typeof db.isBodyPartsRequired === 'function') return db.isBodyPartsRequired(programId);
+    } catch (_) {}
+    return (programId || 'regular') === 'regular';
+  }
+
+  applyPatientProgramDefaultBodyParts(programId) {
+    let defaults = [];
+    try {
+      if (typeof db.getProgramDefaultBodyParts === 'function') defaults = db.getProgramDefaultBodyParts(programId) || [];
+    } catch (_) {}
+    this.updatePatientBodyPartsPreview(defaults);
+    return defaults;
+  }
+
   updatePatientBodyAreaVisibility(programId = 'regular') {
     const currentProg = (programId === 'pediatric') ? 'quadriplegia' : (programId || 'regular');
     const bodyGroup = document.getElementById('btn-open-patient-body-parts')?.closest('.form-group-modern');
     const bodyInput = document.getElementById('p-body-parts');
-    const isRegular = currentProg === 'regular';
     if (!bodyGroup || !bodyInput) return;
+    const isRegular = this.isBodyPartsRequired(currentProg);
 
-    bodyGroup.style.display = isRegular ? '' : 'none';
+    // Visible for every program; required only for the orthopedic program.
+    bodyGroup.style.display = '';
     bodyInput.required = isRegular;
     const trigger = document.getElementById('btn-open-patient-body-parts');
-    if (trigger) trigger.disabled = !isRegular;
+    if (trigger) trigger.disabled = false;
+    const star = document.getElementById('patient-body-parts-required-star');
+    if (star) star.classList.toggle('d-none', !isRegular);
   }
 
   renderPatientModalProgramsList(selectedProgram = 'regular') {
