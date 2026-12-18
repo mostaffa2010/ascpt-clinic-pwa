@@ -1752,6 +1752,14 @@ class FirestoreDatabaseService {
     return this.programsManager.getClinicalProgramById(idOrCode);
   }
 
+  isBodyPartsRequired(programIdOrCode) {
+    return this.programsManager.isBodyPartsRequired(programIdOrCode);
+  }
+
+  getProgramDefaultBodyParts(programIdOrCode) {
+    return this.programsManager.getProgramDefaultBodyParts(programIdOrCode);
+  }
+
   resolveDoctorRate(docObj, programIdOrCode) {
     return this.programsManager.resolveDoctorRate(docObj, programIdOrCode);
   }

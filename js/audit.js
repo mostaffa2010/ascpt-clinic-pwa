@@ -186,6 +186,16 @@ export class AuditAndAdminManager {
       this.handleSaveProgram();
     });
 
+    // Default body parts for the treatment program (applied automatically in sessions and sheets)
+    document.getElementById('btn-open-admin-prog-body-parts')?.addEventListener('click', () => {
+      this.app.openMultiPicker({
+        category: 'body_parts',
+        title: 'الأعضاء الافتراضية للبرنامج العلاجي',
+        currentSelected: this.adminProgramDefaultParts || [],
+        onConfirm: (selected) => this.updateAdminProgramBodyPartsPreview(selected)
+      });
+    });
+
     const progContainer = document.getElementById('admin-programs-cards-container');
     if (progContainer) {
       progContainer.addEventListener('click', async (e) => {
@@ -944,7 +954,7 @@ export class AuditAndAdminManager {
     if (!programs.length) {
       programs = (typeof db.getClinicalPrograms === 'function')
         ? db.getClinicalPrograms(true)
-        : [{ id: 'regular', name: 'تأهيل عام / عظام', juniorDoctorRate: 40, seniorDoctorRate: 50 }];
+        : [{ id: 'regular', name: 'تأهيل عام / عظام' }];
     }
 
     container.innerHTML = programs.map(p => {
@@ -1147,6 +1157,7 @@ export class AuditAndAdminManager {
       if (inpJuniorRate) inpJuniorRate.value = jVal > 0 ? toArabicDigits(jVal) : '';
       if (inpSeniorRate) inpSeniorRate.value = sVal > 0 ? toArabicDigits(sVal) : '';
       if (inpDocRate) inpDocRate.value = jVal > 0 ? toArabicDigits(jVal) : '';
+      this.updateAdminProgramBodyPartsPreview(Array.isArray(program.defaultBodyParts) ? program.defaultBodyParts : []);
       if (selIcon) {
         selIcon.value = program.icon || 'fa-solid fa-notes-medical';
         this.app.updateCustomSelectDisplay('admin-prog-icon');
@@ -1161,6 +1172,7 @@ export class AuditAndAdminManager {
       if (inpJuniorRate) inpJuniorRate.value = '';
       if (inpSeniorRate) inpSeniorRate.value = '';
       if (inpDocRate) inpDocRate.value = '';
+      this.updateAdminProgramBodyPartsPreview([]);
       if (selIcon) {
         selIcon.value = 'fa-solid fa-notes-medical';
         this.app.updateCustomSelectDisplay('admin-prog-icon');
@@ -1171,6 +1183,25 @@ export class AuditAndAdminManager {
     setTimeout(() => {
       inpName?.focus();
     }, 150);
+  }
+
+  updateAdminProgramBodyPartsPreview(selectedParts = []) {
+    this.adminProgramDefaultParts = Array.isArray(selectedParts)
+      ? selectedParts.map(part => String(part == null ? '' : part).trim()).filter(Boolean)
+      : [];
+    const previewEl = document.getElementById('admin-prog-body-parts-preview');
+    const hiddenInp = document.getElementById('admin-prog-default-parts');
+    if (hiddenInp) hiddenInp.value = JSON.stringify(this.adminProgramDefaultParts);
+    if (!previewEl) return;
+    if (this.adminProgramDefaultParts.length === 0) {
+      previewEl.innerHTML = `<span class="text-muted">-- اختر الأعضاء الافتراضية للبرنامج --</span>`;
+      return;
+    }
+    previewEl.innerHTML = this.adminProgramDefaultParts.map(part => `
+      <span class="clinical-selected-chip">
+        <i class="fa-solid fa-bone"></i> <span>${escapeHTML(part)}</span>
+      </span>
+    `).join('');
   }
 
   async handleSaveProgram() {
@@ -1206,6 +1237,19 @@ export class AuditAndAdminManager {
     const progId = inpId?.value?.trim() || '';
     const isBuiltIn = inpIsBuiltin?.value === 'true';
 
+    // The doctor price is required: a program without it would silently pay 0.
+    if (juniorRate <= 0 && seniorRate <= 0) {
+      await this.app.showAlert(
+        'سعر البرنامج للطبيب مطلوب: اكتب أجر الجلسة للممارس أو للأخصائي قبل حفظ البرنامج العلاجي.',
+        'سعر الطبيب مطلوب',
+        'warning'
+      );
+      (inpJuniorRate || inpSeniorRate)?.focus();
+      return;
+    }
+
+    const defaultBodyParts = Array.isArray(this.adminProgramDefaultParts) ? [...this.adminProgramDefaultParts] : [];
+
     const payload = {
       name,
       shortName,
@@ -1213,6 +1257,7 @@ export class AuditAndAdminManager {
       juniorDoctorRate: juniorRate,
       seniorDoctorRate: seniorRate,
       defaultDoctorRate: juniorRate,
+      defaultBodyParts,
       icon,
       isBuiltIn
     };

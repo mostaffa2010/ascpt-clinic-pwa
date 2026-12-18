@@ -1027,10 +1027,41 @@ export class SessionsManager {
     this.updateSessionProgramHintBadge();
   }
 
+  /**
+   * Single body-part rule (shared with the sheet and the patient form):
+   * required only for the orthopedic program ('regular').
+   */
+  isBodyPartsRequiredForSession(programId) {
+    try {
+      if (typeof db.isBodyPartsRequired === 'function') return db.isBodyPartsRequired(programId);
+    } catch (_) {}
+    return (programId || 'regular') === 'regular';
+  }
+
+  updateSessionBodyPartsRequirement(programId) {
+    const required = this.isBodyPartsRequiredForSession(programId);
+    const star = document.getElementById('session-body-parts-required-star');
+    if (star) star.classList.toggle('d-none', !required);
+  }
+
+  applySessionProgramDefaultBodyParts(programId) {
+    let defaults = [];
+    try {
+      if (typeof db.getProgramDefaultBodyParts === 'function') defaults = db.getProgramDefaultBodyParts(programId) || [];
+    } catch (_) {}
+    this.renderBodyPartsChips(defaults);
+    this.updateSessionBodyPartsRequirement(programId);
+    return defaults;
+  }
+
   onSessionProgramChanged(e) {
     const radio = e.target;
     if (!radio || !radio.checked) return;
     this.updateSessionProgramHintBadge();
+
+    // Changing the program replaces the parts with the new program's defaults
+    // (cleared when it has none). A manual edit afterwards stands.
+    this.applySessionProgramDefaultBodyParts(radio.value);
 
     // Auto-Pricing feature (Phase 3):
     // When a program has defaultPatientPrice > 0, auto-fill the session amount paid
@@ -1100,6 +1131,7 @@ export class SessionsManager {
     } else {
       this.updateSessionProgramHintBadge();
     }
+    this.updateSessionBodyPartsRequirement(p);
   }
 
   async autoRestoreLastSessionSettings(patient) {
@@ -1136,6 +1168,10 @@ export class SessionsManager {
           ? patActiveProg
           : (lastSession.programId || lastSession.sessionPricingType || lastSession.programType || patient.programId || patient.programType || 'regular');
         this.setSessionProgramType(prog);
+        // No saved parts yet -> start from the program's default parts.
+        if (savedParts.length === 0) {
+          this.applySessionProgramDefaultBodyParts(prog);
+        }
 
         // 4. Amount Paid: restore last session's amount paid
         const amountInput = document.getElementById('session-amount-paid');
@@ -1164,6 +1200,10 @@ export class SessionsManager {
           savedParts = patient.affectedArea.split(/[,،]/).map(s => s.trim()).filter(Boolean);
         }
         this.renderBodyPartsChips(savedParts);
+        const defaultProg = patient.programId || patient.programType || patient.clinicalSheet?.programId || patient.clinicalSheet?.programType || 'regular';
+        if (savedParts.length === 0) {
+          this.applySessionProgramDefaultBodyParts(defaultProg);
+        }
         const chkSpecial = document.getElementById('session-is-special');
         if (chkSpecial) chkSpecial.checked = false;
         const notesInput = document.getElementById('session-notes');
@@ -1305,11 +1345,16 @@ export class SessionsManager {
       return;
     }
     
-    // Body parts selection (Required for session, skipped for examination)
+    // Body parts selection (skipped for examination).
+    // The field is visible for every program, but only the orthopedic ('regular')
+    // program requires a part; every other program may be saved without one.
     let selectedParts = [];
+    let sessionProgramId = 'regular';
     if (this.entryMode === 'session') {
+      const progRadioEl = document.querySelector('input[name="session-program-type"]:checked');
+      sessionProgramId = progRadioEl ? progRadioEl.value : (patient?.programId || patient?.programType || 'regular');
       selectedParts = this.getSelectedBodyParts();
-      if (selectedParts.length === 0) {
+      if (selectedParts.length === 0 && this.isBodyPartsRequiredForSession(sessionProgramId)) {
         await this.app.showAlert('يرجى تحديد عضو واحد على الأقل تم علاجه في الجلسة (اضغط على أزرار الأعضاء المعالجة).', 'تنبيه', 'warning');
         return;
       }

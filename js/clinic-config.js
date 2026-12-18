@@ -10,9 +10,10 @@ export const DEFAULT_CLINICAL_PROGRAMS = [
     name: 'تأهيل عام / عظام',
     shortName: 'تأهيل عام / عظام',
     defaultPatientPrice: 0,
-    juniorDoctorRate: 40,
-    seniorDoctorRate: 50,
-    defaultDoctorRate: 40,
+    // No hardcoded doctor rate: the admin must set it when the program is created.
+    juniorDoctorRate: 0,
+    seniorDoctorRate: 0,
+    defaultDoctorRate: 0,
     icon: 'fa-solid fa-bone',
     active: true,
     isBuiltIn: true,
@@ -27,7 +28,7 @@ export const CLINIC_CONFIG = {
  englishName: 'Alexandria Specialized Center for Physical Therapy',
  abbreviation: 'ASCPT',
  tagline: 'نظام إدارة مراكز وعيادات العلاج الطبيعي',
- version: '1.1.39',
+ version: '1.1.40',
  director: {
   name: 'د. حسني أحمد الجويلي',
   title: 'إستشاري العلاج الطبيعي والتقويم الحركي للعمود الفقري'

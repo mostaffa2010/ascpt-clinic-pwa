@@ -257,7 +257,7 @@ assert.ok(finance.includes("dailyProgramsHeader.textContent = `البرنامج`
 assert.ok(finance.includes("monthlyProgramsHeader.textContent = `البرنامج`"), 'Monthly report column must be labeled البرنامج');
 assert.ok(index.includes('>البرنامج</th>'), 'Printed report program columns must be labeled البرنامج');
 assert.ok(patients.includes('updateSheetAffectedAreaVisibility'), 'Clinical sheet must toggle body-area UI based on selected program');
-assert.ok(patients.includes('const isRegular = currentProg === \'regular\';'), 'Only the regular program should require body-area selection');
+assert.ok(patients.includes('const isRegular = this.isBodyPartsRequired(currentProg);'), 'Only the regular program should require body-area selection (single shared rule)');
 assert.ok(patients.includes('if (isRegularProgram && !affectedArea)'), 'Custom programs must not require an affected body area');
 assert.ok(patients.includes('this.currentSheetPatient.programId = selectedProg'), 'Clinical sheet must persist canonical programId');
 assert.ok(patients.includes('text: displayName,'), 'Patient cards must show the custom program name without forcing body-part text');
